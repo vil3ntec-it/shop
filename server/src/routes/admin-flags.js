@@ -247,6 +247,12 @@ router.get('/', async (req, res) => {
   res.json({ ...out, known: KNOWN, reserved: liveConfig.RESERVED });
 });
 
+router.get('/navigation', async (req, res) => {
+  const { items } = await liveConfig.list('all');
+  const values = new Map(items.map(({ key, value }) => [key, value]));
+  res.json({ sections: navigation.panelItems(values), canEdit: req.admin.role === 'superadmin' });
+});
+
 router.get('/history', async (req, res) => {
   res.json({
     entries: await liveConfig.history({

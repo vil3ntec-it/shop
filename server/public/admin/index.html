@@ -104,6 +104,7 @@
     <button class="tab" data-tab="discounts">تخفیف‌ها و کمپین</button>
     <button class="tab" data-tab="notices">مرکز اعلان</button>
     <button class="tab" data-tab="requests">درخواست‌های خرید</button>
+    <button class="tab" data-tab="navigation">نمایش بخش‌ها</button>
     <button class="tab" data-tab="plans">پلن‌ها و تنظیمات</button>
     <button class="tab" data-tab="support">پشتیبانی و پیام</button>
     <button class="tab" data-tab="delivery">ایمیل و پوش</button>
@@ -113,6 +114,15 @@
     <button class="tab" data-tab="imgbank">بانکِ تصاویر</button>
     <button class="tab" data-tab="audit">سابقه</button>
   </nav>
+
+  <section id="tab-navigation" class="hidden">
+    <div class="panel nav-preview">
+      <div class="panel-head"><h2>نمایش بخش‌های دیلی‌شاپ</h2></div>
+      <p class="muted">پنهان‌کردن روی همهٔ دکان‌ها اعمال می‌شود. دستگاه آفلاین بعد از وصل‌شدن تغییر را می‌گیرد.</p>
+      <div id="navigation-status" role="status" aria-live="polite"></div>
+      <div id="navigation-groups"></div>
+    </div>
+  </section>
 
   <!-- دکان‌ها -->
   <section id="tab-shops">
@@ -1376,7 +1386,7 @@
   </section>
 </div>
 
-<script src="app.js"></script><script src="shops.js"></script><script src="platform.js"></script><script src="support.js"></script><script src="commerce.js"></script><script src="start.js"></script>
+<script src="app.js"></script><script src="shops.js"></script><script src="platform.js"></script><script src="support.js"></script><script src="commerce.js"></script><script src="navigation.js"></script><script src="start.js"></script>
 <script src="ops.js"></script>
 <script src="image-bank.js"></script>
 </body>

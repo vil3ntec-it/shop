@@ -77,6 +77,7 @@ internal object IosPush {
   fun remoteIntent(info: Map<Any?, *>): Intent? {
     if (info["aps"] == null) return null
     val intent = Intent()
+    if (info["type"] == "support") intent.putExtra("type", "support")
     if (info["type"] == "order_notify") {
       (info["notifId"] as? String)?.let { intent.putExtra(OrderNotify.EXTRA_NOTIF, it) }
       (info["orderId"] as? String)?.let { intent.putExtra(OrderNotify.EXTRA_ORDER, it) }

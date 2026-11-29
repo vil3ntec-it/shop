@@ -276,6 +276,8 @@ test('جوابِ مدیر به گوشیِ بستهٔ دکان‌دار می‌ر
   await h.post(`/api/admin/support/threads/${mine.id}/messages`, { body: 'بفرمایید' }, { token: t });
   assert.deepEqual(tokensSent(), ['tok-ask']);
   assert.equal(outbox[0].message.data.type, 'support');
+  assert.equal(outbox[0].message.channel, 'support');
+  assert.equal(outbox[0].message.body, 'پاسخ تازه در گفت‌وگوی پشتیبانی');
 });
 
 test('جوابِ مدیر به کامپیوترِ پمپِ بی‌حساب هم می‌رسد', async () => {

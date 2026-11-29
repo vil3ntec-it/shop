@@ -37,10 +37,18 @@ const versions = new Map();
  *  خوانده شود. بی آن، پمپی که به نمونهٔ دیگر وصل بود تغییرِ پیکربندی را تا راه‌اندازیِ دوباره نمی‌دید.
  */
 const cluster = require('./cluster');
-cluster.subscribe('live-config', (d) => { if (d.s && Number.isFinite(Number(d.v))) raise(String(d.s), Number(d.v)); });
+cluster.subscribe('live-config', (d) => {
+  if (!d.s || !Number.isFinite(Number(d.v))) return;
+  const scope = String(d.s);
+  raise(scope, Number(d.v));
+  if (d.k) flagsChanged(scope, d.k);
+});
 cluster.onResync(() => versions.clear());
 /** پرچم‌های حافظهٔ کوتاهِ `orders.flagOf` (`lib/hot-cache.js`): `all` ⇒ همه، دکان ⇒ همان دکان */
-const flagsChanged = (s) => require('./hot-cache').invalidate('flag', s === ALL ? '' : `${s}\u0000`);
+function flagsChanged(s, key) {
+  require('./hot-cache').invalidate('flag', s === ALL ? '' : `${s}\u0000`);
+  require('./shop-navigation').changed(s, key);
+}
 
 const { badRequest: badInput, conflict } = require('../middleware/errors');
 
@@ -192,8 +200,8 @@ async function set(scope, key, value, by = '', meta = {}) {
     version = await bump(client, s);
   });
   raise(s, version);
-  cluster.publish('live-config', { s, v: version });
-  flagsChanged(s);
+  cluster.publish('live-config', { s, v: version, k });
+  flagsChanged(s, k);
   return { scope: s, key: k, value, version };
 }
 
@@ -222,8 +230,8 @@ async function setIf(scope, key, expected, value, by = '', meta = {}) {
   });
   if (changed) {
     raise(s, version);
-    cluster.publish('live-config', { s, v: version });
-    flagsChanged(s);
+    cluster.publish('live-config', { s, v: version, k });
+    flagsChanged(s, k);
   }
   return { changed, version };
 }
@@ -249,7 +257,7 @@ async function setOnce(scope, key, value, by = '') {
     version = await bump(client, s);
     return true;
   });
-  if (inserted) { raise(s, version); cluster.publish('live-config', { s, v: version }); flagsChanged(s); }
+  if (inserted) { raise(s, version); cluster.publish('live-config', { s, v: version, k }); flagsChanged(s, k); }
   return { inserted };
 }
 
@@ -267,8 +275,8 @@ async function remove(scope, key, by = '', meta = {}) {
     }
   });
   raise(s, version);
-  cluster.publish('live-config', { s, v: version });
-  flagsChanged(s);
+  cluster.publish('live-config', { s, v: version, k });
+  flagsChanged(s, k);
   return { scope: s, key: k, removed, version };
 }
 

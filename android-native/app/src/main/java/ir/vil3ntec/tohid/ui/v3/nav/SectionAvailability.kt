@@ -44,20 +44,29 @@ internal fun rememberSectionAvailability(context: Context, signedIn: Boolean, ac
   }
   V3LiveEffect(scope, signedIn, active) {
     if (!signedIn || !active) return@V3LiveEffect
+    var version = ""
     while (true) {
       try {
-        val result = Backend.api(context).get("/shop/navigation")
+        val path = if (version.isEmpty()) "/shop/navigation" else "/shop/navigation?after=$version"
+        val result = Backend.api(context).get(path)
         val raw = result["sections"] as? JsonObject
         if (raw != null) {
-          current = sections(raw)
-          prefs.edit().putString("state:$scope", raw.toString()).apply()
+          val next = sections(raw)
+          if (next != current) {
+            current = next
+            prefs.edit().putString("state:$scope", raw.toString()).apply()
+          }
         }
+        version = (result["version"] as? JsonPrimitive)?.content
+          ?.takeIf { it.matches(Regex("""[0-9]{1,16}\.[0-9]{1,16}""")) }.orEmpty()
+        if (version.isEmpty()) delay(60_000) else delay(250)
       } catch (cancelled: CancellationException) {
         throw cancelled
       } catch (_: Exception) {
-        // Keep the last policy for this account during connectivity loss.
+        // Keep the last policy and request a fresh snapshot when the connection returns.
+        version = ""
+        delay(5_000)
       }
-      delay(60_000)
     }
   }
   return current

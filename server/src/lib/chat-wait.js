@@ -97,4 +97,4 @@ async function peerAhead(peer, convId, known) {
   return Boolean(r) && (Number(r.d) > known.d || Number(r.r) > known.r);
 }
 
-module.exports = { notify, listen, waiting, goneSignal, knownOf, peerAhead };
+module.exports = { notify, wakeHere, listen, waiting, goneSignal, knownOf, peerAhead };
