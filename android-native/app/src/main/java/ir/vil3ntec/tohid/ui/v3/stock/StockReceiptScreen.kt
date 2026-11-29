@@ -1,6 +1,7 @@
 package ir.vil3ntec.tohid.ui.v3.stock
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,6 +10,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -36,6 +39,7 @@ import ir.vil3ntec.tohid.data.ShopData
 import ir.vil3ntec.tohid.data.WarehouseEngine
 import ir.vil3ntec.tohid.money
 import ir.vil3ntec.tohid.qty
+import ir.vil3ntec.tohid.ui.screens.MotionTokens
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
 import ir.vil3ntec.tohid.ui.theme.PhoneV3Roles
 import ir.vil3ntec.tohid.ui.theme.V3ButtonKind
@@ -62,11 +66,13 @@ import ir.vil3ntec.tohid.ui.v3.v3Shake
 import ir.vil3ntec.tohid.ui.v3.products.ChoiceDropdown
 import ir.vil3ntec.tohid.ui.v3.products.NewValueSheet
 import ir.vil3ntec.tohid.ui.v3.v3Pressable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.layout.Column
 
 /** Stock receipt form. Start with one row and add as many as the delivery needs. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun StockReceiptScreen(
   data: ShopData,
@@ -80,6 +86,7 @@ fun StockReceiptScreen(
   var expanded by remember { mutableIntStateOf(initial.rows.first().key) }
   var saving by remember { mutableStateOf(false) }
   val scope = rememberCoroutineScope()
+  val rowViews = remember { HashMap<Int, BringIntoViewRequester>() }
   BackHandler(enabled = saving) {}
   var showErrors by remember { mutableStateOf(false) }
   var failure by remember { mutableStateOf<String?>(null) }
@@ -104,6 +111,14 @@ fun StockReceiptScreen(
 
   fun change(next: BulkEntryState) { state = next; failure = null }
 
+  fun showRow(key: Int) {
+    expanded = key
+    scope.launch {
+      delay(MotionTokens.MEDIUM.toLong())
+      rowViews[key]?.bringIntoView()
+    }
+  }
+
   V3Form(
     title = StrStock.entryTitle,
     primary = if (state.rows.size == 1) StrStock.submitEntry else StrStock.saveAll,
@@ -112,7 +127,7 @@ fun StockReceiptScreen(
         showErrors = true
         val problem = state.problem()
         if (problem != null) {
-          state.brokenRow()?.let { expanded = state.rows[it - 1].key }
+          state.brokenRow()?.let { showRow(state.rows[it - 1].key) }
           failure = problem
           shake++
         } else {
@@ -131,7 +146,7 @@ fun StockReceiptScreen(
     actions = listOf(V3Action(Icons.Outlined.QrCodeScanner, StrKit.scanBarcode) {
       if (!saving) onScan { code ->
         change(state.scanned(data, code, unit))
-        expanded = state.rows.last().key
+        showRow(state.rows.last().key)
       }
     }),
     loading = saving,
@@ -154,13 +169,15 @@ fun StockReceiptScreen(
         onPick = { if (!saving) pickFor = row.key },
         onMenu = { if (!saving) menuFor = row.key },
         onScanBarcode = { if (!saving) onScan { code -> change(state.update(row.key) { it.asNew(code) }) } },
-        modifier = Modifier.v3Stagger(stagger, row.key, i),
+        modifier = Modifier
+          .bringIntoViewRequester(rowViews.getOrPut(row.key) { BringIntoViewRequester() })
+          .v3Stagger(stagger, row.key, i),
       )
     } }
     Spacer(Modifier.height(12.dp))
     V3Button(StrStock.addRow, {
       change(state.add(unit))
-      expanded = state.rows.last().key
+      showRow(state.rows.last().key)
     }, Modifier.fillMaxWidth(), enabled = !saving, kind = V3ButtonKind.SECONDARY, icon = Icons.Outlined.Add)
     failure?.let { V3Message(V3Tone.ERROR, it, Modifier.padding(top = 12.dp).v3Shake(shake)) }
     Spacer(Modifier.height(16.dp))
@@ -182,7 +199,7 @@ fun StockReceiptScreen(
         V3ListRow(StrStock.duplicateRow, icon = Icons.Outlined.ContentCopy, chevron = false, onClick = {
           closer.close {
             change(state.duplicate(key))
-            expanded = state.seq - 1
+            showRow(state.seq - 1)
           }
         })
         if (state.rows.size > 1) {

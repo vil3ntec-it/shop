@@ -216,14 +216,20 @@ class CoreFlowsE2EIosTest {
         e.waitFor(Find.dropdown(StrProducts.unit, "عدد"), "عدد")
         e.type(StrProducts.purchasePrice, "60")
         e.shot("05b-new-product")
-        e.tap(Find.button(StrKit.save) and isEnabled(), StrKit.save)
-        e.until("کالای «$newProduct» در دفتر", 20_000) { store.data.value.products.any { it.name == newProduct } }
+        val secondProduct = "برسِ آیفون"
+        e.tap(Find.button(StrProducts.addRow), StrProducts.addRow)
+        e.type(StrProducts.name, secondProduct)
+        e.type(StrProducts.salePrice, "45")
+        e.tap(Find.button(StrProducts.saveAll) and isEnabled(), StrProducts.saveAll)
+        e.until("هر دو کالا در دفتر", 20_000) {
+          store.data.value.products.map { it.name }.containsAll(listOf(newProduct, secondProduct))
+        }
         val p = store.data.value.products.first { it.name == newProduct }
         assertEquals(85.0, p.salePrice, "قیمتِ فروش")
         assertEquals("شوینده", p.category, "دسته")
         e.shot("05c-saved")
-        e.until("کالای «$newProduct» روی سرور (sync_rows)", 90_000) {
-          env.serverRows("products").any { it["name"]?.jsonPrimitive?.content == newProduct }
+        e.until("هر دو کالا روی سرور (sync_rows)", 90_000) {
+          env.serverRows("products").map { it["name"]?.jsonPrimitive?.content }.containsAll(listOf(newProduct, secondProduct))
         }
       }
 

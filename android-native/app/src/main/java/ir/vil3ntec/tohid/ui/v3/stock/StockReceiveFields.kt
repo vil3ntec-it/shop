@@ -13,7 +13,6 @@ import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,16 +26,13 @@ import ir.vil3ntec.tohid.formatDate
 import ir.vil3ntec.tohid.Jalali
 import ir.vil3ntec.tohid.money
 import ir.vil3ntec.tohid.qty
-import ir.vil3ntec.tohid.ui.theme.PhoneV3
 import ir.vil3ntec.tohid.ui.v3.V3Card
-import ir.vil3ntec.tohid.ui.v3.V3Chip
-import ir.vil3ntec.tohid.ui.v3.V3ChipRow
 import ir.vil3ntec.tohid.ui.v3.V3FieldKind
 import ir.vil3ntec.tohid.ui.v3.V3ListRow
 import ir.vil3ntec.tohid.ui.v3.V3Segmented
 import ir.vil3ntec.tohid.ui.v3.V3TextField
-import ir.vil3ntec.tohid.ui.v3.V3Type
 import ir.vil3ntec.tohid.ui.v3.V3Collapse
+import ir.vil3ntec.tohid.ui.v3.products.ChoiceDropdown
 
 @Composable
 internal fun StockReceiveFields(
@@ -83,10 +79,7 @@ internal fun StockReceiveFields(
       DateText(form.made, { onForm(form.copy(made = it)) }, StrStock.made, errors[EntryField.MADE])
       V3TextField(form.notes, { onForm(form.copy(notes = it)) }, StrStock.notes, Modifier.fillMaxWidth(), singleLine = false)
       if (data.productUnits.isNotEmpty()) {
-        Text(StrStock.unitField, style = V3Type.subhead, color = PhoneV3.colors.inkMuted)
-        V3ChipRow(contentPadding = PaddingValues(0.dp)) {
-          data.productUnits.forEach { u -> V3Chip(u, selected = form.unit == u, onClick = { onForm(form.copy(unit = u)) }) }
-        }
+        ChoiceDropdown(StrStock.unitField, form.unit, data.productUnits, { onForm(form.copy(unit = it)) }, Modifier.fillMaxWidth())
       }
     }
   }
