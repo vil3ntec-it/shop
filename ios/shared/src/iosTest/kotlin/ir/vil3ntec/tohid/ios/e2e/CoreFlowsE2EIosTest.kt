@@ -236,9 +236,9 @@ class CoreFlowsE2EIosTest {
       e.step("06-whats-new", "«تازه‌ها»", needs = listOf("02-login")) {
         val sections = WhatsNew.bundled.sections
         assertTrue(sections.isNotEmpty(), "«تازه‌ها» ِ همراهِ برنامه خالی است")
-        e.toTab(NavCatalog.MORE)
+        e.toTab(NavCatalog.ACCOUNT)
         e.waitFor(Find.button(StrSettings.whatsNew), StrSettings.whatsNew)
-        e.shot("06a-more")
+        e.shot("06a-account")
         e.tap(Find.button(StrSettings.whatsNew), StrSettings.whatsNew)
         val first = sections.first().titleIn(I18n.source().code)
         e.waitFor(Find.text(first, substring = true), first)
