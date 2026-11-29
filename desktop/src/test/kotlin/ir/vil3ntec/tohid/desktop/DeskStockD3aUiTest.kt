@@ -62,8 +62,8 @@ class DeskStockD3aUiTest {
 
   private fun actions() = StockListActions(
     open = { calls += "open:$it" }, entry = { calls += "entry:$it" }, adjust = { calls += "adjust:$it" }, scan = { calls += "scan" },
-    count = { calls += "count" }, import = { calls += "import" }, bulk = { calls += "bulk" }, newProduct = { calls += "new" },
-    saveEntry = { null }, extras = listOf(V3MenuItem(Icons.Outlined.Place, "محل‌های آزمون") { calls += "extra" }),
+    count = { calls += "count" }, newProduct = { calls += "new" },
+    extras = listOf(V3MenuItem(Icons.Outlined.Place, "محل‌های آزمون") { calls += "extra" }),
   )
 
   private fun itemActions() = StockItemActions(
@@ -110,12 +110,13 @@ class DeskStockD3aUiTest {
   @Test fun `هر کارِ پیشینِ انبار دیده و زده می‌شود و کارت‌ها همان فیلترند`() {
     val d = StockDemo.full()
     open(d)
-    tap(clickLabel(StrStock.entryAction)); tap(clickLabel(StrStock.menuCount)); tap(clickLabel(StrStock.menuBulk)); tap(clickLabel(ir.vil3ntec.tohid.core.i18n.StrKit.scanBarcode))
-    assertEquals(listOf("entry:null", "count", "bulk", "scan"), calls)
-    //  «…» ⇐ ورود از فایل و کارهای افزوده
-    tap(clickLabel(StrDeskWork.moreActions)); menu(StrStock.menuImport)
+    tap(clickLabel(StrStock.entryAction))
+    tap(clickLabel(StrStock.menuCount))
+    tap(clickLabel(ir.vil3ntec.tohid.core.i18n.StrKit.scanBarcode))
+    assertEquals(listOf("entry:null", "count", "scan"), calls)
+    assertTrue(nodes(clickLabel(StrStock.menuBulk)).isEmpty())
     tap(clickLabel(StrDeskWork.moreActions)); menu("محل‌های آزمون")
-    assertEquals(listOf("import", "extra"), calls.drop(4))
+    assertEquals(listOf("extra"), calls.drop(3))
     //  کارتِ «کم‌موجود» ⇐ فیلترِ «کم»؛ شمارِ ردیف‌ها همان شمارِ مدل
     val o = StockListModel.overview(d, todayIso())
     tap(clickPrefix(StrDeskWork.lowStock + ": "))

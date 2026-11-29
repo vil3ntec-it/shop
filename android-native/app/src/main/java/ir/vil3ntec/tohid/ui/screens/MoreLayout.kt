@@ -1,6 +1,8 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SystemUpdate
+import ir.vil3ntec.tohid.core.i18n.Str
 import ir.vil3ntec.tohid.core.i18n.StrAppData
 import ir.vil3ntec.tohid.core.nav.Access
 import ir.vil3ntec.tohid.core.nav.Need
@@ -13,19 +15,16 @@ import ir.vil3ntec.tohid.ui.v3.settings.SettingsPaths
  *
  *  هر ورودیِ `Place.MORE`ِ هر ماژول این‌جا یک ردیف است، زیرِ گروهِ `MoreGroup`ِ خودش
  *  و با مسیرِ **دقیقِ** همان صفحه؛ ماژولِ تازه بی دست زدن به این فایل این‌جا
- *  می‌آید. «نسخه و به‌روزرسانی» ته گروهِ اشتراک، و «تنظیمات» **آخرین** گروه —
- *  ردیف‌هایش صفحهٔ همان گروهِ تنظیمات را باز می‌کنند (`settings/security`، …).
+ *  می‌آید. «نسخه و به‌روزرسانی» در گروهِ اشتراک است و «تنظیمات» از گروهِ دکان باز می‌شود.
  *  دسترسیِ نقش‌ها همان است (`MoreLayoutTest`): سابقه، کارمندان و تنظیمات فقط برای
  *  مدیر؛ سفارش، ویترین، گفت‌وگو و میزِ تحویل فقط وقتی سرور روشن گفته.
  */
 object MoreLayout {
-  /** `route` مسیرِ دقیقِ صفحه است؛ `settingsGroup` یعنی «صفحهٔ این گروهِ تنظیمات» */
   data class Item(
     val id: String,
     val label: String,
     val route: String,
     val value: String? = null,
-    val settingsGroup: String? = null,
     val icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     val hue: ir.vil3ntec.tohid.ui.v3.V3Hue? = null,
     val available: Boolean = true,
@@ -33,7 +32,6 @@ object MoreLayout {
 
   data class Group(val title: String, val items: List<Item>)
 
-  const val SETTINGS = "تنظیمات"  // داده: کلیدِ گروهِ تنظیمات (`SettingsLayout.groupLabel` نوشتهٔ هر زبان را می‌دهد)
   /** «نسخه و به‌روزرسانی» — برای همه (کارمند هم)، مستقیم روی کنترل‌های به‌روزرسانی */
   const val APP = SettingsPaths.UPDATES
 
@@ -83,15 +81,20 @@ object MoreLayout {
         Item(e.id, e.label(), e.route, badges[e.id] ?: e.badge?.invoke(),
           icon = e.icon, hue = V3Modules.hueOf(e), available = available)
       }
-      Group(g.title.text, if (g == MoreGroup.ACCOUNT) items + appItem(version) else items)
+      val rows = when {
+        g == MoreGroup.ACCOUNT -> items + appItem(version)
+        g == MoreGroup.SHOP && canManage -> items + settingsItem()
+        else -> items
+      }
+      Group(g.title.text, rows)
     }
     val withApp = if (fromModules.any { it.items.any { i -> i.route == APP } }) fromModules
     else fromModules + Group(MoreGroup.ACCOUNT.title.text, listOf(appItem(version)))
-    //  همان دسته‌های صفحهٔ اولِ تنظیمات (نسخهٔ دوم، ۱۴۰۵/۰۸/۱۱)؛ «دستگاه‌ها» خودش در گروهِ «دکان» ِ همین صفحه هست و تکرار نمی‌شود
-    return if (!canManage) withApp else withApp + Group(SETTINGS, SettingsLayout.GROUPS.filterNot { it.title in SettingsLayout.GROUP_LINKS }.map {
-      Item("settings:" + it.title, SettingsLayout.groupLabel(it.title), SettingsPaths.group(it.title), settingsGroup = it.title, icon = settingsIcon(it.title), hue = settingsHue(it.title))
-    })
+    return withApp
   }
+
+  internal fun settingsItem() =
+    Item("settings", Str.settings, SettingsPaths.ROOT, icon = androidx.compose.material.icons.Icons.Outlined.Settings)
 
   /** رنگِ کاشیِ «نسخه و به‌روزرسانی» — یک‌جا، تا منوی کامپیوتر (`DeskHues`) هم همین را بخواند */
   val APP_HUE: ir.vil3ntec.tohid.ui.v3.V3Hue = ir.vil3ntec.tohid.ui.v3.V3Hue.BLUE

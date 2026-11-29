@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Close
@@ -36,7 +35,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.core.i18n.StrKit
-import ir.vil3ntec.tohid.core.i18n.StrReach
 import ir.vil3ntec.tohid.core.i18n.StrProducts
 import ir.vil3ntec.tohid.core.i18n.StrVisualSearch
 import ir.vil3ntec.tohid.core.product.VisualSearch
@@ -75,8 +73,6 @@ internal class ProductsListNav(
   val scan: () -> Unit,
   /** برگهٔ دستهٔ گروهی؛ پس از تغییر `onDone` (انتخاب پاک می‌شود) */
   val bulkCategory: (ids: Set<String>, onDone: () -> Unit) -> Unit,
-  /** «ثبتِ چند کالا با هم» (فرمِ چندردیفی، «…» ِ سربرگ) — `new` فرمِ سادهٔ یک‌کالایی است */
-  val newMany: () -> Unit = {},
 )
 
 /** اندازه‌ها و نشانِ آزمونِ فهرستِ کالاها (۱۴۰۵/۰۸/۲۴) */
@@ -103,6 +99,7 @@ internal fun ProductsListScreen(
   nav: ProductsListNav,
   /** `products?view=grid|list` — وگرنه ترجیحِ همین دستگاه */
   initialLayout: Layout? = null,
+  catalogActions: List<V3MenuItem> = emptyList(),
   /** حالتِ انتخابِ آغازین (عکس‌های صفحه) */
   initialSelection: Set<String> = emptySet(),
 ) {
@@ -140,8 +137,7 @@ internal fun ProductsListScreen(
       if (layout == Layout.LIST) V3Action(Icons.Outlined.GridView, StrProducts.viewGrid) { layout = Layout.GRID; saveLayout(context, Layout.GRID) }
       else V3Action(Icons.Outlined.ViewAgenda, StrProducts.viewList) { layout = Layout.LIST; saveLayout(context, Layout.LIST) },
     ),
-    overflow = if (selecting) emptyList() else listOfNotNull(
-      V3MenuItem(Icons.AutoMirrored.Outlined.PlaylistAdd, StrReach.bulkProducts, onClick = nav.newMany),
+    overflow = if (selecting) emptyList() else catalogActions + listOfNotNull(
       visual?.let { v -> V3MenuItem(Icons.Outlined.PhotoCamera, StrVisualSearch.button) { v.start() } },
     ),
     //  جست‌وجو (اسکن و صدا درونِ کادر) از دکمهٔ نوار؛ فیلتر و مرتب‌سازی زیرِ عنوان؛ نما در سربرگ؛ «کالای تازه» تنها دکمهٔ شناور

@@ -14,9 +14,6 @@ enum class StockExtra(val route: String) {
   LABELS(StockPaths.LABELS),
   /** دفترِ موجودی — فقط با موتورِ تازهٔ موجودی و بها (`StockLedger.isOn`) */
   BOOK(StockPaths.BOOK),
-  BULK_PRODUCTS(StockPaths.BULK_PRODUCTS),
-  /** کارِ صاحب/مدیر */
-  IMAGES(StockPaths.IMAGES),
   /** IMG-PRO-17 — فقط با بانکِ تصاویرِ روشن (`shop.image_bank`) و نقشِ غیرِ شاگرد (`ImageChangesGate`) */
   IMAGE_CHANGES(StockPaths.IMAGE_CHANGES),
   /** ۴-۲۳ (۱) — استودیوی عکس: همان دروازهٔ بانکِ روشن و غیرِ شاگرد؛ پرچمِ `shop.image_studio` را صفحه از سرور می‌پرسد */
@@ -48,8 +45,6 @@ object StockExtras {
     if (!f.staff && ((f.places && !f.stockOn) || f.repack)) add(StockExtra.PLACES)
     if (f.labelTools) add(StockExtra.LABELS)
     if (f.stockOn) add(StockExtra.BOOK)
-    add(StockExtra.BULK_PRODUCTS)
-    if (!f.staff) add(StockExtra.IMAGES)
     if (f.imageChanges && !f.staff) add(StockExtra.IMAGE_CHANGES)
     if (f.imageChanges && !f.staff) add(StockExtra.IMAGE_STUDIO)
     if (f.transfers) add(StockExtra.TRANSFERS)

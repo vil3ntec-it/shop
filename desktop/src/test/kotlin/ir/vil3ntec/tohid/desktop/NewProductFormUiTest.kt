@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performSemanticsAction
@@ -42,6 +43,7 @@ import ir.vil3ntec.tohid.ui.theme.TohidTheme
 import ir.vil3ntec.tohid.ui.v3.LocalV3Toasts
 import ir.vil3ntec.tohid.ui.v3.products.NewProductsScreen
 import ir.vil3ntec.tohid.ui.v3.products.ProductFormNav
+import ir.vil3ntec.tohid.ui.v3.products.QuickProductSpec
 import ir.vil3ntec.tohid.ui.v3.rememberV3Toasts
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -116,6 +118,11 @@ class NewProductFormUiTest {
     rule.waitForIdle()
   }
 
+  private fun openMore() {
+    rule.onNode(hasTestTag(QuickProductSpec.MORE_TAG)).performSemanticsAction(SemanticsActions.OnClick)
+    rule.waitForIdle()
+  }
+
   private val dropdown = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList)
 
   private fun open(label: String) {
@@ -130,6 +137,7 @@ class NewProductFormUiTest {
 
   private fun fill(name: String, buy: String = "2400", sell: String = "2650", category: String = "روغن", unit: String = "کارتن") {
     type(StrProducts.name, name)
+    openMore()
     open(StrProducts.category); click(category)
     open(StrProducts.unit); click(unit)
     type(StrProducts.purchasePrice, buy)
@@ -144,15 +152,16 @@ class NewProductFormUiTest {
     assertEquals(0, count(StrProducts.minStock))
     assertEquals(0, count(StrPriceCheck.wholesale))
     assertEquals(0, count(StrProducts.wholesaleHelper))
-    //  کادرهایی که می‌ماند: نام، دو قیمت، کد/بارکد، و «اختیاری» (موجودی و دو تاریخ)
+    openMore()
+    //  نام، دو قیمت، کد/بارکد، موجودی و دو تاریخ
     for (label in listOf(StrProducts.name, StrProducts.purchasePrice, StrProducts.salePrice, StrNewProduct.code, StrNewProduct.stock, StrStock.made, StrStock.expiry)) {
       assertEquals(label, 1, rule.onAllNodes(hasSetTextAction() and hasContentDescription(label)).fetchSemanticsNodes().size)
     }
-    assertTrue(count(StrNewProduct.optional) > 0)
   }
 
   @Test fun categoryAndUnitAreDropdownsAndAddNewWorksFromInsideTheList() {
     show()
+    openMore()
     shows(StrProducts.category, StrNewProduct.choose)
     open(StrProducts.category)
     //  فهرست: دسته‌های دکان و «+ دستهٔ تازه» تهِ همان
@@ -170,7 +179,7 @@ class NewProductFormUiTest {
     type(StrProducts.name, "پنیر")
     type(StrProducts.purchasePrice, "300")
     type(StrProducts.salePrice, "350")
-    click(StrProducts.saveAll)
+    click(StrKit.save)
     awaitProducts(1)
     val p = store.data.value.products.single()
     assertEquals("لبنیات" to "بوجی", p.category to p.unit)
@@ -187,7 +196,7 @@ class NewProductFormUiTest {
     assertTrue(count("1405/12/10") > 0)
     assertTrue(count(StrNewProduct.stockHelper("2", "کارتن", "4,800")) > 0)
     //  دو زدنِ پیاپی پیش از هر بازسازیِ صفحه: کارِ همان دکمه دو بار در یک قاب
-    val save = rule.onAllNodes(hasText(StrProducts.saveAll) and hasClickAction())[0].fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+    val save = rule.onAllNodes(hasText(StrKit.save) and hasClickAction())[0].fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
     rule.runOnIdle { save(); save() }
     awaitProducts(1)
     rule.waitUntil(15_000) { saved != null }
@@ -211,7 +220,7 @@ class NewProductFormUiTest {
     type(StrNewProduct.stock, "5")
     type(StrStock.made, "14051220")
     type(StrStock.expiry, "14051210")
-    click(StrProducts.saveAll)
+    click(StrKit.save)
     assertTrue(count(StrGoods.madeAfterExpiry) > 0)
     //  تاریخ بی موجودی هم درجا: «تاریخ روی همین موجودی می‌نشیند»
     field(StrNewProduct.stock).performTextClearance()
@@ -219,6 +228,19 @@ class NewProductFormUiTest {
     assertTrue(count(StrNewProduct.stockForDates) > 0)
     rule.waitForIdle()
     assertTrue(store.data.value.products.isEmpty())
+  }
+
+  @Test fun twoRowsUseTheSameRequiredFieldsAsOne() {
+    show()
+    type(StrProducts.name, "چای")
+    type(StrProducts.salePrice, "85")
+    click(StrProducts.addRow)
+    type(StrProducts.name, "قند")
+    type(StrProducts.salePrice, "90")
+    click(StrProducts.saveAll)
+    awaitProducts(2)
+    assertTrue(store.data.value.warehouseEntries.isEmpty())
+    assertEquals(setOf("چای", "قند"), store.data.value.products.map { it.name }.toSet())
   }
 
   @Test fun batchRowsAndAddFromTextStillWork() {

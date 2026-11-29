@@ -64,7 +64,6 @@ import ir.vil3ntec.tohid.todayIso
 import ir.vil3ntec.tohid.ui.v3.V3DataRow
 import ir.vil3ntec.tohid.ui.v3.V3DataRowSpec
 import ir.vil3ntec.tohid.ui.v3.V3RowMeta
-import ir.vil3ntec.tohid.ui.v3.V3PillAction
 import ir.vil3ntec.tohid.ui.v3.V3MenuItem
 import ir.vil3ntec.tohid.ui.v3.V3Scaffold
 import ir.vil3ntec.tohid.ui.v3.V3Section
@@ -182,7 +181,6 @@ internal fun SupplierLedgerScreen(id: String, d: ShopData, actions: SupplierLedg
         if (activity.isEmpty()) item(key = "empty-activity") {
           V3Section(null) {
             Text(StrPurchases.emptyTitle, style = V3Type.subhead, color = PhoneV3.colors.inkMuted, modifier = Modifier.padding(12.dp))
-            V3PillAction(StrPurchases.newPurchase, actions.onNewPurchase)
           }
         }
         items(activity, key = { it.key }) { entry ->

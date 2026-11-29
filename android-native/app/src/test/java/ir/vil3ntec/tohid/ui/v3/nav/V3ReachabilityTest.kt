@@ -48,7 +48,7 @@ class V3ReachabilityTest {
     Feature("INV-06/07/08 انبارگردانیِ تازه (کلاسِ A، پیش‌فرض روشن)", "stock/count/tools", s("StockCountToolsWired")),
     Feature("دفترِ موجودی (موتورِ تازهٔ موجودی و بها)", "stock/book", s("StockBookScreen"), s("StockStrip")),
     Feature("PRD-23/HW-04 برگهٔ برچسب و بارکدِ داخلی", "stock/labels", s("LabelSheetWired")),
-    Feature("ثبتِ چند کالا با هم", "stock/bulk-products", s("BulkProductSheet")),
+    Feature("ثبتِ یک یا چند کالا", "products/new", "ir.vil3ntec.tohid.ui.v3.products.NewProductsScreen"),
     Feature("ورودِ گروهیِ عکس‌ها", "stock/images", s("ImageBulkImportSheet")),
     Feature("PRD-20 ورود از xlsx/CSV با پیش‌نمایشِ کامل", "stock/import", s("ProductImportDialog")),
     Feature("PRD-20 سابقهٔ ورود از فایل", "stock/import/history", s("ProductImportHistoryDialog")),

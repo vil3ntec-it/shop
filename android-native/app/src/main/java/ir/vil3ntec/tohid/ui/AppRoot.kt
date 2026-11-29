@@ -494,7 +494,7 @@ private fun AppRootActive(
         nav.open(
           when (t) {
             ir.vil3ntec.tohid.core.hw.ScanTarget.COUNT -> StockPaths.COUNT
-            ir.vil3ntec.tohid.core.hw.ScanTarget.RECEIVE -> StockPaths.ENTRY_BULK
+            ir.vil3ntec.tohid.core.hw.ScanTarget.RECEIVE -> StockPaths.entry()
             ir.vil3ntec.tohid.core.hw.ScanTarget.SALE -> ir.vil3ntec.tohid.ui.v3.sales.SalesPaths.SALE
           },
         )

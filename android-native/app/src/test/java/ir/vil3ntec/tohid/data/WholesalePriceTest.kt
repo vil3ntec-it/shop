@@ -106,7 +106,7 @@ class WholesalePriceTest {
     for (same in listOf(null, 100.0)) assertFalse("$same", data(edit(same)).auditLog.any { it.notes.contains("قیمت عمده") })
   }
 
-  /** ویرایشِ گوشی و ردیف/پنلِ کامپیوتر فقط با «لیستِ قیمت در صندوق»؛ فرمِ «کالای جدید» از ۱۴۰۵/۰۸/۲۴ اصلاً کادرِ عمده ندارد */
+  /** ویرایشِ گوشی و پنلِ کامپیوتر فقط با «لیستِ قیمت در صندوق»؛ فرمِ «کالای جدید» از ۱۴۰۵/۰۸/۲۴ اصلاً کادرِ عمده ندارد */
   @Test
   fun wiring_editAndDesktopFields_onlyWithThePriceListSetting_newFormNever() {
     fun src(rel: String) = listOf("src/main/java", "../android-native/app/src/main/java", "android-native/app/src/main/java")
@@ -114,13 +114,13 @@ class WholesalePriceTest {
     val form = src("ir/vil3ntec/tohid/ui/v3/products/NewProductsScreen.kt")
     assertFalse(form.contains("PriceListPrefs"))
     assertFalse(form.contains("wholesale"))
-    assertFalse(src("ir/vil3ntec/tohid/ui/v3/products/NewProductFields.kt").contains("wholesale"))
+    assertFalse(src("ir/vil3ntec/tohid/ui/v3/products/QuickProductFields.kt").contains("wholesale"))
     val edit = src("ir/vil3ntec/tohid/ui/v3/products/EditProductScreen.kt")
     assertTrue(edit.contains("PriceListPrefs.on(context)"))
     assertTrue(edit.contains("wholesale = wholesaleOn"))
     val desk = src("ir/vil3ntec/tohid/ui/screens/DeskProducts.kt")
-    assertEquals(2, Regex(Regex.escape("remember { ir.vil3ntec.tohid.ui.components.pos.PriceListPrefs.on(context) }")).findAll(desk).count())
-    assertEquals(2, Regex(Regex.escape("wholesalePrice = if (wholesaleOn) deskWholesale(wholesale) else null,")).findAll(desk).count())
+    assertEquals(1, Regex(Regex.escape("remember { ir.vil3ntec.tohid.ui.components.pos.PriceListPrefs.on(context) }")).findAll(desk).count())
+    assertEquals(1, Regex(Regex.escape("wholesalePrice = if (wholesaleOn) deskWholesale(wholesale) else null,")).findAll(desk).count())
   }
 
   @Test

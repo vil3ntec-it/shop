@@ -121,6 +121,8 @@ fun DeskPurchasingScreen(
   snackbar: SnackbarHostState,
   onNewPurchase: ((String?) -> Unit)? = null,
   onSupplierLedger: ((String) -> Unit)? = null,
+  onNewSupplier: (() -> Unit)? = null,
+  onPaySupplier: ((String) -> Unit)? = null,
   onConfirmDelivery: ((String) -> Unit)? = null,
 ) {
   val scope = rememberCoroutineScope()
@@ -180,7 +182,7 @@ fun DeskPurchasingScreen(
     ) {
       DeskSegmented(listOf(0 to StrPurchasePages.purchaseInvoices, 1 to StrPurchasePages.suppliers), tab, { tab = it })
     }
-    if (tab == 0) PurchaseInvoices(d, ::toast, onConfirmDelivery) else Suppliers(store, d, ::toast, onSupplierLedger)
+    if (tab == 0) PurchaseInvoices(d, ::toast, onConfirmDelivery) else Suppliers(store, d, ::toast, onSupplierLedger, onNewSupplier, onPaySupplier)
   }
 }
 
@@ -580,7 +582,14 @@ private fun NewPurchaseInvoice(
  *  تأمین‌کنندهٔ برگزیده در کنار: بدهیِ ما، چهار عددِ آرام، F7 پرداخت (و «برگشت» با دفترِ موجودی)، چاپ و اکسل.
  */
 @Composable
-private fun ColumnScope.Suppliers(store: ShopStore, d: ShopData, toast: (String) -> Unit, onSupplierLedger: ((String) -> Unit)?) {
+private fun ColumnScope.Suppliers(
+  store: ShopStore,
+  d: ShopData,
+  toast: (String) -> Unit,
+  onSupplierLedger: ((String) -> Unit)?,
+  onNewSupplier: (() -> Unit)?,
+  onPaySupplier: ((String) -> Unit)?,
+) {
   val scope = rememberCoroutineScope()
   var openId by remember { mutableStateOf<String?>(null) }
   val today = ir.vil3ntec.tohid.todayIso()
@@ -594,19 +603,23 @@ private fun ColumnScope.Suppliers(store: ShopStore, d: ShopData, toast: (String)
     val listW = (maxWidth * 0.34f).coerceIn(320.dp, 420.dp)
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
       Column(Modifier.width(listW).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
-        var name by remember { mutableStateOf("") }
-        var phone by remember { mutableStateOf("") }
-        fun add() {
-          if (name.isBlank()) return
-          when (val r = LedgerEngine.addSupplier(d, LedgerEngine.SupplierDraft(name = name, phone = phone), System.currentTimeMillis(), ::newId)) {
-            is LedgerEngine.Result.Failed -> toast(r.message)
-            is LedgerEngine.Result.Ok -> { scope.launch { store.save(d, r.data) }; name = ""; phone = "" }
+        if (onNewSupplier != null) {
+          DeskButton(StrMoney.newSupplier, onNewSupplier, kind = DeskButtonKind.PRIMARY)
+        } else {
+          var name by remember { mutableStateOf("") }
+          var phone by remember { mutableStateOf("") }
+          fun add() {
+            if (name.isBlank()) return
+            when (val r = LedgerEngine.addSupplier(d, LedgerEngine.SupplierDraft(name = name, phone = phone), System.currentTimeMillis(), ::newId)) {
+              is LedgerEngine.Result.Failed -> toast(r.message)
+              is LedgerEngine.Result.Ok -> { scope.launch { store.save(d, r.data) }; name = ""; phone = "" }
+            }
           }
-        }
-        DeskTextField(name, { name = it }, StrPurchasePages.newSupplierName, Modifier.fillMaxWidth(), onEnter = ::add)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
-          DeskTextField(phone, { phone = it }, StrCustomerPages.phone, Modifier.weight(1f), onEnter = ::add)
-          DeskButton(StrCustomerPages.addKey, ::add, kind = DeskButtonKind.PRIMARY, enabled = name.isNotBlank())
+          DeskTextField(name, { name = it }, StrPurchasePages.newSupplierName, Modifier.fillMaxWidth(), onEnter = ::add)
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
+            DeskTextField(phone, { phone = it }, StrCustomerPages.phone, Modifier.weight(1f), onEnter = ::add)
+            DeskButton(StrCustomerPages.addKey, ::add, kind = DeskButtonKind.PRIMARY, enabled = name.isNotBlank())
+          }
         }
         if (all.isEmpty()) Box(Modifier.fillMaxWidth().weight(1f).deskCard(c), contentAlignment = Alignment.Center) {
           ir.vil3ntec.tohid.ui.v3.V3EmptyState(Icons.Outlined.Storefront, StrPurchasePages.noBuyOrPay)
@@ -630,7 +643,11 @@ private fun ColumnScope.Suppliers(store: ShopStore, d: ShopData, toast: (String)
       Box(Modifier.weight(1f).fillMaxHeight()) {
         if (open == null) DeskPaneHint(Icons.Outlined.Storefront, StrDeskData.pickSupplier, Modifier.fillMaxSize())
         else key(open.supplier.id) {
-          SupplierFile(store, d, open, today, toast, onSupplierLedger?.let { go -> { go(open.supplier.id) } }) { openId = null }
+          SupplierFile(
+            store, d, open, today, toast,
+            onSupplierLedger?.let { go -> { go(open.supplier.id) } },
+            onPaySupplier?.let { go -> { go(open.supplier.id) } },
+          ) { openId = null }
         }
       }
     }
@@ -641,12 +658,13 @@ private fun ColumnScope.Suppliers(store: ShopStore, d: ShopData, toast: (String)
 @Composable
 private fun SupplierFile(
   store: ShopStore, d: ShopData, open: PurchaseBook.SupplierSummary, today: String,
-  toast: (String) -> Unit, onSupplierLedger: (() -> Unit)?, onClose: () -> Unit,
+  toast: (String) -> Unit, onSupplierLedger: (() -> Unit)?, onPaySupplier: (() -> Unit)?, onClose: () -> Unit,
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val c = Desk.colors
   var paying by remember { mutableStateOf(false) }
+  val openPay = onPaySupplier ?: { paying = true }
   var returning by remember { mutableStateOf(false) }
   var amount by remember { mutableStateOf("") }
   val stockOn = remember(d.auditLog, ir.vil3ntec.tohid.data.StockLedger.serverFlag) { ir.vil3ntec.tohid.data.StockLedger.isOn(d) }
@@ -660,7 +678,7 @@ private fun SupplierFile(
     Modifier.fillMaxSize().deskCard(c).onPreviewKeyEvent { e ->
       if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
       when {
-        e.key == Key.F7 -> { paying = true; true }
+        e.key == Key.F7 -> { openPay(); true }
         e.key == Key.Escape && !paying && !returning -> { onClose(); true }
         else -> false
       }
@@ -698,7 +716,7 @@ private fun SupplierFile(
           DeskButton(StrReports.excel, { val sh = sheet(); Platform.saveFile("${sh.name}.xlsx", Xlsx.of(sh))?.let { toast(StrSale.savedTo(it)) } }, icon = Icons.Outlined.TableChart)
         },
       ) {
-        DeskButton(StrPurchasePages.paySupplierKey, { paying = true }, kind = DeskButtonKind.PRIMARY)
+        DeskButton(StrPurchasePages.paySupplierKey, openPay, kind = DeskButtonKind.PRIMARY)
         if (onSupplierLedger != null) {
           DeskButton(ir.vil3ntec.tohid.core.i18n.StrPurchaseWorkflow.statement, onSupplierLedger)
         }

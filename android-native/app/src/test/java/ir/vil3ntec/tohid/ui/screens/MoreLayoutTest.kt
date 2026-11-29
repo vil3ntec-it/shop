@@ -7,7 +7,7 @@ import org.junit.Test
 
 /**
  *  «بیشتر»ِ گوشی (نسخهٔ ۳، بندِ F): هیچ بخشی بی‌راه نمی‌ماند، دسترسیِ نقش‌ها همان
- *  است که بود، و «تنظیمات» آخرین گروه است.
+ *  است که بود، و تنظیمات یک راه ورود دارد.
  */
 class MoreLayoutTest {
 
@@ -44,17 +44,12 @@ class MoreLayoutTest {
   }
 
   @Test
-  fun `«تنظیمات» گروهِ آخر است و هر گروهِ تنظیمات یک ردیف`() {
+  fun `«تنظیمات» فقط از یک ردیف به صفحهٔ اصلی می‌رسد`() {
     val all = MoreLayout.groups(canManage = true, ordersOn = false, newOrders = 0, chatOn = false, version = "1")
-    val last = all.last()
-    assertEquals(MoreLayout.SETTINGS, last.title)
-    //  همان دسته‌های صفحهٔ اولِ تنظیمات؛ «دستگاه‌ها» خودش در گروهِ «دکان» ِ همین صفحه هست و تکرار نمی‌شود
-    assertEquals(SettingsLayout.GROUPS.map { it.title } - SettingsLayout.DEVICES, last.items.map { it.settingsGroup })
-    assertEquals(1, all.flatMap { it.items }.count { it.route == "devices" })
-    //  هر ردیف صفحهٔ همان دسته را باز می‌کند («دکان و امنیت» ⇐ `settings/shop`)، نه ریشه را؛ نام به زبانِ صفحه
-    assertTrue(last.items.all { it.route == ir.vil3ntec.tohid.ui.v3.settings.SettingsPaths.group(it.settingsGroup!!) })
-    assertTrue(last.items.all { it.label == SettingsLayout.groupLabel(it.settingsGroup!!) })
-    assertEquals("settings/shop", last.items.first { it.settingsGroup == SettingsLayout.SHOP }.route)
+    val items = all.flatMap { it.items }
+    assertEquals(ir.vil3ntec.tohid.core.i18n.Str.settings, items.single { it.route == "settings" }.label)
+    assertFalse(items.any { it.route.startsWith("settings/") && it.route != MoreLayout.APP })
+    assertEquals(1, items.count { it.route == "devices" })
   }
 
   @Test
@@ -62,7 +57,6 @@ class MoreLayoutTest {
     val staff = MoreLayout.groups(canManage = false, ordersOn = true, newOrders = 0, chatOn = true, version = "1")
     val r = routes(staff)
     assertFalse("audit" in r); assertFalse("team" in r); assertFalse("settings" in r)
-    assertFalse(staff.any { it.title == MoreLayout.SETTINGS })
     //  «اشتراکِ من» (پیش‌تر `myplan`، حالا نامِ قدیمیِ `subscription`)
     assertTrue("support" in r && "subscription" in r)
   }
