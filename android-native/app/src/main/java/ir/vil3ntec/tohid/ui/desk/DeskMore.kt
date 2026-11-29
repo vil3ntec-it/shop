@@ -40,6 +40,7 @@ import ir.vil3ntec.tohid.core.i18n.StrDesk
 import ir.vil3ntec.tohid.core.i18n.StrDeskOff
 import ir.vil3ntec.tohid.core.i18n.StrNav
 import ir.vil3ntec.tohid.core.i18n.StrShell
+import ir.vil3ntec.tohid.core.nav.MoreGroup
 import ir.vil3ntec.tohid.core.nav.Place
 import ir.vil3ntec.tohid.data.ShopData
 import ir.vil3ntec.tohid.plain
@@ -48,7 +49,6 @@ import ir.vil3ntec.tohid.ui.screens.DeskMenu
 import ir.vil3ntec.tohid.ui.screens.DeskOff
 import ir.vil3ntec.tohid.ui.screens.DeskOffSheet
 import ir.vil3ntec.tohid.ui.screens.MoreLayout
-import ir.vil3ntec.tohid.ui.screens.SettingsLayout
 import ir.vil3ntec.tohid.ui.screens.StorefrontGate
 import ir.vil3ntec.tohid.ui.v3.nav.ModuleFlags
 import ir.vil3ntec.tohid.ui.v3.nav.V3Modules
@@ -56,9 +56,8 @@ import ir.vil3ntec.tohid.ui.v3.nav.V3Modules
 /**
  *  «همهٔ بخش‌ها» ِ کامپیوتر (`more` با `LocalDeskLayout`، e-desk-d1) — جای فهرستِ کشیدهٔ گوشی‌گونه: شبکهٔ کارت‌های بخش (۳ تا
  *  ۴ ستون) در همان گروه‌های منوی کناری ([DeskMenu.sidebar])، هر کارت کاشیِ رنگِ بخش، نام و یک خطِ «چه می‌کند»؛ و برای صاحب/مدیر
- *  گروهِ «تنظیمات» با همان شش دستهٔ «بیشتر» ِ گوشی (`MoreLayout`). بخشِ «خاموش» همان برگهٔ «چطور روشن می‌شود». تهِ صفحه
+ *  کارتِ تنظیمات در گروهِ دکان. بخشِ «خاموش» همان برگهٔ «چطور روشن می‌شود». تهِ صفحه
  *  «وضعیت» (نسخه و شمارِ دفتر) — همان پنلِ پیشینِ این صفحه؛ به‌روزرسانی در کارتِ «نسخه و به‌روزرسانی».
- *  «بیشتر» ِ گوشی (`PhoneMoreScreen`) دست نخورد.
  */
 @Composable
 fun DeskMoreScreen(d: ShopData, onOpen: (String) -> Unit) {
@@ -126,7 +125,7 @@ internal object DeskMoreModel {
 
   data class Section(val title: String, val cards: List<Card>)
 
-  /** همان گروه‌های منوی کناری (بی «خانه») و گروهِ «تنظیمات» ِ «بیشتر» ِ گوشی برای صاحب/مدیر */
+  /** گروه‌های منوی کناری و کارتِ تنظیمات برای صاحب و مدیر */
   fun sections(
     canManage: Boolean,
     ordersLive: Boolean,
@@ -157,14 +156,11 @@ internal object DeskMoreModel {
       })
     }
     if (!canManage) return fromMenu
-    val settings = MoreLayout.groups(
-      canManage = true, ordersOn = ordersLive, newOrders = newOrders, chatOn = chatLive, version = BuildConfig.VERSION_NAME,
-      storefrontOn = storefront, deliveryOn = delivery, flags = flags,
-    ).firstOrNull { it.title == MoreLayout.SETTINGS }
-    val cards = settings?.items.orEmpty().map { i ->
-      Card(i.id, i.label, i.settingsGroup?.let { SettingsLayout.groupLine(it) }, i.route, i.id, icon = i.icon)
+    val settings = MoreLayout.settingsItem()
+    val card = Card(settings.id, settings.label, StrDesk.settingsSub, settings.route, settings.id, icon = settings.icon)
+    return fromMenu.map { group ->
+      if (group.title == MoreGroup.SHOP.title.text) group.copy(cards = group.cards + card) else group
     }
-    return if (cards.isEmpty()) fromMenu else fromMenu + Section(Str.settings, cards)
   }
 
   /** «این بخش چه می‌کند» — همان نوشته‌های «بیشتر» ِ پیشینِ کامپیوتر، و برای چند بخشِ تازه از `StrDesk` */

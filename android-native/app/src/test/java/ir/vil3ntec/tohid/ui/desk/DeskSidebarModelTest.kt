@@ -67,8 +67,6 @@ class DeskSidebarModelTest {
       val targets = sidebar(c).filter { it.state == DeskMenu.State.LIVE }.map { V3Modules.table.canonical(it.target) }.toSet()
       for (g in phone) for (item in g.items) {
         val found = when {
-          //  شش دستهٔ تنظیمات ⇐ ردیفِ «تنظیمات» ِ پایینِ منو (صفحهٔ دوستونه، `DeskSettingsUiTest`)
-          item.settingsGroup != null -> "settings" in ids
           //  «تاریخچه» همان Ctrl+6 ِ «تاریخچهٔ فروش»
           item.id == "history" -> "sales" in ids
           else -> item.id in ids || V3Modules.table.canonical(item.route) in targets
