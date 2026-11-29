@@ -204,7 +204,7 @@ internal fun DeskStockScreen(
 
     val ready = overview
     if (data.products.isEmpty()) {
-      DeskEmpty(Icons.Outlined.Inventory2, StrStock.emptyTitle, StrStock.emptyBody, tone, action = StrStock.emptyAction, onAction = { actions.newProduct(null) })
+      DeskEmpty(Icons.Outlined.Inventory2, StrStock.emptyTitle, StrStock.emptyBody, tone, action = StrStock.emptyAction, onAction = actions.newProduct)
       return@Column
     }
 

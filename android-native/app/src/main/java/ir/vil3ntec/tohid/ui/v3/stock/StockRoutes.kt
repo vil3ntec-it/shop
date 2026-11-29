@@ -5,6 +5,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import ir.vil3ntec.tohid.core.i18n.Str
 import ir.vil3ntec.tohid.core.i18n.StrLabel
 import ir.vil3ntec.tohid.core.i18n.StrImageChanges
@@ -90,32 +91,18 @@ val StockModule = AppModule(
     V3Route("stock/{id}", RouteKind.PAGE, { Str.warehouse }, parent = StockPaths.LIST, chrome = Chrome.OWN) {
       StockHome(selected = args["id"].orEmpty())
     },
-    V3Route("stock/entry", RouteKind.SHEET, { StrStock.entryTitle }, parent = StockPaths.LIST, chrome = Chrome.OWN) {
+    V3Route("stock/entry", RouteKind.PAGE, { StrStock.entryTitle }, parent = StockPaths.LIST, chrome = Chrome.OWN) {
       val writer = rememberStockWriter()
-      StockEntrySheet(
+      val initial = remember { BulkEntryState.start(data, writer.today, args.query("product"), args.query("barcode")) }
+      StockReceiptScreen(
         data = data,
-        product = args.query("product"),
-        barcode = args.query("barcode"),
-        onSave = { draft -> writer.commit(data, WarehouseEngine.addEntry(data, draft, writer.today, writer.now, writer.newId), StrStock.entrySaved) },
-        onNewProduct = { code -> nav.replace(ProductsPaths.new(barcode = code)) },
-        onClose = { back() },
-        onBulk = { nav.replace(StockPaths.ENTRY_BULK) }.takeIf { args.query("product") == null && args.query("barcode") == null },
-      )
-    },
-    V3Route(StockPaths.ENTRY_BULK, RouteKind.PAGE, { StrStock.bulkTitle }, parent = StockPaths.LIST, chrome = Chrome.OWN) {
-      val writer = rememberStockWriter()
-      BulkEntryScreen(
-        data = data,
-        today = writer.today,
+        start = initial,
         onScan = { use -> nav.openForResult(SalesPaths.scan("stock")) { code -> code?.let(use) } },
-        onSave = { rows, date ->
-          //  همان فراخوانِ صفحهٔ پیشین: تاریخِ ردیف‌ها جای «امروز» ِ موتور
-          writer.commit(data, WarehouseEngine.addEntries(data, rows, date, writer.now, writer.newId), StrStock.rowsSaved(money(rows.size.toDouble())))
-            .also { if (it == null) back() }
-        },
+        onSave = { rows, date -> writer.receive(rows, date).also { if (it == null) back() } },
         onBack = { back() },
       )
     },
+    V3Route(StockPaths.ENTRY_BULK, RouteKind.PAGE, { StrStock.entryTitle }, parent = StockPaths.LIST, chrome = Chrome.OWN) { LandOn(StockPaths.entry()) },
     V3Route("stock/{id}/adjust", RouteKind.SHEET, { StrStock.adjustAction }, parent = "stock/{id}", chrome = Chrome.OWN) {
       val writer = rememberStockWriter()
       val id = args["id"].orEmpty()
@@ -225,9 +212,7 @@ private fun RouteScope.StockHome(selected: String?) {
     adjust = { nav.open(StockPaths.adjust(it)) },
     scan = { nav.openForResult(SalesPaths.scan("stock")) { code -> code?.let { nav.open(StockListModel.scanTarget(data, it)) } } },
     count = { nav.open(countRoute) },
-    bulk = { nav.open(StockPaths.ENTRY_BULK) },
-    newProduct = { barcode -> nav.open(ProductsPaths.new(barcode)) },
-    saveEntry = { draft -> writer.commit(data, WarehouseEngine.addEntry(data, draft, today, writer.now, writer.newId), StrStock.entrySaved) },
+    newProduct = { nav.open(ProductsPaths.new()) },
     extras = rememberStockExtras(),
     //  موتورِ تازه روشن ⇒ ارزش و وظیفه‌های بازِ «دفترِ موجودی» بالای فهرست (خاموش ⇒ هیچ)
     header = { StockStrip(data) { nav.open(StockPaths.book()) } },

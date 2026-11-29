@@ -1,152 +1,51 @@
 package ir.vil3ntec.tohid.ui.v3.stock
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.core.i18n.StrStock
 import ir.vil3ntec.tohid.data.ShopData
-import ir.vil3ntec.tohid.data.WarehouseEngine
 import ir.vil3ntec.tohid.formatDate
 import ir.vil3ntec.tohid.Jalali
 import ir.vil3ntec.tohid.money
 import ir.vil3ntec.tohid.qty
-import ir.vil3ntec.tohid.ui.screens.MotionTokens
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
-import ir.vil3ntec.tohid.ui.theme.V3Tone
-import ir.vil3ntec.tohid.ui.v3.V3Button
 import ir.vil3ntec.tohid.ui.v3.V3Card
 import ir.vil3ntec.tohid.ui.v3.V3Chip
 import ir.vil3ntec.tohid.ui.v3.V3ChipRow
 import ir.vil3ntec.tohid.ui.v3.V3FieldKind
 import ir.vil3ntec.tohid.ui.v3.V3ListRow
-import ir.vil3ntec.tohid.ui.v3.V3Message
-import ir.vil3ntec.tohid.ui.v3.V3PageSwitch
-import ir.vil3ntec.tohid.ui.v3.V3PickerRow
 import ir.vil3ntec.tohid.ui.v3.V3Segmented
-import ir.vil3ntec.tohid.ui.v3.V3SuccessCheck
 import ir.vil3ntec.tohid.ui.v3.V3TextField
 import ir.vil3ntec.tohid.ui.v3.V3Type
 import ir.vil3ntec.tohid.ui.v3.V3Collapse
-import ir.vil3ntec.tohid.ui.v3.v3Shake
-import androidx.compose.runtime.Stable
-import androidx.compose.runtime.mutableIntStateOf
-import kotlinx.coroutines.delay
-
-internal enum class EntryStep { FORM, PICK }
-
-/**
- *  حالتِ یک بارِ «ورود کالا» — بیرونِ میزبان نگه داشته می‌شود تا همان فرم هم در برگهٔ
- *  مسیرِ `stock/entry` و هم در صفحهٔ «ورود کالا» که از دکمهٔ شناورِ انبار باز می‌شود
- *  (container transform) کار کند، و «دور ریخته شود؟» نوشته‌ها را نگه دارد.
- */
-@Stable
-internal class EntryFlow(val initial: EntryForm, val unknown: String?) {
-  var form by mutableStateOf(initial)
-  var step by mutableStateOf(if (initial.productId.isEmpty() && unknown == null) EntryStep.PICK else EntryStep.FORM)
-  var showErrors by mutableStateOf(false)
-  var failure by mutableStateOf<String?>(null)
-  var saved by mutableStateOf(false)
-  /** هر ردی یک بار می‌لرزاند (`v3Shake`) */
-  var shake by mutableIntStateOf(0)
-
-  val dirty: Boolean get() = form.dirty(initial) && !saved
-  val title: String get() = if (step == EntryStep.PICK) StrStock.pickProduct else StrStock.entryTitle
-
-  /** خطای کادرها ⇐ لرزش؛ وگرنه موتور: ثبت یا دلیلِ رد (و لرزش) */
-  fun submit(data: ShopData, onSave: (WarehouseEngine.EntryDraft) -> String?) {
-    showErrors = true
-    if (form.errors(data).isNotEmpty()) { shake++; return }
-    failure = onSave(form.draft())
-    saved = failure == null
-    if (!saved) shake++
-  }
-}
 
 @Composable
-internal fun rememberEntryFlow(data: ShopData, product: String?, barcode: String?, start: EntryForm? = null, key: Any? = null): EntryFlow =
-  remember(key) {
-    val initial = start ?: EntryForm.start(data, product, barcode)
-    EntryFlow(initial, barcode?.takeIf { it.isNotBlank() && initial.productId.isEmpty() })
-  }
-
-/** پس از ثبت: تیکِ موفقیت دیده شود، بعد میزبان بسته شود */
-internal const val ENTRY_CLOSE_DELAY = MotionTokens.EMPHASIZED + 150L
-
-/** گامِ «انتخابِ کالا» */
-@Composable
-internal fun EntryPick(flow: EntryFlow, data: ShopData, onNew: () -> Unit) {
-  ProductPickerList(
-    data = data,
-    selectedId = flow.form.productId,
-    onPick = { p -> flow.form = flow.form.pick(p); flow.failure = null; flow.step = EntryStep.FORM },
-    onNew = onNew,
-  )
-}
-
-/** کادرهای فرم و پیامِ ردِ موتور — با لرزشِ کیت روی هر رد */
-@Composable
-internal fun EntryFormFields(flow: EntryFlow, data: ShopData, onNew: () -> Unit, modifier: Modifier = Modifier) {
-  Column(modifier.v3Shake(flow.shake.takeIf { it > 0 })) {
-    EntryFields(
-      data, flow.form, { flow.form = it; flow.failure = null }, if (flow.showErrors) flow.form.errors(data) else emptyMap(), flow.unknown,
-      onPick = { flow.step = EntryStep.PICK }, onNewProduct = onNew,
-    )
-    flow.failure?.let { V3Message(V3Tone.ERROR, it, Modifier.padding(top = 12.dp)) }
-  }
-}
-
-@Composable
-private fun ColumnScope.EntryFields(
+internal fun StockReceiveFields(
   data: ShopData,
   form: EntryForm,
   onForm: (EntryForm) -> Unit,
   errors: Map<EntryField, String>,
-  unknownBarcode: String?,
-  onPick: () -> Unit,
-  onNewProduct: () -> Unit,
 ) {
-  val product = data.products.find { it.id == form.productId }
-  val unit = form.unit.ifBlank { product?.unit.orEmpty() }
-  if (unknownBarcode != null && product == null) {
-    V3Message(V3Tone.INFO, StrStock.unknownBarcode(unknownBarcode), Modifier.padding(bottom = 12.dp), action = StrStock.newProduct, onAction = onNewProduct)
-  }
-  V3Card(padding = PaddingValues(0.dp)) {
-    V3PickerRow(
-      label = StrStock.productField,
-      value = product?.name,
-      placeholder = StrStock.pickProduct,
-      icon = Icons.Outlined.Inventory2,
-      error = errors[EntryField.PRODUCT],
-      onClick = onPick,
-    )
-  }
+  val unit = form.unit
   Spacer(Modifier.height(16.dp))
   V3Segmented(listOf(StrStock.modeCartons, StrStock.modeUnits), if (form.cartonMode) 0 else 1, { onForm(form.copy(cartonMode = it == 0)) })
   Spacer(Modifier.height(12.dp))

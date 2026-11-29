@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FactCheck
@@ -19,7 +18,6 @@ import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.MoveToInbox
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.SearchOff
-import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -47,7 +45,6 @@ import ir.vil3ntec.tohid.ui.v3.V3Search
 import ir.vil3ntec.tohid.ui.v3.V3Skeleton
 import ir.vil3ntec.tohid.ui.v3.rememberV3Stagger
 import ir.vil3ntec.tohid.ui.v3.v3Stagger
-import ir.vil3ntec.tohid.ui.v3.V3ContainerTransform
 import ir.vil3ntec.tohid.ui.v3.V3StaggerState
 import ir.vil3ntec.tohid.ui.v3.v3AnimateItem
 import kotlinx.coroutines.Dispatchers
@@ -61,10 +58,7 @@ class StockListActions(
   val adjust: (productId: String) -> Unit,
   val scan: () -> Unit,
   val count: () -> Unit,
-  val bulk: () -> Unit,
-  val newProduct: (String?) -> Unit,
-  /** ثبتِ ورود از صفحهٔ دکمهٔ شناور: null یعنی ثبت شد؛ وگرنه دلیلِ رد */
-  val saveEntry: (ir.vil3ntec.tohid.data.WarehouseEngine.EntryDraft) -> String?,
+  val newProduct: () -> Unit,
   /** کارهای افزوده (`StockExtras`): پسِ «…» ِ گوشی و تراشه‌های کارِ کامپیوتر */
   val extras: List<V3MenuItem> = emptyList(),
   /** بالای فهرست، زیرِ کارتِ آمار (نوارِ «دفترِ موجودی» با موتورِ تازه) */
@@ -104,15 +98,12 @@ fun StockListScreen(
   }
   val categories = remember(data) { StockListModel.usedCategories(data) }
   val empty = data.products.isEmpty()
-  //  فهرست زیرِ صفحهٔ «ورود کالا» از ترکیب بیرون می‌رود؛ جای پیمایش و پلکان همین‌جا می‌ماند
+  // جای پیمایش پس از برگشت از فرم ورود حفظ می‌شود.
   val listState = rememberLazyListState()
   val stagger = rememberV3Stagger()
-  var entryOpen by rememberSaveable { mutableStateOf(false) }
-  var entryRun by rememberSaveable { mutableIntStateOf(0) }
-
-  V3ContainerTransform(selected = if (entryOpen) FAB_KEY else null, modifier = modifier, list = {
   V3Scaffold(
     title = Str.warehouse,
+    modifier = modifier,
     onBack = onBack,
     //  اسکن آیکنِ سربرگ (و درونِ کادرِ جست‌وجو)؛ جست‌وجو از دکمهٔ نوار؛ فیلترها زیرِ عنوان؛ «ورودِ کالا» تنها دکمهٔ شناور
     actions = listOf(V3Action(Icons.Outlined.QrCodeScanner, StrKit.scanBarcode, onClick = actions.scan)),
@@ -123,16 +114,15 @@ fun StockListScreen(
     chips = if (empty) null else ({
       FilterChips(overview, filter, categories, category, onFilter = { filterKey = it.key }, onCategory = { category = it }, place = place, onPlace = { place = it })
     }),
-    //  دکمهٔ شناور با container transform به صفحهٔ «ورود کالا» باز می‌شود و به خودش برمی‌گردد
     fab = if (empty) null else ({ expanded ->
-      V3Fab(Icons.Outlined.MoveToInbox, StrStock.fabEntry, expanded, onClick = { entryRun++; entryOpen = true }, modifier = Modifier.v3Container(FAB_KEY))
+      V3Fab(Icons.Outlined.MoveToInbox, StrStock.fabEntry, expanded, onClick = { actions.entry(null) })
     }),
   ) { pad ->
     val ready = overview
     when {
       empty -> V3EmptyState(
         Icons.Outlined.Inventory2, StrStock.emptyTitle,
-        body = StrStock.emptyBody, action = StrStock.emptyAction, onAction = { actions.newProduct(null) },
+        body = StrStock.emptyBody, action = StrStock.emptyAction, onAction = actions.newProduct,
       )
       ready == null -> Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         V3Skeleton(rows = 6, modifier = Modifier.padding(top = 4.dp))
@@ -154,21 +144,7 @@ fun StockListScreen(
       )
     }
   }
-  }, detail = {
-    val flow = rememberEntryFlow(data, product = null, barcode = null, key = entryRun)
-    StockEntryPage(
-      data = data,
-      flow = flow,
-      onSave = actions.saveEntry,
-      onNewProduct = { entryOpen = false; actions.newProduct(flow.unknown) },
-      onBulk = { entryOpen = false; actions.bulk() },
-      onClose = { entryOpen = false },
-      modifier = Modifier.v3Container(FAB_KEY),
-    )
-  })
 }
-
-private const val FAB_KEY = "stock-entry-fab"
 
 /** نشانِ آزمونِ فهرستِ انبار (فقط `testTag`) */
 object StockListSpec {
@@ -249,7 +225,6 @@ private fun StockList(
       //  کامپیوتر: کارهای «…» همین‌جا دیده می‌شوند — تراشهٔ کار با آیکن، با پیمایشِ افقی اگر جا نشد
       V3ChipRow(Modifier.padding(bottom = 8.dp), contentPadding = PaddingValues(0.dp)) {
         V3Chip(StrStock.menuCount, selected = false, icon = Icons.AutoMirrored.Outlined.FactCheck, onClick = actions.count)
-        V3Chip(StrStock.menuImport, selected = false, icon = Icons.Outlined.UploadFile, onClick = actions.import)
         actions.extras.forEach { x -> V3Chip(x.label, selected = false, icon = x.icon, onClick = x.onClick) }
       }
     }

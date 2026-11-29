@@ -62,8 +62,8 @@ class DeskStockD3aUiTest {
 
   private fun actions() = StockListActions(
     open = { calls += "open:$it" }, entry = { calls += "entry:$it" }, adjust = { calls += "adjust:$it" }, scan = { calls += "scan" },
-    count = { calls += "count" }, bulk = { calls += "bulk" }, newProduct = { calls += "new" },
-    saveEntry = { null }, extras = listOf(V3MenuItem(Icons.Outlined.Place, "محل‌های آزمون") { calls += "extra" }),
+    count = { calls += "count" }, newProduct = { calls += "new" },
+    extras = listOf(V3MenuItem(Icons.Outlined.Place, "محل‌های آزمون") { calls += "extra" }),
   )
 
   private fun itemActions() = StockItemActions(

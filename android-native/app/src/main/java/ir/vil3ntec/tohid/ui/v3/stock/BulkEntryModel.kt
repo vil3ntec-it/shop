@@ -19,17 +19,27 @@ data class BulkRow(
   val unit: String = "",
   /** بارکدِ اسکن‌شده‌ای که در دکان نبود — راهنمای «نامش را بنویسید» */
   val scanMiss: Boolean = false,
+  val salePrice: String = "",
+  /** Carton quantities and shipment metadata used by both single and multi-row intake. */
+  val shipment: EntryForm = EntryForm(),
 ) {
-  /** ردیفِ دست‌نخورده نادیده گرفته می‌شود، خطا نیست */
-  val untouched: Boolean get() = !newProduct && productId.isBlank() && qty.isBlank() && price.isBlank()
-
-  /** همان شرطِ آمادگیِ صفحهٔ پیشین: کالا (یا نامِ تازه)، مقدارِ مثبت، قیمتِ نامنفی */
+  val untouched: Boolean
+    get() = !newProduct && productId.isBlank() && qty.isBlank() && price.isBlank() && shipment == EntryForm()
+  val entryForm: EntryForm get() = shipment.copy(productId = productId, units = qty, price = price, unit = unit)
+  val saleValid: Boolean
+    get() = salePrice.isBlank() || salePrice.toDoubleOrNull()?.let { it.isFinite() && it >= 0 } == true
   val ready: Boolean
-    get() = (if (newProduct) newName.isNotBlank() else productId.isNotBlank()) &&
-      (qty.toDoubleOrNull() ?: 0.0) > 0 && (price.toDoubleOrNull() ?: -1.0) >= 0
+    get() = entryForm.errors(if (newProduct) newName.isNotBlank() else productId.isNotBlank()).isEmpty() && (!newProduct || saleValid)
 
-  val amount: Double get() = qty.toDoubleOrNull() ?: 0.0
-  val value: Double get() = amount * (price.toDoubleOrNull() ?: 0.0)
+  val amount: Double get() = entryForm.amount
+  val value: Double get() = entryForm.total ?: 0.0
+
+  fun withEntry(form: EntryForm): BulkRow = copy(
+    qty = form.units,
+    price = form.price,
+    unit = form.unit,
+    shipment = form.copy(productId = "", units = "", price = "", unit = ""),
+  )
 
   fun pick(p: Product): BulkRow = copy(
     productId = p.id,
@@ -78,19 +88,13 @@ data class BulkEntryState(val rows: List<BulkRow>, val date: String, val seq: In
   /** ردیف‌های آماده برای `WarehouseEngine.addEntries` — همان ساختِ صفحهٔ پیشین */
   fun entries(d: ShopData): List<WarehouseEngine.BulkEntry> = ready.map { row ->
     WarehouseEngine.BulkEntry(
-      entry = WarehouseEngine.EntryDraft(
-        productId = row.productId,
-        units = row.amount,
-        unit = row.unit,
-        price = row.price.toDoubleOrNull() ?: 0.0,
-        date = date,
-      ),
+      entry = row.entryForm.draft().copy(date = date),
       newProduct = if (!row.newProduct) null else WarehouseEngine.ProductDraft(
         name = row.newName,
         category = row.newCategory,
         unit = row.unit.ifBlank { d.productUnits.firstOrNull() ?: DEFAULT_UNIT },
         purchasePrice = row.price.toDoubleOrNull() ?: 0.0,
-        salePrice = 0.0,
+        salePrice = row.salePrice.toDoubleOrNull() ?: 0.0,
         barcode = row.newBarcode,
       ),
     )
@@ -103,8 +107,12 @@ data class BulkEntryState(val rows: List<BulkRow>, val date: String, val seq: In
     /** همان پیش‌فرضِ صفحهٔ پیشین وقتی دکان هیچ واحدی ندارد — دادهٔ دفتر است، نه نوشتهٔ صفحه */
     const val DEFAULT_UNIT = "عدد"
 
-    fun start(d: ShopData, today: String) =
-      BulkEntryState(listOf(BulkRow(key = 0, unit = defaultUnit(d))), today, seq = 1)
+    fun start(d: ShopData, today: String, product: String? = null, barcode: String? = null): BulkEntryState {
+      val form = EntryForm.start(d, product, barcode)
+      val row = BulkRow(key = 0, productId = form.productId).withEntry(form)
+      val initial = BulkEntryState(listOf(row), today, seq = 1)
+      return if (form.productId.isEmpty() && !barcode.isNullOrBlank()) initial.scanned(d, barcode, defaultUnit(d)) else initial
+    }
 
     fun defaultUnit(d: ShopData): String = d.products.firstOrNull()?.unit.orEmpty()
   }

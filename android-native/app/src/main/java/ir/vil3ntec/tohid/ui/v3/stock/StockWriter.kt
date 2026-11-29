@@ -5,9 +5,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
+import ir.vil3ntec.tohid.core.i18n.StrProducts
+import ir.vil3ntec.tohid.core.i18n.StrStock
 import ir.vil3ntec.tohid.data.ShopData
 import ir.vil3ntec.tohid.data.ShopStore
 import ir.vil3ntec.tohid.data.WarehouseEngine
+import ir.vil3ntec.tohid.money
 import ir.vil3ntec.tohid.sync.SyncStore
 import ir.vil3ntec.tohid.sync.v1.Ulid
 import ir.vil3ntec.tohid.todayIso
@@ -55,6 +58,23 @@ class StockWriter internal constructor(
       toasts.show(done, V3Tone.SUCCESS)
       null
     }
+  }
+
+  suspend fun receive(rows: List<WarehouseEngine.BulkEntry>, date: String): String? {
+    var failure: String? = null
+    val recorded = store.update(checkRole = true) { current ->
+      when (val result = WarehouseEngine.addEntries(current, rows, date, now, newId)) {
+        is WarehouseEngine.Result.Ok -> result.data
+        is WarehouseEngine.Result.Failed -> {
+          failure = result.message
+          null
+        }
+      }
+    }
+    if (recorded != true) return failure ?: StrProducts.saveFailed
+    Haptics.success(context)
+    info(if (rows.size == 1) StrStock.entrySaved else StrStock.rowsSaved(money(rows.size.toDouble())))
+    return null
   }
 
   /** ردی که جای خاصی در صفحه ندارد ⇒ پیامِ کوتاهِ خطا */

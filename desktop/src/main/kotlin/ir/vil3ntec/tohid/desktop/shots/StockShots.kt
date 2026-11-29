@@ -15,16 +15,14 @@ import ir.vil3ntec.tohid.todayIso
 import ir.vil3ntec.tohid.ui.v3.stock.AdjustChoice
 import ir.vil3ntec.tohid.ui.v3.stock.AdjustForm
 import ir.vil3ntec.tohid.ui.v3.stock.AdjustSheet
-import ir.vil3ntec.tohid.ui.v3.stock.BulkEntryScreen
+import ir.vil3ntec.tohid.ui.v3.stock.StockReceiptScreen
 import ir.vil3ntec.tohid.ui.v3.stock.BulkEntryState
 import ir.vil3ntec.tohid.ui.v3.stock.BulkRow
 import ir.vil3ntec.tohid.ui.v3.stock.CountState
-import ir.vil3ntec.tohid.ui.v3.stock.EntryForm
 import ir.vil3ntec.tohid.ui.v3.stock.ImportModel
 import ir.vil3ntec.tohid.ui.v3.stock.ImportScreen
 import ir.vil3ntec.tohid.ui.v3.stock.MovementsScreen
 import ir.vil3ntec.tohid.ui.v3.stock.StockCountScreen
-import ir.vil3ntec.tohid.ui.v3.stock.StockEntrySheet
 import ir.vil3ntec.tohid.ui.v3.stock.StockFilter
 import ir.vil3ntec.tohid.ui.v3.stock.StockItemActions
 import ir.vil3ntec.tohid.ui.v3.stock.StockItemScreen
@@ -51,7 +49,7 @@ object StockShots : GroupShots {
     Shot("entry", content = { EntryShot() }),
     Shot("entry-pick", content = { EntryShot(pick = true) }),
     //  صفحه‌ای که دکمهٔ شناورِ «ورود کالا» با container transform به آن باز می‌شود
-    Shot("entry-fab", content = { EntryPageShot() }),
+    Shot("entry-fab", content = { EntryShot() }),
     Shot("bulk", content = { BulkShot() }),
     Shot("adjust-up", content = { AdjustShot(AdjustChoice.UP) }),
     Shot("adjust-down", content = { AdjustShot(AdjustChoice.DOWN) }),
@@ -62,7 +60,7 @@ object StockShots : GroupShots {
   )
 }
 
-private val noList = StockListActions({}, {}, {}, {}, {}, {}, {}, { null })
+private val noList = StockListActions({}, {}, {}, {}, {}, {})
 private val noItem = StockItemActions({}, {}, {}, {}, {}, {}, {}, {})
 
 @Composable
@@ -79,27 +77,14 @@ private fun ItemShot() {
 @Composable
 private fun EntryShot(pick: Boolean = false) {
   val d = StockDemo.full()
-  Box(Modifier.fillMaxSize()) {
-    StockListScreen(d, todayIso(), noList)
-    if (pick) StockEntrySheet(d, null, null, onSave = { null }, onNewProduct = {}, onClose = {})
-    else StockEntrySheet(
-      d, StockDemo.RICE, null, onSave = { null }, onNewProduct = {}, onClose = {},
-      start = EntryForm(
-        productId = StockDemo.RICE, cartonMode = true, cartons = "12", perCarton = "12", price = "20", unit = "کیلو",
-        expiry = "1406-01-30", batch = "B-1405-17",
-      ),
-    )
+  val initial = BulkEntryState.start(d, todayIso(), product = StockDemo.RICE.takeUnless { pick })
+  val state = if (pick) initial else initial.update(0) { row ->
+    row.withEntry(row.entryForm.copy(
+      cartonMode = true, cartons = "12", perCarton = "12", price = "20",
+      expiry = "1406-01-30", batch = "B-1405-17",
+    ))
   }
-}
-
-@Composable
-private fun EntryPageShot() {
-  val d = StockDemo.full()
-  val flow = ir.vil3ntec.tohid.ui.v3.stock.rememberEntryFlow(
-    d, null, null,
-    start = EntryForm(productId = "p3", units = "24", price = "180", unit = "عدد"),
-  )
-  ir.vil3ntec.tohid.ui.v3.stock.StockEntryPage(d, flow, onSave = { null }, onNewProduct = {}, onClose = {})
+  StockReceiptScreen(d, onScan = {}, onSave = { _, _ -> null }, onBack = {}, start = state)
 }
 
 @Composable
@@ -110,7 +95,7 @@ private fun BulkShot() {
     BulkRow(key = 1, productId = "p3", qty = "12", price = "180", unit = "عدد"),
     BulkRow(key = 2, newProduct = true, newName = "عدسِ درشت", newBarcode = "6260000077", qty = "10", price = "60", unit = "کیلو", scanMiss = true),
   )
-  BulkEntryScreen(d, todayIso(), onScan = {}, onSave = { _, _ -> null }, onBack = {}, start = BulkEntryState(rows, todayIso(), seq = 3))
+  StockReceiptScreen(d, onScan = {}, onSave = { _, _ -> null }, onBack = {}, start = BulkEntryState(rows, todayIso(), seq = 3))
 }
 
 @Composable

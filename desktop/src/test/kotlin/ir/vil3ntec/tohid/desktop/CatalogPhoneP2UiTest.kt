@@ -293,8 +293,8 @@ class CatalogPhoneP2UiTest {
     assertEquals(0, count(StrReach.bulkProducts))
     assertEquals(0, count(StrStock.menuBulk))
     phone("stock/entry", StockDemo.full())
-    rule.waitUntil(15_000) { count(StrStock.menuBulk) > 0 }
-    click(StrStock.menuBulk)
-    rule.waitUntil(15_000) { count(StrStock.bulkTitle) > 0 }
+    rule.waitUntil(15_000) { count(StrStock.addRow) > 0 }
+    click(StrStock.addRow)
+    rule.waitUntil(15_000) { count(StrStock.saveAll) > 0 }
   }
 }
