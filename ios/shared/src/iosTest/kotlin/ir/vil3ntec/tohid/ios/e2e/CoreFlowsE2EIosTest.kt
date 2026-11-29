@@ -407,6 +407,7 @@ class CoreFlowsE2EIosTest {
       e.step("11-dari", "زبانِ دری", needs = listOf("02-login")) {
         val faWarehouse = Str.warehouse
         e.toTab(NavCatalog.MORE)
+        e.tap(Find.button(Str.settings), Str.settings)
         e.tap(Find.button(StrSettingsHome.look), StrSettingsHome.look)
         e.tap(Find.button(StrSettings.language), StrSettings.language)
         e.waitFor(Find.button(Lang.PRS.native), Lang.PRS.native)
