@@ -62,7 +62,7 @@ object StockShots : GroupShots {
   )
 }
 
-private val noList = StockListActions({}, {}, {}, {}, {}, {}, {}, {}, { null })
+private val noList = StockListActions({}, {}, {}, {}, {}, {}, {}, { null })
 private val noItem = StockItemActions({}, {}, {}, {}, {}, {}, {}, {})
 
 @Composable

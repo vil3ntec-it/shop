@@ -9,6 +9,7 @@ import ir.vil3ntec.tohid.core.i18n.Str
 import ir.vil3ntec.tohid.core.i18n.StrLabel
 import ir.vil3ntec.tohid.core.i18n.StrImageChanges
 import ir.vil3ntec.tohid.core.i18n.StrImageStudio
+import ir.vil3ntec.tohid.core.i18n.StrProducts
 import ir.vil3ntec.tohid.core.i18n.StrReach
 import ir.vil3ntec.tohid.core.i18n.StrStock
 import ir.vil3ntec.tohid.core.i18n.StrTransfer
@@ -23,6 +24,7 @@ import ir.vil3ntec.tohid.ui.v3.V3ConfirmSheet
 import ir.vil3ntec.tohid.ui.v3.V3Hue
 import ir.vil3ntec.tohid.ui.v3.nav.AppModule
 import ir.vil3ntec.tohid.ui.v3.nav.Chrome
+import ir.vil3ntec.tohid.ui.v3.nav.LandOn
 import ir.vil3ntec.tohid.ui.v3.nav.ModuleEntry
 import ir.vil3ntec.tohid.ui.v3.nav.RouteKind
 import ir.vil3ntec.tohid.ui.v3.nav.RouteScope
@@ -97,6 +99,7 @@ val StockModule = AppModule(
         onSave = { draft -> writer.commit(data, WarehouseEngine.addEntry(data, draft, writer.today, writer.now, writer.newId), StrStock.entrySaved) },
         onNewProduct = { code -> nav.replace(ProductsPaths.new(barcode = code)) },
         onClose = { back() },
+        onBulk = { nav.replace(StockPaths.ENTRY_BULK) }.takeIf { args.query("product") == null && args.query("barcode") == null },
       )
     },
     V3Route(StockPaths.ENTRY_BULK, RouteKind.PAGE, { StrStock.bulkTitle }, parent = StockPaths.LIST, chrome = Chrome.OWN) {
@@ -170,7 +173,7 @@ val StockModule = AppModule(
         clock = { writer.now },
       )
     },
-    V3Route(StockPaths.IMPORT, RouteKind.PAGE, { StrStock.importTitle }, parent = StockPaths.LIST, chrome = Chrome.OWN) {
+    V3Route(StockPaths.IMPORT, RouteKind.PAGE, { StrStock.importTitle }, parent = ProductsPaths.LIST, chrome = Chrome.OWN) {
       val writer = rememberStockWriter()
       //  PRD-20 (`ShopPolicy.productTools`): xlsx یا CSV، پیش‌نمایشِ کامل، فایلِ ردیف‌های رد و سابقه
       if (rememberProductTools()) { ProductToolsImportRoute(writer); return@V3Route }
@@ -188,8 +191,8 @@ val StockModule = AppModule(
     V3Route(StockPaths.PLACES, RouteKind.PAGE, { StrReach.places }, parent = StockPaths.LIST, chrome = Chrome.OWN) { StockPlacesRoute() },
     V3Route(StockPaths.LABELS, RouteKind.SHEET, { StrLabel.title }, parent = StockPaths.LIST, chrome = Chrome.OWN) { StockLabelsRoute() },
     V3Route(StockPaths.BOOK, RouteKind.PAGE, { StrReach.stockBook }, parent = StockPaths.LIST, aliases = listOf("stockbook"), chrome = Chrome.OWN) { StockBookRoute() },
-    V3Route(StockPaths.BULK_PRODUCTS, RouteKind.SHEET, { StrReach.bulkProducts }, parent = StockPaths.LIST, chrome = Chrome.OWN) { BulkProductsRoute() },
-    V3Route(StockPaths.IMAGES, RouteKind.SHEET, { StrReach.imageImport }, parent = StockPaths.LIST, chrome = Chrome.OWN) { ImageImportRoute() },
+    V3Route(StockPaths.BULK_PRODUCTS, RouteKind.PAGE, { StrProducts.newProduct }, parent = StockPaths.LIST, chrome = Chrome.OWN) { LandOn(ProductsPaths.new()) },
+    V3Route(StockPaths.IMAGES, RouteKind.SHEET, { StrReach.imageImport }, parent = ProductsPaths.LIST, chrome = Chrome.OWN) { ImageImportRoute() },
     V3Route(StockPaths.IMAGE_CHANGES, RouteKind.PAGE, { StrImageChanges.title }, parent = StockPaths.LIST, chrome = Chrome.OWN) { ImageChangesRoute() },
     V3Route(StockPaths.IMAGE_CHANGES_NEW, RouteKind.PAGE, { StrImageChanges.newBatch }, parent = StockPaths.IMAGE_CHANGES, chrome = Chrome.OWN) { ImageBatchRoute() },
     V3Route("stock/images/changes/{id}", RouteKind.PAGE, { StrImageChanges.batch }, parent = StockPaths.IMAGE_CHANGES, chrome = Chrome.OWN) { ImageChangeRoute(args["id"].orEmpty()) },
@@ -222,9 +225,8 @@ private fun RouteScope.StockHome(selected: String?) {
     adjust = { nav.open(StockPaths.adjust(it)) },
     scan = { nav.openForResult(SalesPaths.scan("stock")) { code -> code?.let { nav.open(StockListModel.scanTarget(data, it)) } } },
     count = { nav.open(countRoute) },
-    import = { nav.open(StockPaths.IMPORT) },
     bulk = { nav.open(StockPaths.ENTRY_BULK) },
-    newProduct = { nav.open(ProductsPaths.new()) },
+    newProduct = { barcode -> nav.open(ProductsPaths.new(barcode)) },
     saveEntry = { draft -> writer.commit(data, WarehouseEngine.addEntry(data, draft, today, writer.now, writer.newId), StrStock.entrySaved) },
     extras = rememberStockExtras(),
     //  موتورِ تازه روشن ⇒ ارزش و وظیفه‌های بازِ «دفترِ موجودی» بالای فهرست (خاموش ⇒ هیچ)

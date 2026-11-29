@@ -2,9 +2,11 @@ package ir.vil3ntec.tohid.ui.v3.products
 
 import ir.vil3ntec.tohid.ui.v3.v3Shake
 import ir.vil3ntec.tohid.ui.v3.V3Collapse
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,9 +30,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import ir.vil3ntec.tohid.core.i18n.StrKit
 import ir.vil3ntec.tohid.core.i18n.StrNewProduct
 import ir.vil3ntec.tohid.core.i18n.StrProductSuggest
 import ir.vil3ntec.tohid.core.i18n.StrProducts
+import ir.vil3ntec.tohid.data.DEFAULT_UNITS
 import ir.vil3ntec.tohid.data.ShopData
 import ir.vil3ntec.tohid.data.ShopStore
 import ir.vil3ntec.tohid.data.OpeningStock
@@ -42,7 +46,9 @@ import ir.vil3ntec.tohid.ui.screens.newId
 import ir.vil3ntec.tohid.ui.theme.V3ButtonKind
 import ir.vil3ntec.tohid.ui.theme.V3Tone
 import ir.vil3ntec.tohid.ui.v3.V3Button
+import ir.vil3ntec.tohid.ui.v3.V3Divider
 import ir.vil3ntec.tohid.ui.v3.V3Form
+import ir.vil3ntec.tohid.ui.v3.V3Section
 import ir.vil3ntec.tohid.ui.v3.V3Message
 import ir.vil3ntec.tohid.ui.v3.V3SuccessCheck
 import ir.vil3ntec.tohid.ui.v3.V3Toasts
@@ -59,13 +65,7 @@ internal class ProductFormNav(
   val scan: (onCode: (String) -> Unit) -> Unit,
 )
 
-/**
- *  «کالای تازه» (`products/new?barcode=`): کارت‌های ردیف زیرِ هم، فقط یکی باز (کادرهای جمع‌وجورِ
- *  `NewProductFields`)؛ «+ افزودن ردیف» و «افزودن از متن» زیرِ آخرین کارت؛ نوارِ چسبانِ پایین «کالای آماده:
- *  ۲ از ۳» و «ذخیرهٔ همه» (تا یک ردیف آماده نشده خاموش). «ذخیره» یا همه را با هم ثبت می‌کند — هر کالا و، اگر
- *  «موجودی در انبار» دارد، ورودِ انبارش با همان تاریخ‌ها (`OpeningStock.save`، یک دفترِ تازه و یک `ShopStore.save`) —
- *  یا به نخستین ردیفِ خراب می‌پرد. پس از نخستین ثبت، زدنِ دوباره هیچ نمی‌نویسد. پس از ثبت `onSaved` با شناسهٔ کالاهای تازه.
- */
+/** One catalog form for a single item, multiple rows, or barcode-prefilled entry. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun NewProductsScreen(
@@ -78,11 +78,16 @@ internal fun NewProductsScreen(
   seed: List<ProductRowDraft>? = null,
   /** خطاها از آغاز دیده شوند (همان حالِ پس از «ذخیره») */
   showErrors: Boolean = false,
+  startMore: Boolean? = null,
   onSaved: (List<String>) -> Unit,
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
-  val initial = remember { seed ?: listOf(ProductRowDraft(key = 0, barcode = barcode.orEmpty())) }
+  val defaultUnit = remember { data.productUnits.firstOrNull { it.isNotBlank() } ?: DEFAULT_UNITS.first() }
+  val initial = remember { seed?.takeIf { it.isNotEmpty() } ?: listOf(ProductRowDraft(key = 0, barcode = barcode.orEmpty(), unit = defaultUnit)) }
+  var details by remember {
+    mutableStateOf(initial.associate { it.key to (startMore ?: ProductFormModel.quickHasMore(it)) })
+  }
   var rows by remember { mutableStateOf(initial) }
   var seq by remember { mutableIntStateOf((initial.maxOfOrNull { it.key } ?: 0) + 1) }
   var expanded by remember { mutableIntStateOf(initial.first().key) }
@@ -96,7 +101,7 @@ internal fun NewProductsScreen(
   val firstKeys = remember { initial.map { it.key }.toSet() }
   val views = remember { HashMap<Int, BringIntoViewRequester>() }
   val focus = remember { HashMap<String, FocusRequester>() }
-  val readyCount = ProductFormModel.readyCount(rows)
+  val readyCount = remember(rows) { rows.count(ProductFormModel::quickReady) }
   //  AI-06: پیشنهادِ دسته از نام و «افزودن از متن» (کلیدِ همین دستگاه؛ خاموش ⇒ همان فرمِ پیشین)
   val suggest = rememberCategorySuggest(data)
   val pasteOn = rememberPasteOn()
@@ -109,62 +114,82 @@ internal fun NewProductsScreen(
   fun jump(key: Int) {
     expanded = key
     shake = (shake.first + 1) to key
+    val row = rows.firstOrNull { it.key == key } ?: return
+    val field = ProductFormModel.quickFirst(ProductFormModel.errors(row, Mode.QUICK))
+    if (field != null && field in ProductFormModel.QUICK_MORE) details = details + (key to true)
     scope.launch {
       delay(MotionTokens.MEDIUM.toLong())
       views[key]?.bringIntoView()
-      val row = rows.firstOrNull { it.key == key } ?: return@launch
-      ProductFormModel.firstField(ProductFormModel.errors(row, Mode.NEW))?.let { f -> runCatching { focus["$key:${f.name}"]?.requestFocus() } }
+      field?.let { runCatching { focus["$key:${it.name}"]?.requestFocus() } }
     }
   }
 
   fun save() {
     //  دو بار زدن پیش از بسته شدنِ فرم: نخستین ثبت بس است (دفترِ ذخیره‌نشده پایهٔ دومی نمی‌شود)
     if (saving || done) return
-    when (val check = ProductFormModel.check(rows)) {
+    when (val check = ProductFormModel.checkQuick(rows, defaultUnit)) {
       is ProductFormModel.Check.Broken -> {
         touched = touched.copy(all = true)
-        banner = StrProducts.rowIncomplete(check.index + 1)
+        banner = StrProducts.rowIncomplete(check.index + 1).takeIf { rows.size > 1 }
         jump(rows[check.index].key)
       }
       ProductFormModel.Check.Empty -> {
         touched = touched.copy(all = true)
-        banner = StrProducts.needOneRow
+        banner = StrProducts.needOneRow.takeIf { rows.size > 1 }
         jump(rows.first().key)
       }
       is ProductFormModel.Check.Ok -> {
-        val before = store.data.value
-        //  «حداقلِ موجودی» و «قیمتِ عمده» این‌جا نیستند (ویرایش دارد) ⇒ ۰ و null، همان کالای تازهٔ پیشین
-        when (val r = OpeningStock.save(before, check.rows, today, System.currentTimeMillis(), ::newId)) {
-          is WarehouseEngine.Result.Failed -> { banner = r.message; errorShake++ }
-          is WarehouseEngine.Result.Ok -> {
-            banner = null
-            saving = true
-            persist(scope, store, before, r.data)
-            Haptics.success(context)
-            val ids = ProductsListModel.added(before, r.data)
-            RecentlyAdded.mark(ids)
-            val stocked = check.rows.count { it.stock != null }
-            toasts.show(if (stocked > 0) StrNewProduct.savedWithStock(ids.size, stocked) else StrProducts.savedMany(ids.size))
-            done = true
-            scope.launch {
-              if (Motion.enabled) delay(SUCCESS_MS)
-              onSaved(ids)
+        saving = true
+        banner = null
+        scope.launch {
+          var failure: String? = null
+          var ids = emptyList<String>()
+          val saved = store.update(checkRole = true) { current ->
+            when (val result = OpeningStock.save(current, check.rows, today, System.currentTimeMillis(), ::newId)) {
+              is WarehouseEngine.Result.Failed -> {
+                failure = result.message
+                null
+              }
+              is WarehouseEngine.Result.Ok -> {
+                ids = ProductsListModel.added(current, result.data)
+                result.data
+              }
             }
           }
+          saving = false
+          if (saved != true) {
+            banner = failure ?: StrProducts.saveFailed
+            errorShake++
+            return@launch
+          }
+          done = true
+          Haptics.success(context)
+          RecentlyAdded.mark(ids)
+          val stocked = check.rows.count { it.stock != null }
+          val name = check.rows.singleOrNull()?.product?.name?.trim()
+          toasts.show(when {
+            name != null && stocked > 0 -> StrNewProduct.savedOneWithStock(name)
+            name != null -> StrNewProduct.savedOne(name)
+            stocked > 0 -> StrNewProduct.savedWithStock(ids.size, stocked)
+            else -> StrProducts.savedMany(ids.size)
+          })
+          if (Motion.enabled) delay(SUCCESS_MS)
+          onSaved(ids)
         }
       }
     }
   }
 
+  BackHandler(enabled = saving) {}
   Box(Modifier.fillMaxSize()) {
     V3Form(
       title = StrProducts.newProduct,
-      primary = StrProducts.saveAll,
+      primary = if (rows.size == 1) StrKit.save else StrProducts.saveAll,
       onPrimary = ::save,
-      onBack = nav.back,
-      primaryEnabled = readyCount > 0 && !done,
+      onBack = nav.back.takeUnless { saving },
+      primaryEnabled = !done,
       loading = saving && !done,
-      summary = StrProducts.readySummary(readyCount, rows.size),
+      summary = StrProducts.readySummary(readyCount, rows.size).takeIf { rows.size > 1 },
       dirty = rows != initial && !done,
     ) {
       V3Collapse(banner != null) {
@@ -180,12 +205,32 @@ internal fun NewProductsScreen(
             focus = { f -> focus.getOrPut("${row.key}:${f.name}") { FocusRequester() } },
           )
           Spacer(Modifier.height(12.dp))
-          ProductRowCard(
+          val modifier = Modifier.bringIntoViewRequester(req).v3Stagger(stagger, row.key, if (row.key in firstKeys) index else 0)
+          val errors = touched.visible(
+            row.key, ProductFormModel.errors(row, Mode.QUICK)
+              .takeUnless { ProductFormModel.quickUntouched(row, defaultUnit) && rows.size > 1 }.orEmpty(),
+          )
+          val moreFields: @Composable () -> Unit = {
+            val open = details[row.key] ?: ProductFormModel.quickHasMore(row)
+            QuickMoreHeader(open, moreSummary(row, defaultUnit, today)) { details = details + (row.key to !open) }
+            V3Collapse(open) {
+              V3Divider()
+              Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                QuickMoreFields(row, errors, data.productCategories, data.productUnits, hooks, today)
+              }
+            }
+          }
+          if (rows.size == 1) {
+            Column(modifier.v3Shake(shake.first.takeIf { shake.second == row.key && it > 0 })) {
+              V3Section(null, padding = PaddingValues(16.dp)) { QuickRequiredFields(row, errors, hooks, suggest) }
+              V3Section(null, padding = PaddingValues(0.dp)) { moreFields() }
+            }
+          } else ProductRowCard(
             number = index + 1,
             row = row,
             expanded = expanded == row.key,
-            ready = ProductFormModel.ready(row),
-            canRemove = rows.size > 1,
+            ready = ProductFormModel.quickReady(row),
+            canRemove = true,
             shake = if (shake.second == row.key) shake.first else 0,
             onExpand = { expanded = row.key },
             onDuplicate = {
@@ -194,27 +239,20 @@ internal fun NewProductsScreen(
               expanded = copy.key
             },
             onRemove = {
-              val at = index
               rows = rows.filterNot { it.key == row.key }
-              if (expanded == row.key) expanded = rows.getOrNull((at - 1).coerceAtLeast(0))?.key ?: -1
+              if (expanded == row.key) expanded = rows[(index - 1).coerceAtLeast(0)].key
               toasts.undo(StrProducts.rowRemoved) {
-                rows = rows.toMutableList().also { it.add(at.coerceAtMost(it.size), row) }
+                rows = rows.toMutableList().also { it.add(index.coerceAtMost(it.size), row) }
                 expanded = row.key
               }
             },
-            //  ورودِ پلکانیِ کارت‌های آغازین؛ کارتِ تازه (افزودن/تکثیر) همان لحظه بالا می‌آید
-            modifier = Modifier.bringIntoViewRequester(req).v3Stagger(stagger, row.key, if (row.key in firstKeys) index else 0),
+            modifier = modifier,
           ) {
-            NewProductFields(
-              row = row,
-              errors = touched.visible(row.key, ProductFormModel.errors(row, Mode.NEW).takeUnless { ProductFormModel.untouched(row) && rows.size > 1 }.orEmpty()),
-              categories = data.productCategories,
-              units = data.productUnits,
-              hooks = hooks,
-              today = today,
-              nameHelper = if (index == 0 && rows.size == 1 && row.name.isBlank()) StrProducts.firstRowHint else null,
-              suggest = suggest,
-            )
+            Spacer(Modifier.height(16.dp))
+            QuickRequiredFields(row, errors, hooks, suggest)
+            Spacer(Modifier.height(8.dp))
+            V3Divider()
+            moreFields()
           }
         } }
       }
@@ -222,7 +260,7 @@ internal fun NewProductsScreen(
       V3Button(
         StrProducts.addRow,
         {
-          val next = ProductRowDraft(key = seq++)
+          val next = ProductRowDraft(key = seq++, unit = defaultUnit)
           rows = rows + next
           expanded = next.key
           scope.launch { delay(MotionTokens.MEDIUM.toLong()); views[next.key]?.bringIntoView() }
@@ -246,7 +284,7 @@ internal fun NewProductsScreen(
     ) { names ->
       val first = seq
       seq += names.size
-      rows = ProductFormModel.withPasted(rows, names, first)
+      rows = ProductFormModel.withPasted(rows, names, first, defaultUnit)
       banner = null
       expanded = first
       scope.launch { delay(MotionTokens.MEDIUM.toLong()); views[first]?.bringIntoView() }

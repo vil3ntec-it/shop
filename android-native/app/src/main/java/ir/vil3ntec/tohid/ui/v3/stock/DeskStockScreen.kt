@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FactCheck
-import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.EventBusy
 import androidx.compose.material.icons.outlined.HourglassBottom
 import androidx.compose.material.icons.outlined.Inventory2
@@ -31,7 +30,6 @@ import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.RemoveShoppingCart
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.automirrored.outlined.TrendingDown
-import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -199,15 +197,14 @@ internal fun DeskStockScreen(
       )
       Spacer(Modifier.weight(0.01f))
       DeskButton(StrStock.menuCount, actions.count, icon = Icons.AutoMirrored.Outlined.FactCheck)
-      DeskButton(StrStock.menuBulk, actions.bulk, icon = Icons.AutoMirrored.Outlined.PlaylistAdd)
-      MoreMenu(actions)
+      if (actions.extras.isNotEmpty()) MoreMenu(actions)
       DeskButton(StrStock.entryAction, { actions.entry(null) }, icon = Icons.Outlined.MoveToInbox, kind = DeskButtonKind.PRIMARY, shortcut = "Ctrl+N")
     }
     Spacer(Modifier.height(DeskSpace.x4))
 
     val ready = overview
     if (data.products.isEmpty()) {
-      DeskEmpty(Icons.Outlined.Inventory2, StrStock.emptyTitle, StrStock.emptyBody, tone, action = StrStock.emptyAction, onAction = actions.newProduct)
+      DeskEmpty(Icons.Outlined.Inventory2, StrStock.emptyTitle, StrStock.emptyBody, tone, action = StrStock.emptyAction, onAction = { actions.newProduct(null) })
       return@Column
     }
 
@@ -284,7 +281,7 @@ internal fun DeskStockScreen(
   }
 }
 
-/** «…»: ورود از فایل و کارهای افزودهٔ انبار (`StockExtras`) در فهرستِ کشویی — همان کارها، بی دکمهٔ مرده */
+/** «…»: کارهای افزودهٔ انبار (`StockExtras`) در فهرستِ کشویی — همان کارها، بی دکمهٔ مرده */
 @Composable
 private fun MoreMenu(actions: StockListActions) {
   var open by remember { mutableStateOf(false) }
@@ -292,11 +289,6 @@ private fun MoreMenu(actions: StockListActions) {
   Box {
     DeskButton(StrDeskWork.moreActions, { open = true }, icon = Icons.Outlined.MoreHoriz, kind = DeskButtonKind.GHOST)
     DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = c.surface) {
-      DropdownMenuItem(
-        text = { Text(StrStock.menuImport, style = DeskType.body, color = c.ink) },
-        leadingIcon = { Icon(Icons.Outlined.UploadFile, null, tint = c.icon) },
-        onClick = { open = false; actions.import() },
-      )
       actions.extras.forEach { x ->
         DropdownMenuItem(
           text = { Text(x.label, style = DeskType.body, color = c.ink) },

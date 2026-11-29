@@ -74,6 +74,7 @@ import ir.vil3ntec.tohid.ui.desk.deskCard
 import ir.vil3ntec.tohid.ui.desk.deskNegativeTone
 import ir.vil3ntec.tohid.ui.desk.DeskTone
 import ir.vil3ntec.tohid.ui.desk.deskTone
+import ir.vil3ntec.tohid.ui.v3.V3MenuItem
 
 /**
  *  محصولاتِ کامپیوتر — الگوی ثابتِ صفحهٔ پنل (VISUAL-DIRECTION §۳، v3 §۱۹.۵).
@@ -82,14 +83,11 @@ import ir.vil3ntec.tohid.ui.desk.deskTone
  *  گوشی هر کالا یک پنجرهٔ جدا دارد؛ روی کامپیوتر:
  *
  *  • **عنوان و توضیح**، «خروجی»/«چاپ»/«ورودِ انبار» (ثانویه) و عملِ اصلیِ
- *    **«+ افزودن کالا»** (Ctrl+N) که فوکوس را به ردیفِ «کالای تازه» می‌برد.
+ *    **«+ افزودن کالا»** (Ctrl+N) که فرم مشترک کالا را باز می‌کند.
  *  • **کارت‌های آماری** از دادهٔ واقعی (`ProductListModel.kpis`): همه، فعال،
  *    کم‌موجود، ناموجود — با کلیک، زبانهٔ همان عدد باز می‌شود.
  *  • **نوارِ ابزار**: جست‌وجو (Ctrl+F)، فیلترِ دسته، نمای کارتی/جدولی
  *    (ترجیحِ هر کاربر روی همین دستگاه، `ViewModePref`) و زبانه‌های وضعیت.
- *  • **ردیفِ «کالای تازه»**: نام، بارکد، دسته، واحد، خرید، فروش، موجودیِ اول.
- *    Tab بینِ خانه‌ها، **Enter ثبت** و ردیفِ بعدی آماده با فوکوس روی نام.
- *    بارکدخوان هم می‌تواند مستقیم در خانهٔ بارکد بخواند.
  *  • **جدول** (چک‌باکس، عکس+نام+دسته، بارکد و تاریخ، خرید/فروش، موجودی،
  *    نشانِ وضعیت) یا **شبکهٔ کارت‌ها** — هر دو همان داده، فیلتر و انتخاب.
  *    مرتب‌سازی با سرستون. کلیک ⇐ پنلِ ویرایش کنارِ فهرست (Enter/Ctrl+S ثبت؛ Esc).
@@ -105,12 +103,15 @@ fun DeskProductsScreen(
   snackbar: SnackbarHostState,
   onOpenWarehouse: (String?) -> Unit,
   onOpenProduct: (String) -> Unit,
+  onNewProduct: (String?) -> Unit,
+  catalogActions: List<V3MenuItem> = emptyList(),
 ) {
   val scope = rememberCoroutineScope()
   val context = LocalContext.current
   fun toast(t: String) { scope.launch { snackbar.showSnackbar(t) } }
 
   var search by remember { mutableStateOf("") }
+  var catalogMenuOpen by remember { mutableStateOf(false) }
   var tab by remember { mutableStateOf(ProductListModel.Tab.ALL) }
   var category by remember { mutableStateOf<String?>(null) }
   var sortBy by remember { mutableStateOf(ProductListModel.Sort.NAME) }
@@ -127,28 +128,26 @@ fun DeskProductsScreen(
   var levelsInput by remember { mutableStateOf(false) }
   var levelsPatch by remember { mutableStateOf<StockLevelRules.Patch?>(null) }
   val searchFocus = remember { FocusRequester() }
-  val addFocus = remember { FocusRequester() }
   val view = rememberViewMode("products", ScreenKind.MANAGEMENT)
   //  حذف کارِ خطرناک است — فقط صاحب/مدیر (v3 §۱۹.۵ بندهای ۴ و ۶)
   val canDelete = remember(context) { !ir.vil3ntec.tohid.data.ShopRole.isStaff(context) }
 
-  //  اسکن روی همین صفحه (`ScanRouter`): کالای ثبت‌شده ⇐ پنلِ ویرایش؛ ناشناس ⇐ ردیفِ «کالای تازه» با همان بارکد
-  val incoming = remember { mutableStateOf<String?>(null) }
+  //  بارکدِ ناشناس، همان فرمِ مشترکِ کالای تازه را با بارکدِ آماده باز می‌کند.
+  val create by rememberUpdatedState(onNewProduct)
   val latest by rememberUpdatedState(d)
   val owner = remember { Any() }
   DisposableEffect(Unit) {
     ir.vil3ntec.tohid.scan.ScanRouter.register(owner) { code ->
       val id = ShopStore.barcodeIndex(latest)[code]
-      if (id != null) { openId = id; search = "" } else { incoming.value = code; toast(ir.vil3ntec.tohid.core.i18n.StrProductPages.newBarcode) }
+      if (id != null) { openId = id; search = "" } else create(code)
       true
     }
     onDispose { ir.vil3ntec.tohid.scan.ScanRouter.unregister(owner) }
   }
-  //  «+ افزودن کالا» و Ctrl+N (`AppNav.addAction`) ⇐ خانهٔ نامِ ردیفِ «کالای تازه»
-  val focusAdd = remember { { runCatching { addFocus.requestFocus() }; Unit } }
+  val addProduct = remember { { create(null) } }
   DisposableEffect(Unit) {
-    ir.vil3ntec.tohid.ui.AppNav.addAction.value = focusAdd
-    onDispose { if (ir.vil3ntec.tohid.ui.AppNav.addAction.value === focusAdd) ir.vil3ntec.tohid.ui.AppNav.addAction.value = null }
+    ir.vil3ntec.tohid.ui.AppNav.addAction.value = addProduct
+    onDispose { if (ir.vil3ntec.tohid.ui.AppNav.addAction.value === addProduct) ir.vil3ntec.tohid.ui.AppNav.addAction.value = null }
   }
 
   val index = remember(d) { ShopStore.index(d) }
@@ -206,7 +205,19 @@ fun DeskProductsScreen(
         ir.vil3ntec.tohid.print.ReportPrint.print(context, sheet, sheet.name)
       }, icon = Icons.Filled.Print)
       DeskButton(ir.vil3ntec.tohid.core.i18n.StrProductPages.excelExport, ::exportAll, icon = Icons.Filled.FileDownload)
-      DeskButton(ir.vil3ntec.tohid.core.i18n.StrProductPages.addItem, focusAdd, icon = Icons.Filled.Add, kind = DeskButtonKind.PRIMARY, shortcut = "Ctrl+N")
+      if (catalogActions.isNotEmpty()) Box {
+        DeskButton(ir.vil3ntec.tohid.core.i18n.StrDeskWork.moreActions, { catalogMenuOpen = true }, icon = Icons.Filled.MoreHoriz, kind = DeskButtonKind.GHOST)
+        DropdownMenu(expanded = catalogMenuOpen, onDismissRequest = { catalogMenuOpen = false }) {
+          catalogActions.forEach { action ->
+            DropdownMenuItem(
+              text = { Text(action.label) },
+              leadingIcon = { Icon(action.icon, contentDescription = null) },
+              onClick = { catalogMenuOpen = false; action.onClick() },
+            )
+          }
+        }
+      }
+      DeskButton(ir.vil3ntec.tohid.core.i18n.StrProductPages.addItem, addProduct, icon = Icons.Filled.Add, kind = DeskButtonKind.PRIMARY, shortcut = "Ctrl+N")
     }
     Spacer(Modifier.height(DeskSpace.x4))
 
@@ -252,7 +263,7 @@ fun DeskProductsScreen(
 
     Row(Modifier.weight(1f)) {
       Column(Modifier.weight(1f).fillMaxHeight()) {
-        QuickAddRow(store, d, ::toast, incoming, addFocus); VisualSearchEntry(rememberVisualSearchApi(), d.products, ir.vil3ntec.tohid.core.product.VisualSearch.Place.LIST, Modifier.padding(top = 8.dp)) { t -> if (t is ir.vil3ntec.tohid.core.product.VisualSearch.Tap.Open) openId = t.productId } // AI-11: «مشابه» همان بازکردنِ کالا
+        VisualSearchEntry(rememberVisualSearchApi(), d.products, ir.vil3ntec.tohid.core.product.VisualSearch.Place.LIST, Modifier.padding(top = 8.dp)) { t -> if (t is ir.vil3ntec.tohid.core.product.VisualSearch.Tap.Open) openId = t.productId } // AI-11: «مشابه» همان بازکردنِ کالا
         Spacer(Modifier.height(DeskSpace.x3))
 
         /* ─────────── ۴. جدول یا کارت‌ها + نوارِ کارِ گروهی ─────────── */
@@ -261,7 +272,7 @@ fun DeskProductsScreen(
           when {
             d.products.isEmpty() -> DeskEmpty(
               Icons.Filled.Inventory2, ir.vil3ntec.tohid.core.i18n.StrProductPages.noItemsYet, ir.vil3ntec.tohid.core.i18n.StrProductPages.noItemsHint, tone,
-              action = ir.vil3ntec.tohid.core.i18n.StrProductPages.addItem, onAction = focusAdd,
+              action = ir.vil3ntec.tohid.core.i18n.StrProductPages.addItem, onAction = addProduct,
             )
             rows.isEmpty() -> DeskEmpty(
               Icons.Filled.Search, ir.vil3ntec.tohid.core.i18n.StrKit.nothingFound, ir.vil3ntec.tohid.core.i18n.StrProductPages.noMatch, tone,
@@ -481,110 +492,6 @@ object DeskProductsShot {
 }
 
 /** خانهٔ کوچکِ ردیفِ افزودن: Enter ⇐ ثبت */
-@Composable
-private fun QuickField(
-  value: String,
-  onChange: (String) -> Unit,
-  label: String,
-  modifier: Modifier,
-  onEnter: () -> Unit,
-  numeric: Boolean = false,
-) {
-  //  کامپیوتر (`ui/desk`): کادرِ ۳۶dp با راهنمای درون و حلقهٔ تمرکز؛ Enter ⇐ ثبت
-  DeskTextField(
-    value = value,
-    onValueChange = { onChange(if (numeric) ir.vil3ntec.tohid.numericInput(it) else it) },
-    modifier = modifier,
-    placeholder = label,
-    description = label,
-    onKey = { e -> if (e.type == KeyEventType.KeyDown && (e.key == Key.Enter || e.key == Key.NumPadEnter)) { onEnter(); true } else false },
-  )
-}
-
-@Composable
-private fun QuickAddRow(store: ShopStore, d: ShopData, toast: (String) -> Unit, incoming: MutableState<String?>, focus: FocusRequester? = null) {
-  val scope = rememberCoroutineScope()
-  var name by remember { mutableStateOf("") }
-  var barcode by remember { mutableStateOf("") }
-  var category by remember { mutableStateOf("") }
-  var unit by remember { mutableStateOf("دانه") } // داده: واحدِ پیش‌فرضِ کالای تازه (داده)
-  var buy by remember { mutableStateOf("") }
-  var sell by remember { mutableStateOf("") }
-  var count by remember { mutableStateOf("") }
-  //  «+ افزودن کالا» / Ctrl+N از بیرون همین خانهٔ نام را فوکوس می‌کند
-  val ownFocus = remember { FocusRequester() }
-  val nameFocus = focus ?: ownFocus
-  LaunchedEffect(incoming.value) {
-    incoming.value?.let { barcode = it; incoming.value = null; runCatching { nameFocus.requestFocus() } }
-  }
-  //  PRD-19 (پیش‌فرض خاموش): نامِ مشابه ⇒ هشدار و Enterِ دوم برای ثبت؛ نامِ یکسان را موتور رد می‌کند
-  val context = LocalContext.current
-  val tools = remember { ShopPolicy.productTools(context) }
-  val similarIndex = remember(d.products, tools) { if (tools) SimilarNames.Index(d.products.map { it.name }) else null }
-  var warnedFor by remember { mutableStateOf("") }
-  //  PRD-12: «قیمتِ عمده» فقط با «لیستِ قیمت در صندوق» (خاموش ⇒ همان ردیف و `wholesalePrice = null`، همان فرمِ تازهٔ نسخهٔ ۳)
-  val wholesaleOn = remember { ir.vil3ntec.tohid.ui.components.pos.PriceListPrefs.on(context) }
-  var wholesale by remember { mutableStateOf("") }
-
-  fun save() {
-    val similar = similarIndex?.find(name).orEmpty()
-    if (similar.isNotEmpty() && warnedFor != name.trim()) {
-      warnedFor = name.trim()
-      toast(ir.vil3ntec.tohid.core.i18n.StrProductPages.similarName + similar.joinToString("، ") { "«${it.name}»" } + ir.vil3ntec.tohid.core.i18n.StrProductPages.enterAgain)
-      return
-    }
-    val draft = WarehouseEngine.ProductDraft(
-      name = name, category = category.trim(), unit = unit.trim(),
-      purchasePrice = buy.toDoubleOrNull() ?: 0.0, salePrice = sell.toDoubleOrNull() ?: 0.0,
-      barcode = if (tools) "" else barcode.trim(),
-      barcodes = if (tools) ProductBarcodes.parse(barcode) else null,
-      wholesalePrice = if (wholesaleOn) deskWholesale(wholesale) else null,
-    )
-    when (val r = WarehouseEngine.addProduct(d, draft, System.currentTimeMillis(), ::newId)) {
-      is WarehouseEngine.Result.Failed -> toast(r.message)
-      is WarehouseEngine.Result.Ok -> {
-        var next = r.data
-        val n = count.toDoubleOrNull() ?: 0.0
-        if (n > 0) {
-          val e = WarehouseEngine.addEntry(
-            next,
-            WarehouseEngine.EntryDraft(productId = r.id, units = n, unit = unit.trim(), price = buy.toDoubleOrNull() ?: 0.0),
-            ir.vil3ntec.tohid.todayIso(), System.currentTimeMillis(), ::newId,
-          )
-          if (e is WarehouseEngine.Result.Ok) next = e.data else if (e is WarehouseEngine.Result.Failed) toast(e.message)
-        }
-        scope.launch { store.save(d, next) }
-        toast(ir.vil3ntec.tohid.core.i18n.StrProductPages.nameRecorded(name.trim()))
-        //  دسته و واحد برای کالای بعدی می‌مانند — معمولاً چند کالای یک دسته پشتِ هم ثبت می‌شوند
-        name = ""; barcode = ""; buy = ""; sell = ""; count = ""; wholesale = ""
-        runCatching { nameFocus.requestFocus() }
-      }
-    }
-  }
-
-  //  ردیفِ «کالای تازه»: کارتِ کامپیوتر با کادرهای ۳۶dp؛ Tab بینِ خانه‌ها، Enter ثبت
-  Box(Modifier.fillMaxWidth().deskCard(Desk.colors)) {
-    Row(Modifier.padding(DeskSpace.x2), verticalAlignment = Alignment.CenterVertically) {
-      QuickField(name, { name = it }, ir.vil3ntec.tohid.core.i18n.StrHome.newItem, Modifier.weight(1f).focusRequester(nameFocus), ::save)
-      Spacer(Modifier.width(6.dp))
-      QuickField(barcode, { barcode = it }, if (tools) ir.vil3ntec.tohid.core.i18n.StrProductPages.barcodesComma else ir.vil3ntec.tohid.core.i18n.StrGrid.barcode, Modifier.width(150.dp), ::save)
-      Spacer(Modifier.width(6.dp))
-      QuickField(category, { category = it }, ir.vil3ntec.tohid.core.i18n.StrGrid.category, Modifier.width(120.dp), ::save)
-      Spacer(Modifier.width(6.dp))
-      QuickField(unit, { unit = it }, ir.vil3ntec.tohid.core.i18n.StrGrid.unit, Modifier.width(80.dp), ::save)
-      Spacer(Modifier.width(6.dp))
-      QuickField(buy, { buy = it }, ir.vil3ntec.tohid.core.i18n.StrProductPages.buyShort, Modifier.width(95.dp), ::save, numeric = true)
-      Spacer(Modifier.width(6.dp))
-      QuickField(sell, { sell = it }, ir.vil3ntec.tohid.core.i18n.StrProductPages.sellShort, Modifier.width(95.dp), ::save, numeric = true)
-      Spacer(Modifier.width(6.dp))
-      if (wholesaleOn) { QuickField(wholesale, { wholesale = it }, ir.vil3ntec.tohid.core.i18n.StrPriceCheck.wholesale, Modifier.width(95.dp), ::save, numeric = true); Spacer(Modifier.width(6.dp)) }
-      QuickField(count, { count = it }, ir.vil3ntec.tohid.core.i18n.StrSale.stock, Modifier.width(90.dp), ::save, numeric = true)
-      Spacer(Modifier.width(6.dp))
-      DeskButton(ir.vil3ntec.tohid.core.i18n.StrCustomerPages.saveKey, ::save, kind = DeskButtonKind.PRIMARY, enabled = name.isNotBlank())
-    }
-  }
-}
-
 @Composable
 private fun EditPanel(
   store: ShopStore,

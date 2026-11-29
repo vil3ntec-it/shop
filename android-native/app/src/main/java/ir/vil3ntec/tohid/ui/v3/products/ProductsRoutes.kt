@@ -3,7 +3,10 @@ package ir.vil3ntec.tohid.ui.v3.products
 import ir.vil3ntec.tohid.ui.v3.branches.BranchCatalogGate
 import android.net.Uri
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.Sell
+import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -14,11 +17,15 @@ import ir.vil3ntec.tohid.core.i18n.StrImageChanges
 import ir.vil3ntec.tohid.core.i18n.StrProductGallery
 import ir.vil3ntec.tohid.core.i18n.Str
 import ir.vil3ntec.tohid.core.i18n.StrProducts
+import ir.vil3ntec.tohid.core.i18n.StrReach
+import ir.vil3ntec.tohid.core.i18n.StrStock
 import ir.vil3ntec.tohid.core.nav.Place
 import ir.vil3ntec.tohid.core.nav.RoutePaths
+import ir.vil3ntec.tohid.data.ShopRole
 import ir.vil3ntec.tohid.data.ShopStore
 import ir.vil3ntec.tohid.ui.screens.DeskProductsScreen
 import ir.vil3ntec.tohid.ui.v3.V3Hue
+import ir.vil3ntec.tohid.ui.v3.V3MenuItem
 import ir.vil3ntec.tohid.ui.v3.nav.AppModule
 import ir.vil3ntec.tohid.ui.v3.nav.Chrome
 import ir.vil3ntec.tohid.ui.v3.nav.LandOn
@@ -36,8 +43,6 @@ object ProductsPaths {
   fun list(filter: String? = null, q: String? = null) = RoutePaths.withQuery(LIST, "filter" to filter, "q" to q)
   fun item(id: String) = "products/" + RoutePaths.encode(id)
   fun new(barcode: String? = null) = RoutePaths.withQuery("products/new", "barcode" to barcode)
-  /** فرمِ چندردیفیِ «ثبتِ چند کالا با هم» (همان مسیر با `many=1`؛ «…» ِ کالاها و انبار) — `new()` فرمِ سادهٔ یک‌کالایی است */
-  fun newMany() = RoutePaths.withQuery("products/new", "many" to "1")
   fun edit(id: String) = item(id) + "/edit"
   fun photo(id: String) = item(id) + "/photo"
   fun studio(id: String, source: String) = RoutePaths.withQuery(photo(id) + "/studio", "src" to source)
@@ -68,14 +73,18 @@ val ProductsModule = AppModule(
   ),
   routes = listOf(
     V3Route(ProductsPaths.LIST, RouteKind.TAB, { StrProducts.listTitle }, chrome = Chrome.OWN) {
+      val menu = catalogImportActions()
       if (desk) DeskProductsScreen(
         store = store, d = data, snackbar = snackbar,
         onOpenWarehouse = { id -> nav.open(if (id == null) StockPaths.LIST else StockPaths.item(id)) },
         onOpenProduct = { id -> nav.open(ProductsPaths.item(id)) },
+        onNewProduct = { barcode -> nav.open(ProductsPaths.new(barcode)) },
+        catalogActions = menu,
       ) else ProductsListScreen(
         store = store, data = data, toasts = toasts,
         initial = ProductsListModel.fromArgs(args.query("q"), args.query("category"), args.query("filter"), args.query("sort")),
         nav = listNav(),
+        catalogActions = menu,
         initialLayout = args.query("view")?.let(ProductsListModel.Layout::parse),
       )
     },
@@ -95,20 +104,10 @@ val ProductsModule = AppModule(
         storefront = { ProductStorefrontSlot(id) },
       )
     },
-    //  بارکدِ ناشناس (صندوق، انبار، جست‌وجو) ⇐ همین فرم با بارکدِ پرشده؛ یک کالا ثبت شد ⇐ ورودِ انبارِ همان (مثلِ امروز)، مگر
-    //  موجودی‌اش همین‌جا نوشته شده باشد. گوشی (۱۴۰۵/۰۸/۲۴): فرمِ سادهٔ یک‌کالایی (`QuickProductScreen`)؛ `?many=1` ⇐ فرمِ چندردیفی.
-    //  کامپیوتر همان فرمِ چندردیفیِ پیشین.
     V3Route("products/new", RouteKind.PAGE, { StrProducts.newProduct }, parent = ProductsPaths.LIST, chrome = Chrome.OWN) {
       val barcode = args.query("barcode")?.takeIf { it.isNotBlank() }
-      val many = args.flag("many")
-      //  شعبه، فازِ ۳: کالا فقط از شعبهٔ اصلی (`BranchCatalogGate`)
       BranchCatalogGate {
-        if (many || desk) NewProductsScreen(store, data, toasts, barcode, formNav()) { ids ->
-          if (barcode != null && ids.size == 1) nav.replace(StockPaths.entry(product = ids.first())) else back()
-        }
-        else QuickProductScreen(store, data, toasts, barcode, formNav()) { ids, stocked ->
-          if (barcode != null && ids.size == 1 && !stocked) nav.replace(StockPaths.entry(product = ids.first())) else back()
-        }
+        NewProductsScreen(store, data, toasts, barcode, formNav()) { back() }
       }
     },
     V3Route("products/{id}/edit", RouteKind.PAGE, { StrProducts.editTitle }, parent = "products/{id}", chrome = Chrome.OWN) {
@@ -170,7 +169,6 @@ private fun RouteScope.listNav() = ProductsListNav(
   edit = { nav.open(ProductsPaths.edit(it)) },
   entry = { nav.open(StockPaths.entry(product = it)) },
   new = { nav.open(ProductsPaths.new()) },
-  newMany = { nav.open(ProductsPaths.newMany()) },
   scan = {
     nav.openForResult(SalesPaths.scan("product")) { code ->
       code?.let { nav.open(ProductsListModel.scanTarget(ShopStore.barcodeIndex(store.data.value), it)) }
@@ -183,3 +181,13 @@ private fun RouteScope.formNav() = ProductFormNav(
   back = { back() },
   scan = { onCode -> nav.openForResult(SalesPaths.scan("product")) { code -> code?.let(onCode) } },
 )
+
+
+@Composable
+private fun RouteScope.catalogImportActions(): List<V3MenuItem> {
+  val staff = ShopRole.isStaff(LocalContext.current)
+  return buildList {
+    add(V3MenuItem(Icons.Outlined.UploadFile, StrStock.menuImport) { nav.open(StockPaths.IMPORT) })
+    if (!staff) add(V3MenuItem(Icons.Outlined.AddPhotoAlternate, StrReach.imageImport) { nav.open(StockPaths.IMAGES) })
+  }
+}

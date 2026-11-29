@@ -220,6 +220,8 @@ val MoneyModule = AppModule(
         store, data, snackbar,
         onNewPurchase = { barcode -> nav.open(MoneyPaths.newPurchase(barcode = barcode)) },
         onSupplierLedger = { id -> nav.open(MoneyPaths.supplier(id)) },
+        onNewSupplier = { nav.open(MoneyPaths.NEW_SUPPLIER) },
+        onPaySupplier = { id -> nav.open(MoneyPaths.paySupplier(id)) },
         onConfirmDelivery = { key -> nav.open(MoneyPaths.purchaseDelivery(key)) },
       ) else {
         //  PUR-14: فاکتورِ تأمین‌کننده و «باطل» روی گوشی هم (پیش‌تر فقط پنجرهٔ «سفارش‌های خرید» ِ کامپیوتر)

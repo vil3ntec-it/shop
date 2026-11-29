@@ -13,7 +13,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FactCheck
-import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Inventory2
@@ -62,9 +61,8 @@ class StockListActions(
   val adjust: (productId: String) -> Unit,
   val scan: () -> Unit,
   val count: () -> Unit,
-  val import: () -> Unit,
   val bulk: () -> Unit,
-  val newProduct: () -> Unit,
+  val newProduct: (String?) -> Unit,
   /** ثبتِ ورود از صفحهٔ دکمهٔ شناور: null یعنی ثبت شد؛ وگرنه دلیلِ رد */
   val saveEntry: (ir.vil3ntec.tohid.data.WarehouseEngine.EntryDraft) -> String?,
   /** کارهای افزوده (`StockExtras`): پسِ «…» ِ گوشی و تراشه‌های کارِ کامپیوتر */
@@ -120,8 +118,6 @@ fun StockListScreen(
     actions = listOf(V3Action(Icons.Outlined.QrCodeScanner, StrKit.scanBarcode, onClick = actions.scan)),
     overflow = if (wide) emptyList() else listOf(
       V3MenuItem(Icons.AutoMirrored.Outlined.FactCheck, StrStock.menuCount, onClick = actions.count),
-      V3MenuItem(Icons.Outlined.UploadFile, StrStock.menuImport, onClick = actions.import),
-      V3MenuItem(Icons.AutoMirrored.Outlined.PlaylistAdd, StrStock.menuBulk, onClick = actions.bulk),
     ) + actions.extras,
     search = if (empty) null else V3Search(query, { query = it }, StrStock.searchHint, onScan = actions.scan),
     chips = if (empty) null else ({
@@ -136,7 +132,7 @@ fun StockListScreen(
     when {
       empty -> V3EmptyState(
         Icons.Outlined.Inventory2, StrStock.emptyTitle,
-        body = StrStock.emptyBody, action = StrStock.emptyAction, onAction = actions.newProduct,
+        body = StrStock.emptyBody, action = StrStock.emptyAction, onAction = { actions.newProduct(null) },
       )
       ready == null -> Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         V3Skeleton(rows = 6, modifier = Modifier.padding(top = 4.dp))
@@ -164,7 +160,8 @@ fun StockListScreen(
       data = data,
       flow = flow,
       onSave = actions.saveEntry,
-      onNewProduct = { entryOpen = false; actions.newProduct() },
+      onNewProduct = { entryOpen = false; actions.newProduct(flow.unknown) },
+      onBulk = { entryOpen = false; actions.bulk() },
       onClose = { entryOpen = false },
       modifier = Modifier.v3Container(FAB_KEY),
     )
@@ -252,7 +249,6 @@ private fun StockList(
       //  کامپیوتر: کارهای «…» همین‌جا دیده می‌شوند — تراشهٔ کار با آیکن، با پیمایشِ افقی اگر جا نشد
       V3ChipRow(Modifier.padding(bottom = 8.dp), contentPadding = PaddingValues(0.dp)) {
         V3Chip(StrStock.menuCount, selected = false, icon = Icons.AutoMirrored.Outlined.FactCheck, onClick = actions.count)
-        V3Chip(StrStock.menuBulk, selected = false, icon = Icons.AutoMirrored.Outlined.PlaylistAdd, onClick = actions.bulk)
         V3Chip(StrStock.menuImport, selected = false, icon = Icons.Outlined.UploadFile, onClick = actions.import)
         actions.extras.forEach { x -> V3Chip(x.label, selected = false, icon = x.icon, onClick = x.onClick) }
       }

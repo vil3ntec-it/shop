@@ -162,7 +162,9 @@ internal fun SuppliersScreen(
                 label = StrMoney.supplierDebtTotal,
                 value = MoneyText.preciseAfn(owed.value),
                 caption = StrMoney.suppliersCaption(d.suppliers.size, d.purchases.size),
-                actions = listOf(V3SummaryAction(StrMoney.newSupplier, Icons.Outlined.PersonAddAlt, onClick = actions.onNewSupplier)) + doors,
+                actions = listOfNotNull(
+                  V3SummaryAction(StrMoney.newSupplier, Icons.Outlined.PersonAddAlt, onClick = actions.onNewSupplier).takeIf { rows.isNotEmpty() },
+                ) + doors,
                 collapseKey = "purchasing/suppliers",
                 section = V3Section.PURCHASES,
               )

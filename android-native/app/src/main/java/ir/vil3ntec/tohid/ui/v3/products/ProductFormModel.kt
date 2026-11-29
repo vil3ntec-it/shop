@@ -147,6 +147,19 @@ object ProductFormModel {
     return Check.Ok(ready.map { OpeningStock.Row(draftNew(it), NewProductStock.stockOf(it)) })
   }
 
+  /** A unit prefilled by the shop is not an edit. A user-selected category or unit is. */
+  fun quickUntouched(r: ProductRowDraft, defaultUnit: String): Boolean =
+    untouched(r) && r.category.isBlank() && (r.unit.isBlank() || r.unit == defaultUnit)
+
+  /** One validation rule for every row in the shared catalog form. */
+  fun checkQuick(rows: List<ProductRowDraft>, defaultUnit: String): Check {
+    val broken = rows.indexOfFirst { !quickUntouched(it, defaultUnit) && !quickReady(it) }
+    if (broken >= 0) return Check.Broken(broken)
+    val ready = rows.filter(::quickReady)
+    if (ready.isEmpty()) return Check.Empty
+    return Check.Ok(ready.map { quickRow(it, defaultUnit) })
+  }
+
   /**
    *  پیش‌نویسِ کالای تازه — همان `ProductRow.draft()`. «حداقلِ موجودی» و «قیمتِ عمده» در فرمِ تازه نیستند ⇒ ۰ و null
    *  (همان کالای تازهٔ پیشین با کادرِ خالی)؛ هر دو در «ویرایش کالا» سرِ جایشان‌اند.
@@ -243,9 +256,9 @@ object ProductFormModel {
    *  بارکد خالی می‌مانند تا کاربر بنویسد/برگزیند. ردیفِ کاملاً خالی (بی دسته و واحد هم) جایش را می‌دهد؛ هر ردیفِ
    *  دیگر سرِ جایش می‌ماند.
    */
-  fun withPasted(rows: List<ProductRowDraft>, names: List<String>, firstKey: Int): List<ProductRowDraft> {
+  fun withPasted(rows: List<ProductRowDraft>, names: List<String>, firstKey: Int, defaultUnit: String = ""): List<ProductRowDraft> {
     if (names.isEmpty()) return rows
-    val kept = rows.filterNot { untouched(it) && it.category.isBlank() && it.unit.isBlank() }
+    val kept = rows.filterNot { quickUntouched(it, defaultUnit) }
     return kept + names.mapIndexed { i, n -> ProductRowDraft(key = firstKey + i, name = n) }
   }
 

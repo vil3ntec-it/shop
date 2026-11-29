@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
-import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.Collections
 import androidx.compose.material.icons.outlined.History
@@ -50,7 +48,6 @@ import ir.vil3ntec.tohid.data.StockPlacesPref
 import ir.vil3ntec.tohid.data.StockTransferFlag
 import ir.vil3ntec.tohid.data.WarehouseEngine
 import ir.vil3ntec.tohid.money
-import ir.vil3ntec.tohid.ui.screens.BulkProductSheet
 import ir.vil3ntec.tohid.ui.screens.ImageBulkImportSheet
 import ir.vil3ntec.tohid.ui.screens.LabelSheetWired
 import ir.vil3ntec.tohid.ui.screens.ProductImportDialog
@@ -67,7 +64,6 @@ import ir.vil3ntec.tohid.core.i18n.StrPlaces
 import ir.vil3ntec.tohid.ui.v3.V3Fab
 import ir.vil3ntec.tohid.ui.v3.nav.V3RoutePage
 import ir.vil3ntec.tohid.ui.v3.nav.LandOn
-import ir.vil3ntec.tohid.ui.v3.products.ProductsPaths
 import ir.vil3ntec.tohid.ui.v3.settings.SettingsPaths
 import ir.vil3ntec.tohid.ui.screens.SettingsLayout
 import kotlinx.coroutines.Dispatchers
@@ -107,16 +103,12 @@ internal fun RouteScope.rememberStockExtras(): List<V3MenuItem> {
   LaunchedEffect(Unit) { StockTransferFlag.refresh(context) }
   val stored = remember { StockTransferFlag.on(context) }
   val transfers = StockTransferFlag.visible.value ?: stored
-  //  ۱۴۰۵/۰۸/۲۴: «ثبتِ چند کالا با هم» ِ گوشی همان فرمِ چندردیفیِ کالاها (کادرِ کشویی، نه دیوارِ تراشه)؛ کامپیوتر برگهٔ پیشین
-  val bulkProducts = if (desk) StockPaths.BULK_PRODUCTS else ProductsPaths.newMany()
   val branchTransfers = ir.vil3ntec.tohid.ui.v3.branches.BranchLive.book != null
   return StockExtras.of(flags.copy(imageChanges = imageChanges, transfers = transfers, branchTransfers = branchTransfers)).map { x ->
     when (x) {
       StockExtra.PLACES -> V3MenuItem(Icons.Outlined.SwapHoriz, StrReach.places) { nav.open(x.route) }
       StockExtra.LABELS -> V3MenuItem(Icons.Outlined.Print, StrLabel.openButton) { nav.open(x.route) }
       StockExtra.BOOK -> V3MenuItem(Icons.Outlined.MenuBook, StrReach.stockBook) { nav.open(x.route) }
-      StockExtra.BULK_PRODUCTS -> V3MenuItem(Icons.AutoMirrored.Outlined.PlaylistAdd, StrReach.bulkProducts) { nav.open(bulkProducts) }
-      StockExtra.IMAGES -> V3MenuItem(Icons.Outlined.AddPhotoAlternate, StrReach.imageImport) { nav.open(x.route) }
       StockExtra.IMAGE_CHANGES -> V3MenuItem(Icons.Outlined.Collections, StrImageChanges.title) { nav.open(x.route) }
       StockExtra.IMAGE_STUDIO -> V3MenuItem(Icons.Outlined.AutoFixHigh, StrImageStudio.title) { nav.open(x.route) }
       StockExtra.TRANSFERS -> V3MenuItem(Icons.Outlined.LocalShipping, StrTransfer.title) { nav.open(x.route) }
@@ -194,20 +186,6 @@ internal fun RouteScope.StockBookRoute() {
     StrReach.stockBook, scroll = false,
     fab = { e -> V3Fab(Icons.Outlined.SwapHoriz, StrPlaces.transferTitle, e, { StockBookNav.transfer.value = true }) },
   ) { StockBookScreen(store, data, snackbar, settings, head = false) }
-}
-
-/** ثبتِ چند کالا با هم — گوشی (۱۴۰۵/۰۸/۲۴) ⇐ فرمِ چندردیفیِ کالاها (`products/new?many=1`)؛ کامپیوتر همان برگهٔ پیشین */
-@Composable
-internal fun RouteScope.BulkProductsRoute() {
-  if (!desk) {
-    LandOn(ProductsPaths.newMany())
-    return
-  }
-  val writer = rememberStockWriter()
-  BulkProductSheet(data, onDismiss = { back() }) { drafts ->
-    val failed = writer.commit(data, WarehouseEngine.addProducts(data, drafts, writer.now, writer.newId), StrStock.imported(money(drafts.size.toDouble())))
-    if (failed != null) writer.fail(failed) else back()
-  }
 }
 
 /** ورودِ گروهیِ عکس‌ها (v3 ۳۶.۸) */

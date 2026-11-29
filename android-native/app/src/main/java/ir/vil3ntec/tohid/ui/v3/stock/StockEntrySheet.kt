@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.core.i18n.StrStock
 import ir.vil3ntec.tohid.data.ShopData
 import ir.vil3ntec.tohid.data.WarehouseEngine
+import ir.vil3ntec.tohid.ui.theme.V3ButtonKind
 import ir.vil3ntec.tohid.ui.v3.V3Button
 import ir.vil3ntec.tohid.ui.v3.V3Form
 import ir.vil3ntec.tohid.ui.v3.V3FormSheet
@@ -44,6 +45,7 @@ fun StockEntrySheet(
   onClose: () -> Unit,
   /** حالتِ آغازِ دلخواه (عکس‌های پیش‌نمایش)؛ null ⇒ از مسیر */
   start: EntryForm? = null,
+  onBulk: (() -> Unit)? = null,
 ) {
   val flow = rememberEntryFlow(data, product, barcode, start)
   //  کادرها خودشان پیمایش دارند و «ثبت ورود» زیرشان چسبان می‌ماند ⇒ برگه پیمایش نمی‌کند
@@ -52,7 +54,12 @@ fun StockEntrySheet(
     val onNew = { sheet.finish { onNewProduct(flow.unknown) } }
     V3PageSwitch(flow.step, depth = { if (it == EntryStep.PICK) 1 else 0 }) { s ->
       when (s) {
-        EntryStep.PICK -> EntryPick(flow, data, onNew)
+        EntryStep.PICK -> Column {
+          if (onBulk != null && !flow.dirty) {
+            V3Button(StrStock.menuBulk, { sheet.finish(onBulk) }, Modifier.fillMaxWidth(), kind = V3ButtonKind.NEUTRAL)
+          }
+          EntryPick(flow, data, onNew)
+        }
         EntryStep.FORM -> Column {
           EntryFormFields(flow, data, onNew, Modifier.weight(1f, fill = false).heightIn(max = 560.dp).verticalScroll(rememberScrollState()))
           Spacer(Modifier.height(14.dp))
@@ -80,6 +87,7 @@ internal fun StockEntryPage(
   onNewProduct: () -> Unit,
   onClose: () -> Unit,
   modifier: Modifier = Modifier,
+  onBulk: (() -> Unit)? = null,
 ) {
   BackHandler(enabled = !flow.dirty) { onClose() }
   if (flow.saved) LaunchedEffect(Unit) { delay(ENTRY_CLOSE_DELAY); onClose() }
@@ -96,7 +104,12 @@ internal fun StockEntryPage(
     Spacer(Modifier.height(8.dp))
     V3PageSwitch(flow.step, depth = { if (it == EntryStep.PICK) 1 else 0 }) { s ->
       when (s) {
-        EntryStep.PICK -> EntryPick(flow, data, onNewProduct)
+        EntryStep.PICK -> Column {
+          if (onBulk != null && !flow.dirty) {
+            V3Button(StrStock.menuBulk, onBulk, Modifier.fillMaxWidth(), kind = V3ButtonKind.NEUTRAL)
+          }
+          EntryPick(flow, data, onNewProduct)
+        }
         EntryStep.FORM -> Box(contentAlignment = Alignment.TopCenter) {
           EntryFormFields(flow, data, onNewProduct)
           V3SuccessCheck(flow.saved, Modifier.padding(top = 120.dp), haptic = false)

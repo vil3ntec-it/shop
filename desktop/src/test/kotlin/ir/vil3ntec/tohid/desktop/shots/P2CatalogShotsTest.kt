@@ -33,7 +33,7 @@ import ir.vil3ntec.tohid.ui.v3.LocalV3Toasts
 import ir.vil3ntec.tohid.ui.v3.SummaryFold
 import ir.vil3ntec.tohid.ui.v3.products.ProductFormNav
 import ir.vil3ntec.tohid.ui.v3.products.ProductRowDraft
-import ir.vil3ntec.tohid.ui.v3.products.QuickProductScreen
+import ir.vil3ntec.tohid.ui.v3.products.NewProductsScreen
 import ir.vil3ntec.tohid.ui.v3.rememberV3Toasts
 import org.junit.Assume
 import org.junit.Test
@@ -128,7 +128,7 @@ class P2CatalogShotsTest {
         val store = remember { RouteUiHarness.memoryStore(data) }
         CompositionLocalProvider(LocalV3Toasts provides toasts) {
           androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(PhoneV3.colors.bg)) {
-            QuickProductScreen(store, data, toasts, null, ProductFormNav(back = {}, scan = {}), seed = seed, startMore = true) { _, _ -> }
+            NewProductsScreen(store, data, toasts, null, ProductFormNav(back = {}, scan = {}), seed = listOf(seed), startMore = true) {}
           }
         }
       }

@@ -229,7 +229,7 @@ class CatalogPhoneP2UiTest {
     for (label in listOf(StrProducts.purchasePrice, StrNewProduct.code, StrNewProduct.stock, StrStock.made, StrStock.expiry)) assertEquals(label, 0, fields(label))
     assertEquals(0, dropdowns(StrProducts.category) + dropdowns(StrProducts.unit))
     assertEquals(0, count(StrProducts.minStock))
-    assertEquals(0, count(StrProducts.addRow))
+    assertTrue(count(StrProducts.addRow) > 0)
     val more = rule.onNode(hasTestTag(QuickProductSpec.MORE_TAG)).fetchSemanticsNode()
     assertEquals(StrA11y.collapsed, more.config[SemanticsProperties.StateDescription])
     //  باز ⇒ همهٔ کادرهای اختیاری؛ دسته و واحد کادرِ کشویی (نه دیوارِ تراشه)
@@ -278,19 +278,23 @@ class CatalogPhoneP2UiTest {
     assertEquals(n, store.data.value.products.size)
   }
 
-  @Test fun bulkEntryIsInTheOverflowOfProductsAndStock() {
+  @Test fun catalogImportsLiveInProductsAndOnlyStockReceiptsLiveInStock() {
     phone("products", StockDemo.full())
     awaitRows(3)
     click(StrKit.more)
-    click(StrReach.bulkProducts)
-    rule.waitUntil(15_000) { count(StrProducts.addRow) > 0 }
-    assertTrue(count(StrProducts.saveAll) > 0)
+    assertTrue(count(StrStock.menuImport) > 0)
+    assertTrue(count(StrReach.imageImport) > 0)
+    assertEquals(0, count(StrReach.bulkProducts))
     phone("stock", StockDemo.full())
     awaitRows(3)
     click(StrKit.more)
-    click(StrReach.bulkProducts)
-    //  گوشی: همان فرمِ چندردیفیِ کالاها (کادرِ کشویی)، نه برگهٔ پیشین با دیوارِ تراشهٔ واحد
-    rule.waitUntil(15_000) { count(StrProducts.addRow) > 0 }
-    assertEquals(0, count(ir.vil3ntec.tohid.core.i18n.StrCatalogPages.newProductsSub))
+    assertTrue(count(StrStock.menuCount) > 0)
+    assertEquals(0, count(StrStock.menuImport))
+    assertEquals(0, count(StrReach.bulkProducts))
+    assertEquals(0, count(StrStock.menuBulk))
+    phone("stock/entry", StockDemo.full())
+    rule.waitUntil(15_000) { count(StrStock.menuBulk) > 0 }
+    click(StrStock.menuBulk)
+    rule.waitUntil(15_000) { count(StrStock.bulkTitle) > 0 }
   }
 }

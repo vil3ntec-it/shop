@@ -12,8 +12,8 @@ class StockExtrasTest {
   ) = StockExtras.Flags(places, repack, staff, stockOn, labelTools)
 
   @Test
-  fun `همه خاموش ⇒ فقط ثبتِ چند کالا و ورودِ عکس`() {
-    assertEquals(listOf(StockExtra.BULK_PRODUCTS, StockExtra.IMAGES), StockExtras.of(flags()))
+  fun `همه خاموش ⇒ ابزارِ اضافی در فهرست انبار نیست`() {
+    assertEquals(emptyList<StockExtra>(), StockExtras.of(flags()))
   }
 
   @Test
@@ -25,9 +25,9 @@ class StockExtrasTest {
   }
 
   @Test
-  fun `صندوق‌دار نه محل‌ها و نه ورودِ گروهیِ عکس`() {
+  fun `صندوق‌دار محل‌ها را نمی‌بیند`() {
     val x = StockExtras.of(flags(places = true, repack = true, staff = true, labelTools = true))
-    assertEquals(listOf(StockExtra.LABELS, StockExtra.BULK_PRODUCTS), x)
+    assertEquals(listOf(StockExtra.LABELS), x)
   }
 
   @Test
@@ -42,7 +42,7 @@ class StockExtrasTest {
   @Test
   fun `هر کار به مسیرِ خودش در جدول می‌رسد`() {
     val table = V3Modules.table
-    (StockExtra.entries.map { it.route } + listOf(StockPaths.COUNT_TOOLS, StockPaths.IMPORT_HISTORY, StockPaths.book("ledger"), "stockbook"))
+    (StockExtra.entries.map { it.route } + listOf(StockPaths.BULK_PRODUCTS, StockPaths.COUNT_TOOLS, StockPaths.IMPORT_HISTORY, StockPaths.book("ledger"), "stockbook"))
       .forEach { path -> assertEquals(path, table.canonical(path).substringBefore('?'), table.resolve(path)?.route?.pattern) }
   }
 }
