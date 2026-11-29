@@ -277,8 +277,9 @@ async function checkKnown(scope, key, value) {
   const typeOk = Array.isArray(k.default)
     ? Array.isArray(value) && value.length <= 500 && value.every((x) => typeof x === 'string' && ID_RE.test(x))
     : typeof value === typeof k.default;
-  if (k.choices && !k.choices.includes(value)) {
-    throw badRequest(`مقدارِ ${k.key} باید یکی از ${k.choices.join('، ')} باشد`, 'bad_flag_value');
+  const choices = navigation.choicesFor(k.key);
+  if (choices && !choices.includes(value)) {
+    throw badRequest(`مقدارِ ${k.key} باید یکی از ${choices.join('، ')} باشد`, 'bad_flag_value');
   }
   if (!typeOk) {
     const want = Array.isArray(k.default) ? 'فهرستی از شناسه‌ها' : typeof k.default === 'boolean' ? 'true یا false' : typeof k.default;

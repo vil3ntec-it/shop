@@ -44,7 +44,7 @@ class HomeTilesTest {
     val repo = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "android-native").isDirectory }
     val src = File(repo, "android-native/app/src/main/java/ir/vil3ntec/tohid/ui/v3/shell/HomeShortcuts.kt").readText()
     assertFalse("کاشیِ «فروشِ تازه» برگشته است", src.contains("Shortcut(StrHome.newSale"))
-    assertTrue(src.contains("if (orders.off) ShellTargets.ORDERS_SETUP else ShellTargets.ORDERS"))
+    assertTrue(src.contains("if (orders.off && availability.enabled(ShellTargets.ORDERS)) ShellTargets.ORDERS_SETUP else ShellTargets.ORDERS"))
     assertEquals("settings/sales/online-orders", V3Modules.table.resolve(ShellTargets.ORDERS_SETUP)!!.match.path.substringBefore('?'))
   }
 

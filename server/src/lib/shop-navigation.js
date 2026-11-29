@@ -1,35 +1,39 @@
 'use strict';
 
 // Home, More, profile and settings are the way back to the app and remain available.
-const LABELS = Object.freeze({
-  sale: 'صندوق فروش',
-  sales: 'تاریخچهٔ فروش',
-  products: 'کالاها',
-  stock: 'انبار',
-  debtors: 'قرض‌داران',
-  purchasing: 'خرید و تأمین‌کننده',
-  expenses: 'مصارف',
-  receipts: 'رسیدها',
-  reports: 'گزارش‌ها',
-  orders: 'سفارش‌های آنلاین',
-  storefront: 'ویترین',
-  delivery: 'تحویل و پیک',
-  chat: 'گفت‌وگوی مشتری',
-  promos: 'تخفیف‌ها',
-  admin: 'مرکز مدیریت',
-  team: 'کارمندان',
-  devices: 'دستگاه‌های جانبی',
-  subscription: 'اشتراک',
-  support: 'پشتیبانی',
-  'whats-new': 'تازه‌ها',
-});
+const SECTIONS = [
+  { key: 'shop.navigation.sale', label: 'صندوق فروش' },
+  { key: 'shop.navigation.sales', label: 'تاریخچهٔ فروش' },
+  { key: 'shop.navigation.products', label: 'کالاها' },
+  { key: 'shop.navigation.stock', label: 'انبار' },
+  { key: 'shop.navigation.debtors', label: 'قرض‌داران' },
+  { key: 'shop.navigation.purchasing', label: 'خرید و تأمین‌کننده' },
+  { key: 'shop.navigation.expenses', label: 'مصارف' },
+  { key: 'shop.navigation.receipts', label: 'رسیدها' },
+  { key: 'shop.navigation.reports', label: 'گزارش‌ها' },
+  { key: 'shop.navigation.orders', label: 'سفارش‌های آنلاین' },
+  { key: 'shop.navigation.storefront', label: 'ویترین' },
+  { key: 'shop.navigation.delivery', label: 'تحویل و پیک' },
+  { key: 'shop.navigation.chat', label: 'گفت‌وگوی مشتری' },
+  { key: 'shop.navigation.promos', label: 'تخفیف‌ها' },
+  { key: 'shop.navigation.admin', label: 'مرکز مدیریت' },
+  { key: 'shop.navigation.team', label: 'کارمندان' },
+  { key: 'shop.navigation.devices', label: 'دستگاه‌های جانبی' },
+  { key: 'shop.navigation.subscription', label: 'اشتراک' },
+  { key: 'shop.navigation.support', label: 'پشتیبانی' },
+  { key: 'shop.navigation.whats_new', label: 'تازه‌ها' },
+];
 const PREFIX = 'shop.navigation.';
-const KEYS = Object.keys(LABELS).map((section) => PREFIX + section);
-const STATES = ['available', 'disabled', 'hidden'];
-const known = Object.entries(LABELS).map(([section, label]) => ({
-  key: PREFIX + section, scope: 'shop', default: 'available', choices: STATES,
+const KEYS = SECTIONS.map(({ key }) => key);
+const STATES = Object.freeze(['available', 'disabled', 'hidden']);
+const known = SECTIONS.map(({ key, label }) => ({
+  key, scope: 'shop', default: 'available',
   what: `نمایش ${label} در دیلی‌شاپ • available فعال، disabled موقتاً غیرفعال، hidden پنهان`,
 }));
+
+function choicesFor(key) {
+  return KEYS.includes(key) ? STATES : null;
+}
 
 async function read(shopId) {
   const db = require('../db');
@@ -43,10 +47,10 @@ async function read(shopId) {
     for (const row of rows) {
       let state;
       try { state = JSON.parse(row.value); } catch { continue; }
-      if (STATES.includes(state)) sections[row.key.slice(PREFIX.length)] = state;
+      if (STATES.includes(state)) sections[row.key.slice(PREFIX.length).replaceAll('_', '-')] = state;
     }
     return sections;
   });
 }
 
-module.exports = { known, read };
+module.exports = { known, choicesFor, read };
