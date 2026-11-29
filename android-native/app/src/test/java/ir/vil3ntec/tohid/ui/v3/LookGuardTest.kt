@@ -76,13 +76,13 @@ class LookGuardTest {
    */
   private val dashboard = mapOf(
     "ui/v3/shell/HomeAccents.kt" to "661f1bb3f069b39a",
-    "ui/v3/shell/HomeDrawerCard.kt" to "b2abe9468bb6cfd6",
+    "ui/v3/shell/HomeDrawerCard.kt" to "439546f56a7ff5c2", // پیوند پشتیبانی و نمایش بخش‌های مجاز
     "ui/v3/shell/HomeHero.kt" to "7d387b698015fed9",
     "ui/v3/shell/HomeHeroAndroid.kt" to "6469048b81f553ba", //  #1088: انتخاب ارز گاوصندوق
     "ui/v3/shell/HomeHeroCard.kt" to "b2cb6753922c4e6a", //  #1088: انتخاب ارز گاوصندوق
     "ui/v3/shell/HomeSalesCard.kt" to "4ba6b745c8b4805b",
     "ui/v3/shell/HomeScreen.kt" to "2053f8948f58e2d0",
-    "ui/v3/shell/HomeShortcuts.kt" to "8df1e96ad45f5aa6", // ۶۳f: فقط سرعت؛ ظاهر همان
+    "ui/v3/shell/HomeShortcuts.kt" to "294ab61a53f1fe15", // پیوند پشتیبانی و نمایش بخش‌های مجاز
     "ui/v3/shell/HomeTiles.kt" to "8b1a8dd019fea541",
     "ui/v3/shell/HomeToday.kt" to "56d3f8fc29e5085a",
     "ui/v3/shell/HomeTrend.kt" to "57d139695c46830d",

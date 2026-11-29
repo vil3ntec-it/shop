@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.PointOfSale
 import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.ShoppingBasket
+import androidx.compose.material.icons.outlined.SupportAgent
 import androidx.compose.material.icons.outlined.SouthWest
 import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -507,25 +508,30 @@ private fun statusText(s: DeskDashModel.Status): String = when (s) {
 
 @Composable
 private fun QuickActions(onOpen: (String) -> Unit) {
+  val availability = ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability.current
+  val support = ir.vil3ntec.tohid.ui.v3.account.AccountPaths.SUPPORT
   val orders = ir.vil3ntec.tohid.ui.OrdersLive.enabled
   val newOrders = ir.vil3ntec.tohid.ui.OrdersLive.newCount
   DeskCard(Modifier.fillMaxWidth(), title = StrDesk.quickActions) {
     Column(verticalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
-      DeskButton(StrHome.newSale, onClick = { onOpen(ShellTargets.NEW_SALE) }, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.Add, kind = DeskButtonKind.PRIMARY, shortcut = "Ctrl+2")
+      if (availability.visible(ShellTargets.NEW_SALE)) DeskButton(StrHome.newSale, onClick = { onOpen(ShellTargets.NEW_SALE) }, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.Add, kind = DeskButtonKind.PRIMARY, shortcut = "Ctrl+2")
       DeskButton(StrDesk.searchAll, onClick = { AppNav.palette.value = true }, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.Search, shortcut = "Ctrl+K")
       Row(horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
-        DeskButton(StrHome.receive, onClick = { onOpen(ShellTargets.RECEIVE) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.CallReceived)
-        DeskButton(StrHome.stockEntry, onClick = { onOpen(ShellTargets.STOCK_ENTRY) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.MoveToInbox)
+        if (availability.visible(ShellTargets.RECEIVE)) DeskButton(StrHome.receive, onClick = { onOpen(ShellTargets.RECEIVE) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.CallReceived)
+        if (availability.visible(ShellTargets.STOCK_ENTRY)) DeskButton(StrHome.stockEntry, onClick = { onOpen(ShellTargets.STOCK_ENTRY) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.MoveToInbox)
       }
       Row(horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
-        DeskButton(StrHome.history, onClick = { onOpen(ShellTargets.HISTORY) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.History, shortcut = "Ctrl+6")
-        DeskButton(StrHome.pay, onClick = { onOpen(ShellTargets.PAY) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.Savings)
+        if (availability.visible(ShellTargets.HISTORY)) DeskButton(StrHome.history, onClick = { onOpen(ShellTargets.HISTORY) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.History, shortcut = "Ctrl+6")
+        if (availability.visible(ShellTargets.PAY)) DeskButton(StrHome.pay, onClick = { onOpen(ShellTargets.PAY) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.Savings)
       }
       //  همان کاشیِ «سفارش‌های آنلاین» ِ خانه: روشن ⇒ صف (با شمارِ تازه)، خاموش ⇒ «تنظیمات ← سفارشِ آنلاین»
-      Box {
+      if (availability.visible(support)) {
+        DeskButton(Str.support, { onOpen(support) }, Modifier.fillMaxWidth(), icon = Icons.Outlined.SupportAgent)
+      }
+      if (availability.visible(ShellTargets.ORDERS)) Box {
         DeskButton(
           StrNav.onlineOrders,
-          onClick = { onOpen(if (orders) ShellTargets.ORDERS else ShellTargets.ORDERS_SETUP) },
+          onClick = { onOpen(if (orders || !availability.enabled(ShellTargets.ORDERS)) ShellTargets.ORDERS else ShellTargets.ORDERS_SETUP) },
           modifier = Modifier.fillMaxWidth(),
           icon = Icons.Outlined.ShoppingBasket,
         )

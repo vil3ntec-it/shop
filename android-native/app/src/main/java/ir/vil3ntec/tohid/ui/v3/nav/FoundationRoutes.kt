@@ -40,12 +40,12 @@ val FoundationModule = AppModule(
   routes = listOf(
     //  کامپیوتر: «همهٔ بخش‌ها» (شبکهٔ کارت‌ها، e-desk-d1)؛ گوشی همان «بیشتر»
     V3Route("more", RouteKind.TAB, { if (ir.vil3ntec.tohid.ui.Platform.DESKTOP) ir.vil3ntec.tohid.core.i18n.StrDesk.allSections else Str.more }, chrome = Chrome.OWN) {
-      MoreScreen(store, data) { nav.open(it) }
+      MoreScreen(store, data, pinnedRoutes = shell.pinnedRoutes) { nav.openFromMore(it) }
     },
     V3Route("app/updates", RouteKind.PAGE, { StrNav.appUpdate }, aliases = listOf("app"), chrome = Chrome.OWN) {
       MoreAppPage(data) { back() }
     },
-    V3Route(WHATS_NEW_ROUTE, RouteKind.PAGE, { StrSettings.whatsNew }, parent = "more", chrome = Chrome.OWN) { WhatsNewScreen { back() } },
+    V3Route(WHATS_NEW_ROUTE, RouteKind.PAGE, { StrSettings.whatsNew }, parent = "profile", chrome = Chrome.OWN) { WhatsNewScreen { back() } },
     V3Route("dev/kit", RouteKind.PAGE, { "V3 kit" }, flag = KIT_GALLERY_FLAG, chrome = Chrome.OWN) { KitGallery(onBack = { back() }) },
   ),
 )

@@ -118,7 +118,7 @@ object ProfileHomeModel {
   private fun endDay(p: Plan, warnDays: Int): String? =
     if (p.ends > 0 && p.days <= warnDays) AccountFormat.date(p.ends) else null
 
-  enum class Item { EDIT, DEVICES, PLAN, STATS, SETTINGS, SUPPORT, SIGN_OUT, SIGN_OUT_ALL }
+  enum class Item { EDIT, DEVICES, PLAN, STATS, ADMIN, TEAM, SETTINGS, SUPPORT, WHATS_NEW, UPDATES, SIGN_OUT, SIGN_OUT_ALL }
 
   /** ردیفِ فهرستِ زیرِ کارت با مسیرِ دقیقِ همان کار */
   data class MenuItem(val item: Item, val label: String, val route: String, val danger: Boolean = false)
@@ -133,8 +133,14 @@ object ProfileHomeModel {
     add(MenuItem(Item.DEVICES, StrAccount.menuDevices, AccountLinks.DEVICES))
     add(MenuItem(Item.PLAN, StrAccount.menuPlan, AccountPaths.SUBSCRIPTION))
     add(MenuItem(Item.STATS, StrAccount.menuStats, AccountLinks.STATS))
-    if (canSettings) add(MenuItem(Item.SETTINGS, Str.settings, AccountLinks.SETTINGS))
+    if (canSettings) {
+      add(MenuItem(Item.ADMIN, Str.adminCenter, ir.vil3ntec.tohid.ui.v3.analytics.AnalyticsPaths.ADMIN))
+      add(MenuItem(Item.TEAM, Str.staff, AccountPaths.TEAM))
+      add(MenuItem(Item.SETTINGS, Str.settings, AccountLinks.SETTINGS))
+    }
     add(MenuItem(Item.SUPPORT, Str.support, AccountPaths.SUPPORT))
+    add(MenuItem(Item.WHATS_NEW, ir.vil3ntec.tohid.core.i18n.StrSettings.whatsNew, ir.vil3ntec.tohid.ui.screens.WHATS_NEW_ROUTE))
+    add(MenuItem(Item.UPDATES, ir.vil3ntec.tohid.core.i18n.StrAppData.versionUpdates, ir.vil3ntec.tohid.ui.screens.MoreLayout.APP))
     if (signedIn) add(MenuItem(Item.SIGN_OUT, StrAccount.menuSignOut, AccountPaths.SIGN_OUT, danger = true))
     //  AUTH-06: همهٔ نشست‌های همین حساب (گوشیِ گم‌شده، کامپیوترِ دکانِ دیگر) — همان برگهٔ خروج با تأییدِ سرور
     if (signedIn) add(MenuItem(Item.SIGN_OUT_ALL, StrAccount.menuSignOutAll, AccountPaths.SIGN_OUT_ALL, danger = true))

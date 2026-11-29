@@ -31,9 +31,9 @@ class ProfileHomeModelTest {
   @Test
   fun `فهرست — ترتیبِ r4 و مسیرِ دقیقِ هر ردیف`() {
     val full = ProfileHomeModel.menu(signedIn = true, canSettings = true)
-    assertEquals(listOf(Item.EDIT, Item.DEVICES, Item.PLAN, Item.STATS, Item.SETTINGS, Item.SUPPORT, Item.SIGN_OUT, Item.SIGN_OUT_ALL), full.map { it.item })
+    assertEquals(listOf(Item.EDIT, Item.DEVICES, Item.PLAN, Item.STATS, Item.ADMIN, Item.TEAM, Item.SETTINGS, Item.SUPPORT, Item.WHATS_NEW, Item.UPDATES, Item.SIGN_OUT, Item.SIGN_OUT_ALL), full.map { it.item })
     assertEquals(
-      listOf("profile/edit", "devices", "subscription", "reports?tab=profit&range=month", "settings", "support", "profile/signout", "profile/signout-all"),
+      listOf("profile/edit", "devices", "subscription", "reports?tab=profit&range=month", "admin", "team", "settings", "support", "whats-new", ir.vil3ntec.tohid.ui.screens.MoreLayout.APP, "profile/signout", "profile/signout-all"),
       full.map { it.route },
     )
     assertEquals(listOf(Item.SIGN_OUT, Item.SIGN_OUT_ALL), full.filter { it.danger }.map { it.item })

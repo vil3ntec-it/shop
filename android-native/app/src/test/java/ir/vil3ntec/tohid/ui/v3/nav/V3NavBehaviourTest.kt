@@ -16,6 +16,24 @@ class V3NavBehaviourTest {
   }
 
   @Test
+  fun moreReturnsToItsDirectoryEvenWhenTheDestinationIsAlsoATab() {
+    for (wide in listOf(false, true)) {
+      val nav = nav(wide)
+      nav.switchTab("more")
+      nav.openFromMore("debtors")
+      assertEquals(listOf("more", "debtors"), nav.stack.entries)
+      nav.open("debtors/42")
+      assertTrue(nav.back())
+      assertEquals("debtors", nav.current)
+      assertTrue(nav.back())
+      assertEquals("more", nav.current)
+      nav.openFromMore("settings")
+      assertTrue(nav.backFrom("settings"))
+      assertEquals("more", nav.current)
+    }
+  }
+
+  @Test
   fun `پهن — رفتن به عمق روی پشته، برگشت به جزئیات؛ منوی کناری هم‌سطح`() {
     val n = nav(wide = true)
     n.open("products")

@@ -1,25 +1,16 @@
 package ir.vil3ntec.tohid.ui.screens
 
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.SystemUpdate
 import ir.vil3ntec.tohid.core.i18n.Str
-import ir.vil3ntec.tohid.core.i18n.StrAppData
 import ir.vil3ntec.tohid.core.nav.Access
 import ir.vil3ntec.tohid.core.nav.Need
 import ir.vil3ntec.tohid.core.nav.MoreGroup
 import ir.vil3ntec.tohid.ui.v3.nav.V3Modules
 import ir.vil3ntec.tohid.ui.v3.settings.SettingsPaths
 
-/**
- *  گروه‌های صفحهٔ «بیشتر»ِ گوشی (نسخهٔ ۳) — خالص، از روی **ماژول‌ها** (`V3Modules`).
- *
- *  هر ورودیِ `Place.MORE`ِ هر ماژول این‌جا یک ردیف است، زیرِ گروهِ `MoreGroup`ِ خودش
- *  و با مسیرِ **دقیقِ** همان صفحه؛ ماژولِ تازه بی دست زدن به این فایل این‌جا
- *  می‌آید. «نسخه و به‌روزرسانی» در گروهِ اشتراک است و «تنظیمات» از گروهِ دکان باز می‌شود.
- *  دسترسیِ نقش‌ها همان است (`MoreLayoutTest`): سابقه، کارمندان و تنظیمات فقط برای
- *  مدیر؛ سفارش، ویترین، گفت‌وگو و میزِ تحویل فقط وقتی سرور روشن گفته.
- */
+/** Operational sections that still need an entry in «More». */
 object MoreLayout {
+  private val PROFILE_ENTRIES = setOf("admin", "team", "devices", "myplan", "support", "whats-new", "app")
   data class Item(
     val id: String,
     val label: String,
@@ -58,39 +49,30 @@ object MoreLayout {
     ordersOn: Boolean,
     newOrders: Int,
     chatOn: Boolean,
-    version: String,
     /** ویترین: سرور روشنش کرده و کاربر حقِ مدیریتش را دارد (`StorefrontGate.visible`) */
     storefrontOn: Boolean = false,
     /** میزِ تحویل: سرور روشنش کرده (`DeliveryGate.visible`) */
     deliveryOn: Boolean = false,
     /** پرچم‌های ماژولِ روشن (`ModuleFlags`) */
     flags: Set<String> = emptySet(),
-    keepOnlineEntries: Boolean = false,
+    pinnedRoutes: Set<String> = emptySet(),
+    availability: ir.vil3ntec.tohid.ui.v3.nav.SectionAvailability = ir.vil3ntec.tohid.ui.v3.nav.SectionAvailability(),
   ): List<Group> {
     val access = access(canManage, ordersOn, chatOn, storefrontOn, deliveryOn, flags)
     val badges = buildMap { if (newOrders > 0) put("orders", ir.vil3ntec.tohid.core.i18n.StrCatalogPages.freshN(newOrders)) }
-    val visible = if (keepOnlineEntries) access.copy(granted = access.granted + buildSet {
-      add(Need.ORDERS_LIVE)
-      add(Need.CHAT)
-      add(Need.DELIVERY)
-      if (canManage) add(Need.STOREFRONT)
-    }) else access
-    val fromModules = V3Modules.moreGroups(visible).map { (g, entries) ->
-      val items = entries.map { e ->
-        val available = access.allows(e.needs, null)
-        Item(e.id, e.label(), e.route, badges[e.id] ?: e.badge?.invoke(),
-          icon = e.icon, hue = V3Modules.hueOf(e), available = available)
+    val pinned = pinnedRoutes.mapTo(HashSet()) { V3Modules.table.canonical(it).substringBefore('?') }
+    return V3Modules.moreGroups(access).mapNotNull { (group, entries) ->
+      if (group == MoreGroup.ACCOUNT) return@mapNotNull null
+      val rows = entries.mapNotNull entryRow@ { entry ->
+        val base = V3Modules.table.canonical(entry.route).substringBefore('?')
+        if (entry.id in PROFILE_ENTRIES || base in pinned || !availability.visible(entry.route)) return@entryRow null
+        Item(
+          entry.id, entry.label(), entry.route, badges[entry.id] ?: entry.badge?.invoke(),
+          icon = entry.icon, hue = V3Modules.hueOf(entry), available = availability.enabled(entry.route),
+        )
       }
-      val rows = when {
-        g == MoreGroup.ACCOUNT -> items + appItem(version)
-        g == MoreGroup.SHOP && canManage -> items + settingsItem()
-        else -> items
-      }
-      Group(g.title.text, rows)
+      rows.takeIf { it.isNotEmpty() }?.let { Group(group.title.text, it) }
     }
-    val withApp = if (fromModules.any { it.items.any { i -> i.route == APP } }) fromModules
-    else fromModules + Group(MoreGroup.ACCOUNT.title.text, listOf(appItem(version)))
-    return withApp
   }
 
   internal fun settingsItem() =
@@ -99,6 +81,4 @@ object MoreLayout {
   /** رنگِ کاشیِ «نسخه و به‌روزرسانی» — یک‌جا، تا منوی کامپیوتر (`DeskHues`) هم همین را بخواند */
   val APP_HUE: ir.vil3ntec.tohid.ui.v3.V3Hue = ir.vil3ntec.tohid.ui.v3.V3Hue.BLUE
 
-  private fun appItem(version: String) =
-    Item("app", StrAppData.versionUpdates, APP, version, icon = androidx.compose.material.icons.Icons.Outlined.SystemUpdate, hue = APP_HUE)
 }

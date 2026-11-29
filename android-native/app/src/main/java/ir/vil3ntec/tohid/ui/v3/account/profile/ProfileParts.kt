@@ -76,7 +76,7 @@ internal fun ProfileCard(
   role: String?,
   roleKind: AccountFormat.Role,
   doors: List<ProfileHomeModel.Door>,
-  banner: ProfileHomeModel.Banner,
+  banner: ProfileHomeModel.Banner?,
   onDoor: (String) -> Unit,
   onBanner: () -> Unit,
   modifier: Modifier = Modifier,
@@ -107,12 +107,16 @@ internal fun ProfileCard(
         RolePill(role, roleKind)
       }
     }
-    Spacer(Modifier.height(16.dp))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      doors.forEach { d -> DoorBox(d, Modifier.weight(1f)) { onDoor(d.route) } }
+    if (doors.isNotEmpty()) {
+      Spacer(Modifier.height(16.dp))
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        doors.forEach { d -> DoorBox(d, Modifier.weight(1f)) { onDoor(d.route) } }
+      }
     }
-    Spacer(Modifier.height(14.dp))
-    PlanBanner(banner, onBanner)
+    if (banner != null) {
+      Spacer(Modifier.height(14.dp))
+      PlanBanner(banner, onBanner)
+    }
   }
 }
 

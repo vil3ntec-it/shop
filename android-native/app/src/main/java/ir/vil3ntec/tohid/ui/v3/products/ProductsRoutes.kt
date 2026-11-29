@@ -69,7 +69,7 @@ val ProductsModule = AppModule(
   title = { Str.products },
   icon = Icons.Outlined.Sell,
   entries = listOf(
-    ModuleEntry("products", { Str.products }, ProductsPaths.LIST, Icons.Outlined.Sell, setOf(Place.NAV, Place.HOME), hue = V3Hue.BRAND, order = 30),
+    ModuleEntry("products", { Str.products }, ProductsPaths.LIST, Icons.Outlined.Sell, setOf(Place.NAV, Place.HOME, Place.MORE), ir.vil3ntec.tohid.core.nav.MoreGroup.STOCK, hue = V3Hue.BRAND, order = 30),
   ),
   routes = listOf(
     V3Route(ProductsPaths.LIST, RouteKind.TAB, { StrProducts.listTitle }, chrome = Chrome.OWN) {

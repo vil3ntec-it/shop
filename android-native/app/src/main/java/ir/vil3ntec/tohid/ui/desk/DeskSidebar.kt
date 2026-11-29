@@ -101,10 +101,15 @@ fun DeskSidebar(
   val flags = ModuleFlags.on.value
   val storefront = StorefrontGate.visible
   val delivery = DeliveryGate.visible
-  val groups = remember(canAdmin, ordersLive, storefront, delivery, chatLive, flags, ir.vil3ntec.tohid.core.i18n.I18n.lang) {
+  val availability = ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability.current
+  val groups = remember(canAdmin, ordersLive, storefront, delivery, chatLive, flags, availability, ir.vil3ntec.tohid.core.i18n.I18n.lang) {
     val access = MoreLayout.access(canAdmin, ordersLive, chatLive, storefront, delivery, flags)
     val extras = V3Modules.entries(Place.MORE, access).mapNotNull { e -> e.group?.let { DeskMenu.Extra(e.id, e.label(), e.route, it) } }
     DeskMenu.sidebar(canAdmin, ordersLive = ordersLive, storefrontLive = storefront, deliveryLive = delivery, chatLive = chatLive, extras = extras)
+      .mapNotNull { group ->
+        val items = group.items.filter { availability.visible(it.target) }
+        items.takeIf { it.isNotEmpty() }?.let { group.copy(items = it) }
+      }
   }
   val footer = remember(canAdmin, ir.vil3ntec.tohid.core.i18n.I18n.lang) { DeskMenu.sidebarFooter(canAdmin) }
   val all = remember(groups, footer) { groups.flatMap { it.items } + footer }

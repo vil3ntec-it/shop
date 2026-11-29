@@ -132,7 +132,7 @@ class ModuleRegistryTest {
       m.settings.forEach { s -> assertNotNull("${m.id} settings ⇐ ${s.route}", table.resolve(s.route)) }
     }
     NavCatalog.BUILT_IN.forEach { assertNotNull("نوار: ${it.id} ⇐ ${it.route}", table.resolve(it.route)) }
-    MoreLayout.groups(true, true, 0, true, "1", storefrontOn = true, deliveryOn = true, flags = setOf(EXAMPLE_FLAG))
+    MoreLayout.groups(true, true, 0, true, storefrontOn = true, deliveryOn = true, flags = setOf(EXAMPLE_FLAG))
       .flatMap { it.items }.forEach { assertNotNull("بیشتر: ${it.id} ⇐ ${it.route}", table.resolve(it.route)) }
   }
 
