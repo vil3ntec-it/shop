@@ -67,7 +67,7 @@ object Backend {
           "X-App-Id" to AppConfig.appId,
           "X-Device" to deviceUid,
           "X-App-Version" to AppConfig.appVersion,
-          "X-App-Store" to ir.vil3ntec.tohid.BuildConfig.STORE,
+          "X-App-Store" to AppConfig.releaseChannel,
           //  شعبه درونِ یک دکان (فازِ ۲): شعبهٔ دفترِ روی میز؛ اصلی ⇒ هیچ (همان امروز) — `data/BranchDesk`
         ) + ir.vil3ntec.tohid.data.BranchDesk.headers(app)
       },

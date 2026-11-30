@@ -364,6 +364,20 @@ jobs:
           TOHID_LICENSE_PUBLIC_KEY: ${{ vars.TOHID_LICENSE_PUBLIC_KEY }}
         run: gradle --no-daemon bundleRelease -Pstore=play -PbuildNumber=${{ github.run_number }}
 
+      - name: Verify stable Play bundle upload identity
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.channel == 'stable' }}
+        working-directory: android-native
+        env:
+          EXPECTED_CERT: ${{ vars.TOHID_PLAY_UPLOAD_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          expected=${EXPECTED_CERT,,}
+          [[ "$expected" =~ ^[0-9a-f]{64}$ && "$expected" != "e6f4df44b118356e63064bb4029e5c81f6f6ce6a02b77889d60f8c2f5dc1fe5f" ]]
+          aab=app/build/outputs/bundle/release/app-release.aab
+          jarsigner -verify "$aab"
+          actual=$(keytool -printcert -jarfile "$aab" -rfc | openssl x509 -noout -sha256 -fingerprint | cut -d= -f2 | tr -d :)
+          [[ "${actual,,}" == "$expected" ]] || { echo "::error::Unexpected stable bundle upload signer"; exit 1; }
+
       - name: دروازهٔ Play
         working-directory: android-native
         run: |

@@ -249,7 +249,7 @@ async function createApp({ runMigrations = true } = {}) {
       const rule = req.get('X-App-Id') === 'shop' ? storeUpdate.policy(req.get('X-App-Store')) : null;
       res.set('Cache-Control', 'no-store').json({ storeUpdate: rule });
     });
-    api.use(['/shop', '/sync', '/courier', '/auth/login', '/auth/register', '/auth/refresh'], storeUpdate.required);
+
 
 
     /**
@@ -295,6 +295,12 @@ async function createApp({ runMigrations = true } = {}) {
     //  هویت و توانِ همین سرور (`app.multi_server` ِ برنامه‌ها) — عمومی، فقط خواندنی، بی راز.
     //  زیرِ پیشوندِ موجودِ `/config` ⇒ `ACCOUNT_PREFIXES` ِ پنلِ خانگی دست نمی‌خورد
     api.use('/config/server', require('./routes/server-info'));
+    api.use((req, res, next) => {
+      // Recovery, support and release discovery stay reachable from an older client.
+      if (/^\/(?:config|releases|downloads|support|admin|store|pump|portal)(?:\/|$)/.test(req.path)
+          || /^\/auth\/logout(?:-all)?\/?$/.test(req.path)) return next();
+      return storeUpdate.required(req, res, next);
+    });
     /**
      * فهرست پلن‌ها و قیمت‌ها — **بی‌نیاز به ورود**.
      *

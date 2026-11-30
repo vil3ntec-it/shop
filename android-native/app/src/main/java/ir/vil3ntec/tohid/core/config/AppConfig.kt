@@ -57,6 +57,8 @@ object AppConfig {
    */
   val appVersion: String get() = BuildConfig.VERSION_NAME
 
+  val releaseChannel: String get() = if (ir.vil3ntec.tohid.ui.Platform.DESKTOP) "desktop" else BuildConfig.STORE
+
   /**
    *  آیا `http://` ساده پذیرفته است.
    *

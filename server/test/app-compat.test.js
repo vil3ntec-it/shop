@@ -139,3 +139,11 @@ test('Apple store rules require a published version and an official numeric stor
   env.SHOP_STORE_APPSTORE_ID = '1234567890';
   assert.deepEqual(policy('appstore', env), { minimum: '1.1', appleId: '1234567890' });
 });
+
+test('desktop release numbers are independent from mobile store releases', () => {
+  const { policy } = require('../src/lib/store-update');
+  const env = { SHOP_STORE_DESKTOP_MINIMUM: '1.0.200', SHOP_STORE_DESKTOP_PUBLISHED: '1.0.201' };
+  assert.equal(policy('desktop', env).minimum, '1.0.200');
+  assert.equal(policy('play', env), null);
+  assert.equal(policy('direct', env), null);
+});

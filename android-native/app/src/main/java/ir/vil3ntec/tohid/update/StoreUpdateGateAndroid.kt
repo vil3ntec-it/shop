@@ -21,12 +21,13 @@ import kotlinx.serialization.json.*
 
 private data class StoreMinimum(val version: String, val url: String)
 
-private fun readRule(raw: String?, store: String): StoreMinimum? {
+private fun readRule(raw: String?, store: String, desktopListing: String?): StoreMinimum? {
   if (raw.isNullOrBlank()) return null
   val data = runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return null
   val minimum = (data["minimum"] as? JsonPrimitive)?.content ?: return null
   if (!Regex("""\d{1,6}(\.\d{1,6}){1,3}""").matches(minimum)) return null
   val url = when (store) {
+    "desktop" -> desktopListing ?: return null
     "play" -> "https://play.google.com/store/apps/details?id=" + BuildConfig.APPLICATION_ID
     "bazaar" -> "https://cafebazaar.ir/app/" + BuildConfig.APPLICATION_ID
     "appstore" -> {
@@ -41,19 +42,19 @@ private fun readRule(raw: String?, store: String): StoreMinimum? {
 
 /** Store builds keep the last confirmed rule across disconnects. Updating or rolling it back unlocks the ledger. */
 @Composable
-internal fun StoreUpdateGate(context: Context): Boolean {
-  val store = BuildConfig.STORE
-  if (store !in setOf("play", "bazaar", "appstore")) return false
+internal fun StoreUpdateGate(context: Context, desktopListing: String? = null): Boolean {
+  val store = AppConfig.releaseChannel
+  if (store !in setOf("play", "bazaar", "appstore", "desktop")) return false
   val key = AppConfig.baseUrl(context) + "|" + store
   val prefs = remember(context) { context.getSharedPreferences("store-update", Context.MODE_PRIVATE) }
-  var rule by remember(key) { mutableStateOf(readRule(prefs.getString(key, null), store)) }
+  var rule by remember(key) { mutableStateOf(readRule(prefs.getString(key, null), store, desktopListing)) }
   var attempt by remember { mutableStateOf(0) }
   LaunchedEffect(key, attempt) {
     while (true) {
       try {
         val reply = Backend.api(context).getPublic("/config/store-update")
         val entry = reply.getValue("storeUpdate")
-        val updated = readRule(entry.toString(), store)
+        val updated = readRule(entry.toString(), store, desktopListing)
         if (entry == JsonNull || updated != null) {
           if (updated == null) prefs.edit().remove(key).apply()
           else prefs.edit().putString(key, entry.toString()).apply()
@@ -70,10 +71,12 @@ internal fun StoreUpdateGate(context: Context): Boolean {
   val required = rule ?: return false
   if (!ReleaseFeed.belowMinimum(BuildConfig.VERSION_NAME, required.version)) return false
   val links = LocalUriHandler.current
+  var linkFailed by remember(required) { mutableStateOf(false) }
   Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
     horizontalAlignment = Alignment.CenterHorizontally) {
     Text(StrHome.updateRequired(required.version))
-    Button(onClick = { links.openUri(required.url) }) { Text(StrHome.update) }
+    Button(onClick = { linkFailed = runCatching { links.openUri(required.url) }.isFailure }) { Text(StrHome.update) }
+    if (linkFailed) androidx.compose.foundation.text.selection.SelectionContainer { Text(required.url) }
     TextButton(onClick = { attempt++ }) { Text(StrTrust.retry) }
   }
   return true

@@ -352,6 +352,7 @@ fun main() {
         ir.vil3ntec.tohid.ui.v3.ProvideV3Foreground { TohidTheme(theme) {
           //  زبان و جهت: فارسی و پشتو راست‌به‌چپ، انگلیسی چپ‌به‌راست
           ir.vil3ntec.tohid.ui.ProvideLang {
+            if (ir.vil3ntec.tohid.update.StoreUpdateGate(context, "https://github.com/vil3ntec-it/shop/releases/tag/tohid-desktop")) return@ProvideLang
             if (!welcomed) {
               WelcomeScreen(store) {
                 prefs.edit().putBoolean("welcomed", true).apply()

@@ -1,7 +1,7 @@
 'use strict';
 const { compare } = require('./app-compat');
 
-const channels = new Set(['play', 'bazaar', 'appstore']);
+const channels = new Set(['play', 'bazaar', 'appstore', 'desktop']);
 const version = /^\d{1,6}(\.\d{1,6}){1,3}$/;
 
 // The operator sets the published version only after verifying its public listing.
