@@ -325,7 +325,7 @@ class DataSafetyGuardTest {
       "tohid-doc-chain", "tohid-doc-series", "tohid-hesabpay", "tohid-courier", "tohid-staff-time", "tohid-imgbank",
       "tohid-photos", "tohid-photobot", "device-push",
       //  LOC-04: نسخهٔ محلیِ جدولِ تعطیلاتِ رسمیِ سرور (`ShopDayChoice`، روزی یک بار)؛ تنظیمِ دکان نیست
-      "tohid-holidays",
+      "tohid-holidays", "store-update",
       //  POS-04: نسخهٔ محلیِ فهرستِ مرکزیِ مترادفِ سرور (`TillSynonyms`، روزی یک بار)؛ تنظیمِ دکان نیست
       "tohid-synonyms",
       //  POS-05/INV-03: آخرین نمای رزروِ سفارش‌های اینترنتی (`OnlineHoldsStore`، هر دقیقه از سرور)؛ تنظیمِ دکان نیست

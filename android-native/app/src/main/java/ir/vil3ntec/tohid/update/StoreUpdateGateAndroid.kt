@@ -52,7 +52,7 @@ internal fun StoreUpdateGate(context: Context, desktopListing: String? = null): 
   val prefs = remember(context) { context.getSharedPreferences("store-update", Context.MODE_PRIVATE) }
   var rule by remember(key) { mutableStateOf(readRule(prefs.getString(key, null), store, desktopListing)) }
   var attempt by remember { mutableStateOf(0) }
-  LaunchedEffect(key, attempt) {
+  ir.vil3ntec.tohid.ui.v3.V3LiveEffect(key, attempt) {
     while (true) {
       try {
         val reply = Backend.api(context).getPublic("/config/store-update")
