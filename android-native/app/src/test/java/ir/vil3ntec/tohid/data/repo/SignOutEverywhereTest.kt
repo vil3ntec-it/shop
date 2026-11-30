@@ -68,11 +68,11 @@ class SignOutEverywhereTest {
   }
 
   @Test fun `«حساب من» — «خروج از همهٔ دستگاه‌ها» فقط برای حسابِ واردشده و پس از «خروج»`() {
-    val full = ProfileHomeModel.menu(signedIn = true, canSettings = true)
+    val full = ProfileHomeModel.menu(signedIn = true)
     val items = full.map { it.item }
     assertEquals(items.indexOf(ProfileHomeModel.Item.SIGN_OUT) + 1, items.indexOf(ProfileHomeModel.Item.SIGN_OUT_ALL))
     assertEquals(AccountPaths.SIGN_OUT_ALL, full.single { it.item == ProfileHomeModel.Item.SIGN_OUT_ALL }.route)
     assertTrue(full.single { it.item == ProfileHomeModel.Item.SIGN_OUT_ALL }.danger)
-    assertTrue(ProfileHomeModel.menu(signedIn = false, canSettings = true).none { it.item == ProfileHomeModel.Item.SIGN_OUT_ALL })
+    assertTrue(ProfileHomeModel.menu(signedIn = false).none { it.item == ProfileHomeModel.Item.SIGN_OUT_ALL })
   }
 }

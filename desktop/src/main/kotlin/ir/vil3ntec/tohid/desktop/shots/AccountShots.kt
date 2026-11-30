@@ -59,7 +59,7 @@ object AccountShots : GroupShots {
   override val shots = listOf(
     Shot("profile-owner", content = { Profile("owner", localDays = 40, modes = true) }),
     Shot("profile-manager", content = { Profile("manager", localDays = 40) }),
-    Shot("profile-seller", content = { Profile("staff", localDays = 40, settings = false) }),
+    Shot("profile-seller", content = { Profile("staff", localDays = 40) }),
     Shot("profile-guest", content = { Profile(null) }),
     Shot("profile-expired", content = { Profile("owner", expired = true) }),
     Shot("profile-2days", content = { Profile("owner", localDays = 2) }),
@@ -92,7 +92,7 @@ object AccountShots : GroupShots {
 private const val DAY = 86_400_000L
 
 @Composable
-private fun Profile(role: String?, localDays: Int = 0, expired: Boolean = false, settings: Boolean = true, modes: Boolean = false) {
+private fun Profile(role: String?, localDays: Int = 0, expired: Boolean = false, modes: Boolean = false) {
   val signedIn = role != null
   val plan = if (signedIn) ProfileHomeModel.plan(localDays > 0, localDays, expired, false, 0, false, 7) else null
   val ui = ProfileUi(
@@ -101,7 +101,7 @@ private fun Profile(role: String?, localDays: Int = 0, expired: Boolean = false,
     accountId = "shot",
     doors = ProfileHomeModel.doors(128, 342, 17),
     banner = ProfileHomeModel.banner(signedIn, plan, 7),
-    menu = ProfileHomeModel.menu(signedIn, settings),
+    menu = ProfileHomeModel.menu(signedIn),
     alerts = true,
   )
   ProfileContent(ui, PhoneNav.RESERVE, onOpen = {}, modes = if (modes) ({ ModeSwitcher() }) else null)

@@ -244,7 +244,7 @@ private fun Brand(compact: Boolean) {
 @Composable
 private fun SideItem(item: DeskMenu.Item, selected: Boolean, badge: Int, compact: Boolean, onClick: () -> Unit) {
   val c = Desk.colors
-  val tone = DeskHues.tone(DeskHues.of(item.id))
+  val tone = DeskHues.tone(ir.vil3ntec.tohid.ui.v3.V3Hue.BRAND)
   val icon = remember(item.id) { deskIcon(item.id) }
   val tip = item.key.takeIf { it.isNotEmpty() }
   if (compact) {

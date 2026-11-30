@@ -31,10 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.core.i18n.I18n
-import ir.vil3ntec.tohid.core.i18n.StrDesk
 import ir.vil3ntec.tohid.core.i18n.StrDeskOff
-import ir.vil3ntec.tohid.core.i18n.StrNav
-import ir.vil3ntec.tohid.core.i18n.StrShell
 import ir.vil3ntec.tohid.data.ShopData
 import ir.vil3ntec.tohid.ui.screens.DeliveryGate
 import ir.vil3ntec.tohid.ui.screens.MoreLayout
@@ -97,9 +94,7 @@ internal object DeskMoreModel {
   data class Card(
     val id: String,
     val title: String,
-    val line: String?,
     val route: String,
-    val hueKey: String,
     val off: Boolean = false,
     val badge: String? = null,
     val icon: ImageVector? = null,
@@ -123,49 +118,19 @@ internal object DeskMoreModel {
       Section(group.title, group.items.map { item ->
         Card(
           id = item.id, title = item.label,
-          line = if (item.available) lineOf(if (item.id == "history") "sales" else item.id) else StrDesk.offNote,
-          route = item.route, hueKey = item.id, off = !item.available, badge = item.value, icon = item.icon,
+          route = item.route, off = !item.available, badge = item.value, icon = item.icon,
         )
       })
     }
     val settings = MoreLayout.settingsItem()
-    return if (canManage) sections + Section("", listOf(Card(settings.id, settings.label, StrDesk.settingsSub, settings.route, settings.id, icon = settings.icon))) else sections
-  }
-
-  /** «این بخش چه می‌کند» — همان نوشته‌های «بیشتر» ِ پیشینِ کامپیوتر، و برای چند بخشِ تازه از `StrDesk` */
-  fun lineOf(id: String): String? = when (id) {
-    "sale" -> StrDesk.saleSub
-    "sales" -> StrNav.salesHistorySub
-    "debtors" -> StrDesk.debtorsSub
-    "receipts" -> StrNav.receiptsSub
-    "promos" -> StrShell.promosSub
-    "orders" -> StrNav.ordersSub
-    "fulfil" -> StrDesk.fulfilSub
-    "storefront" -> StrNav.storefrontSub
-    "delivery" -> StrNav.deliverySub
-    "chat" -> StrNav.customerChatSub
-    "products" -> StrDesk.productsSub
-    "warehouse" -> StrNav.warehouseSub
-    "purchasing" -> StrNav.purchasingSub
-    "expenses" -> StrNav.expensesSub
-    "reports" -> StrNav.reportsSub
-    "admin" -> StrNav.adminSub
-    "team" -> StrNav.staffSub
-    "devices" -> StrNav.devicesSub
-    "myplan" -> StrNav.mySubscriptionSub
-    "support" -> StrNav.supportSub
-    "whats-new" -> StrDesk.whatsNewSub
-    "app" -> StrDesk.updatesSub
-    "settings" -> StrDesk.settingsSub
-    "dashboard" -> StrDesk.homeSub
-    else -> null
+    if (!canManage || !availability.visible(settings.route)) return sections
+    return sections + Section("", listOf(Card(settings.id, settings.label, settings.route, off = !availability.enabled(settings.route), icon = settings.icon)))
   }
 }
 
 @Composable
 private fun SectionCard(card: DeskMoreModel.Card, onClick: () -> Unit) {
   val c = Desk.colors
-  val tone = DeskHues.tone(DeskHues.of(card.hueKey))
   val icon = card.icon ?: deskIcon(card.id)
   Row(
     Modifier
@@ -176,35 +141,25 @@ private fun SectionCard(card: DeskMoreModel.Card, onClick: () -> Unit) {
       .padding(horizontal = DeskSpace.x4, vertical = DeskSpace.x3 + 2.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    if (card.off) {
-      Box(Modifier.width(DeskSize.tileLarge).height(DeskSize.tileLarge).background(c.surfaceAlt, DeskRadius.tileShape), contentAlignment = Alignment.Center) {
-        androidx.compose.material3.Icon(icon, contentDescription = null, tint = c.icon, modifier = Modifier.width(DeskSize.tileIcon).height(DeskSize.tileIcon))
-      }
-    } else DeskIconTile(icon, tone, size = DeskSize.tileLarge, iconSize = 22.dp)
+    Box(Modifier.width(DeskSize.tileLarge).height(DeskSize.tileLarge).background(c.surfaceAlt, DeskRadius.tileShape), contentAlignment = Alignment.Center) {
+      androidx.compose.material3.Icon(icon, contentDescription = null, tint = c.icon, modifier = Modifier.width(DeskSize.tileIcon).height(DeskSize.tileIcon))
+    }
     Spacer(Modifier.width(DeskSpace.x3 + 2.dp))
-    Column(Modifier.weight(1f)) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-          card.title,
-          Modifier.weight(1f, fill = false),
-          style = DeskType.bodyStrong.copy(fontSize = DeskType.sectionTitle.fontSize, lineHeight = DeskType.sectionTitle.lineHeight),
-          color = if (card.off) c.inkSecondary else c.ink,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-        if (card.off) {
-          Spacer(Modifier.width(DeskSpace.x2))
-          Text(StrDeskOff.badge, Modifier.background(c.surfaceAlt, DeskRadius.pillShape).padding(horizontal = 6.dp, vertical = 1.dp), style = DeskType.badge, color = c.inkSecondary)
-        }
-        if (card.badge != null) {
-          Spacer(Modifier.width(DeskSpace.x2))
-          Text(card.badge, Modifier.background(tone.tile, DeskRadius.pillShape).padding(horizontal = 6.dp, vertical = 1.dp), style = DeskType.badge, color = tone.ink, maxLines = 1)
-        }
-      }
-      if (card.line != null) {
-        Spacer(Modifier.height(2.dp))
-        Text(card.line, style = DeskType.secondary, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      }
+    Text(
+      card.title,
+      Modifier.weight(1f, fill = false),
+      style = DeskType.bodyStrong.copy(fontSize = DeskType.sectionTitle.fontSize, lineHeight = DeskType.sectionTitle.lineHeight),
+      color = if (card.off) c.inkSecondary else c.ink,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+    if (card.off) {
+      Spacer(Modifier.width(DeskSpace.x2))
+      Text(StrDeskOff.badge, Modifier.background(c.surfaceAlt, DeskRadius.pillShape).padding(horizontal = 6.dp, vertical = 1.dp), style = DeskType.badge, color = c.inkSecondary)
+    }
+    if (card.badge != null) {
+      Spacer(Modifier.width(DeskSpace.x2))
+      Text(card.badge, Modifier.background(c.surfaceAlt, DeskRadius.pillShape).padding(horizontal = 6.dp, vertical = 1.dp), style = DeskType.badge, color = c.inkSecondary, maxLines = 1)
     }
   }
 }

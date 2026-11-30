@@ -41,17 +41,12 @@ object StrOrderSlip : OrderSlip.Texts {
     "Order slip not printed: no receipt printer set — Settings › Devices",
     "د فرمایش پاڼه چاپ نه شوه: د رسید چاپګر نه دی ټاکل شوی — تنظیمات › وسیلې",
   )
-  val setting: String get() = t("چاپِ خودکارِ برگهٔ سفارش پس از قبول", "Print the order slip after accepting", "له منلو وروسته د فرمایش پاڼه پخپله چاپول")
-  val settingNote: String get() = t(
-    "روی چاپگرِ پیش‌فرضِ همین دستگاه، یک بار برای هر سفارشی که این‌جا قبول شد. خاموش = بی برگه.",
-    "On this device's default printer, once for each order accepted here. Off = no slip.",
-    "د همدې وسیلې پر ډیفالټ چاپګر، د هر هغه فرمایش لپاره یو ځل چې دلته ومنل شو. بند = پاڼه نشته.",
-  )
-  val serverSetting: String get() = t("برگهٔ سفارش‌های «قبولِ خودکار»", "Slip for auto-accepted orders", "د «پخپله منل شویو» فرمایشونو پاڼه")
+  val setting: String get() = t("چاپ برگه پس از پذیرش دستی", "Print slips for manually accepted orders", "په لاس منل شویو فرمایشونو لپاره پاڼه چاپول")
+  val serverSetting: String get() = t("چاپ برگهٔ سفارش‌های خودکار", "Print slips for auto-accepted orders", "پخپله منل شویو فرمایشونو لپاره پاڼه چاپول")
   val serverSettingNote: String get() = t(
-    "سفارشی که سرور خودکار قبول کرد روی چاپگرِ پیش‌فرضِ همین دستگاه، یک بار. فقط روی یک دستگاه روشن کنید تا برگه دوتا نشود.",
-    "Orders the server auto-accepted print once on this device's default printer. Turn on for one device only, or slips repeat.",
-    "هغه فرمایش چې سرور پخپله ومانه د همدې وسیلې پر ډیفالټ چاپګر یو ځل چاپېږي. یوازې پر یوه وسیله یې فعال کړئ چې پاڼه دوه نه شي.",
+    "فقط روی یک دستگاه روشن کنید.",
+    "Enable on one device only.",
+    "یوازې پر یوه وسیله یې فعال کړئ.",
   )
 
   // میزِ سفارش (ORD-03/04/08/09، `ui/v3/online/orders/OrderDeskStrip.kt`)

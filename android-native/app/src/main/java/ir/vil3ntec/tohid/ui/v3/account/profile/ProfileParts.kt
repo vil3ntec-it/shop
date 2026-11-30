@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.LocalShipping
@@ -79,6 +80,7 @@ internal fun ProfileCard(
   banner: ProfileHomeModel.Banner?,
   onDoor: (String) -> Unit,
   onBanner: () -> Unit,
+  onSubscription: (() -> Unit)?,
   modifier: Modifier = Modifier,
 ) {
   val c = PhoneV3.colors
@@ -115,7 +117,7 @@ internal fun ProfileCard(
     }
     if (banner != null) {
       Spacer(Modifier.height(14.dp))
-      PlanBanner(banner, onBanner)
+      PlanBanner(banner, onBanner, onSubscription)
     }
   }
 }
@@ -171,7 +173,7 @@ private fun DoorBox(d: ProfileHomeModel.Door, modifier: Modifier, onClick: () ->
 
 /** نوارِ تیرهٔ اشتراک: سطحِ وارونه با شیبِ نرم، ستاره، عنوان، زیرعنوان و قرصِ سفید */
 @Composable
-private fun PlanBanner(b: ProfileHomeModel.Banner, onClick: () -> Unit) {
+private fun PlanBanner(b: ProfileHomeModel.Banner, onClick: () -> Unit, onSubscription: (() -> Unit)?) {
   val c = PhoneV3.colors
   val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
   val stops = if (rtl) listOf(c.blackRaised, c.black) else listOf(c.black, c.blackRaised)
@@ -189,9 +191,19 @@ private fun PlanBanner(b: ProfileHomeModel.Banner, onClick: () -> Unit) {
   ) {
     Icon(Icons.Filled.Star, contentDescription = null, tint = c.onBlack, modifier = Modifier.size(22.dp))
     Spacer(Modifier.width(12.dp))
-    Column(Modifier.weight(1f)) {
-      Text(b.title, style = V3Type.callout, color = c.onBlack, maxLines = 2, overflow = TextOverflow.Ellipsis)
-      Text(b.subtitle, style = V3Type.caption, color = c.onBlackMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Row(
+      Modifier.weight(1f).then(
+        if (onSubscription != null) Modifier.v3Pressable(label = StrAccount.menuPlan, onClick = onSubscription) else Modifier,
+      ).heightIn(min = 48.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Column(Modifier.weight(1f)) {
+        Text(b.title, style = V3Type.callout, color = c.onBlack, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(b.subtitle, style = V3Type.caption, color = c.onBlackMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      }
+      if (onSubscription != null) {
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = c.onBlack, modifier = Modifier.size(18.dp))
+      }
     }
     Spacer(Modifier.width(8.dp))
     Box(

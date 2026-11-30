@@ -96,9 +96,11 @@ fun PhoneMoreScreen(
             }
           }
         }
-        if (canManage) {
-          val settings = MoreLayout.settingsItem()
-          V3Section(null) { MoreRow(settings) { onOpen(settings.route) } }
+        val settings = MoreLayout.settingsItem()
+        if (canManage && availability.visible(settings.route)) {
+          V3Section(null) {
+            MoreRow(settings.copy(available = availability.enabled(settings.route))) { onOpen(settings.route) }
+          }
         }
       }
     }

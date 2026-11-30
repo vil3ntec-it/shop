@@ -152,8 +152,6 @@ internal fun PrintQueuePanel(toast: (String) -> Unit, canAdmin: Boolean = false,
       Text(StrDevicePages.printQueue, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Shop.colors.text)
       PrinterStatusPill()
     }
-    Text(StrDevicePages.queueNote,
-      style = MaterialTheme.typography.labelSmall, color = Shop.colors.muted)
     if (jobs.isNotEmpty() && lastError != null) {
       Spacer(Modifier.height(Space.xs))
       Text(StrDevicePages.lastError(lastError), style = MaterialTheme.typography.bodySmall, color = Shop.colors.danger)
@@ -183,7 +181,7 @@ internal fun PrintQueuePanel(toast: (String) -> Unit, canAdmin: Boolean = false,
     }
     Spacer(Modifier.height(Space.xs))
     if (canAdmin) {
-      HwSwitchRow(StrDevicePages.autoPrint, StrDevicePages.autoPrintNote, auto) {
+      HwSwitchRow(StrDevicePages.autoPrint, null, auto) {
         auto = it; PrintSpooler.setAutoPrint(context, it)
       }
       //  POS-35: شمارِ نسخهٔ همین دستگاه؛ ۱ = همان یک رسیدِ امروز. نسخهٔ دوم به بعد «نسخهٔ k از n» دارد
@@ -196,14 +194,12 @@ internal fun PrintQueuePanel(toast: (String) -> Unit, canAdmin: Boolean = false,
             })
           }
         }
-        Text(StrDevicePages.copiesNote,
-          style = MaterialTheme.typography.labelSmall, color = Shop.colors.muted)
       }
       //  ORD-10: برگهٔ سفارش پس از قبول روی همین دستگاه — تنظیمِ همین دستگاه، پیش‌فرض خاموش
-      HwSwitchRow(StrOrderSlip.setting, StrOrderSlip.settingNote, slipAuto) { slipAuto = it; OrderSlipPrint.setAuto(context, it) }
+      HwSwitchRow(StrOrderSlip.setting, null, slipAuto) { slipAuto = it; OrderSlipPrint.setAuto(context, it) }
       //  ORD-10: برگهٔ سفارشی که «قبولِ خودکار» ِ سرور پذیرفت — روی یک دستگاه، پیش‌فرض خاموش
-      HwSwitchRow(StrOrderSlip.serverSetting, StrOrderSlip.serverSettingNote, slipServer) { slipServer = it; OrderSlipPrint.setAutoServer(context, it) }
-      HwSwitchRow(StrDevicePages.deferredPrint, StrDevicePages.deferredNote, deferred) {
+      HwSwitchRow(StrOrderSlip.serverSetting, StrOrderSlip.serverSettingNote.takeIf { slipServer }, slipServer) { slipServer = it; OrderSlipPrint.setAutoServer(context, it) }
+      HwSwitchRow(StrDevicePages.deferredPrint, null, deferred) {
         deferred = it; PrintSpooler.setDeferred(context, it)
       }
     } else {
@@ -239,11 +235,11 @@ private fun DryRunDialog(dry: Pair<String, HwPages.Preview>?, onClose: () -> Uni
 }
 
 @Composable
-private fun HwSwitchRow(title: String, note: String, on: Boolean, onChange: (Boolean) -> Unit) {
+private fun HwSwitchRow(title: String, note: String?, on: Boolean, onChange: (Boolean) -> Unit) {
   Row(Modifier.fillMaxWidth().padding(vertical = Space.xxs), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) {
       Text(title, style = MaterialTheme.typography.bodyMedium, color = Shop.colors.text)
-      Text(note, style = MaterialTheme.typography.labelSmall, color = Shop.colors.muted)
+      if (note != null) Text(note, style = MaterialTheme.typography.labelSmall, color = Shop.colors.muted)
     }
     Switch(checked = on, onCheckedChange = onChange)
   }
@@ -256,7 +252,7 @@ internal fun HwToolsSwitch() {
   LaunchedEffect(Unit) { HwTools.load(context) }
   HwSwitchRow(
     StrDevicePages.newHwTools,
-    StrDevicePages.newHwToolsNote,
+    null,
     HwTools.on.value,
   ) { HwTools.set(context, it) }
 }
@@ -516,7 +512,6 @@ internal fun LabelsPanel(d: ShopData, toast: (String) -> Unit) {
 
   Panel {
     Text(StrLabel.printTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Shop.colors.text)
-    Text(StrDevicePages.labelSpec, style = MaterialTheme.typography.labelSmall, color = Shop.colors.muted)
     Spacer(Modifier.height(Space.xs))
     OutlinedTextField(term, { term = it.take(40); picked = null }, singleLine = true, label = { Text(StrDevicePages.nameOrBarcode) }, modifier = Modifier.fillMaxWidth())
     matches.forEach { p ->
