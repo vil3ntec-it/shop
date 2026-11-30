@@ -164,9 +164,7 @@ data class ServerProfiles(
         .distinctBy { it.id }.take(MAX_PROFILES)
       val storedDefault = list.firstOrNull { it.isDefault }
       val def = when {
-        storedDefault == null -> defaultProfile(buildUrl)
-        storedDefault.primary != base ->
-          storedDefault.copy(urls = listOf(base) + storedDefault.urls.drop(1).filter { it != base }, serverId = null, lastInfo = null)
+        storedDefault == null || storedDefault.primary != base -> defaultProfile(buildUrl)
         else -> storedDefault
       }
       val others = list.filterNot { it.isDefault }

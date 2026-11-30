@@ -152,9 +152,9 @@ class Syncer(
     }
 
     val body = api.license(state.deviceUid, deviceName)
-    val license = body["license"]?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+    val license = DeviceCap.signedLicense(body)
 
-    if (!license.isNullOrBlank()) {
+    if (license != null) {
       // مجوز پیش از ذخیره بررسی می‌شود تا مجوزِ خراب ذخیره نشود
       val key = state.publicKey
       if (key != null &&
@@ -182,10 +182,11 @@ class Syncer(
       val reason = body["reason"]
         ?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
         .orEmpty()
-      if (reason == "no_subscription" || reason == "no_shop" || reason == DeviceCap.DENIED_DEVICE_LIMIT) {
+      if (reason == "no_subscription" || reason == "no_shop" || reason == "device_revoked" || reason == DeviceCap.DENIED_DEVICE_LIMIT) {
         state.license = null
         state.serverDenied = reason
         state.deviceCapOver = null
+        LicenseGuard.changed()
       }
     }
     return status()

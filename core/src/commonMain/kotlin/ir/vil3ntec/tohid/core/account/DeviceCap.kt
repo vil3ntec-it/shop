@@ -29,10 +29,12 @@ object DeviceCap {
   private fun valid(devices: Int?, max: Int?): Over? =
     if (devices != null && max != null && max > 0 && devices > max) Over(devices, max) else null
 
+  fun signedLicense(body: JsonObject): String? =
+    (body["license"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+
   /** هشدارِ صاحب از پاسخِ `POST /api/license/sync` — فقط کنارِ مجوزِ واقعی؛ شکلِ خراب ⇒ هیچ */
   fun overOf(body: JsonObject): Over? {
-    val license = (body["license"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-    if (license.isNullOrBlank()) return null
+    if (signedLicense(body) == null) return null
     val w = body["warning"] as? JsonObject ?: return null
     if ((w["code"] as? JsonPrimitive)?.content != WARNING_CODE) return null
     val devices = (w["devices"] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
