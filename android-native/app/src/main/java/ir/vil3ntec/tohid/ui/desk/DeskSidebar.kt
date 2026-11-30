@@ -244,7 +244,8 @@ private fun Brand(compact: Boolean) {
 @Composable
 private fun SideItem(item: DeskMenu.Item, selected: Boolean, badge: Int, compact: Boolean, onClick: () -> Unit) {
   val c = Desk.colors
-  val tone = DeskHues.tone(ir.vil3ntec.tohid.ui.v3.V3Hue.BRAND)
+  val tile = if (selected) c.primary else c.surfaceAlt
+  val glyph = if (selected) c.onPrimary else c.icon
   val icon = remember(item.id) { deskIcon(item.id) }
   val tip = item.key.takeIf { it.isNotEmpty() }
   if (compact) {
@@ -253,14 +254,14 @@ private fun SideItem(item: DeskMenu.Item, selected: Boolean, badge: Int, compact
         Modifier
           .fillMaxWidth()
           .height(DeskSize.navItem + 4.dp)
-          .deskClickable(label = item.label, selected = selected, selectedFill = tone.tile) { onClick() }
+          .deskClickable(label = item.label, selected = selected, selectedFill = c.selected) { onClick() }
           .semantics { this.selected = selected; contentDescription = item.label },
         contentAlignment = Alignment.Center,
       ) {
         Box(
-          Modifier.size(DeskSize.navTile + 4.dp).clip(DeskRadius.tileShape).background(if (selected) tone.solid else tone.tile),
+          Modifier.size(DeskSize.navTile + 4.dp).clip(DeskRadius.tileShape).background(tile),
           contentAlignment = Alignment.Center,
-        ) { Icon(icon, contentDescription = null, tint = if (selected) tone.onSolid else tone.glyph, modifier = Modifier.size(DeskSize.navIcon + 2.dp)) }
+        ) { Icon(icon, contentDescription = null, tint = glyph, modifier = Modifier.size(DeskSize.navIcon + 2.dp)) }
         if (badge > 0) DeskBadge(badge, Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = 2.dp))
       }
     }
@@ -271,22 +272,22 @@ private fun SideItem(item: DeskMenu.Item, selected: Boolean, badge: Int, compact
       Modifier
         .fillMaxWidth()
         .height(DeskSize.navItem)
-        .deskClickable(label = item.label, selected = selected, selectedFill = tone.tile) { onClick() }
-        .then(if (selected) Modifier.startBar(tone.solid) else Modifier)
+        .deskClickable(label = item.label, selected = selected, selectedFill = c.selected) { onClick() }
+        .then(if (selected) Modifier.startBar(c.brand) else Modifier)
         .semantics(mergeDescendants = true) { this.selected = selected }
         .padding(start = DeskSpace.x2, end = DeskSpace.x2),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Box(
-        Modifier.size(DeskSize.navTile).clip(DeskRadius.tileShape).background(if (selected) tone.solid else tone.tile),
+        Modifier.size(DeskSize.navTile).clip(DeskRadius.tileShape).background(tile),
         contentAlignment = Alignment.Center,
-      ) { Icon(icon, contentDescription = null, tint = if (selected) tone.onSolid else tone.glyph, modifier = Modifier.size(DeskSize.navIcon)) }
+      ) { Icon(icon, contentDescription = null, tint = glyph, modifier = Modifier.size(DeskSize.navIcon)) }
       Spacer(Modifier.width(DeskSpace.x3))
       Text(
         item.label,
         Modifier.weight(1f),
         style = if (selected) DeskType.navItem.copy(fontWeight = FontWeight.SemiBold) else DeskType.navItem,
-        color = if (selected) tone.ink else c.ink,
+        color = c.ink,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
