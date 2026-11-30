@@ -6,10 +6,14 @@ on:
     branches: [main]
     paths:
       - 'android-native/**'
+      - 'desktop/**'
+      - 'ios/**'
       - 'core/**'
-      #  تغییرِ فقط فایل‌های مرجع روی main نسخهٔ آزمایشی نمی‌سازد (در PR سنجیده می‌شود)
       - '!core/test-vectors/**'
+      - 'install.ps1'
       - '.github/workflows/tohid-native.yml'
+      - '.github/workflows/tohid-desktop.yml'
+      - '.github/workflows/tohid-native-preview.yml'
   # PR هم ساخته می‌شود تا APKِ شکسته پیش از مرج دیده شود؛ انتشار فقط از main است
   pull_request:
     paths:
@@ -80,6 +84,13 @@ jobs:
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: شمارهٔ مشترک دیلی‌شاپ
+        shell: bash
+        run: |
+          version=$(bash core/shop-version.sh)
+          echo "SHOP_VERSION=$version" >> "$GITHUB_ENV"
 
       #  کدام برچسب؟ فقط main منتشر می‌کند؛ پایدار فقط با workflow_dispatch.
       #  نصبیِ آزمایشی به `.apk` ختم نمی‌شود (`….apk.beta`): برنامه‌های نصب‌شده
@@ -313,6 +324,13 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: شمارهٔ مشترک دیلی‌شاپ
+        shell: bash
+        run: |
+          version=$(bash core/shop-version.sh)
+          echo "SHOP_VERSION=$version" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:

@@ -45,15 +45,15 @@ function channels() {
 }
 
 /** هر چهار سنجشِ WhatsNewFileTest (جز bundled) روی یک متن ⇒ فهرستِ شکست‌ها (خالی ⇒ سبز) */
-function whatsNewFailures(scan, text, gradle, chans) {
+function whatsNewFailures(scan, text, versionConfig, chans) {
   const log = scan(text);
   const out = [];
   //  changelogParsesWithoutProblems
   for (const p of log.problems) out.push(`docs/WHATS-NEW-fa.md: ${p}`);
   if (!log.sections.length) return out.concat('هیچ بخشی نیست');
   //  newestSectionMatchesTheAppVersionLine (`find` ِ کاتلین: نخستین)
-  const base = /val versionBase = "(\d+\.\d+)"/.exec(gradle)?.[1];
-  if (!base) out.push('versionBase در android-native/app/build.gradle.kts پیدا نشد');
+  const base = /^MARKETING_VERSION\s*=\s*(\d+\.\d+)\.\d+\s*$/.exec(versionConfig)?.[1];
+  if (!base) out.push('MARKETING_VERSION در core/shop-version.xcconfig پیدا نشد');
   else if (log.sections[0].line !== base) out.push(`تازه‌ترین بخشِ «تازه‌ها» باید خطِ نسخهٔ برنامه (${base}) باشد، نه ${log.sections[0].line}`);
   //  shippedNumbersGoDownTheFileAndOnlyKnownChannels
   for (const ch of chans) {
@@ -73,14 +73,14 @@ test('آینهٔ WhatsNewFileTest: «تازه‌ها» بی مشکل، تازه�
   const chans = channels();
   assert.deepEqual(chans, ['preview', 'beta']);
   const text = KT.read('docs/WHATS-NEW-fa.md');
-  const gradle = KT.read('android-native/app/build.gradle.kts');
-  assert.deepEqual(whatsNewFailures(scan, text, gradle, chans), []);
+  const versionConfig = KT.read('core/shop-version.xcconfig');
+  assert.deepEqual(whatsNewFailures(scan, text, versionConfig, chans), []);
   //  خودِ سنجه سرخ می‌شود: هر چهار شکستِ کاتلین، و دو مشکلی که فقط WhatsNew.parse می‌گرفت (سطرِ تکراری، shipped=0)
   const sec = (head, ...lines) => `## ${head}\n${lines.join('\n')}\n`;
   const ok = sec('3.2 · ب', '<!-- shipped: preview=2 beta=20 -->', '- تازه: دو') + sec('3.2 · الف', '<!-- shipped: preview=1 beta=10 -->', '- تازه: یک');
-  assert.deepEqual(whatsNewFailures(scan, ok, 'val versionBase = "3.2"', chans), []);
-  const bad = (t, g = 'val versionBase = "3.2"') => whatsNewFailures(scan, t, g, chans).join('\n');
-  assert.match(bad(ok, 'val versionBase = "3.3"'), /خطِ نسخهٔ برنامه \(3\.3\)/);
+  assert.deepEqual(whatsNewFailures(scan, ok, 'MARKETING_VERSION = 3.2.2500', chans), []);
+  const bad = (t, g = 'MARKETING_VERSION = 3.2.2500') => whatsNewFailures(scan, t, g, chans).join('\n');
+  assert.match(bad(ok, 'MARKETING_VERSION = 3.3.0'), /خطِ نسخهٔ برنامه \(3\.3\)/);
   assert.match(bad(sec('3.2 · الف', '<!-- shipped: preview=1 -->', '- تازه: یک') + sec('3.2 · ب', '<!-- shipped: preview=2 -->', '- تازه: دو')), /از بالا به پایین/);
   assert.match(bad(sec('3.2 · الف', '<!-- shipped: alpha=1 -->', '- تازه: یک')), /کانالِ ناشناخته/);
   assert.match(bad(sec('3.2 · الف', '<!-- shipped: preview=1 -->', '- تازه: یک') + sec('3.2 · ب', '- تازه: دو')), /بی شماره زیرِ/);

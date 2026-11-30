@@ -29,16 +29,10 @@ android {
   namespace = "ir.vil3ntec.tohid"
   compileSdk = 35
 
-  /*
-   *  شمارهٔ نسخه.
-   *
-   *  تا حالا ثابت بود («۳٫۲٫۰») و هر ساختی همان شماره را می‌گرفت؛ پس
-   *  به‌روزرسانیِ داخلِ برنامه هیچ‌وقت چیزی «تازه‌تر» پیدا نمی‌کرد و کاربر
-   *  همیشه «نسخهٔ شما به‌روز است» می‌دید.
-   *
-   *  حالا آخرین رقم از شمارهٔ ساختِ CI می‌آید. روی رایانهٔ خودی صفر است.
-   */
-  val versionBase = "3.2"
+  val appVersion = providers.environmentVariable("SHOP_VERSION").orElse(
+    providers.fileContents(rootProject.layout.projectDirectory.file("../core/shop-version.xcconfig"))
+      .asText.map { it.substringAfter('=').trim() }
+  ).get()
   val buildNumber = (project.findProperty("buildNumber") as String?)?.toIntOrNull() ?: 0
 
   /*
@@ -176,7 +170,7 @@ android {
     //  نسخهٔ Play یک پله بالاتر (`playTargetSdk` بالا)؛ `LocalNetworkManifestTest` هر دو را با مانیفست می‌سنجد
     if (store == "play") targetSdk = playTargetSdk
     versionCode = 100 + buildNumber
-    versionName = "$versionBase.$buildNumber"
+    versionName = appVersion
     buildConfigField("String", "STORE", "\"$store\"")
     //  نسخهٔ پیش‌نمایش (buildTypeِ `preview` در پایین) — در debug و release همیشه false
     buildConfigField("boolean", "PREVIEW", "false")

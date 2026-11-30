@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Run from the repository root. The same source revision has the same public
+# version on every platform, including rebuilds and stable promotions.
+set -euo pipefail
+file=core/shop-version.xcconfig
+anchor=$(git log -1 --first-parent --format=%H HEAD -- "$file")
+if [[ -z "$anchor" ]] || [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
+  echo 'A complete checkout is required to calculate the release version.' >&2
+  exit 1
+fi
+base=$(git show "HEAD:$file")
+if [[ ! "$base" =~ ^MARKETING_VERSION[[:blank:]]*=[[:blank:]]*([0-9]+\.[0-9]+)\.([0-9]+)$ ]]; then
+  echo 'Invalid MARKETING_VERSION in core/shop-version.xcconfig.' >&2
+  exit 1
+fi
+line=${BASH_REMATCH[1]}
+first=${BASH_REMATCH[2]}
+distance=$(git rev-list --first-parent --count "$anchor..HEAD")
+patch=$((10#$first + distance))
+if (( patch > 65535 )); then
+  echo 'Choose a new version line before exceeding the Windows installer limit.' >&2
+  exit 1
+fi
+printf '%s.%d\n' "$line" "$patch"

@@ -263,7 +263,7 @@ val generateConfig by tasks.registering {
       |  const val DEBUG: Boolean = false
       |  const val STORE: String = "appstore"
       |  const val APPLICATION_ID: String = "com.vill3n.dailyshop"
-      |  const val VERSION_NAME: String = "1.0"
+      |  val VERSION_NAME: String get() = platform.Foundation.NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String ?: "1.0"
       |  const val VERSION_CODE: Int = 100
       |  const val API_BASE: String = ${q(apiBase)}
       |  const val APP_ID: String = ${q(appId)}
