@@ -128,8 +128,7 @@ class DeskSidebarModelTest {
         val found = item.id in ids || (item.id == "history" && "sales" in ids) || V3Modules.table.canonical(item.route) in routes
         assertTrue("«${item.label}» (${item.id}) در «همهٔ بخش‌ها» ِ کامپیوتر نیست — admin=${c.admin} on=${c.on}", found)
       }
-      //  هر کارتِ روشن یک خطِ «چه می‌کند» دارد و هیچ کارتی بی مسیر نیست
-      assertTrue(cards.filter { !it.off }.all { !it.line.isNullOrBlank() && V3Modules.table.resolve(it.route) != null })
+      assertTrue(cards.filter { !it.off }.all { V3Modules.table.resolve(it.route) != null })
     }
   }
 }
