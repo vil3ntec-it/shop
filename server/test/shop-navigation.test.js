@@ -55,4 +55,13 @@ test('superadmin controls availability globally and per shop without exposing an
   assert.equal(await panelState(), 'available');
   assert.equal((await read(one, hiddenA.body.version)).body.sections.debtors, 'disabled');
   assert.deepEqual((await read(two, hiddenB.body.version)).body.sections, {});
+  await set('all', 'disabled');
+  await set('all', 'hidden');
+  const show = () => h.api('DELETE', '/api/admin/flags', { token: admin, body: {
+    scope: 'all', key: 'shop.navigation.debtors', reason: 'show temporarily hidden section', restoreNavigation: true,
+  } });
+  assert.equal((await show()).body.state, 'disabled');
+  assert.equal((await show()).body.changed, false);
+  assert.equal(await panelState(), 'disabled');
+  assert.equal((await read(two)).body.sections.debtors, 'disabled');
 });

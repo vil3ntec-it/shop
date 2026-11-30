@@ -261,6 +261,38 @@ async function setOnce(scope, key, value, by = '') {
   return { inserted };
 }
 
+// Restore the previous global menu state even after a panel reload. Read and write
+// under the same row lock so showing a section never overwrites a newer decision.
+async function showNavigation(key, by, meta) {
+  const scope = ALL;
+  const hidden = JSON.stringify('hidden');
+  const result = await tx(async (client) => {
+    const args = [scope, key];
+    const { rows } = await client.query('SELECT value FROM live_config WHERE scope=$1 AND key=$2 FOR UPDATE', args);
+    if (rows[0]?.value !== hidden) return { state: rows.length ? decode(rows[0].value) : 'available', changed: false };
+    const previous = await client.query(
+      `SELECT old_value FROM live_config_history
+       WHERE scope=$1 AND key=$2 AND new_value=$3 AND old_value IS DISTINCT FROM $3
+       ORDER BY created_at DESC, id DESC LIMIT 1`, [...args, hidden]);
+    const old = previous.rows[0]?.old_value;
+    const value = (old === '"disabled"' || old === '"available"') ? old : null;
+    if (value === null) {
+      await client.query('DELETE FROM live_config WHERE scope=$1 AND key=$2', args);
+    } else {
+      await client.query('UPDATE live_config SET value=$3, updated_at=$4, updated_by=$5 WHERE scope=$1 AND key=$2',
+        [...args, value, now(), by]);
+    }
+    await recordHistory(client, { scope, key, action: value === null ? 'remove' : 'set', oldValue: hidden, newValue: value, by, meta });
+    return { state: value === null ? 'available' : decode(value), changed: true, version: await bump(client, scope) };
+  });
+  if (result.changed) {
+    raise(scope, result.version);
+    cluster.publish('live-config', { s: scope, v: result.version, k: key });
+    flagsChanged(scope, key);
+  }
+  return result;
+}
+
 async function remove(scope, key, by = '', meta = {}) {
   const s = checkScope(scope);
   const k = writable(checkKey(key));
@@ -283,4 +315,4 @@ async function remove(scope, key, by = '', meta = {}) {
 /** فقط برای سنجه‌ها: حافظه را خالی کن تا از دیتابیس خوانده شود. */
 function _forget() { versions.clear(); }
 
-module.exports = { ALL, KEY_RE, MAX_VALUE, MAX_KEYS, RESERVED, versionOf, snapshot, list, set, setIf, setOnce, remove, history, checkScope, checkKey, _forget };
+module.exports = { ALL, KEY_RE, MAX_VALUE, MAX_KEYS, RESERVED, versionOf, snapshot, list, set, setIf, setOnce, remove, showNavigation, history, checkScope, checkKey, _forget };

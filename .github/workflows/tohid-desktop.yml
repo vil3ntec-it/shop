@@ -461,7 +461,9 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          sparse-checkout: desktop/setup-all
+          sparse-checkout: |
+            desktop/setup-all
+            tools/security
           #  توکنِ نوشتنی در ‎.git/config‎ نماند؛ گام‌ها خودشان GH_TOKEN می‌گیرند
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -481,6 +483,13 @@ jobs:
           fi
           #  حجمِ تنها نصابِ ویندوز برای متنِ انتشار (همان ‎du -m‎ ِ «توحید بومی»)
           echo "WIN_MB=$(du -m out/Tohid-Windows-Offline.exe | cut -f1)" >> "$GITHUB_ENV"
+
+      - name: Verify stable update signature configuration
+        if: ${{ env.CHANNEL == 'stable' }}
+        env:
+          TOHID_UPDATE_PUBLIC_KEY: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
+          UPDATE_SIGNING_KEY: ${{ secrets.TOHID_UPDATE_SIGNING_KEY }}
+        run: node tools/security/stable-update-key.mjs
 
       - name: برچسب
         env:

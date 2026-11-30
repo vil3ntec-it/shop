@@ -15,6 +15,13 @@ class DeviceCapTest {
 
   private fun body(s: String): JsonObject = Json.parseToJsonElement(s).jsonObject
 
+  @Test fun explicit_denial_contains_no_signed_license() {
+    assertNull(DeviceCap.signedLicense(body("""{"license":null,"reason":"device_revoked"}""")))
+    assertNull(DeviceCap.signedLicense(body("""{"reason":"device_limit"}""")))
+    assertNull(DeviceCap.signedLicense(body("""{"license":true}""")))
+    assertEquals("a.b.c", DeviceCap.signedLicense(body("""{"license":"a.b.c"}""")))
+  }
+
   @Test fun owner_over_cap_gets_the_warning_with_counts() {
     val b = body("""{"license":"x.y","warning":{"code":"device_over_cap","devices":3,"maxDevices":2,"manage":"devices","message":"…"}}""")
     assertEquals(DeviceCap.Over(devices = 3, maxDevices = 2), DeviceCap.overOf(b))

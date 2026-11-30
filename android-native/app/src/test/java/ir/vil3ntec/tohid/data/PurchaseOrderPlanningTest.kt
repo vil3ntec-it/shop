@@ -45,7 +45,7 @@ class PurchaseOrderPlanningTest {
     val o1 = order("o1", "partial", "pA" to 500L)
     val o2 = order("o2", "sent", "pB" to 2_000L)
     val o3 = order("o3", "sent", "pC" to 3_000L)
-    val got = PurchaseOrderBook.planningOrders { cursor, open ->
+    val got = PurchaseOrderBook.planningSnapshot { cursor, open ->
       calls += cursor to open
       when {
         !open -> PoPageDto(listOf(c1, o1old), next = "recent-next")
@@ -55,25 +55,28 @@ class PurchaseOrderPlanningTest {
         else -> error("نشانگرِ ناشناس $cursor")
       }
     }
-    assertEquals(listOf("c1", "o1", "o2", "o3"), got.map { it.id })
-    assertEquals("partial", got.first { it.id == "o1" }.status)
+    assertTrue(got.complete)
+    assertEquals(listOf("c1", "o1", "o2", "o3"), got.orders.map { it.id })
+    assertEquals("partial", got.orders.first { it.id == "o1" }.status)
     //  صفحهٔ «فرستاده» فقط یک بار (زمانِ تأمین)، صفحهٔ تهی با نشانگر پایانِ «باز» نیست
     assertEquals(listOf<Pair<String?, Boolean>>(null to false, null to true, "n1" to true, "n2" to true), calls)
-    assertEquals(mapOf("pA" to 500L, "pB" to 2_000L, "pC" to 3_000L), PurchaseOrderBook.onOrderMilli(got))
+    assertEquals(mapOf("pA" to 500L, "pB" to 2_000L, "pC" to 3_000L), PurchaseOrderBook.onOrderMilli(got.orders))
   }
 
   @Test fun `سفارش‌های پیشنهاد — شکستِ یک صفحه آنچه رسید را می‌دهد و صفحه‌ها سقف دارند`() = runBlocking {
     val o1 = order("o1", "sent", "pA" to 1_000L)
-    val broken = PurchaseOrderBook.planningOrders { cursor, open ->
+    val broken = PurchaseOrderBook.planningSnapshot { cursor, open ->
       if (!open) null else if (cursor == null) PoPageDto(listOf(o1), next = "n1") else null
     }
-    assertEquals(listOf("o1"), broken.map { it.id })
+    assertEquals(listOf("o1"), broken.orders.map { it.id })
     var pages = 0
-    val endless = PurchaseOrderBook.planningOrders { _, open ->
+    val endless = PurchaseOrderBook.planningSnapshot { _, open ->
       if (open) pages++
       PoPageDto(emptyList(), next = "again")
     }
-    assertTrue(endless.isEmpty())
+    assertTrue(endless.orders.isEmpty())
+    assertTrue(!endless.complete)
+    assertTrue(!broken.complete)
     assertEquals(PurchaseOrderBook.PLANNING_PAGES, pages)
   }
 
