@@ -136,7 +136,7 @@ val SalesModule = AppModule(
   title = { Str.sale },
   icon = Icons.Outlined.PointOfSale,
   entries = listOf(
-    ModuleEntry("sale", { Str.sale }, SalesPaths.SALE, Icons.Outlined.PointOfSale, setOf(Place.NAV, Place.HOME), hue = V3Hue.BRAND, order = 10),
+    ModuleEntry("sale", { Str.sale }, SalesPaths.SALE, Icons.Outlined.PointOfSale, setOf(Place.NAV, Place.HOME, Place.MORE), MoreGroup.SALES, hue = V3Hue.BRAND, order = 10),
     ModuleEntry("scan", { StrKit.scanBarcode }, SalesPaths.sale(scan = true), Icons.Outlined.QrCodeScanner, setOf(Place.NAV), order = 70),
     ModuleEntry("history",{ Str.salesHistoryAlt }, SalesPaths.HISTORY, Icons.Outlined.History, setOf(Place.NAV, Place.MORE, Place.HOME), MoreGroup.SALES, V3Hue.BLUE, order = 30),
   ),

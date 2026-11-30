@@ -22,10 +22,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -33,31 +30,20 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import ir.vil3ntec.tohid.BuildConfig
 import ir.vil3ntec.tohid.core.i18n.I18n
-import ir.vil3ntec.tohid.core.i18n.Str
 import ir.vil3ntec.tohid.core.i18n.StrDesk
 import ir.vil3ntec.tohid.core.i18n.StrDeskOff
 import ir.vil3ntec.tohid.core.i18n.StrNav
 import ir.vil3ntec.tohid.core.i18n.StrShell
-import ir.vil3ntec.tohid.core.nav.MoreGroup
-import ir.vil3ntec.tohid.core.nav.Place
 import ir.vil3ntec.tohid.data.ShopData
-import ir.vil3ntec.tohid.plain
 import ir.vil3ntec.tohid.ui.screens.DeliveryGate
-import ir.vil3ntec.tohid.ui.screens.DeskMenu
-import ir.vil3ntec.tohid.ui.screens.DeskOff
-import ir.vil3ntec.tohid.ui.screens.DeskOffSheet
 import ir.vil3ntec.tohid.ui.screens.MoreLayout
 import ir.vil3ntec.tohid.ui.screens.StorefrontGate
 import ir.vil3ntec.tohid.ui.v3.nav.ModuleFlags
-import ir.vil3ntec.tohid.ui.v3.nav.V3Modules
 
 /**
  *  «همهٔ بخش‌ها» ِ کامپیوتر (`more` با `LocalDeskLayout`، e-desk-d1) — جای فهرستِ کشیدهٔ گوشی‌گونه: شبکهٔ کارت‌های بخش (۳ تا
- *  ۴ ستون) در همان گروه‌های منوی کناری ([DeskMenu.sidebar])، هر کارت کاشیِ رنگِ بخش، نام و یک خطِ «چه می‌کند»؛ و برای صاحب/مدیر
- *  کارتِ تنظیمات در گروهِ دکان. بخشِ «خاموش» همان برگهٔ «چطور روشن می‌شود». تهِ صفحه
- *  «وضعیت» (نسخه و شمارِ دفتر) — همان پنلِ پیشینِ این صفحه؛ به‌روزرسانی در کارتِ «نسخه و به‌روزرسانی».
+ *  ۴ ستون) از همان گروه‌های منوی گوشی. تنظیمات برای مدیر در انتهای صفحه است.
  */
 @Composable
 fun DeskMoreScreen(d: ShopData, onOpen: (String) -> Unit) {
@@ -71,11 +57,10 @@ fun DeskMoreScreen(d: ShopData, onOpen: (String) -> Unit) {
   val flags = ModuleFlags.on.value
   val storefront = StorefrontGate.visible
   val delivery = DeliveryGate.visible
-  val sections = remember(canManage, ordersLive, newOrders, chatLive, flags, storefront, delivery, I18n.lang) {
-    DeskMoreModel.sections(canManage, ordersLive, newOrders, chatLive, storefront, delivery, flags)
+  val availability = ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability.current
+  val sections = remember(canManage, ordersLive, newOrders, chatLive, flags, storefront, delivery, I18n.lang, availability) {
+    DeskMoreModel.sections(canManage, ordersLive, newOrders, chatLive, storefront, delivery, flags, availability)
   }
-  var offSheet by remember { mutableStateOf<String?>(null) }
-  val owner = role.owner
 
   BoxWithConstraints(Modifier.fillMaxSize().background(c.app), contentAlignment = Alignment.TopCenter) {
     val usable = (maxWidth.coerceAtMost(DeskSize.contentMax) - DeskSpace.page * 2)
@@ -87,27 +72,24 @@ fun DeskMoreScreen(d: ShopData, onOpen: (String) -> Unit) {
       horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap),
       verticalArrangement = Arrangement.spacedBy(DeskSpace.gap),
     ) {
-      item(span = { GridItemSpan(maxLineSpan) }, key = "lead") {
-        Text(StrDesk.allSectionsLead, style = DeskType.body, color = c.inkSecondary, maxLines = 2)
-      }
-      sections.forEach { g ->
-        item(span = { GridItemSpan(maxLineSpan) }, key = "g:" + g.title) {
-          Text(
-            g.title,
-            Modifier.padding(top = DeskSpace.x2).semantics { heading() },
-            style = DeskType.sectionTitle,
-            color = c.ink,
-            maxLines = 1,
-          )
+      sections.forEach { group ->
+        if (group.title.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "g:" + group.title) {
+          Text(group.title, Modifier.semantics { heading() }, style = DeskType.sectionTitle, color = c.ink, maxLines = 1)
         }
-        items(g.cards, key = { "c:" + it.id }) { card ->
-          SectionCard(card) { if (card.off) offSheet = card.id else onOpen(card.route) }
+        if (group.title.isEmpty()) {
+          group.cards.forEach { card ->
+            item(span = { GridItemSpan(maxLineSpan) }, key = "c:" + card.id) {
+              SectionCard(card) { onOpen(card.route) }
+            }
+          }
+        } else {
+          items(group.cards, key = { "c:" + it.id }) { card ->
+            SectionCard(card) { onOpen(card.route) }
+          }
         }
       }
-      item(span = { GridItemSpan(maxLineSpan) }, key = "status") { StatusCard(d) }
     }
   }
-  offSheet?.let { id -> DeskOff.info(id, owner, canManage)?.let { DeskOffSheet(it, onOpen, onDismiss = { offSheet = null }) } }
 }
 
 /** کارت‌ها و گروه‌های «همهٔ بخش‌ها» — خالص (آزمونِ «هیچ بخشی از «بیشتر» ِ گوشی گم نشد») */
@@ -134,33 +116,20 @@ internal object DeskMoreModel {
     storefront: Boolean,
     delivery: Boolean,
     flags: Set<String>,
+    availability: ir.vil3ntec.tohid.ui.v3.nav.SectionAvailability = ir.vil3ntec.tohid.ui.v3.nav.SectionAvailability(),
   ): List<Section> {
-    val access = MoreLayout.access(canManage, ordersLive, chatLive, storefront, delivery, flags)
-    val extras = V3Modules.entries(Place.MORE, access).mapNotNull { e -> e.group?.let { DeskMenu.Extra(e.id, e.label(), e.route, it) } }
-    val groups = DeskMenu.sidebar(canManage, ordersLive = ordersLive, storefrontLive = storefront, deliveryLive = delivery, chatLive = chatLive, extras = extras)
-    val moreLabels = V3Modules.entries(Place.MORE, access).associate { it.id to it.label() }
-    val badges = if (newOrders > 0) mapOf("orders" to ir.vil3ntec.tohid.core.i18n.StrCatalogPages.freshN(plain(newOrders))) else emptyMap()
-    val fromMenu = groups.filter { it.title.isNotEmpty() }.map { g ->
-      Section(g.title, g.items.filter { it.state != DeskMenu.State.SOON }.map { item ->
-        val off = item.state == DeskMenu.State.OFF
+    val groups = MoreLayout.groups(canManage, ordersLive, newOrders, chatLive, storefront, delivery, flags, availability = availability)
+    val sections = groups.map { group ->
+      Section(group.title, group.items.map { item ->
         Card(
-          id = item.id,
-          //  نامِ کاملِ همان ردیفِ «بیشتر» ِ گوشی وقتی هست («خرید و تأمین‌کننده»)؛ منو نامِ کوتاهِ میان‌بر را نگه می‌دارد
-          title = moreLabels[if (item.id == "sales") "history" else item.id] ?: item.label,
-          line = if (off) StrDesk.offNote else lineOf(item.id),
-          route = item.target,
-          hueKey = item.id,
-          off = off,
-          badge = badges[item.id],
+          id = item.id, title = item.label,
+          line = if (item.available) lineOf(if (item.id == "history") "sales" else item.id) else StrDesk.offNote,
+          route = item.route, hueKey = item.id, off = !item.available, badge = item.value, icon = item.icon,
         )
       })
     }
-    if (!canManage) return fromMenu
     val settings = MoreLayout.settingsItem()
-    val card = Card(settings.id, settings.label, StrDesk.settingsSub, settings.route, settings.id, icon = settings.icon)
-    return fromMenu.map { group ->
-      if (group.title == MoreGroup.SHOP.title.text) group.copy(cards = group.cards + card) else group
-    }
+    return if (canManage) sections + Section("", listOf(Card(settings.id, settings.label, StrDesk.settingsSub, settings.route, settings.id, icon = settings.icon))) else sections
   }
 
   /** «این بخش چه می‌کند» — همان نوشته‌های «بیشتر» ِ پیشینِ کامپیوتر، و برای چند بخشِ تازه از `StrDesk` */
@@ -203,7 +172,7 @@ private fun SectionCard(card: DeskMoreModel.Card, onClick: () -> Unit) {
       .fillMaxWidth()
       .heightIn(min = 76.dp)
       .deskCard(c)
-      .deskClickable(label = if (card.off) StrDeskOff.whyOff else card.title, shape = DeskRadius.cardShape, onClick = onClick)
+      .then(if (card.off) Modifier else Modifier.deskClickable(label = card.title, shape = DeskRadius.cardShape, onClick = onClick))
       .padding(horizontal = DeskSpace.x4, vertical = DeskSpace.x3 + 2.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
@@ -241,28 +210,3 @@ private fun SectionCard(card: DeskMoreModel.Card, onClick: () -> Unit) {
 }
 
 /** «وضعیت» — نسخه و شمارِ دفتر (همان پنلِ پیشینِ «بیشتر» ِ کامپیوتر)، یک ردیفِ عدد */
-@Composable
-private fun StatusCard(d: ShopData) {
-  val c = Desk.colors
-  val rows = listOf(
-    StrNav.versionLabel to BuildConfig.VERSION_NAME,
-    StrNav.goods to plain(d.products.size),
-    Str.invoices to plain(d.sales.size),
-    Str.debtors to plain(d.debtors.size),
-    Str.expenses to plain(d.expenses.size),
-    StrNav.suppliers to plain(d.suppliers.size),
-  )
-  Column(Modifier.padding(top = DeskSpace.x2)) {
-    Text(StrNav.status, Modifier.semantics { heading() }, style = DeskType.sectionTitle, color = c.ink)
-    Spacer(Modifier.height(DeskSpace.gap))
-    Row(Modifier.fillMaxWidth().deskCard(c).padding(vertical = DeskSpace.x4)) {
-      rows.forEachIndexed { i, (label, value) ->
-        if (i > 0) Box(Modifier.width(DeskSize.hairline).height(40.dp).background(c.divider).align(Alignment.CenterVertically))
-        Column(Modifier.weight(1f).padding(horizontal = DeskSpace.x4)) {
-          Text(label, style = DeskType.secondary, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-          Text(value, style = DeskType.kpiSmall, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-      }
-    }
-  }
-}

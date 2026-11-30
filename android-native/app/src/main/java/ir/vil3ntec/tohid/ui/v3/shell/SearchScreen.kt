@@ -91,13 +91,14 @@ fun SearchScreen(
   bottomReserve: Dp,
 ) {
   val p = PhoneV3.colors
+  val availability = ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability.current
   var query by rememberSaveable { mutableStateOf(initialQuery) }
-  var results by remember { mutableStateOf(SearchIndex.search(d, initialQuery, sections)) }
+  var results by remember { mutableStateOf(SearchIndex.search(d, initialQuery, sections, availability)) }
   var expanded by remember(query) { mutableStateOf(emptySet<SearchIndex.Kind>()) }
   //  صفحه‌کلید فقط با زدنِ خودِ کادر باز می‌شود، نه با باز شدنِ صفحه (صاحب‌کار ۱۴۰۵/۰۸/۲۳)؛ زدنِ بیرون آن را می‌بندد
-  LaunchedEffect(query, d, sections) {
+  LaunchedEffect(query, d, sections, availability) {
     if (query != results.query) delay(DEBOUNCE_MS)
-    results = withContext(Dispatchers.Default) { SearchIndex.search(d, query, sections) }
+    results = withContext(Dispatchers.Default) { SearchIndex.search(d, query, sections, availability) }
   }
 
   Column(Modifier.fillMaxSize().background(p.bg).v3ClearFocusOnTap().windowInsetsPadding(WindowInsets.statusBars)) {
@@ -108,7 +109,7 @@ fun SearchScreen(
         onValueChange = { query = it },
         placeholder = StrSearch.placeholder,
         modifier = Modifier.weight(1f),
-        onScan = onScan,
+        onScan = onScan.takeIf { availability.enabled(ir.vil3ntec.tohid.ui.v3.products.ProductsPaths.LIST) },
         onSubmit = { results.first?.let { onOpen(it.route) } },
       )
     }

@@ -16,6 +16,10 @@ import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.InsertChart
 import androidx.compose.material.icons.outlined.ManageAccounts
+import androidx.compose.material.icons.outlined.AdminPanelSettings
+import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.StarBorder
@@ -90,6 +94,7 @@ internal fun ProfileContent(
   modes: (@Composable () -> Unit)? = null,
 ) {
   val stagger = rememberV3Stagger()
+  val availability = ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability.current
   V3Scaffold(
     title = Str.myAccount,
     //  زمینهٔ مه‌گرفتهٔ r4 زیرِ عنوانِ درشت هم (سربرگِ شفاف)
@@ -112,8 +117,8 @@ internal fun ProfileContent(
             contactLtr = ui.account.signedIn,
             role = ProfileHomeModel.badge(ui.account),
             roleKind = AccountFormat.roleOf(ui.account.role),
-            doors = ui.doors,
-            banner = ui.banner,
+            doors = ui.doors.filter { availability.visible(it.route) },
+            banner = ui.banner.takeIf { availability.visible("subscription") },
             onDoor = onOpen,
             onBanner = { onOpen(ui.banner.action.route) },
             modifier = Modifier.padding(top = avatar - overlap).zIndex(0f),
@@ -133,7 +138,7 @@ internal fun ProfileContent(
         Spacer(Modifier.height(16.dp))
         //  ۶۵r: همان کارت و ردیفِ «بیشتر» (`V3NavRow`) — کاشیِ رنگیِ هر بخش، عنوانِ یک‌خطی، پیکان
         V3Card(padding = PaddingValues(vertical = 4.dp)) {
-          ui.menu.filterNot { it.danger }.forEachIndexed { i, item ->
+          ui.menu.filter { !it.danger && availability.visible(it.route) }.forEachIndexed { i, item ->
             if (i > 0) V3Divider(start = V3NavRowSpec.DIVIDER_START)
             V3NavRow(
               title = item.label,
@@ -169,6 +174,10 @@ private fun menuHue(item: ProfileHomeModel.Item): V3Hue? = when (item) {
   ProfileHomeModel.Item.DEVICES -> V3Modules.hueOf("devices")
   ProfileHomeModel.Item.PLAN -> V3Modules.hueOf("myplan")
   ProfileHomeModel.Item.STATS -> V3Modules.hueOf("reports")
+  ProfileHomeModel.Item.ADMIN -> V3Modules.hueOf("admin")
+  ProfileHomeModel.Item.TEAM -> V3Modules.hueOf("team")
+  ProfileHomeModel.Item.WHATS_NEW -> V3Modules.hueOf("whats-new")
+  ProfileHomeModel.Item.UPDATES -> ir.vil3ntec.tohid.ui.screens.MoreLayout.APP_HUE
   ProfileHomeModel.Item.SETTINGS -> ir.vil3ntec.tohid.ui.v3.settings.SettingsHues.ROOT
   ProfileHomeModel.Item.SUPPORT -> V3Modules.hueOf("support")
   ProfileHomeModel.Item.SIGN_OUT, ProfileHomeModel.Item.SIGN_OUT_ALL -> null
@@ -179,6 +188,10 @@ private fun menuIcon(item: ProfileHomeModel.Item) = when (item) {
   ProfileHomeModel.Item.DEVICES -> Icons.Outlined.Devices
   ProfileHomeModel.Item.PLAN -> Icons.Outlined.StarBorder
   ProfileHomeModel.Item.STATS -> Icons.Outlined.InsertChart
+  ProfileHomeModel.Item.ADMIN -> Icons.Outlined.AdminPanelSettings
+  ProfileHomeModel.Item.TEAM -> Icons.Outlined.Badge
+  ProfileHomeModel.Item.WHATS_NEW -> Icons.Outlined.NewReleases
+  ProfileHomeModel.Item.UPDATES -> Icons.Outlined.SystemUpdate
   ProfileHomeModel.Item.SETTINGS -> Icons.Outlined.Settings
   ProfileHomeModel.Item.SUPPORT -> Icons.Outlined.SupportAgent
   ProfileHomeModel.Item.SIGN_OUT, ProfileHomeModel.Item.SIGN_OUT_ALL -> Icons.AutoMirrored.Outlined.Logout

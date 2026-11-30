@@ -74,6 +74,16 @@ class V3Nav(private val table: RouteTable, val home: String, initial: NavStack) 
     if (isTab(RoutePaths.normalize(p.substringBefore('?')))) toTab(p) else stack = stack.push(p)
   }
 
+  /** Open a section under its directory, including destinations also used as tabs. */
+  fun openFromMore(path: String) {
+    val target = table.canonical(path)
+    if (table.resolve(target)?.route?.kind == RouteKind.GATE) {
+      gate = target
+    } else {
+      stack = stack.push(target)
+    }
+  }
+
   /**
    *  منوی کناری، فهرستِ فرمان و میان‌برهای کامپیوتر: بخشِ هم‌سطح — ریشهٔ تازهٔ همان بخش
    *  (پهن: `[root, بخش]`)، نه رفتن به عمقِ صفحهٔ جاری.

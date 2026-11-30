@@ -441,6 +441,7 @@ async function createApp({ runMigrations = true } = {}) {
     api.use('/store', require('./routes/storefront'));
     //  فاکتورِ نسخهٔ ۲: سربرگ و لوگوی دکان زیرِ `/shop` (پیش از آن)، و درِ عمومیِ QRِ
     //  هر فاکتور `/receipt` — پیشوندِ تازه ⇒ `ACCOUNT_PREFIXES` ِ پنلِ خانگی (دستورالعمل در PR)
+    api.use('/shop/navigation', require('./routes/shop-navigation'));
     api.use('/shop/receipt-profile', require('./routes/shop-receipt'));
     //  ذخیرهٔ کهنه (#407): فقط پرچمِ `shop.ledger_merge` (پیش‌فرض خاموش) برای برنامه — پیش از `/shop`
     api.use('/shop/ledger-merge', require('./routes/shop-ledger-merge'));

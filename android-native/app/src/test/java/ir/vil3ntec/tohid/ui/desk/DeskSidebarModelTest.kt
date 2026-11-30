@@ -62,7 +62,7 @@ class DeskSidebarModelTest {
 
   @Test fun `هر بخشِ «بیشتر» ِ گوشی در منوی کامپیوتر هست`() {
     for (c in cases) {
-      val phone = MoreLayout.groups(canManage = c.admin, ordersOn = c.on, newOrders = 0, chatOn = c.on, version = "1", storefrontOn = c.on, deliveryOn = c.on)
+      val phone = MoreLayout.groups(canManage = c.admin, ordersOn = c.on, newOrders = 0, chatOn = c.on, storefrontOn = c.on, deliveryOn = c.on)
       val ids = sidebar(c).map { it.id }.toSet()
       val targets = sidebar(c).filter { it.state == DeskMenu.State.LIVE }.map { V3Modules.table.canonical(it.target) }.toSet()
       for (g in phone) for (item in g.items) {
@@ -123,7 +123,7 @@ class DeskSidebarModelTest {
       val cards = desk.flatMap { it.cards }
       val ids = cards.map { it.id }.toSet()
       val routes = cards.filter { !it.off }.map { V3Modules.table.canonical(it.route) }.toSet()
-      val phone = MoreLayout.groups(canManage = c.admin, ordersOn = c.on, newOrders = 0, chatOn = c.on, version = "1", storefrontOn = c.on, deliveryOn = c.on)
+      val phone = MoreLayout.groups(canManage = c.admin, ordersOn = c.on, newOrders = 0, chatOn = c.on, storefrontOn = c.on, deliveryOn = c.on)
       for (g in phone) for (item in g.items) {
         val found = item.id in ids || (item.id == "history" && "sales" in ids) || V3Modules.table.canonical(item.route) in routes
         assertTrue("«${item.label}» (${item.id}) در «همهٔ بخش‌ها» ِ کامپیوتر نیست — admin=${c.admin} on=${c.on}", found)

@@ -114,6 +114,9 @@ object Backend {
    */
   fun api(context: Context): ApiClient = of(context).api
 
+  internal fun shopNavigationCacheKey(context: Context, account: String, shop: String): String =
+    "${AppConfig.baseUrl(context)}|$account|$shop"
+
   fun tokens(context: Context): TokenStore = of(context).tokens
   fun auth(context: Context): AuthRepository = of(context).auth
   fun codeLogin(context: Context): CodeLoginRepository = of(context).codeLogin

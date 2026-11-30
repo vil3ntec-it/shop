@@ -194,14 +194,14 @@ class DeskShellUiTest {
   @Test fun moreIsAGridWithEveryPhoneMoreSection() = runDesktopComposeUiTest(1366, 2600, testTimeout = 2.minutes) {
     val opened = ArrayList<String>()
     show(1366, 2600) { DeskMoreScreen(ShopData(), onOpen = { opened += it }) }
-    waitUntil(timeoutMillis = 5_000) { count(StrDesk.allSectionsLead) > 0 }
+    waitUntil(timeoutMillis = 5_000) { count(ir.vil3ntec.tohid.core.i18n.Str.debtors) > 0 }
     val sections = DeskMoreModel.sections(true, false, 0, false, false, false, emptySet())
     for (s in sections) {
-      assertTrue("سرخطِ «${s.title}»", count(s.title) > 0)
+      if (s.title.isNotEmpty()) assertTrue("سرخطِ «${s.title}»", count(s.title) > 0)
       for (card in s.cards) assertTrue("کارتِ «${card.title}»", count(card.title) > 0)
     }
     //  هر بخشِ «بیشتر» ِ گوشی کارتی دارد (سنجهٔ کامل در `DeskSidebarModelTest`)
-    val phone = MoreLayout.groups(canManage = true, ordersOn = false, newOrders = 0, chatOn = false, version = "1")
+    val phone = MoreLayout.groups(canManage = true, ordersOn = false, newOrders = 0, chatOn = false)
     for (g in phone) for (item in g.items) assertTrue("«${item.label}»", count(item.label) > 0 || item.id == "history")
     click(sections.flatMap { it.cards }.single { it.id == "debtors" }.title)
     assertEquals(listOf("debtors"), opened)

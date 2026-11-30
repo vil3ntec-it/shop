@@ -24,11 +24,13 @@ const db = require('../db');
 const { badRequest } = require('../middleware/errors');
 //  دامنهٔ پرچمی که برای «همه یا یک دکان» است (`live_config.scope`) — نامِ دامنه، نه مقایسهٔ برنامه
 const SHOP_SCOPE = 'shop';
+const navigation = require('../lib/shop-navigation');
 
 const router = express.Router();
 
 /** پرچم‌ها و تنظیم‌های زندهٔ شناخته — scope: «shop» = شناسهٔ دکان یا all؛ «all» = فقط all؛ بقیه (security، release، ops) = همان نام. */
 const KNOWN = Object.freeze([
+  ...navigation.known,
   //  ⛔ پیش‌فرض روشن (تصمیمِ صاحب‌کار ۱۴۰۵/۰۸/۲۴، `lib/flag-defaults.js`): فقط `false` ِ صریح خاموش — اشتراک و ویترینِ خودِ دکان همان دروازه‌اند
   { key: 'shop.orders', scope: 'shop', default: true, what: 'سفارشِ آنلاین (`/api/shop/orders/*`) — پیش‌فرض روشن (۱۴۰۵/۰۸/۲۴)؛ فقط false خاموش' },
   { key: 'shop.storefront', scope: 'shop', default: true, what: 'ویترینِ عمومی و مدیریتِ ویترین — پیش‌فرض روشن (۱۴۰۵/۰۸/۲۴)؛ فقط false خاموش' },
@@ -275,6 +277,10 @@ async function checkKnown(scope, key, value) {
   const typeOk = Array.isArray(k.default)
     ? Array.isArray(value) && value.length <= 500 && value.every((x) => typeof x === 'string' && ID_RE.test(x))
     : typeof value === typeof k.default;
+  const choices = navigation.choicesFor(k.key);
+  if (choices && !choices.includes(value)) {
+    throw badRequest(`مقدارِ ${k.key} باید یکی از ${choices.join('، ')} باشد`, 'bad_flag_value');
+  }
   if (!typeOk) {
     const want = Array.isArray(k.default) ? 'فهرستی از شناسه‌ها' : typeof k.default === 'boolean' ? 'true یا false' : typeof k.default;
     throw badRequest(`مقدارِ ${k.key} باید ${want} باشد`, 'bad_flag_value');

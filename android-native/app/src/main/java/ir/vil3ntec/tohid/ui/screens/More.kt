@@ -46,10 +46,10 @@ import ir.vil3ntec.tohid.core.i18n.StrShell
  *  نوارِ پایین جا نمی‌شوند.
  */
 @Composable
-fun MoreScreen(store: ShopStore, d: ShopData, onOpen: (String) -> Unit) {
+fun MoreScreen(store: ShopStore, d: ShopData, pinnedRoutes: Set<String> = emptySet(), onOpen: (String) -> Unit) {
   //  گوشی نسخهٔ ۳ (بندِ F): کارت‌های گروهیِ r5 و «تنظیمات» در ته — `PhoneMoreScreen`.
   if (!ir.vil3ntec.tohid.ui.v3.nav.LocalDeskLayout.current) {
-    PhoneMoreScreen(d, onOpen = onOpen)
+    PhoneMoreScreen(d, pinnedRoutes = pinnedRoutes, onOpen = onOpen)
     return
   }
   //  کامپیوتر (e-desk-d1): شبکهٔ کارت‌های بخش در گروه‌های منوی کناری، نه فهرستِ کشیدهٔ پیشین — همان بخش‌ها و همان «وضعیت»؛

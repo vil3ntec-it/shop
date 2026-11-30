@@ -1,0 +1,64 @@
+package ir.vil3ntec.tohid.ui.v3.nav
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import ir.vil3ntec.tohid.data.repo.Backend
+import ir.vil3ntec.tohid.ui.v3.V3LiveEffect
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+data class SectionAvailability(val states: Map<String, String> = emptyMap()) {
+  private fun state(path: String): String? {
+    val route = V3Modules.table.canonical(path).substringBefore('?')
+    return states[route.substringBefore('/')]
+  }
+
+  fun visible(path: String): Boolean = state(path) != "hidden"
+  fun enabled(path: String): Boolean = state(path).let { it != "hidden" && it != "disabled" }
+}
+
+val LocalSectionAvailability = staticCompositionLocalOf { SectionAvailability() }
+
+private fun sections(raw: JsonObject): SectionAvailability = SectionAvailability(
+  raw.mapNotNull { (key, value) ->
+    (value as? JsonPrimitive)?.takeIf { it.isString && it.content in setOf("available", "disabled", "hidden") }
+      ?.let { key to it.content }
+  }.toMap()
+)
+
+@Composable
+internal fun rememberSectionAvailability(context: Context, signedIn: Boolean, account: String, shop: String, active: Boolean): SectionAvailability {
+  val scope = Backend.shopNavigationCacheKey(context, account, shop)
+  val prefs = remember(context) { context.getSharedPreferences("shop-navigation", Context.MODE_PRIVATE) }
+  var current by remember(scope, signedIn) {
+    val saved = if (signedIn) prefs.getString("state:$scope", null) else null
+    val cached = saved?.let { runCatching { kotlinx.serialization.json.Json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
+    mutableStateOf(cached?.let(::sections) ?: SectionAvailability())
+  }
+  V3LiveEffect(scope, signedIn, active) {
+    if (!signedIn || !active) return@V3LiveEffect
+    while (true) {
+      try {
+        val result = Backend.api(context).get("/shop/navigation")
+        val raw = result["sections"] as? JsonObject
+        if (raw != null) {
+          current = sections(raw)
+          prefs.edit().putString("state:$scope", raw.toString()).apply()
+        }
+      } catch (cancelled: CancellationException) {
+        throw cancelled
+      } catch (_: Exception) {
+        // Keep the last policy for this account during connectivity loss.
+      }
+      delay(60_000)
+    }
+  }
+  return current
+}

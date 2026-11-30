@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.SupportAgent
 import androidx.compose.material.icons.outlined.NorthEast
 import androidx.compose.material.icons.outlined.SouthWest
 import androidx.compose.material.icons.rounded.Add
@@ -86,6 +87,11 @@ internal fun HomeHeader(view: HomeView, onOpen: (String) -> Unit, modifier: Modi
       Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = p.inkMuted, modifier = Modifier.size(22.dp))
     }
     Spacer(Modifier.weight(1f))
+    val support = ir.vil3ntec.tohid.ui.v3.account.AccountPaths.SUPPORT
+    if (ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability.current.visible(support)) {
+      ir.vil3ntec.tohid.ui.v3.V3IconButton(Icons.Outlined.SupportAgent, ir.vil3ntec.tohid.core.i18n.Str.support, size = 42.dp) { onOpen(support) }
+      Spacer(Modifier.width(8.dp))
+    }
     //  OPS-06: «راهنما» ِ خانه (همان راهنمای F1 ِ کامپیوتر، بی اینترنت) — فقط وقتی راهنمای آماده هست
     LocalV3Guide.current?.let { g ->
       var open by remember { mutableStateOf(false) }
