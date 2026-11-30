@@ -11,7 +11,7 @@ const LOADERS = {
   shops: loadShops, pump: loadPump, users: loadUsers, subs: loadSubs,
   sales: loadSales, payments: loadPayments, discounts: loadDiscounts, notices: loadNotices,
   requests: loadRequests, plans: loadPlans, support: loadSupport,
-  delivery: loadDelivery, backups: loadBackups, health: loadHealth, audit: loadAudit,
+  delivery: loadDelivery, navigation: loadNavigation, backups: loadBackups, health: loadHealth, audit: loadAudit,
 };
 
 function openTab(name) {

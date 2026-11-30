@@ -92,6 +92,10 @@ object AppStart {
 
   /** M6: برنامه با لمسِ اعلانِ سفارش باز شد ⇒ همان سفارش؛ رسید همان دم در `scope` (اگر نت هست)، وگرنه در صف تا دورِ بعدیِ OrdersLive */
   fun openNotice(context: Context, intent: Intent?, scope: CoroutineScope) {
+    if (intent?.getStringExtra("type") == "support") {
+      openLink(context, DeepLinks.appLink(ir.vil3ntec.tohid.ui.v3.account.AccountPaths.SUPPORT))
+      return
+    }
     val orderId = runCatching { ir.vil3ntec.tohid.data.OrderNotify.fromIntent(context, intent) }.getOrNull()
     if (orderId != null) {
       ir.vil3ntec.tohid.ui.OrdersLive.openFromNotice(orderId)

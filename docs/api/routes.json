@@ -20,18 +20,18 @@
     "shape": "extracted | empty | unresolved — شکلِ درخواست/پاسخ تقریبی است: فیلدی که به تابعِ کمکی می‌رود دیده نمی‌شود"
   },
   "counts": {
-    "routes": 1043,
+    "routes": 1044,
     "byAuth": {
       "none-detected": 201,
-      "admin": 300,
+      "admin": 301,
       "inline": 2,
       "user": 497,
       "device": 42,
       "optional": 1
     },
     "byShape": {
-      "extracted": 683,
-      "empty": 358,
+      "extracted": 685,
+      "empty": 357,
       "unresolved": 2
     }
   },
@@ -108,6 +108,7 @@
     {"method":"GET","path":"/api/admin/flags","area":"admin","source":"server/src/routes/admin-flags.js","auth":"admin","guards":["requireAdmin"],"params":[],"query":["scope"],"body":[],"response":{"statuses":[200],"keys":["...","known","reserved"]},"errors":[],"shape":"extracted"},
     {"method":"PUT","path":"/api/admin/flags","area":"admin","source":"server/src/routes/admin-flags.js","auth":"admin","guards":["requireAdmin","requireSuperAdmin"],"params":[],"query":[],"body":["key","scope","value"],"response":{"statuses":[200],"keys":["...","ok"]},"errors":[],"shape":"extracted"},
     {"method":"GET","path":"/api/admin/flags/history","area":"admin","source":"server/src/routes/admin-flags.js","auth":"admin","guards":["requireAdmin"],"params":[],"query":["before","key","limit","scope"],"body":[],"response":{"statuses":[200],"keys":["entries"]},"errors":[],"shape":"extracted"},
+    {"method":"GET","path":"/api/admin/flags/navigation","area":"admin","source":"server/src/routes/admin-flags.js","auth":"admin","guards":["requireAdmin"],"params":[],"query":[],"body":[],"response":{"statuses":[200],"keys":["canEdit","sections"]},"errors":[],"shape":"extracted"},
     {"method":"GET","path":"/api/admin/image-bank/batches","area":"admin","source":"server/src/routes/admin-image-bank.js","auth":"admin","guards":["requireAdmin"],"params":[],"query":[],"body":[],"response":{"statuses":[200],"keys":["items"]},"errors":[],"shape":"extracted"},
     {"method":"POST","path":"/api/admin/image-bank/batches","area":"admin","source":"server/src/routes/admin-image-bank.js","auth":"admin","guards":["requireAdmin"],"params":[],"query":[],"body":[],"response":{"statuses":[201],"keys":[]},"errors":[],"shape":"empty"},
     {"method":"GET","path":"/api/admin/image-bank/batches/:id/files","area":"admin","source":"server/src/routes/admin-image-bank.js","auth":"admin","guards":["requireAdmin"],"params":["id"],"query":["after","limit"],"body":[],"response":{"statuses":[200],"keys":[]},"errors":[],"shape":"extracted"},
@@ -723,7 +724,7 @@
     {"method":"PATCH","path":"/api/shop/members/:id","area":"shop","source":"server/src/routes/shop.js","auth":"user","guards":["requireUser","requireShop","requirePermission('members.role')","requireRecentAuth"],"params":["id"],"query":[],"body":["role","status"],"response":{"statuses":[200],"keys":["member"]},"errors":[],"shape":"extracted"},
     {"method":"PUT","path":"/api/shop/members/:id","area":"shop","source":"server/src/routes/shop.js","auth":"user","guards":["requireUser","requireShop","requirePermission('members.role')","requireRecentAuth"],"params":["id"],"query":[],"body":["role","status"],"response":{"statuses":[200],"keys":["member"]},"errors":[],"shape":"extracted"},
     {"method":"POST","path":"/api/shop/members/:id/remove","area":"shop","source":"server/src/routes/shop.js","auth":"user","guards":["requireUser","requireShop","requirePermission('members.manage')"],"params":["id"],"query":[],"body":[],"response":{"statuses":[200],"keys":["ok"]},"errors":[],"shape":"extracted"},
-    {"method":"GET","path":"/api/shop/navigation","area":"shop","source":"server/src/routes/shop-navigation.js","auth":"user","guards":["requireUser","optionalShop"],"params":[],"query":[],"body":[],"response":{"statuses":[],"keys":[]},"errors":[],"shape":"empty"},
+    {"method":"GET","path":"/api/shop/navigation","area":"shop","source":"server/src/routes/shop-navigation.js","auth":"user","guards":["rateLimit({ max: 600, windowMs: 60_000, keyPrefix: 'shop-navigation-ip' })","requireUser","optionalShop"],"params":[],"query":["after"],"body":[],"response":{"statuses":[],"keys":[]},"errors":[],"shape":"extracted"},
     {"method":"GET","path":"/api/shop/order-feedback/issues","area":"shop","source":"server/src/routes/order-feedback.js","auth":"user","guards":["rateLimit({ max: config.rateLimit.generalMax, keyPrefix: 'order-feedback-ip' })","requireUser","requireShop","limit","requirePermission('orders.view')"],"params":[],"query":[],"body":[],"response":{"statuses":[200],"keys":[]},"errors":[],"shape":"empty"},
     {"method":"GET","path":"/api/shop/order-feedback/issues/:id/photos/:photoId","area":"shop","source":"server/src/routes/order-feedback.js","auth":"user","guards":["rateLimit({ max: config.rateLimit.generalMax, keyPrefix: 'order-feedback-ip' })","requireUser","requireShop","limit","requirePermission('orders.view')"],"params":["id","photoId"],"query":[],"body":[],"response":{"statuses":[],"keys":[]},"errors":[],"shape":"empty"},
     {"method":"POST","path":"/api/shop/order-feedback/issues/:id/resolve","area":"shop","source":"server/src/routes/order-feedback.js","auth":"user","guards":["rateLimit({ max: config.rateLimit.generalMax, keyPrefix: 'order-feedback-ip' })","requireUser","requireShop","limit","requirePermission('orders.view')"],"params":["id"],"query":[],"body":[],"response":{"statuses":[200],"keys":[]},"errors":[],"shape":"empty"},

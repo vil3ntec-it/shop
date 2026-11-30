@@ -22,6 +22,7 @@ const SECTIONS = [
   { key: 'shop.navigation.subscription', label: 'اشتراک' },
   { key: 'shop.navigation.support', label: 'پشتیبانی' },
   { key: 'shop.navigation.whats_new', label: 'تازه‌ها' },
+  { key: 'shop.navigation.app', label: 'نسخه و به‌روزرسانی' },
 ];
 const PREFIX = 'shop.navigation.';
 const KEYS = SECTIONS.map(({ key }) => key);
@@ -35,10 +36,22 @@ function choicesFor(key) {
   return KEYS.includes(key) ? STATES : null;
 }
 
-async function read(shopId) {
+const sectionId = (key) => key.slice(PREFIX.length).replaceAll('_', '-');
+
+function panelItems(values) {
+  return SECTIONS.map(({ key, label }) => ({
+    key, label, state: STATES.includes(values.get(key)) ? values.get(key) : 'available',
+  }));
+}
+
+function changed(scope, key) {
+  if (choicesFor(key)) require('./chat-wait').wakeHere(`navigation:${scope}`);
+}
+
+async function read(shopId, version = '') {
   const db = require('../db');
   const cache = require('./hot-cache');
-  return cache.get('flag', `${shopId || 'all'}\u0000shop-navigation`, async () => {
+  return cache.get('flag', `${shopId || 'all'}\u0000shop-navigation:${version}`, async () => {
     const rows = await db.many(
       'SELECT scope, key, value FROM live_config WHERE scope IN ($1,$2) AND key = ANY($3::text[]) ORDER BY CASE WHEN scope=$1 THEN 0 ELSE 1 END',
       ['all', shopId || 'all', KEYS],
@@ -47,10 +60,11 @@ async function read(shopId) {
     for (const row of rows) {
       let state;
       try { state = JSON.parse(row.value); } catch { continue; }
-      if (STATES.includes(state)) sections[row.key.slice(PREFIX.length).replaceAll('_', '-')] = state;
+      const id = sectionId(row.key);
+      if (STATES.includes(state) && sections[id] !== 'hidden') sections[id] = state;
     }
     return sections;
   });
 }
 
-module.exports = { known, choicesFor, read };
+module.exports = { known, choicesFor, panelItems, changed, read };

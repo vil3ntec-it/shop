@@ -108,7 +108,7 @@ object DevicePush {
       return _status.value
     }
     val api = Backend.api(context)
-    val cfg = when (val r = result { configOf(api.get("$ROOT/config")) }) {
+    val cfg = when (val r = result { configOf(api.get("$ROOT/config"), p.provider) }) {
       is ApiResult.Success -> r.value
       is ApiResult.Failure -> return set(_status.value.copy(state = PushPolicy.State.UNKNOWN))
     }
@@ -142,10 +142,13 @@ object DevicePush {
 
   private fun bool(o: JsonObject?, key: String): Boolean = (o?.get(key) as? JsonPrimitive)?.booleanOrNull == true
 
-  private fun configOf(o: JsonObject) = PushPolicy.ServerConfig(
-    enabled = bool(o, "enabled"),
-    serverReady = bool(o["server"] as? JsonObject, "ready"),
-    registered = bool(o["device"] as? JsonObject, "registered"),
-    orderAlerts = bool(o, "orderAlerts"),
-  )
+  private fun configOf(o: JsonObject, provider: String): PushPolicy.ServerConfig {
+    val server = o["server"] as? JsonObject
+    return PushPolicy.ServerConfig(
+      enabled = bool(o, "enabled"),
+      serverReady = bool(server, if (server?.containsKey(provider) == true) provider else "ready"),
+      registered = bool(o["device"] as? JsonObject, "registered"),
+      orderAlerts = bool(o, "orderAlerts"),
+    )
+  }
 }
