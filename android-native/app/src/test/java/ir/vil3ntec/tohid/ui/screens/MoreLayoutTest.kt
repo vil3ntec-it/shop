@@ -11,15 +11,17 @@ class MoreLayoutTest {
     pinned: Set<String> = emptySet(),
     availability: SectionAvailability = SectionAvailability(),
     online: Boolean = true,
-  ) = MoreLayout.groups(true, online, 3, online, storefrontOn = online, deliveryOn = online, pinnedRoutes = pinned, availability = availability)
+    canManage: Boolean = true,
+  ) = MoreLayout.groups(canManage, online, 3, online, storefrontOn = online, deliveryOn = online, pinnedRoutes = pinned, availability = availability)
     .flatMap { it.items }
 
   @Test fun moreKeepsOperationsAndUsesProfileForAccountEntries() {
     val routes = items().map { it.route }
-    assertTrue(routes.containsAll(listOf("sale", "products", "debtors", "stock", "purchasing", "sales", "reports")))
-    assertFalse(routes.any { it in setOf("support", "team", "devices", "subscription", "admin", "whats-new", "settings") })
+    assertTrue(routes.containsAll(listOf("sale", "products", "debtors", "stock", "purchasing", "sales", "reports", "admin", "team")))
+    assertFalse(routes.any { it in setOf("support", "devices", "subscription", "whats-new", "settings") })
     assertEquals("settings", MoreLayout.settingsItem().route)
     assertEquals(routes.distinct(), routes)
+    assertFalse(items(canManage = false).any { it.route in setOf("admin", "team") })
   }
 
   @Test fun bottomBarDestinationsAreRemovedUsingCanonicalPaths() {

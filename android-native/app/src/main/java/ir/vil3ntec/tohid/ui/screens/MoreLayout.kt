@@ -10,7 +10,7 @@ import ir.vil3ntec.tohid.ui.v3.settings.SettingsPaths
 
 /** Operational sections that still need an entry in «More». */
 object MoreLayout {
-  private val PROFILE_ENTRIES = setOf("admin", "team", "devices", "myplan", "support", "whats-new", "app")
+  private val PROFILE_ENTRIES = setOf("devices", "myplan", "support", "whats-new", "app")
   data class Item(
     val id: String,
     val label: String,

@@ -63,10 +63,10 @@ internal fun PhotosCard(highlight: Boolean) {
   val context = LocalContext.current
   val c = PhoneV3.colors
   var auto by remember { mutableStateOf(PhotoBot.autoEnabled(context)) }
-  DeviceCard(StrSettings.productPhotos, StrSettings.photosNote, highlight) {
-    V3ToggleRow(StrSettings.showPhotos, checked = PhotoPrefs.show.value, onCheckedChange = { PhotoPrefs.set(context, it) }, icon = Icons.Outlined.Image)
+  DeviceCard(StrSettings.productPhotos, null, highlight) {
+    V3ToggleRow(StrSettings.showPhotosOnThisDevice, checked = PhotoPrefs.show.value, onCheckedChange = { PhotoPrefs.set(context, it) }, icon = Icons.Outlined.Image)
     V3Divider(start = ir.vil3ntec.tohid.ui.v3.V3NavRowSpec.DIVIDER_START)
-    V3ToggleRow(StrSettings.photoBotAuto, checked = auto, onCheckedChange = { auto = it; PhotoBot.setAuto(context, it) }, subtitle = StrSettings.photoBotNote, icon = Icons.Outlined.AutoFixHigh)
+    V3ToggleRow(StrSettings.photoBotAuto, checked = auto, onCheckedChange = { auto = it; PhotoBot.setAuto(context, it) }, icon = Icons.Outlined.AutoFixHigh)
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
       val prog = PhotoBot.progress.value
       if (prog != null) {

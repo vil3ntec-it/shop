@@ -61,7 +61,7 @@ val AnalyticsModule = AppModule(
   icon = Icons.Outlined.InsertChart,
   entries = listOf(
     ModuleEntry("reports", { Str.reports }, AnalyticsPaths.REPORTS, Icons.Outlined.InsertChart, setOf(Place.NAV, Place.MORE, Place.HOME), MoreGroup.MONEY, V3Hue.TEAL, order = 20),
-    ModuleEntry("admin", { Str.adminCenter }, AnalyticsPaths.ADMIN, Icons.Outlined.AdminPanelSettings, setOf(Place.MORE), MoreGroup.SHOP, V3Hue.BRAND, order = 10),
+    ModuleEntry("admin", { Str.adminCenter }, AnalyticsPaths.ADMIN, Icons.Outlined.AdminPanelSettings, setOf(Place.MORE), MoreGroup.SHOP, V3Hue.BRAND, needs = setOf(Need.MANAGE), order = 10),
   ),
   routes = listOf(
     V3Route(AnalyticsPaths.REPORTS, RouteKind.TAB, { Str.reports }, chrome = Chrome.OWN) {

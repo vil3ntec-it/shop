@@ -14,15 +14,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Devices
-import androidx.compose.material.icons.outlined.InsertChart
 import androidx.compose.material.icons.outlined.ManageAccounts
-import androidx.compose.material.icons.outlined.AdminPanelSettings
-import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.SupportAgent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,10 +47,8 @@ import ir.vil3ntec.tohid.ui.screens.rememberAlerts
 import ir.vil3ntec.tohid.ui.v3.V3Action
 import ir.vil3ntec.tohid.ui.v3.V3Card
 import ir.vil3ntec.tohid.ui.v3.V3Divider
-import ir.vil3ntec.tohid.ui.v3.V3Hue
 import ir.vil3ntec.tohid.ui.v3.V3NavRow
 import ir.vil3ntec.tohid.ui.v3.V3NavRowSpec
-import ir.vil3ntec.tohid.ui.v3.nav.V3Modules
 import ir.vil3ntec.tohid.ui.v3.V3Section
 import ir.vil3ntec.tohid.ui.v3.V3Scaffold
 import ir.vil3ntec.tohid.ui.v3.account.AccountFormat
@@ -118,9 +111,10 @@ internal fun ProfileContent(
             role = ProfileHomeModel.badge(ui.account),
             roleKind = AccountFormat.roleOf(ui.account.role),
             doors = ui.doors.filter { availability.visible(it.route) },
-            banner = ui.banner.takeIf { availability.visible("subscription") },
+            banner = ui.banner.takeIf { it.action == ProfileHomeModel.Action.SIGN_IN || availability.visible("subscription") },
             onDoor = onOpen,
             onBanner = { onOpen(ui.banner.action.route) },
+            onSubscription = if (ui.banner.action == ProfileHomeModel.Action.SIGN_IN) null else ({ onOpen(AccountPaths.SUBSCRIPTION) }),
             modifier = Modifier.padding(top = avatar - overlap).zIndex(0f),
           )
           ProfileAvatar(
@@ -136,14 +130,14 @@ internal fun ProfileContent(
           )
         }
         Spacer(Modifier.height(16.dp))
-        //  ۶۵r: همان کارت و ردیفِ «بیشتر» (`V3NavRow`) — کاشیِ رنگیِ هر بخش، عنوانِ یک‌خطی، پیکان
-        V3Card(padding = PaddingValues(vertical = 4.dp)) {
-          ui.menu.filter { !it.danger && availability.visible(it.route) }.forEachIndexed { i, item ->
+        val menu = ui.menu.filter { !it.danger && availability.visible(it.route) }
+        if (menu.isNotEmpty()) V3Card(padding = PaddingValues(vertical = 4.dp)) {
+          menu.forEachIndexed { i, item ->
             if (i > 0) V3Divider(start = V3NavRowSpec.DIVIDER_START)
             V3NavRow(
               title = item.label,
               icon = menuIcon(item.item),
-              hue = menuHue(item.item),
+              hue = null,
               modifier = Modifier.v3Stagger(stagger, item.item, i + 1),
               onClick = { onOpen(item.route) },
             )
@@ -168,31 +162,11 @@ internal fun ProfileContent(
   }
 }
 
-/** رنگِ کاشیِ هر ردیف — همان رنگِ بخشِ مقصد در «بیشتر» (`V3Modules.hueOf`)؛ «تنظیمات» `SettingsHues.ROOT`؛ خروج سرخِ خطر */
-private fun menuHue(item: ProfileHomeModel.Item): V3Hue? = when (item) {
-  ProfileHomeModel.Item.EDIT -> V3Hue.BRAND
-  ProfileHomeModel.Item.DEVICES -> V3Modules.hueOf("devices")
-  ProfileHomeModel.Item.PLAN -> V3Modules.hueOf("myplan")
-  ProfileHomeModel.Item.STATS -> V3Modules.hueOf("reports")
-  ProfileHomeModel.Item.ADMIN -> V3Modules.hueOf("admin")
-  ProfileHomeModel.Item.TEAM -> V3Modules.hueOf("team")
-  ProfileHomeModel.Item.WHATS_NEW -> V3Modules.hueOf("whats-new")
-  ProfileHomeModel.Item.UPDATES -> ir.vil3ntec.tohid.ui.screens.MoreLayout.APP_HUE
-  ProfileHomeModel.Item.SETTINGS -> ir.vil3ntec.tohid.ui.v3.settings.SettingsHues.ROOT
-  ProfileHomeModel.Item.SUPPORT -> V3Modules.hueOf("support")
-  ProfileHomeModel.Item.SIGN_OUT, ProfileHomeModel.Item.SIGN_OUT_ALL -> null
-}
-
 private fun menuIcon(item: ProfileHomeModel.Item) = when (item) {
   ProfileHomeModel.Item.EDIT -> Icons.Outlined.ManageAccounts
   ProfileHomeModel.Item.DEVICES -> Icons.Outlined.Devices
-  ProfileHomeModel.Item.PLAN -> Icons.Outlined.StarBorder
-  ProfileHomeModel.Item.STATS -> Icons.Outlined.InsertChart
-  ProfileHomeModel.Item.ADMIN -> Icons.Outlined.AdminPanelSettings
-  ProfileHomeModel.Item.TEAM -> Icons.Outlined.Badge
   ProfileHomeModel.Item.WHATS_NEW -> Icons.Outlined.NewReleases
   ProfileHomeModel.Item.UPDATES -> Icons.Outlined.SystemUpdate
-  ProfileHomeModel.Item.SETTINGS -> Icons.Outlined.Settings
   ProfileHomeModel.Item.SUPPORT -> Icons.Outlined.SupportAgent
   ProfileHomeModel.Item.SIGN_OUT, ProfileHomeModel.Item.SIGN_OUT_ALL -> Icons.AutoMirrored.Outlined.Logout
 }
@@ -225,7 +199,6 @@ internal fun RouteScope.ProfileRoute() {
   }
   val shopName = remember { context.getSharedPreferences("tohid", android.content.Context.MODE_PRIVATE).getString("store_name", "").orEmpty() }
   val role = remember(signedIn) { if (signedIn) ShopRole.current(context) else "" }
-  val canSettings = remember { ShopRole.canOpenSettings(context) }
   val plan = if (signedIn) rememberPlan() else null
   val alerts = rememberAlerts(data).isNotEmpty()
   val ui = ProfileUi(
@@ -234,7 +207,7 @@ internal fun RouteScope.ProfileRoute() {
     accountId = state.accountId.ifBlank { "local" },
     doors = ProfileHomeModel.doors(data.sales.size, data.products.size, data.debtors.size),
     banner = ProfileHomeModel.banner(signedIn, plan, SUBSCRIPTION_WARN_DAYS),
-    menu = ProfileHomeModel.menu(signedIn, canSettings),
+    menu = ProfileHomeModel.menu(signedIn),
     alerts = alerts,
   )
   //  پوسته جای نوارِ پایین را خودش نگه می‌دارد (`ShellFrame`) — دوباره‌شمردنش ۸۰dp ِ خالی می‌گذاشت

@@ -21,7 +21,7 @@ import java.io.File
  *     تنظیمات `NAV` است (`SettingsPageFrame` ⇒ `LocalV3RowLook`)؛
  *   • هیچ ردیفِ تنظیمات آیکنِ خطیِ بی‌کاشی ندارد (`tile = false` نیست و `NAV` کاشی را همیشه می‌کشد)؛
  *   • عنوانِ صفحه‌های تنظیمات در سربرگ است، نه درشت در بدنه؛
- *   • رنگِ کاشی فقط از یک نقشه (`SettingsHues`)؛ در یک صفحه دو بخشِ هم‌رنگ نیست؛
+ *   • کاشیِ ناوبری همیشه خنثی است؛ نقشهٔ رنگ برای نشان‌های دیگر باقی می‌ماند؛
  *   • اندازه‌ها: عنوان ≥ ۱۶، راهنما ≥ ۱۳، ردیف ≥ ۵۶، کاشی ۴۰؛ نوشته‌ها در همهٔ تم‌ها، روز و شب، AA.
  *  همان اندازه در گره‌های واقعی: `NavRowUiTest` ِ کامپیوتر.
  */
@@ -34,6 +34,12 @@ class V3NavRowGuardTest {
   private fun under(dir: String): Sequence<File> = File(main, dir).walkTopDown().filter { it.isFile && it.extension == "kt" }
 
   private fun body(src: String, head: String): String = src.substringAfter(head).substringBefore("\n}\n")
+
+  @Test fun navigationTilesUseTheThemeNeutralColor() {
+    val row = text("ui/v3/V3ListRow.kt")
+    assertTrue(row.contains("val tileHue = if (nav) null else hue"))
+    assertTrue(row.contains("V3IconTile(icon, tileHue"))
+  }
 
   @Test
   fun `«بیشتر» و تنظیمات و «حساب من» همان یک ردیف را می‌کشند`() {
