@@ -78,8 +78,8 @@ test('آینهٔ WhatsNewFileTest: «تازه‌ها» بی مشکل، تازه�
   //  خودِ سنجه سرخ می‌شود: هر چهار شکستِ کاتلین، و دو مشکلی که فقط WhatsNew.parse می‌گرفت (سطرِ تکراری، shipped=0)
   const sec = (head, ...lines) => `## ${head}\n${lines.join('\n')}\n`;
   const ok = sec('3.2 · ب', '<!-- shipped: preview=2 beta=20 -->', '- تازه: دو') + sec('3.2 · الف', '<!-- shipped: preview=1 beta=10 -->', '- تازه: یک');
-  assert.deepEqual(whatsNewFailures(scan, ok, 'MARKETING_VERSION = 3.2.2500', chans), []);
-  const bad = (t, g = 'MARKETING_VERSION = 3.2.2500') => whatsNewFailures(scan, t, g, chans).join('\n');
+  assert.deepEqual(whatsNewFailures(scan, ok, 'MARKETING_VERSION = 3.2.191', chans), []);
+  const bad = (t, g = 'MARKETING_VERSION = 3.2.191') => whatsNewFailures(scan, t, g, chans).join('\n');
   assert.match(bad(ok, 'MARKETING_VERSION = 3.3.0'), /خطِ نسخهٔ برنامه \(3\.3\)/);
   assert.match(bad(sec('3.2 · الف', '<!-- shipped: preview=1 -->', '- تازه: یک') + sec('3.2 · ب', '<!-- shipped: preview=2 -->', '- تازه: دو')), /از بالا به پایین/);
   assert.match(bad(sec('3.2 · الف', '<!-- shipped: alpha=1 -->', '- تازه: یک')), /کانالِ ناشناخته/);

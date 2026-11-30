@@ -122,6 +122,8 @@ jobs:
           [ "$code" = "$((100 + ${{ github.run_number }}))" ] || { echo "::error::versionCode نادرست: $code"; exit 1; }
           [[ "$ver" == "$SHOP_VERSION-preview" ]] || { echo "::error::نامِ نسخه باید با preview تمام شود: $ver"; exit 1; }
           echo "VERSION=$ver" >> "$GITHUB_ENV"
+          feed=$(cd "$GITHUB_WORKSPACE" && bash core/shop-version.sh --android-feed)
+          echo "FEED_VERSION=$feed-preview" >> "$GITHUB_ENV"
 
           rm -rf out && mkdir out && cd out
           cp "../$apk" tohid-preview.apk.preview
@@ -202,7 +204,7 @@ jobs:
           if [ -f SHA256SUMS.txt.sig ]; then up SHA256SUMS.txt.sig; fi
           up app-id.txt
           up tohid-preview.zip
-          up "tohid-preview.apk.preview#$VERSION"
+          up "tohid-preview.apk.preview#$FEED_VERSION"
 
           rel=$(gh api "repos/$REPO/releases/tags/$TAG")
           names=$(jq -r '.assets[].name' <<<"$rel")
@@ -210,7 +212,7 @@ jobs:
             grep -qx "$f" <<<"$names" || { echo "::error::$f روی انتشار نیست"; exit 1; }
           done
           label=$(jq -r '.assets[] | select(.name == "tohid-preview.apk.preview") | .label' <<<"$rel")
-          [ "$label" = "$VERSION" ] || { echo "::error::labelِ نصبی «$label» است، نه $VERSION"; exit 1; }
+          [ "$label" = "$FEED_VERSION" ] || { echo "::error::labelِ نصبی «$label» است، نه $FEED_VERSION"; exit 1; }
           [ "$(jq -r '.prerelease' <<<"$rel")" = true ] || { echo "::error::انتشار باید prerelease باشد"; exit 1; }
 
           #  هر چیزِ دیگری برداشته می‌شود

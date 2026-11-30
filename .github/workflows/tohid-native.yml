@@ -79,6 +79,7 @@ jobs:
       publish: ${{ steps.meta.outputs.publish }}
       channel: ${{ steps.meta.outputs.channel }}
       tag: ${{ steps.meta.outputs.tag }}
+      shop_version: ${{ steps.meta.outputs.shop_version }}
       apk_name: ${{ steps.meta.outputs.apk_name }}
       apk_mb: ${{ steps.meta.outputs.apk_mb }}
 
@@ -218,6 +219,8 @@ jobs:
         run: |
           mkdir -p out
           version=$(gradle --no-daemon -q printVersionName -PbuildNumber=${{ github.run_number }} | tail -n1)
+          test "$version" = "$SHOP_VERSION"
+          version=$(cd .. && bash core/shop-version.sh --android-feed)
           apk=app/build/outputs/apk/release/app-release.apk
           #  شناسهٔ نصبِ همین نصبی، از خودِ APK (`update/AppMove.kt`): برنامهٔ شناسهٔ دیگر آن را «به‌روزرسانی» نمی‌بیند
           bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
@@ -310,6 +313,7 @@ jobs:
             echo "publish=${PUBLISH:-false}"
             echo "channel=${CHANNEL:-}"
             echo "tag=${TAG:-}"
+            echo "shop_version=$SHOP_VERSION"
             echo "apk_name=${APK_NAME:-}"
             echo "apk_mb=${APK_MB:-}"
           } >> "$GITHUB_OUTPUT"
@@ -433,6 +437,7 @@ jobs:
       PUBLISH: 'true'
       CHANNEL: ${{ needs.build.outputs.channel }}
       TAG: ${{ needs.build.outputs.tag }}
+      SHOP_VERSION: ${{ needs.build.outputs.shop_version }}
       APK_NAME: ${{ needs.build.outputs.apk_name }}
       APK_MB: ${{ needs.build.outputs.apk_mb }}
     steps:
@@ -498,7 +503,7 @@ jobs:
 
             بازنویسی کامل با Kotlin و Jetpack Compose. بدون HTML، بدون WebView.
 
-            **دانلود:** [MyShop-Android.apk](https://github.com/${{ github.repository }}/releases/download/tohid-native/MyShop-Android.apk) — نسخهٔ `${{ env.APK_NAME }}`، حدود ${{ env.APK_MB }} مگابایت
+            **دانلود:** [MyShop-Android.apk](https://github.com/${{ github.repository }}/releases/download/tohid-native/MyShop-Android.apk) — نسخهٔ `${{ env.SHOP_VERSION }}`، حدود ${{ env.APK_MB }} مگابایت
 
             > این لینک همیشه تازه‌ترین نسخه را می‌دهد و با ساختِ بعدی نمی‌میرد.
 
@@ -528,7 +533,7 @@ jobs:
             > api.github.com می‌پرسند آن را برندارند.
 
             ---
-            <sub>نسخهٔ `${{ env.APK_NAME }}` — ساخته‌شده از `${{ github.sha }}`</sub>
+            <sub>نسخهٔ `${{ env.SHOP_VERSION }}` — ساخته‌شده از `${{ github.sha }}`</sub>
 
       - name: فرستادنِ فایل‌ها — یکی‌یکی، version.txt آخر
         if: ${{ env.PUBLISH == 'true' }}

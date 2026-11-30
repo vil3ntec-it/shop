@@ -21,4 +21,10 @@ if (( patch > 65535 )); then
   echo 'Choose a new version line before exceeding the Windows installer limit.' >&2
   exit 1
 fi
+# Older Android installations compare the numeric text in the download feed.
+# Keep that feed above the previously published 3.2.2412 while the signed APK
+# and every platform show the same short version.
+if [[ ${1:-} == --android-feed && $line == 3.2 ]]; then
+  patch=$((10000 + patch))
+fi
 printf '%s.%d\n' "$line" "$patch"
