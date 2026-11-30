@@ -147,3 +147,13 @@ test('desktop release numbers are independent from mobile store releases', () =>
   assert.equal(policy('play', env), null);
   assert.equal(policy('direct', env), null);
 });
+
+test('direct Android updates need an explicit verified store destination', () => {
+  const { policy } = require('../src/lib/store-update');
+  const env = { SHOP_STORE_DIRECT_MINIMUM: '3.2.1', SHOP_STORE_DIRECT_PUBLISHED: '3.2.1' };
+  assert.equal(policy('direct', env), null);
+  env.SHOP_STORE_DIRECT_TARGET = 'preview';
+  assert.equal(policy('direct', env), null);
+  env.SHOP_STORE_DIRECT_TARGET = 'bazaar';
+  assert.equal(policy('direct', env).target, 'bazaar');
+});

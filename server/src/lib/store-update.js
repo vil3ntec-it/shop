@@ -1,7 +1,7 @@
 'use strict';
 const { compare } = require('./app-compat');
 
-const channels = new Set(['play', 'bazaar', 'appstore', 'desktop']);
+const channels = new Set(['play', 'bazaar', 'appstore', 'desktop', 'direct']);
 const version = /^\d{1,6}(\.\d{1,6}){1,3}$/;
 
 // The operator sets the published version only after verifying its public listing.
@@ -13,6 +13,11 @@ function policy(channel, env = process.env) {
   if (!version.test(minimum) || !version.test(published) || compare(minimum, published) > 0) return null;
   const appleId = channel === 'appstore' ? env.SHOP_STORE_APPSTORE_ID : '';
   if (channel === 'appstore' && !/^[1-9]\d{4,15}$/.test(appleId)) return null;
+  if (channel === 'direct') {
+    const target = env.SHOP_STORE_DIRECT_TARGET;
+    if (target !== 'play' && target !== 'bazaar') return null;
+    return { minimum, target };
+  }
   return { minimum, appleId };
 }
 

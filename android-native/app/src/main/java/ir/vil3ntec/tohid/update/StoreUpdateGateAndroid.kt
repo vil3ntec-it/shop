@@ -26,7 +26,10 @@ private fun readRule(raw: String?, store: String, desktopListing: String?): Stor
   val data = runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return null
   val minimum = (data["minimum"] as? JsonPrimitive)?.content ?: return null
   if (!Regex("""\d{1,6}(\.\d{1,6}){1,3}""").matches(minimum)) return null
-  val url = when (store) {
+  val target = if (store == "direct") {
+    (data["target"] as? JsonPrimitive)?.content?.takeIf { it == "play" || it == "bazaar" } ?: return null
+  } else store
+  val url = when (target) {
     "desktop" -> desktopListing ?: return null
     "play" -> "https://play.google.com/store/apps/details?id=" + BuildConfig.APPLICATION_ID
     "bazaar" -> "https://cafebazaar.ir/app/" + BuildConfig.APPLICATION_ID
@@ -44,7 +47,7 @@ private fun readRule(raw: String?, store: String, desktopListing: String?): Stor
 @Composable
 internal fun StoreUpdateGate(context: Context, desktopListing: String? = null): Boolean {
   val store = AppConfig.releaseChannel
-  if (store !in setOf("play", "bazaar", "appstore", "desktop")) return false
+  if (store !in setOf("play", "bazaar", "appstore", "desktop", "direct")) return false
   val key = AppConfig.baseUrl(context) + "|" + store
   val prefs = remember(context) { context.getSharedPreferences("store-update", Context.MODE_PRIVATE) }
   var rule by remember(key) { mutableStateOf(readRule(prefs.getString(key, null), store, desktopListing)) }
