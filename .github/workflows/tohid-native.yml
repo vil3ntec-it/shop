@@ -285,6 +285,27 @@ jobs:
             node tools/security/artifact-gate.mjs --profile apk --license-pin "$TOHID_LICENSE_PUBLIC_KEY" "$f"
           done
 
+      - name: Verify stable APK signing identities
+        if: ${{ env.CHANNEL == 'stable' }}
+        env:
+          EXPECTED_CERT: ${{ vars.TOHID_RELEASE_CERT_SHA256 }}
+          TOHID_UPDATE_PUBLIC_KEY: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
+          UPDATE_SIGNING_KEY: ${{ secrets.TOHID_UPDATE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          node tools/security/stable-update-key.mjs
+          expected=${EXPECTED_CERT,,}
+          if [[ ! "$expected" =~ ^[0-9a-f]{64}$ || "$expected" == "e6f4df44b118356e63064bb4029e5c81f6f6ce6a02b77889d60f8c2f5dc1fe5f" ]]; then
+            echo "::error::Configure an independent release signing certificate before publishing."
+            exit 1
+          fi
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          for apk in android-native/out/*.apk; do
+            report=$("$signer" verify --print-certs "$apk")
+            actual=$(sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' <<< "$report")
+            [[ "${actual,,}" == "$expected" ]] || { echo "::error::Unexpected stable APK signer"; exit 1; }
+          done
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Tohid-Native

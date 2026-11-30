@@ -17,6 +17,7 @@ object StrPurchasePages {
   val draft: String get() = t("پیش‌نویس", "Draft", "مسوده")
   val sentOpen: String get() = t("فرستاده/باز", "Sent/open", "لېږل شوی/پرانیستی")
   val newPo: String get() = t("+ سفارشِ خریدِ تازه", "+ New purchase order", "+ نوی د پېرود فرمایش")
+  val incompleteOrders: String get() = t("فهرست سفارش‌ها کامل نرسید. برای محاسبهٔ مقدار خرید دوباره تلاش کنید.", "The order list is incomplete. Retry to calculate how much to buy.", "د فرمایشونو لړلیک بشپړ نه دی. د پېرود د اندازې د محاسبې لپاره بیا هڅه وکړئ.")
   val reorderSuggest: String get() = t("پیشنهادِ سفارش", "Reorder suggestions", "د فرمایش وړاندیز")
   val noPoYet: String get() = t("هنوز سفارشِ خریدی نیست.", "No purchase orders yet.", "لا د پېرود فرمایش نشته.")
   fun poLine(rows: Any?, ordered: Any?, remaining: Any?): String = t(

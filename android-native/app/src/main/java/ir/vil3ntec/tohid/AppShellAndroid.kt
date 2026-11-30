@@ -159,6 +159,7 @@ fun AppShell(context: Context, store: ShopStore, onShopShown: (suspend () -> Uni
   TohidTheme(theme) {
     // زبانِ صفحه و جهتش: فارسی و پشتو راست‌به‌چپ (پیش‌فرض، مثلِ پیش)، انگلیسی چپ‌به‌راست
     ir.vil3ntec.tohid.ui.ProvideLang {
+      if (ir.vil3ntec.tohid.update.StoreUpdateGate(context)) return@ProvideLang
       CrashNotice(context)
       //  «برنامه با نامِ تازه آمده» (`update/AppMove.kt`) — یک برگه برای همهٔ صفحه‌ها
       ir.vil3ntec.tohid.ui.v3.shell.AppMoveHost()

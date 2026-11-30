@@ -140,7 +140,7 @@ async function createApp({ runMigrations = true } = {}) {
          */
         //  `Content-Encoding`: push ِ فشردهٔ وب (SYN-04، پرچمِ `sync.gzip_push`)
         res.set('Access-Control-Allow-Headers',
-          'Content-Type, Content-Encoding, Authorization, Idempotency-Key, X-App, X-App-Id, X-Device, X-App-Version, X-Request-Id');
+          'Content-Type, Content-Encoding, Authorization, Idempotency-Key, X-App, X-App-Id, X-Device, X-App-Version, X-App-Store, X-Request-Id');
         res.set('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
         res.set('Access-Control-Max-Age', '600');
       } else if (req.method === 'OPTIONS') {
@@ -244,6 +244,13 @@ async function createApp({ runMigrations = true } = {}) {
     api.use('/admin', require('./lib/admin-capabilities').adminApiVersion);   //  S18: X-Admin-API-Version روی هر /admin/* (۴۰۱/۴۰۴ هم)
     api.get('/health', health);
     api.get('/ready', ready);
+    const storeUpdate = require('./lib/store-update');
+    api.get('/config/store-update', (req, res) => {
+      const rule = req.get('X-App-Id') === 'shop' ? storeUpdate.policy(req.get('X-App-Store')) : null;
+      res.set('Cache-Control', 'no-store').json({ storeUpdate: rule });
+    });
+    api.use(['/shop', '/sync', '/courier', '/auth/login', '/auth/register', '/auth/refresh'], storeUpdate.required);
+
 
     /**
      * تنظیمات عمومی سرور.

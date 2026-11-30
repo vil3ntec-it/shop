@@ -92,7 +92,7 @@ function literal(src) {
 
 /** همهٔ `@Serializable data class` ها ⇒ {Class: [{name, key, def, required, never}]} */
 export function parseModels(file = MODELS_KT) {
-  const text = fs.readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
   const out = {};
   const re = /@Serializable\s+data class (\w+)\(([\s\S]*?)\n\)/g;
   let m;

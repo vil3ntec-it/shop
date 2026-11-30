@@ -510,16 +510,19 @@ object PurchaseOrderBook {
    *  (نشانگر، باز؟) ⇒ یک صفحه یا `null` (شکست ⇒ آنچه رسید). سرورِ کهنه `status` نمی‌شناسد و همهٔ فرستاده‌ها را صفحه به صفحه
    *  می‌دهد ⇒ همان درست (کامل‌ها را [onOrderMilli] کنار می‌گذارد)، فقط بیشتر.
    */
-  suspend fun planningOrders(fetch: suspend (cursor: String?, open: Boolean) -> PoPageDto?): List<PurchaseOrderDto> {
+  data class PlanningSnapshot(val orders: List<PurchaseOrderDto>, val complete: Boolean)
+
+  suspend fun planningSnapshot(fetch: suspend (cursor: String?, open: Boolean) -> PoPageDto?): PlanningSnapshot {
     val out = LinkedHashMap<String, PurchaseOrderDto>()
-    fetch(null, false)?.orders?.forEach { out[it.id] = it }
+    val recent = fetch(null, false)
+    recent?.orders?.forEach { out[it.id] = it }
     var cursor: String? = null
     for (i in 0 until PLANNING_PAGES) {
       val page = fetch(cursor, true) ?: break
       page.orders.forEach { out[it.id] = it }
-      cursor = page.next ?: break
+      cursor = page.next ?: return PlanningSnapshot(out.values.toList(), recent != null)
     }
-    return out.values.toList()
+    return PlanningSnapshot(out.values.toList(), false)
   }
 
   /**

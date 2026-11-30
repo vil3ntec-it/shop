@@ -308,6 +308,14 @@ router.put('/', requireSuperAdmin, async (req, res) => {
 router.delete('/', requireSuperAdmin, async (req, res) => {
   const reason = requireReason(req);
   const b = { ...(req.query || {}), ...(req.body || {}) };
+  if (b.restoreNavigation === true && (b.scope || 'all') === 'all' && navigation.choicesFor(b.key)) {
+    const out = await liveConfig.showNavigation(b.key, svc.label(req), { reason, actor: svc.actorRecord(req) });
+    if (out.changed) await audit.log({
+      actorType: 'admin', userId: req.admin.id, action: 'admin.navigation_shown', ip: clientIp(req),
+      targetType: 'live_config', targetId: `all:${b.key}`, detail: { state: out.state, reason },
+    });
+    return res.json({ ok: true, ...out });
+  }
   const out = await liveConfig.remove(b.scope || 'all', b.key, svc.label(req), { reason, actor: svc.actorRecord(req) });
   if (out.removed) {
     await audit.log({
