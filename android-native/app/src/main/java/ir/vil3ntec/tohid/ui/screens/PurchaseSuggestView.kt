@@ -57,7 +57,13 @@ internal fun PoSuggest(
   val scope = rememberCoroutineScope()
   var orders by remember { mutableStateOf<List<PurchaseOrderDto>?>(null) }
   //  PUR-03: «در راه» از همهٔ سفارش‌های باز (نه فقط ۵۰ فرستادهٔ تازه‌تر)
-  LaunchedEffect(Unit) { orders = repo.planningOrders() }
+  var incomplete by remember { mutableStateOf(false) }
+  var attempt by remember { mutableStateOf(0) }
+  LaunchedEffect(attempt) {
+    val snapshot = repo.planningSnapshot()
+    incomplete = !snapshot.complete
+    orders = snapshot.orders.takeIf { snapshot.complete }
+  }
   var onlyDue by remember { mutableStateOf(true) }
   var busy by remember { mutableStateOf<String?>(null) }
   var error by remember { mutableStateOf<String?>(null) }
@@ -96,6 +102,11 @@ internal fun PoSuggest(
   error?.let { Text(it, color = c.danger, style = MaterialTheme.typography.bodySmall) }
   Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
     val all = rows
+    if (incomplete) {
+      Text(StrPurchasePages.incompleteOrders, color = c.muted)
+      TextButton(onClick = { incomplete = false; attempt++ }) { Text(ir.vil3ntec.tohid.core.i18n.StrTrust.retry) }
+      return@Column
+    }
     if (all == null) { Text(StrReports.loading, color = c.muted, style = MaterialTheme.typography.bodySmall); return@Column }
     val shown = if (onlyDue) all.filter { it.due } else all
     if (shown.isEmpty()) { EmptyNote(if (onlyDue) StrPurchasePages.nothingDueToday else StrPurchasePages.noActiveItems); return@Column }

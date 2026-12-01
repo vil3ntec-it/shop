@@ -53,8 +53,7 @@ fun VipGate(
   val open = when {
     !enforcing -> true
     //  کدِ آفلاینِ همین کامپیوتر — بی اینترنت و حتی پیش از ساختنِ حساب
-    LicenseGuard.offline(context, state) != null -> true
-    !signedIn -> false
+    !signedIn -> status.state == License.State.ACTIVE && LicenseGuard.offline(context, state) != null
     status.state == License.State.ACTIVE -> true
     status.state == License.State.GRACE -> true
     //  حساب دارد ولی سرور هنوز مجوزی نداده — شرحش سرِ `LOCKING`؛ اما اگر

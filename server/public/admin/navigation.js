@@ -58,9 +58,13 @@ function navigationRow(section, canEdit, status) {
     button.disabled = true;
     try {
       const body = { scope: 'all', key: section.key, reason };
-      if (hidden) await call('DELETE', '/admin/flags', body);
-      else await call('PUT', '/admin/flags', { ...body, value: 'hidden' });
-      section.state = hidden ? 'available' : 'hidden';
+      if (hidden) {
+        const restored = await call('DELETE', '/admin/flags', { ...body, restoreNavigation: true });
+        section.state = restored.state || 'available';
+      } else {
+        await call('PUT', '/admin/flags', { ...body, value: 'hidden' });
+        section.state = 'hidden';
+      }
       render();
       msg(status, `وضعیت «${section.label}» ذخیره شد.`, 'ok');
     } catch (err) {

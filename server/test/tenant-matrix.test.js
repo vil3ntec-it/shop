@@ -77,6 +77,7 @@ const PREFIX = [
 /** بی دکان: عمومی یا هویتِ خودِ آدم — هر کدام با دلیل. */
 const NO_TENANT = {
   'GET /api/health': 'سلامت', 'GET /api/ready': 'آمادگی', 'GET /api/config': 'پیکربندیِ عمومی',
+  'GET /api/config/store-update': 'سیاست انتشار عمومی فروشگاه، بدون دادهٔ حساب',
   'GET /api/config/server': 'هویت و توانِ همین سرور (`lib/server-identity.js`) — بی دادهٔ هیچ حسابی',
   'GET /api/plans': 'پلن‌های عمومی', 'GET /api/downloads': 'فهرستِ دانلود',
   'GET /api/license/public-key': 'کلیدِ عمومی', 'POST /api/visit': 'شمارشِ بازدید', 'POST /api/errors': 'گزارشِ خطا، فقط نوشتن',

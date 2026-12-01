@@ -308,7 +308,7 @@ class HttpEngine(
 
   companion object {
     /** نامِ کوچکِ سرآیندهایی که فقط خودِ این لایه می‌گذارد */
-    val PROTECTED_HEADERS: Set<String> = setOf("authorization", "x-app", "x-app-id", "x-device", "x-app-version", "cookie")
+    val PROTECTED_HEADERS: Set<String> = setOf("authorization", "x-app", "x-app-id", "x-device", "x-app-version", "x-app-store", "cookie")
 
     /** هویتِ دستگاه (و شعبهٔ میز، `data/BranchDesk`) — در درخواستِ `anonymous` نمی‌رود */
     val DEVICE_HEADERS: Set<String> = setOf("x-device", "x-branch-id")

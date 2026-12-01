@@ -7,7 +7,7 @@ import kotlin.test.assertTrue
 
 /**
  *  OPS-05 — پروندهٔ واقعیِ `docs/WHATS-NEW-fa.md`: بی مشکل خوانده می‌شود، تازه‌ترین بخش همان خطِ نسخهٔ برنامه است
- *  (`versionBase` ِ `android-native/app/build.gradle.kts`)، و همان است که در برنامه بسته شد (`WhatsNewBundled`).
+ *  (`core/shop-version.xcconfig`)، و همان است که در برنامه بسته شد (`WhatsNewBundled`).
  */
 class WhatsNewFileTest {
 
@@ -28,9 +28,7 @@ class WhatsNewFileTest {
 
   @Test
   fun newestSectionMatchesTheAppVersionLine() {
-    val gradle = File(repo, "android-native/app/build.gradle.kts").readText()
-    val versionBase = Regex("""val versionBase = "(\d+\.\d+)"""").find(gradle)?.groupValues?.get(1)
-      ?: error("versionBase در android-native/app/build.gradle.kts پیدا نشد")
+    val versionBase = File(repo, "core/shop-version.xcconfig").readText().substringAfter('=').trim().substringBeforeLast('.')
     assertEquals(versionBase, log.sections.first().line, "تازه‌ترین بخشِ «تازه‌ها» باید خطِ نسخهٔ برنامه ($versionBase) باشد")
   }
 
