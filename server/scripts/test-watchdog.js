@@ -37,6 +37,7 @@ const { spawn, execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { pathToFileURL } = require('node:url');
 
 const ROOT = path.join(__dirname, '..');
 const DEFAULT_SECONDS = 180;
@@ -235,7 +236,7 @@ async function run(args, { env = process.env, seconds = readSeconds(), out = pro
     ...(posix ? ['--report-on-signal', `--report-directory=${dir}`] : []),
     //  با --test-force-exit گزارشِ آزمون‌های پایانیِ هر پرونده گم می‌شد (`test-stdout-sync.js`)
     ...(args.includes('--test-force-exit') ? [`--require=${path.join(__dirname, 'test-stdout-sync.js')}`] : []),
-    `--test-reporter=${__filename}`, `--test-reporter-destination=${stateFile}`,
+    `--test-reporter=${pathToFileURL(__filename).href}`, `--test-reporter-destination=${stateFile}`,
     ...args,
   ], { stdio: 'inherit', env });
 
