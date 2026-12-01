@@ -61,6 +61,7 @@ internal class E2eEnv(
   val email: String,
   val password: String,
   val product: String,
+  val foreignProduct: String,
   val price: Double,
   val shots: String,
 ) {
@@ -75,7 +76,7 @@ internal class E2eEnv(
       fun s(k: String) = j[k]?.jsonPrimitive?.content ?: throw AssertionError("$path: «$k» نیست")
       val shots = env("TOHID_E2E_SHOTS") ?: (NSTemporaryDirectory() + "tohid-e2e")
       File(shots).mkdirs()
-      return E2eEnv(s("api"), s("probe"), s("email"), s("password"), s("product"), s("price").toDouble(), shots)
+      return E2eEnv(s("api"), s("probe"), s("email"), s("password"), s("product"), s("foreignProduct"), s("price").toDouble(), shots)
     }
 
     private fun env(k: String): String? = platform.posix.getenv(k)?.toKString()?.trim()?.takeIf { it.isNotEmpty() }
