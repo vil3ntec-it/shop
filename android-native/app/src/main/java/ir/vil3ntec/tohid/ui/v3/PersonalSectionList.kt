@@ -73,7 +73,7 @@ internal fun <T> PersonalSectionList(
         val top = it.positionInRoot().y
         bounds = top..(top + it.size.height)
       }.verticalScroll(scroll).padding(bottom = 16.dp)) {
-        SectionDragColumn(groupIds, 20.dp, scroll, viewport, startEditing, ::moveGroup) { groupId, groupHandle ->
+        SectionDragColumn(groupIds, { byGroup.getValue(it).title }, 20.dp, scroll, viewport, startEditing, ::moveGroup) { groupId, groupHandle ->
           val group = byGroup.getValue(groupId)
           val entries = group.items.associateBy(id)
           val ordered = SectionOrder.visible(saved, entries.keys.toList())
@@ -90,7 +90,7 @@ internal fun <T> PersonalSectionList(
                 }
               }
             }
-            SectionDragColumn(ordered, 8.dp, scroll, viewport, startEditing, ::moveCard) { key, handle ->
+            SectionDragColumn(ordered, { title(entries.getValue(it)) }, 8.dp, scroll, viewport, startEditing, ::moveCard) { key, handle ->
               val entry = entries.getValue(key)
               V3Card(modifier = handle, padding = PaddingValues(0.dp)) {
                 MoveMenu(ordered, key, editing, ::moveCard) { open ->

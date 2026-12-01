@@ -15,6 +15,11 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import ir.vil3ntec.tohid.core.i18n.StrStockDecisions
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -25,6 +30,7 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun SectionDragColumn(
   ids: List<String>,
+  title: (String) -> String,
   gap: Dp,
   scroll: ScrollState,
   viewport: () -> ClosedFloatingPointRange<Float>,
@@ -60,6 +66,13 @@ internal fun SectionDragColumn(
     ids.forEachIndexed { index, id -> key(id) {
       var handleTop by remember { mutableFloatStateOf(0f) }
       val handle = if (ids.size < 2) Modifier else Modifier
+        .semantics(mergeDescendants = true) {
+          contentDescription = title(id) + "، " + StrStockDecisions.editOrder
+          customActions = buildList {
+            if (index > 0) add(CustomAccessibilityAction(StrStockDecisions.moveUp) { move(id, index - 1); true })
+            if (index < ids.lastIndex) add(CustomAccessibilityAction(StrStockDecisions.moveDown) { move(id, index + 1); true })
+          }
+        }
         .onGloballyPositioned { handleTop = it.positionInRoot().y }
         .pointerInput(ids, gapPx, scroll) {
           awaitEachGesture {
