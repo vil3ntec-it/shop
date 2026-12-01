@@ -293,10 +293,11 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
+          license_pin="${TOHID_LICENSE_PUBLIC_KEY:-$(sed -n 's/^tohid\.licenseKey=//p' android-native/gradle.properties | tr -d '\r')}"
           apks=(android-native/out/*.apk android-native/out/*.apk.beta)
           [ ${#apks[@]} -gt 0 ] || { echo "::error::هیچ APKی برای سنجش نیست"; exit 1; }
           for f in "${apks[@]}"; do
-            node tools/security/artifact-gate.mjs --profile apk --license-pin "$TOHID_LICENSE_PUBLIC_KEY" "$f"
+            node tools/security/artifact-gate.mjs --profile apk --license-pin "$license_pin" "$f"
           done
 
       - name: Verify stable APK signing identities

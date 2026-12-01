@@ -306,13 +306,14 @@ jobs:
           PKG_GLOB: ${{ matrix.glob }}
         run: |
           set -euo pipefail
+          license_pin="${TOHID_LICENSE_PUBLIC_KEY:-$(sed -n 's/^tohid\.licenseKey=//p' android-native/gradle.properties | tr -d '\r')}"
           view="$RUNNER_TEMP/artifact-view"
           case "${PKG_GLOB:-}" in
             *.deb) rm -rf "$view"; dpkg-deb -x "$(ls desktop/$PKG_GLOB | head -n1)" "$view" ;;
             *.msi) ;;
             *) view=desktop/build/compose/binaries/main/app ;;
           esac
-          node tools/security/artifact-gate.mjs --profile desktop --license-pin "$TOHID_LICENSE_PUBLIC_KEY" "$view"
+          node tools/security/artifact-gate.mjs --profile desktop --license-pin "$license_pin" "$view"
 
       #  یک نصابِ ویندوز (2.14.5): فقط نصابِ کامل (‎/DOffline‎) — هنگامِ نصب هیچ دانلودی نیست.
       #  همان فایل دو نام دارد: ‎Tohid-Windows-Offline.exe‎ (به‌روزرسانیِ درون‌برنامه، `UpdaterDesk.assetName`)
