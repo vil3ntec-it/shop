@@ -46,7 +46,7 @@ internal fun SectionDragColumn(
   var drag by remember(ids) { mutableStateOf<SectionDrag?>(null) }
   val move by rememberUpdatedState(onMove)
   val hold by rememberUpdatedState(onHold)
-  LaunchedEffect(drag?.item?.id) {
+  V3LiveEffect(drag?.item?.id) {
     while (true) {
       val active = drag ?: break
       val bounds = viewport()
