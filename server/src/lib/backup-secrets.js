@@ -218,6 +218,7 @@ function sealStream(k) {
   let carry = Buffer.alloc(0);
   let cols = null;
   const lines = [];
+  const endings = [];
   const report = { found: false, sealed: 0, keys: [], orphaned: 0, licenseKid: null };
 
   function finishBlock() {
@@ -234,13 +235,13 @@ function sealStream(k) {
     Object.assign(report, reportOf(plan, rows));
     const out = parsed.map((p, i) => {
       const to = plan.get(p.key);
-      if (!to) return lines[i];
+      if (!to) return Buffer.concat([lines[i], endings[i]]);
       const f = p.f.slice();
       f[cols.key] = Buffer.from(copyEscape(to.key));
       f[cols.value] = Buffer.from(copyEscape(to.value));
-      return Buffer.concat(f.flatMap((x, i) => (i ? [Buffer.from('\t'), x] : [x])));
+      return Buffer.concat([...f.flatMap((x, i) => (i ? [Buffer.from('\t'), x] : [x])), endings[i]]);
     });
-    return out.length ? Buffer.concat(out.flatMap((l) => [l, Buffer.from('\n')])) : Buffer.alloc(0);
+    return Buffer.concat(out);
   }
 
   const t = new Transform({
@@ -259,7 +260,9 @@ function sealStream(k) {
           }
           const eol = data.indexOf(NL, i + 1);
           if (eol === -1) { carry = Buffer.from(data.subarray(i)); return cb(null, data.subarray(0, i)); }
-          cols = parseHeader(data.subarray(i + 1, eol).toString('utf8'));
+          // pg_dump on Windows emits CRLF. Preserve it in the output, excluding CR from fields.
+          const headerEnd = data[eol - 1] === 0x0d ? eol - 1 : eol;
+          cols = parseHeader(data.subarray(i + 1, headerEnd).toString('utf8'));
           report.found = true;
           out.push(data.subarray(0, eol + 1));
           data = data.subarray(eol + 1);
@@ -269,14 +272,17 @@ function sealStream(k) {
         for (;;) {
           const eol = data.indexOf(NL, at);
           if (eol === -1) break;
-          const line = data.subarray(at, eol);
+          const start = at;
+          const end = data[eol - 1] === 0x0d ? eol - 1 : eol;
+          const line = data.subarray(start, end);
           at = eol + 1;
           if (line.length === 2 && line[0] === 0x5c && line[1] === 0x2e) {   // «\.»
-            out.push(finishBlock(), Buffer.from('\\.\n'), data.subarray(at));
+            out.push(finishBlock(), data.subarray(start, at), data.subarray(at));
             state = 'done';
             return cb(null, Buffer.concat(out));
           }
           lines.push(Buffer.from(line));
+          endings.push(Buffer.from(data.subarray(end, at)));
         }
         carry = Buffer.from(data.subarray(at));
         return cb(null, Buffer.concat(out));
