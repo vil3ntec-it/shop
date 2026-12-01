@@ -122,7 +122,7 @@ private fun StockCards(groups: Map<StockGroup, List<StockDecision>>, modifier: M
     StockGroup.BUY, StockGroup.LOW, StockGroup.EXPIRY, StockGroup.FAST, StockGroup.SLOW,
     StockGroup.SOLD, StockGroup.UNSOLD, StockGroup.IDLE, StockGroup.STOCK,
   )
-  PersonalSectionList("admin", sections, { it.name }, { it.title() }, modifier) { category ->
+  PersonalSectionList("admin", listOf(PersonalGroup("stock", "", sections)), { it.name }, { it.title() }, modifier) { category ->
     StockCategoryRow(category, groups[category]?.size) { open(category) }
   }
 }

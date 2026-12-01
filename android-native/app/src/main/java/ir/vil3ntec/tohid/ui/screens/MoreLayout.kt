@@ -21,7 +21,7 @@ object MoreLayout {
     val available: Boolean = true,
   )
 
-  data class Group(val title: String, val items: List<Item>)
+  data class Group(val id: String, val title: String, val items: List<Item>)
 
   /** «نسخه و به‌روزرسانی» — برای همه (کارمند هم)، مستقیم روی کنترل‌های به‌روزرسانی */
   const val APP = SettingsPaths.UPDATES
@@ -71,8 +71,18 @@ object MoreLayout {
           icon = entry.icon, hue = V3Modules.hueOf(entry), available = availability.enabled(entry.route),
         )
       }
-      rows.takeIf { it.isNotEmpty() }?.let { Group(group.title.text, it) }
+      rows.takeIf { it.isNotEmpty() }?.let { Group(group.name, group.title.text, it) }
     }
+  }
+
+  internal fun withSettings(groups: List<Group>, canManage: Boolean, availability: ir.vil3ntec.tohid.ui.v3.nav.SectionAvailability): List<Group> {
+    val settings = settingsItem()
+    if (!canManage || !availability.visible(settings.route)) return groups
+    val entry = settings.copy(available = availability.enabled(settings.route))
+    val shop = MoreGroup.SHOP
+    return if (groups.any { it.id == shop.name }) {
+      groups.map { if (it.id == shop.name) it.copy(items = it.items + entry) else it }
+    } else groups + Group(shop.name, shop.title.text, listOf(entry))
   }
 
   internal fun settingsItem() =

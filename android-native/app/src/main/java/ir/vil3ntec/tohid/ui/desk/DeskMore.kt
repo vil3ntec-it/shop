@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import ir.vil3ntec.tohid.ui.v3.PersonalGroup
 import ir.vil3ntec.tohid.ui.v3.PersonalSectionList
 import ir.vil3ntec.tohid.ui.v3.V3NavRow
 import ir.vil3ntec.tohid.core.i18n.I18n
@@ -32,7 +33,7 @@ fun DeskMoreScreen(d: ShopData, onOpen: (String) -> Unit) {
     DeskMoreModel.sections(canManage, ordersLive, newOrders, chatLive, storefront, delivery, flags, availability)
   }
 
-  PersonalSectionList("more", sections.flatMap { it.cards }, { it.id }, { it.title }, Modifier.background(c.app)) { card ->
+  PersonalSectionList("more", sections.map { PersonalGroup(it.id, it.title, it.cards) }, { it.id }, { it.title }, Modifier.background(c.app)) { card ->
     V3NavRow(card.title, card.icon ?: deskIcon(card.id), hue = null, value = card.badge,
       help = if (card.off) StrDeskOff.badge else null, chevron = !card.off,
       onClick = if (card.off) null else ({ onOpen(card.route) }))
@@ -50,7 +51,7 @@ internal object DeskMoreModel {
     val icon: ImageVector? = null,
   )
 
-  data class Section(val title: String, val cards: List<Card>)
+  data class Section(val id: String, val title: String, val cards: List<Card>)
 
   /** گروه‌های منوی کناری و کارتِ تنظیمات برای صاحب و مدیر */
   fun sections(
@@ -64,16 +65,14 @@ internal object DeskMoreModel {
     availability: ir.vil3ntec.tohid.ui.v3.nav.SectionAvailability = ir.vil3ntec.tohid.ui.v3.nav.SectionAvailability(),
   ): List<Section> {
     val groups = MoreLayout.groups(canManage, ordersLive, newOrders, chatLive, storefront, delivery, flags, availability = availability)
-    val sections = groups.map { group ->
-      Section(group.title, group.items.map { item ->
+    return MoreLayout.withSettings(groups, canManage, availability).map { group ->
+      Section(group.id, group.title, group.items.map { item ->
         Card(
           id = item.id, title = item.label,
           route = item.route, off = !item.available, badge = item.value, icon = item.icon,
         )
       })
     }
-    val settings = MoreLayout.settingsItem()
-    if (!canManage || !availability.visible(settings.route)) return sections
-    return sections + Section("", listOf(Card(settings.id, settings.label, settings.route, off = !availability.enabled(settings.route), icon = settings.icon)))
+
   }
 }

@@ -20,6 +20,7 @@ import ir.vil3ntec.tohid.core.platform.StoreChannel
 import ir.vil3ntec.tohid.data.ShopData
 import ir.vil3ntec.tohid.plain
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
+import ir.vil3ntec.tohid.ui.v3.PersonalGroup
 import ir.vil3ntec.tohid.ui.v3.PersonalSectionList
 import ir.vil3ntec.tohid.ui.v3.V3Divider
 import ir.vil3ntec.tohid.ui.v3.V3NavRow
@@ -60,12 +61,9 @@ fun PhoneMoreScreen(
     pinnedRoutes = pinnedRoutes,
     availability = availability,
   )
-  val settings = MoreLayout.settingsItem()
-  val entries = groups.flatMap { it.items } + listOfNotNull(
-    settings.copy(available = availability.enabled(settings.route)).takeIf { canManage && availability.visible(it.route) },
-  )
+  val sections = MoreLayout.withSettings(groups, canManage, availability).map { PersonalGroup(it.id, it.title, it.items) }
   V3Scaffold(title = Str.more, largeTitle = false, bottomReserve = bottomReserve) { pad ->
-    PersonalSectionList("more", entries, { it.id }, { it.label }, Modifier.padding(pad), MoreShot.scrollToEnd.value) { item ->
+    PersonalSectionList("more", sections, { it.id }, { it.label }, Modifier.padding(pad), MoreShot.scrollToEnd.value) { item ->
       MoreRow(item) { onOpen(item.route) }
     }
   }

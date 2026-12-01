@@ -7,6 +7,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.input.key.Key
@@ -191,29 +193,35 @@ class DeskShellUiTest {
     assertEquals(1, menus)
   }
 
-  @Test fun moreShowsEveryPhoneSectionWithoutGroupHeadings() = runDesktopComposeUiTest(1366, 2600, testTimeout = 2.minutes) {
+  @Test fun moreGroupsRelatedSectionsAndLetsYouMoveCards() = runDesktopComposeUiTest(1366, 2600, testTimeout = 2.minutes) {
     val opened = ArrayList<String>()
     show(1366, 2600) { DeskMoreScreen(ShopData(), onOpen = { opened += it }) }
     waitUntil(timeoutMillis = 5_000) { count(ir.vil3ntec.tohid.core.i18n.Str.debtors) > 0 }
     val sections = DeskMoreModel.sections(true, false, 0, false, false, false, emptySet())
     for (s in sections) {
-      if (s.title.isNotEmpty() && sections.none { group -> group.cards.any { it.title == s.title } }) assertEquals(0, count(s.title))
+      assertTrue(count(s.title) > 0)
       for (card in s.cards) assertTrue("کارتِ «${card.title}»", count(card.title) > 0)
     }
     //  هر بخشِ «بیشتر» ِ گوشی کارتی دارد (سنجهٔ کامل در `DeskSidebarModelTest`)
     val phone = MoreLayout.groups(canManage = true, ordersOn = false, newOrders = 0, chatOn = false)
     for (g in phone) for (item in g.items) assertTrue("«${item.label}»", count(item.label) > 0 || item.id == "history")
     val reorder = ir.vil3ntec.tohid.core.i18n.StrStockDecisions
-    val cards = sections.flatMap { it.cards }
+    val cards = sections.first { it.cards.size >= 2 }.cards
     val first = cards.first().title
-    val last = cards.last().title
+    val second = cards[1].title
     fun top(label: String) = onAllNodes(hasText(label))[0].fetchSemanticsNode().boundsInRoot.top
+    val distance = top(second) - top(first)
+    val touched = onAllNodes(hasText(second) and hasClickAction())[0]
+    touched.performTouchInput { down(center) }
+    mainClock.advanceTimeBy(750)
+    touched.performTouchInput { moveBy(Offset(0f, -distance)); up() }
+    waitUntil(timeoutMillis = 5_000) { top(second) < top(first) }
+    click(ir.vil3ntec.tohid.core.i18n.StrKit.done)
+    onAllNodes(hasContentDescription(ir.vil3ntec.tohid.core.i18n.StrKit.more) and hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick)
     click(reorder.editOrder)
-    click(last)
-    click(reorder.moveFirst)
-    waitUntil(timeoutMillis = 5_000) { top(last) < top(first) }
-    click(last)
-    click(reorder.moveLast)
+    click(second)
+    click(reorder.moveDown)
+    waitUntil(timeoutMillis = 5_000) { top(first) < top(second) }
     click(ir.vil3ntec.tohid.core.i18n.StrKit.done)
     assertTrue(opened.isEmpty())
     click(sections.flatMap { it.cards }.single { it.id == "debtors" }.title)
