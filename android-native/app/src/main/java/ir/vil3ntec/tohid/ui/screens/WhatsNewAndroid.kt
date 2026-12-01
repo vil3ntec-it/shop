@@ -20,7 +20,7 @@ import ir.vil3ntec.tohid.data.WhatsNewPref
 @Composable
 fun WhatsNewOnUpdate() {
   val context = LocalContext.current
-  val current = BuildConfig.VERSION_NAME
+  val current = if (BuildConfig.PREVIEW) "${BuildConfig.VERSION_NAME}-preview" else BuildConfig.VERSION_NAME
   val sections = WhatsNew.bundled.sections
   val pending = remember<List<WhatsNew.Section>> {
     if (!WhatsNewPref.on(context)) return@remember emptyList()

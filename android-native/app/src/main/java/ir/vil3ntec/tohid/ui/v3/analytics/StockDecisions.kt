@@ -1,13 +1,14 @@
 package ir.vil3ntec.tohid.ui.v3.analytics
 
+import ir.vil3ntec.tohid.core.i18n.StrStockDecisions
 import ir.vil3ntec.tohid.core.calendar.CivilDays
 import ir.vil3ntec.tohid.data.*
 
-internal enum class StockGroup(val fa: String, val en: String) {
-  BUY("پیشنهاد خرید", "Purchase advice"), FAST("پرفروش‌ها", "Best sellers"),
-  SLOW("کم‌فروش‌ها", "Slow sellers"), SOLD("همهٔ کالاهای فروخته‌شده", "All sold products"), UNSOLD("بدون فروش در ۳۰ روز", "No sales in 30 days"),
-  IDLE("موجودی راکد", "Dormant stock"), EXPIRY("انقضای نزدیک یا گذشته", "Expiry alerts"),
-  LOW("موجودی کم یا تمام‌شده", "Low or empty stock"), STOCK("موجودی دکان", "Stock on hand")
+internal enum class StockGroup(val title: () -> String) {
+  BUY({ StrStockDecisions.buyTitle }), FAST({ StrStockDecisions.fastTitle }),
+  SLOW({ StrStockDecisions.slowTitle }), SOLD({ StrStockDecisions.soldTitle }), UNSOLD({ StrStockDecisions.unsoldTitle }),
+  IDLE({ StrStockDecisions.idleTitle }), EXPIRY({ StrStockDecisions.expiryTitle }),
+  LOW({ StrStockDecisions.lowTitle }), STOCK({ StrStockDecisions.stockTitle })
 }
 
 internal data class StockDecision(
