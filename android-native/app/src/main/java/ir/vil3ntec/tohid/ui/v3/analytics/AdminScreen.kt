@@ -122,12 +122,8 @@ private fun StockCards(groups: Map<StockGroup, List<StockDecision>>, modifier: M
     StockGroup.BUY, StockGroup.LOW, StockGroup.EXPIRY, StockGroup.FAST, StockGroup.SLOW,
     StockGroup.SOLD, StockGroup.UNSOLD, StockGroup.IDLE, StockGroup.STOCK,
   )
-  LazyColumn(modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    items(sections, key = { it.name }) { category ->
-      V3Card(padding = PaddingValues(0.dp)) {
-        StockCategoryRow(category, groups[category]?.size) { open(category) }
-      }
-    }
+  PersonalSectionList("admin", sections, { it.name }, { it.title() }, modifier) { category ->
+    StockCategoryRow(category, groups[category]?.size) { open(category) }
   }
 }
 

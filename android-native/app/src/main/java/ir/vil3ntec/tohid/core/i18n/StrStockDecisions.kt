@@ -1,6 +1,11 @@
 package ir.vil3ntec.tohid.core.i18n
 
 object StrStockDecisions {
+  val editOrder get() = t("ویرایش ترتیب", "Edit order", "ترتیب بدلول")
+  val moveFirst get() = t("انتقال به اول", "Move to first", "پیل ته لېږدول")
+  val moveUp get() = t("یک ردیف بالاتر", "Move up one row", "یو کتار پورته")
+  val moveDown get() = t("یک ردیف پایین‌تر", "Move down one row", "یو کتار ښکته")
+  val moveLast get() = t("انتقال به آخر", "Move to last", "پای ته لېږدول")
   val noMatches get() = t("کالایی در این فهرست نیست", "No matching products", "په دې لېست کې توکي نشته")
   val daysSinceMovement get() = t("روز از آخرین فروش یا ورود", "Days since sale or receipt", "له وروستي پلور یا ترلاسه کولو راهیسې ورځې")
   val minimumStock get() = t("حداقل موجودی", "Minimum stock", "لږ تر لږه زېرمه")

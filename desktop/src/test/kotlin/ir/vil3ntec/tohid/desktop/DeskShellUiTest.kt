@@ -191,18 +191,31 @@ class DeskShellUiTest {
     assertEquals(1, menus)
   }
 
-  @Test fun moreIsAGridWithEveryPhoneMoreSection() = runDesktopComposeUiTest(1366, 2600, testTimeout = 2.minutes) {
+  @Test fun moreShowsEveryPhoneSectionWithoutGroupHeadings() = runDesktopComposeUiTest(1366, 2600, testTimeout = 2.minutes) {
     val opened = ArrayList<String>()
     show(1366, 2600) { DeskMoreScreen(ShopData(), onOpen = { opened += it }) }
     waitUntil(timeoutMillis = 5_000) { count(ir.vil3ntec.tohid.core.i18n.Str.debtors) > 0 }
     val sections = DeskMoreModel.sections(true, false, 0, false, false, false, emptySet())
     for (s in sections) {
-      if (s.title.isNotEmpty()) assertTrue("سرخطِ «${s.title}»", count(s.title) > 0)
+      if (s.title.isNotEmpty() && sections.none { group -> group.cards.any { it.title == s.title } }) assertEquals(0, count(s.title))
       for (card in s.cards) assertTrue("کارتِ «${card.title}»", count(card.title) > 0)
     }
     //  هر بخشِ «بیشتر» ِ گوشی کارتی دارد (سنجهٔ کامل در `DeskSidebarModelTest`)
     val phone = MoreLayout.groups(canManage = true, ordersOn = false, newOrders = 0, chatOn = false)
     for (g in phone) for (item in g.items) assertTrue("«${item.label}»", count(item.label) > 0 || item.id == "history")
+    val reorder = ir.vil3ntec.tohid.core.i18n.StrStockDecisions
+    val cards = sections.flatMap { it.cards }
+    val first = cards.first().title
+    val last = cards.last().title
+    fun top(label: String) = onAllNodes(hasText(label))[0].fetchSemanticsNode().boundsInRoot.top
+    click(reorder.editOrder)
+    click(last)
+    click(reorder.moveFirst)
+    waitUntil(timeoutMillis = 5_000) { top(last) < top(first) }
+    click(last)
+    click(reorder.moveLast)
+    click(ir.vil3ntec.tohid.core.i18n.StrKit.done)
+    assertTrue(opened.isEmpty())
     click(sections.flatMap { it.cards }.single { it.id == "debtors" }.title)
     assertEquals(listOf("debtors"), opened)
   }

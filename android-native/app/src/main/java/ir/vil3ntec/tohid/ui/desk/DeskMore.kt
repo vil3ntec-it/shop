@@ -1,35 +1,12 @@
 package ir.vil3ntec.tohid.ui.desk
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import ir.vil3ntec.tohid.ui.v3.PersonalSectionList
+import ir.vil3ntec.tohid.ui.v3.V3NavRow
 import ir.vil3ntec.tohid.core.i18n.I18n
 import ir.vil3ntec.tohid.core.i18n.StrDeskOff
 import ir.vil3ntec.tohid.data.ShopData
@@ -38,10 +15,6 @@ import ir.vil3ntec.tohid.ui.screens.MoreLayout
 import ir.vil3ntec.tohid.ui.screens.StorefrontGate
 import ir.vil3ntec.tohid.ui.v3.nav.ModuleFlags
 
-/**
- *  «همهٔ بخش‌ها» ِ کامپیوتر (`more` با `LocalDeskLayout`، e-desk-d1) — جای فهرستِ کشیدهٔ گوشی‌گونه: شبکهٔ کارت‌های بخش (۳ تا
- *  ۴ ستون) از همان گروه‌های منوی گوشی. تنظیمات برای مدیر در انتهای صفحه است.
- */
 @Composable
 fun DeskMoreScreen(d: ShopData, onOpen: (String) -> Unit) {
   val c = Desk.colors
@@ -59,33 +32,10 @@ fun DeskMoreScreen(d: ShopData, onOpen: (String) -> Unit) {
     DeskMoreModel.sections(canManage, ordersLive, newOrders, chatLive, storefront, delivery, flags, availability)
   }
 
-  BoxWithConstraints(Modifier.fillMaxSize().background(c.app), contentAlignment = Alignment.TopCenter) {
-    val usable = (maxWidth.coerceAtMost(DeskSize.contentMax) - DeskSpace.page * 2)
-    val cols = (usable.value / 300f).toInt().coerceIn(2, 4)
-    LazyVerticalGrid(
-      columns = GridCells.Fixed(cols),
-      modifier = Modifier.widthIn(max = DeskSize.contentMax).fillMaxSize(),
-      contentPadding = PaddingValues(horizontal = DeskSpace.page, vertical = DeskSpace.page),
-      horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap),
-      verticalArrangement = Arrangement.spacedBy(DeskSpace.gap),
-    ) {
-      sections.forEach { group ->
-        if (group.title.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "g:" + group.title) {
-          Text(group.title, Modifier.semantics { heading() }, style = DeskType.sectionTitle, color = c.ink, maxLines = 1)
-        }
-        if (group.title.isEmpty()) {
-          group.cards.forEach { card ->
-            item(span = { GridItemSpan(maxLineSpan) }, key = "c:" + card.id) {
-              SectionCard(card) { onOpen(card.route) }
-            }
-          }
-        } else {
-          items(group.cards, key = { "c:" + it.id }) { card ->
-            SectionCard(card) { onOpen(card.route) }
-          }
-        }
-      }
-    }
+  PersonalSectionList("more", sections.flatMap { it.cards }, { it.id }, { it.title }, Modifier.background(c.app)) { card ->
+    V3NavRow(card.title, card.icon ?: deskIcon(card.id), hue = null, value = card.badge,
+      help = if (card.off) StrDeskOff.badge else null, chevron = !card.off,
+      onClick = if (card.off) null else ({ onOpen(card.route) }))
   }
 }
 
@@ -127,41 +77,3 @@ internal object DeskMoreModel {
     return sections + Section("", listOf(Card(settings.id, settings.label, settings.route, off = !availability.enabled(settings.route), icon = settings.icon)))
   }
 }
-
-@Composable
-private fun SectionCard(card: DeskMoreModel.Card, onClick: () -> Unit) {
-  val c = Desk.colors
-  val icon = card.icon ?: deskIcon(card.id)
-  Row(
-    Modifier
-      .fillMaxWidth()
-      .heightIn(min = 76.dp)
-      .deskCard(c)
-      .then(if (card.off) Modifier else Modifier.deskClickable(label = card.title, shape = DeskRadius.cardShape, onClick = onClick))
-      .padding(horizontal = DeskSpace.x4, vertical = DeskSpace.x3 + 2.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Box(Modifier.width(DeskSize.tileLarge).height(DeskSize.tileLarge).background(c.surfaceAlt, DeskRadius.tileShape), contentAlignment = Alignment.Center) {
-      androidx.compose.material3.Icon(icon, contentDescription = null, tint = c.icon, modifier = Modifier.width(DeskSize.tileIcon).height(DeskSize.tileIcon))
-    }
-    Spacer(Modifier.width(DeskSpace.x3 + 2.dp))
-    Text(
-      card.title,
-      Modifier.weight(1f, fill = false),
-      style = DeskType.bodyStrong.copy(fontSize = DeskType.sectionTitle.fontSize, lineHeight = DeskType.sectionTitle.lineHeight),
-      color = if (card.off) c.inkSecondary else c.ink,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-    )
-    if (card.off) {
-      Spacer(Modifier.width(DeskSpace.x2))
-      Text(StrDeskOff.badge, Modifier.background(c.surfaceAlt, DeskRadius.pillShape).padding(horizontal = 6.dp, vertical = 1.dp), style = DeskType.badge, color = c.inkSecondary)
-    }
-    if (card.badge != null) {
-      Spacer(Modifier.width(DeskSpace.x2))
-      Text(card.badge, Modifier.background(c.surfaceAlt, DeskRadius.pillShape).padding(horizontal = 6.dp, vertical = 1.dp), style = DeskType.badge, color = c.inkSecondary, maxLines = 1)
-    }
-  }
-}
-
-/** «وضعیت» — نسخه و شمارِ دفتر (همان پنلِ پیشینِ «بیشتر» ِ کامپیوتر)، یک ردیفِ عدد */
