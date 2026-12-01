@@ -40,6 +40,19 @@ if (!first.ok) throw new Error(`همگام‌سازیِ نخستِ دستگاه�
 other.stockIn(seed);
 await other.drain();
 
+// A second real tenant makes isolation assertions non-vacuous on the iOS client.
+const foreignProduct = 'ISOLATION-OTHER-SHOP-ONLY';
+const foreignOwner = await E.owner('ios-isolation@example.com', 'Isolation owner', 'Isolation shop');
+const foreignDevice = await E.device('ios-isolation-seed', foreignOwner.email, { seller: 'Owner' });
+if (!(await foreignDevice.firstSync()).ok) throw new Error('Foreign tenant first sync failed');
+foreignDevice.stockIn({ name: foreignProduct, price: 173, cost: 100, units: 37, category: 'Isolation' });
+await foreignDevice.drain();
+const foreignRows = await E.db.many(
+  "SELECT data FROM sync_rows WHERE account_id=$1 AND table_name='products' AND deleted_at IS NULL",
+  [foreignOwner.shopId],
+);
+if (!foreignRows.some((r) => r.data.name === foreignProduct)) throw new Error('Foreign tenant fixture was not synced');
+
 /* ── سفارشِ آنلاین (گامِ ۱۰): همان راهِ ویترین، فقط وقتی آزمون بخواهد ── */
 const SLUG = 'ios-e2e-store';
 let storeOpen = false;
@@ -115,6 +128,7 @@ const info = {
   password: owner.password,
   shopId: owner.shopId,
   product: seed.name,
+  foreignProduct,
   price: seed.price,
   stock: seed.units,
 };

@@ -149,6 +149,15 @@ class CoreFlowsE2EIosTest {
           e.pump(1_500)
           diskLedger().products.any { it.name == env.product }
         }
+        assertTrue(env.foreignProduct.isNotBlank(), "Foreign tenant marker is missing")
+        assertTrue(
+          diskLedger().products.none { it.name == env.foreignProduct },
+          "Another shop's product leaked into the iOS ledger after sync",
+        )
+        assertTrue(
+          env.serverRows("products").none { it["name"]?.jsonPrimitive?.content == env.foreignProduct },
+          "Another shop's product leaked into the owner's server rows",
+        )
         e.note("همگام‌سازی: خطا=${AutoSync.lastError} — آخرین موفق=${AutoSync.lastOk}")
       }
 
