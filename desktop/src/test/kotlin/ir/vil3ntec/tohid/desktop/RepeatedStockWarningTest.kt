@@ -2,7 +2,7 @@ package ir.vil3ntec.tohid.desktop
 
 import androidx.compose.material3.SnackbarHostState
 import ir.vil3ntec.tohid.ui.v3.V3Toasts
-import ir.vil3ntec.tohid.ui.v3.V3Tone
+import ir.vil3ntec.tohid.ui.theme.V3Tone
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals

@@ -262,7 +262,7 @@ fun DeskSaleScreen(
       ScanFeedback.unknown(context)
       stockWarnings.show(Str.onlyInStock(product.name, qty(added.available) + (if (product.unit.isNotBlank()) " ${product.unit}" else "")) +
         //  PRD-24 (پشتِ `ProductInfoPrefs`، پیش‌فرض خاموش): جایگزینِ موجود
-        ir.vil3ntec.tohid.data.ProductInfoMap.insteadSuffix(d, product, infoSearch), ir.vil3ntec.tohid.ui.v3.V3Tone.WARNING)
+        ir.vil3ntec.tohid.data.ProductInfoMap.insteadSuffix(d, product, infoSearch), ir.vil3ntec.tohid.ui.theme.V3Tone.WARNING)
     } else ScanFeedback.ok(context)
     return true
   }
