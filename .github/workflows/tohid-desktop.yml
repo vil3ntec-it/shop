@@ -102,7 +102,7 @@ jobs:
         if: ${{ github.event_name == 'pull_request' }}
         run: |
           files=$(git diff --name-only HEAD^1 HEAD) || { echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0; }
-          re='^(desktop/(installer|setup-all|gradle)/|desktop/(build|settings)\.gradle\.kts$|desktop/gradle\.properties$|install\.ps1$|\.github/workflows/tohid-desktop\.yml$)'
+          re='^(core/shop-version\.(sh|xcconfig)$|desktop/(installer|setup-all|gradle)/|desktop/(build|settings)\.gradle\.kts$|desktop/gradle\.properties$|install\.ps1$|\.github/workflows/tohid-desktop\.yml$)'
           if grep -qE "$re" <<<"$files"; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
             echo "::notice title=نصاب::این PR ساختِ نصاب را عوض کرده ⇒ نصاب‌ها ساخته و نصب‌شان آزموده می‌شود"

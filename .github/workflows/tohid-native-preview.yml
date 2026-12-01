@@ -101,7 +101,7 @@ jobs:
           TOHID_LICENSE_PUBLIC_KEY: ${{ vars.TOHID_LICENSE_PUBLIC_KEY }}
         run: gradle --no-daemon assemblePreview -PbuildNumber=${{ github.run_number }}
 
-      #  بسته باید `.preview` باشد (هرگز روی برنامهٔ اصلی ننشیند)، نسخه `-preview`
+      #  بسته باید `.preview` باشد (هرگز روی برنامهٔ اصلی ننشیند)، نسخهٔ عمومیِ مشترک
       #  و versionCode همان «۱۰۰ + شمارهٔ اجرا» (همیشه رو به بالا)
       - name: سنجش و بسته‌بندی
         working-directory: android-native
@@ -120,7 +120,7 @@ jobs:
           echo "بسته: $pkg · نسخه: $ver · versionCode: $code"
           [ "$pkg" = com.vill3n.dailyshop.preview ] || { echo "::error::بسته باید com.vill3n.dailyshop.preview باشد، نه $pkg"; exit 1; }
           [ "$code" = "$((100 + ${{ github.run_number }}))" ] || { echo "::error::versionCode نادرست: $code"; exit 1; }
-          [[ "$ver" == "$SHOP_VERSION-preview" ]] || { echo "::error::نامِ نسخه باید با preview تمام شود: $ver"; exit 1; }
+          [[ "$ver" == "$SHOP_VERSION" ]] || { echo "::error::شمارهٔ عمومی با نسخهٔ مشترک نمی‌خواند: $ver"; exit 1; }
           echo "VERSION=$ver" >> "$GITHUB_ENV"
           feed=$(cd "$GITHUB_WORKSPACE" && bash core/shop-version.sh --android-feed)
           echo "FEED_VERSION=$feed-preview" >> "$GITHUB_ENV"

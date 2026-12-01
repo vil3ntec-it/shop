@@ -355,7 +355,6 @@ android {
     create("preview") {
       initWith(getByName("release"))
       applicationIdSuffix = ".preview"
-      versionNameSuffix = "-preview"
       signingConfig = signingConfigs.getByName("release")
       buildConfigField("boolean", "PREVIEW", "true")
       matchingFallbacks += listOf("release")

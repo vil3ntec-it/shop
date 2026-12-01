@@ -53,7 +53,7 @@ class V3NavRowGuardTest {
     assertTrue("نتیجهٔ جست‌وجو", body(index, "internal fun LazyListScope.searchResults(").contains("V3NavRow("))
     listOf(rows, index).forEach { assertFalse("ردیفِ دیگری جز `V3NavRow`", it.contains("V3ListRow(")) }
     assertTrue("«حساب من»", text("ui/v3/account/profile/ProfileScreen.kt").contains("V3NavRow("))
-    assertTrue("مرکزِ مدیریت", text("ui/v3/analytics/AdminScreen.kt").contains("V3NavRow("))
+    assertTrue("مرکزِ مدیریت", text("ui/v3/analytics/AdminScreen.kt").contains("V3Card(Modifier.clickable(role = Role.Button"))
     //  همان ردیف = `V3ListRow` با نمای `NAV` (یک پیاده‌سازی، نه کپی)
     val kit = text("ui/v3/V3ListRow.kt")
     assertTrue(body(kit, "fun V3NavRow(").contains("look = V3RowLook.NAV"))

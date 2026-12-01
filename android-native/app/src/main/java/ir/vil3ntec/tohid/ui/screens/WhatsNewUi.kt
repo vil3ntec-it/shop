@@ -59,7 +59,7 @@ internal fun WhatsNewSheet(sections: List<WhatsNew.Section>, current: String, on
 /** «بیشتر» ← «تازه‌ها»: همهٔ بخش‌های همراهِ همین نسخه، تازه‌ترین اول */
 @Composable
 fun WhatsNewScreen(onBack: () -> Unit) {
-  val current = BuildConfig.VERSION_NAME
+  val current = if (BuildConfig.PREVIEW) "${BuildConfig.VERSION_NAME}-preview" else BuildConfig.VERSION_NAME
   val sections = WhatsNew.bundled.sections
   V3Scaffold(title = StrSettings.whatsNew, subtitle = StrSettings.whatsNewVersion(current), onBack = onBack) { pad ->
     if (sections.isEmpty()) V3EmptyState(Icons.Outlined.NewReleases, StrSettings.whatsNewEmpty)
