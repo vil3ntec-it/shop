@@ -359,6 +359,7 @@ class DataSafetyGuardTest {
       "tohid-hub-link", "tohid-hub-secure-plain",
       //  «هیچ جزئیاتِ فنی در صفحه»: اثر، زمان و شناسهٔ آخرین گزارشِ پشتیبانیِ همگام‌سازی (`SupportDiagAndroid`) — فقط یادِ «فرستاده شد؟»
       "tohid-support-diag",
+      "section-order", // Personal card and group order on this device.
     ).forEach { put(it, Kind.DEVICE) }
     //  مانده (DATA-SAFETY §۶): رمزِ کارمندان عمداً از پشتیبان بیرون است — دوباره گذاشته می‌شود
     put("tohid-staff-pins", Kind.GAP)
