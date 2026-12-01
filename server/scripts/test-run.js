@@ -14,6 +14,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { pathToFileURL } = require('node:url');
 const failures = require('./test-failures');
 const watchdog = require('./test-watchdog');
 const { shardOf } = require('./test-shard');
@@ -35,9 +36,9 @@ const evidence = process.env.TEST_EVIDENCE_FILE ? path.join(os.tmpdir(), `test-e
   const r = await watchdog.run([
     '--test', ...flags,
     `--test-reporter=${process.stdout.isTTY ? 'spec' : 'tap'}`, '--test-reporter-destination=stdout',
-    `--test-reporter=${path.join(__dirname, 'test-failures.js')}`, `--test-reporter-destination=${failed}`,
+    `--test-reporter=${pathToFileURL(path.join(__dirname, 'test-failures.js')).href}`, `--test-reporter-destination=${failed}`,
     //  GATE-NEW-05: پروندهٔ شواهدِ هر آزمون (`test-evidence.js`) فقط اگر CI مقصد داده
-    ...(evidence ? [`--test-reporter=${path.join(__dirname, 'test-evidence.js')}`, `--test-reporter-destination=${evidence}`] : []),
+    ...(evidence ? [`--test-reporter=${pathToFileURL(path.join(__dirname, 'test-evidence.js')).href}`, `--test-reporter-destination=${evidence}`] : []),
     ...files,
   ]);
   process.stdout.write(r.stats);
