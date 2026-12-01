@@ -18,11 +18,21 @@ class StockDecisionsTest {
         SaleItem("3", saleId = "void", productId = "old", quantity = 12.0))
     )
     val rows = stockDecisions(ledger, "2026-12-01")
-    fun idsFor(group: StockGroup) = group.select(rows).map { it.product.id }
+    val groups = stockGroups(rows)
+    fun idsFor(group: StockGroup) = groups.getValue(group).map { it.product.id }
     assertEquals(6.0, rows.first { it.product.id == "fast" }.sold, 0.0)
-    assertEquals(listOf("fast", "slow"), idsFor(StockGroup.FAST))
-    assertEquals(listOf("slow", "fast"), idsFor(StockGroup.SLOW))
+    assertEquals(listOf("fast"), idsFor(StockGroup.FAST))
+    assertEquals(listOf("slow"), idsFor(StockGroup.SLOW))
     assertEquals(listOf("old", "new"), idsFor(StockGroup.UNSOLD))
     assertEquals(listOf("old"), idsFor(StockGroup.IDLE))
+    val a = rows.first().copy(sold = 3.0)
+    val b = rows.last().copy(sold = 3.0)
+    val kg = b.copy(product = b.product.copy(id = "bulk", unit = "kg"), sold = 200.0)
+    for (sample in listOf(listOf(a), listOf(a, b), listOf(a, kg))) {
+      val result = stockGroups(sample)
+      assertEquals(emptyList<StockDecision>(), result[StockGroup.FAST])
+      assertEquals(emptyList<StockDecision>(), result[StockGroup.SLOW])
+      assertEquals(sample.size, result.getValue(StockGroup.SOLD).size)
+    }
   }
 }

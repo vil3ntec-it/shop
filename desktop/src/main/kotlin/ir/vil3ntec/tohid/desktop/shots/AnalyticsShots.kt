@@ -8,8 +8,6 @@ import ir.vil3ntec.tohid.data.Expense
 import ir.vil3ntec.tohid.data.ShopData
 import ir.vil3ntec.tohid.data.ShopStore
 import ir.vil3ntec.tohid.todayIso
-import ir.vil3ntec.tohid.ui.v3.analytics.AdminMembers
-import ir.vil3ntec.tohid.ui.v3.analytics.AdminScreen
 import ir.vil3ntec.tohid.ui.v3.analytics.ReportTab
 import ir.vil3ntec.tohid.ui.v3.analytics.ReportsScreen
 import ir.vil3ntec.tohid.ui.v3.analytics.StatsPage
@@ -44,11 +42,7 @@ object AnalyticsShots : GroupShots {
     add(Shot("stats-month", content = { store -> StatsPage(data(store), true, "month", {}, 0.dp, embedded = true) }))
     add(Shot("stats-empty", content = { StatsPage(ShopData(), true, "day", {}, 0.dp, embedded = false, onBack = {}) }))
     add(Shot("admin", route = "admin"))
-    add(Shot("admin-staff", content = { store ->
-      AdminScreen(data(store), onBack = {}, onOpen = {})
-    }))
-    add(Shot("admin-offline", content = { store ->
-      AdminScreen(data(store), onBack = {}, onOpen = {})
-    }))
+    add(Shot("admin-fast", route = "admin?group=FAST"))
+    add(Shot("admin-expiry", route = "admin?group=EXPIRY"))
   }
 }
