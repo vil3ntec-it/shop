@@ -103,7 +103,7 @@ object Updater {
         //  پیش‌نمایش: فقط برچسبِ `tohid-native-preview` روی GitHub — نه سرور، نه پایدار
         if (ir.vil3ntec.tohid.BuildConfig.PREVIEW) {
           return@runCatching fromPreview()
-            ?.takeIf { ReleaseFeed.previewBuild(it.version) > ReleaseFeed.previewBuild(installed) }?.withPublicVersion()
+            ?.takeIf { isNewer(it.version, installed) }?.withPublicVersion()
         }
         //  راهِ اصلی: سرورِ خودمان (`/api/releases`) — برنامه به github.com وصل
         //  نمی‌شود و نامِ مخزن لازم نیست. GitHub فقط وقتی پرسیده می‌شود که

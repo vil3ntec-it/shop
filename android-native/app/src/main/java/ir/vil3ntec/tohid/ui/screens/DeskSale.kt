@@ -217,6 +217,7 @@ fun DeskSaleScreen(
   LaunchedEffect(Unit) { runCatching { searchFocus.requestFocus() } }
   fun refocus() { runCatching { searchFocus.requestFocus() } }
 
+  val stockWarnings = ir.vil3ntec.tohid.ui.v3.rememberV3Toasts(snackbar)
   fun toast(text: String) { scope.launch { snackbar.showSnackbar(text) } }
 
   //  HW-02/03: چاپِ خودکار یا کشوی پس از فروش که نشد همین‌جا، سرِ صندوق، گفته می‌شود
@@ -259,9 +260,9 @@ fun DeskSaleScreen(
     selected = product.id; quick?.pending = null
     if (added.capped) {
       ScanFeedback.unknown(context)
-      toast(Str.onlyInStock(product.name, qty(added.available) + (if (product.unit.isNotBlank()) " ${product.unit}" else "")) +
+      stockWarnings.show(Str.onlyInStock(product.name, qty(added.available) + (if (product.unit.isNotBlank()) " ${product.unit}" else "")) +
         //  PRD-24 (پشتِ `ProductInfoPrefs`، پیش‌فرض خاموش): جایگزینِ موجود
-        ir.vil3ntec.tohid.data.ProductInfoMap.insteadSuffix(d, product, infoSearch))
+        ir.vil3ntec.tohid.data.ProductInfoMap.insteadSuffix(d, product, infoSearch), ir.vil3ntec.tohid.ui.v3.V3Tone.WARNING)
     } else ScanFeedback.ok(context)
     return true
   }

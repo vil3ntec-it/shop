@@ -1,15 +1,9 @@
 package ir.vil3ntec.tohid.ui.v3.analytics
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.Alignment
+import ir.vil3ntec.tohid.ui.theme.PhoneV3
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
-import ir.vil3ntec.tohid.ui.theme.PhoneV3
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
@@ -117,41 +111,40 @@ private fun PurchaseAdvice(d: ShopData, today: String, pad: PaddingValues, onOpe
 
 @Composable
 private fun StockCards(groups: Map<StockGroup, List<StockDecision>>, modifier: Modifier, open: (StockGroup) -> Unit) {
-  val c = PhoneV3.colors
-  val sections = listOf(StockGroup.BUY, StockGroup.EXPIRY, StockGroup.LOW, StockGroup.FAST,
-    StockGroup.SLOW, StockGroup.SOLD, StockGroup.UNSOLD, StockGroup.IDLE, StockGroup.STOCK)
-  LazyVerticalGrid(GridCells.Adaptive(280.dp), modifier, contentPadding = PaddingValues(16.dp),
-    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    items(sections, key = { it.name }) { section ->
-      val products = groups[section].orEmpty()
-      val (icon, help) = when (section) {
-        StockGroup.BUY -> Icons.Outlined.ShoppingCart to StrStockDecisions.buyHelp
-        StockGroup.EXPIRY -> Icons.Outlined.Schedule to StrStockDecisions.expiryHelp
-        StockGroup.LOW -> Icons.Outlined.WarningAmber to StrStockDecisions.lowHelp
-        StockGroup.FAST -> Icons.Outlined.Star to StrStockDecisions.fastHelp
-        StockGroup.SLOW -> Icons.Outlined.Timelapse to StrStockDecisions.slowHelp
-        StockGroup.SOLD -> Icons.Outlined.Receipt to StrStockDecisions.soldHelp
-        StockGroup.UNSOLD -> Icons.Outlined.Inventory2 to StrStockDecisions.unsoldHelp
-        StockGroup.IDLE -> Icons.Outlined.History to StrStockDecisions.idleHelp
-        StockGroup.STOCK -> Icons.Outlined.Storefront to StrStockDecisions.stockHelp
-      }
-      val action = if (section == StockGroup.BUY) StrStockDecisions.viewAdvice else StrStockDecisions.viewProducts
-      V3Card(Modifier.clickable(role = Role.Button, onClickLabel = action) { open(section) }, padding = PaddingValues(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-          V3IconTile(icon, if (section == StockGroup.EXPIRY || section == StockGroup.LOW) V3Hue.ORANGE else V3Hue.TEAL)
-          Text(section.title(), Modifier.weight(1f), style = V3Type.title, color = c.ink)
-        }
-        Spacer(Modifier.height(10.dp))
-        Text(help, style = V3Type.callout, color = c.ink)
-        if (products.isNotEmpty()) {
-          Text(products.take(2).joinToString(StrStockDecisions.separator) { it.product.name }, style = V3Type.subhead, color = c.inkMuted)
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-          Text(action, style = V3Type.rowTitle, color = c.ink)
-          if (section != StockGroup.BUY) Text(StrReports.itemCount(products.size), style = V3Type.subhead, color = c.inkMuted)
+  val sections = listOf(
+    StrStockDecisions.buySection to listOf(StockGroup.BUY, StockGroup.LOW, StockGroup.EXPIRY),
+    StrStockDecisions.salesSection to listOf(StockGroup.FAST, StockGroup.SLOW, StockGroup.SOLD),
+    StrStockDecisions.inventorySection to listOf(StockGroup.UNSOLD, StockGroup.IDLE, StockGroup.STOCK),
+  )
+  LazyColumn(modifier, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+    items(sections) { (heading, categories) ->
+      V3Section(heading) {
+        categories.forEachIndexed { index, category ->
+          if (index > 0) V3Divider(start = V3NavRowSpec.DIVIDER_START)
+          StockCategoryRow(category, groups[category]?.size) { open(category) }
         }
       }
     }
   }
+}
+
+@Composable
+private fun StockCategoryRow(section: StockGroup, count: Int?, open: () -> Unit) {
+  val (icon, help) = when (section) {
+    StockGroup.BUY -> Icons.Outlined.ShoppingCart to StrStockDecisions.buyHelp
+    StockGroup.EXPIRY -> Icons.Outlined.Schedule to StrStockDecisions.expiryHelp
+    StockGroup.LOW -> Icons.Outlined.WarningAmber to StrStockDecisions.lowHelp
+    StockGroup.FAST -> Icons.Outlined.Star to StrStockDecisions.fastHelp
+    StockGroup.SLOW -> Icons.Outlined.Timelapse to StrStockDecisions.slowHelp
+    StockGroup.SOLD -> Icons.Outlined.Receipt to StrStockDecisions.soldHelp
+    StockGroup.UNSOLD -> Icons.Outlined.Inventory2 to StrStockDecisions.unsoldHelp
+    StockGroup.IDLE -> Icons.Outlined.History to StrStockDecisions.idleHelp
+    StockGroup.STOCK -> Icons.Outlined.Storefront to StrStockDecisions.stockHelp
+  }
+  V3NavRow(
+    title = section.title(), icon = icon, hue = null, help = help,
+    value = count?.let { StrReports.itemCount(it) },
+    valueDot = if ((count ?: 0) > 0 && (section == StockGroup.LOW || section == StockGroup.EXPIRY)) PhoneV3.colors.waiting else null,
+    onClick = open,
+  )
 }

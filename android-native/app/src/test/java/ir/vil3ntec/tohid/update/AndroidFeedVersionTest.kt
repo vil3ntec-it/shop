@@ -19,6 +19,16 @@ class AndroidFeedVersionTest {
     assertEquals("3.2.193", ReleaseVersion.androidPublicVersion(next))
   }
 
+  @Test fun previewComparesFullVersionsWithOrWithoutAnInstalledChannelSuffix() {
+    for (installed in listOf("3.2.193", "3.2.193-preview")) {
+      val local = ReleaseVersion.androidFeedVersion(installed)
+      assertFalse(ReleaseVersion.isNewer("3.2.10193-preview", local))
+      assertFalse(ReleaseVersion.isNewer("3.2.10192-preview", local))
+      assertTrue(ReleaseVersion.isNewer("3.2.10194-preview", local))
+      assertTrue(ReleaseVersion.isNewer("3.3.1-preview", local))
+    }
+  }
+
   @Test fun previewKeepsItsChannelAndFutureLinesKeepTheirNumbers() {
     val preview = ReleaseVersion.androidFeedVersion("3.2.192-preview")
     assertEquals("3.2.10192-preview", preview)
