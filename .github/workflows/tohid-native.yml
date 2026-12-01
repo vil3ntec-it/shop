@@ -373,6 +373,14 @@ jobs:
             echo "TOHID_KEYSTORE=$RUNNER_TEMP/tohid-release.jks" >> "$GITHUB_ENV"
           fi
 
+      - name: تنظیمِ Firebase برای Play
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          app_id=com.vill3n.dailyshop
+          if [[ "$TOHID_LEGACY_APP_ID" == true ]]; then app_id=ir.vil3ntec.tohid; fi
+          bash android-native/tools/google-services.sh "$app_id"
+
       - name: ساختِ AAB ِ Play
         working-directory: android-native
         env:
