@@ -45,10 +45,10 @@ object AnalyticsShots : GroupShots {
     add(Shot("stats-empty", content = { StatsPage(ShopData(), true, "day", {}, 0.dp, embedded = false, onBack = {}) }))
     add(Shot("admin", route = "admin"))
     add(Shot("admin-staff", content = { store ->
-      AdminScreen(data(store), canSeeMoney = false, canManage = false, canAudit = false, members = AdminMembers.SignedOut, onBack = {}, onOpen = {})
+      AdminScreen(data(store), onBack = {}, onOpen = {})
     }))
     add(Shot("admin-offline", content = { store ->
-      AdminScreen(data(store), canSeeMoney = true, canManage = true, canAudit = true, members = AdminMembers.Offline, onBack = {}, onOpen = {})
+      AdminScreen(data(store), onBack = {}, onOpen = {})
     }))
   }
 }

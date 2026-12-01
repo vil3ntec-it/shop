@@ -13,7 +13,6 @@ import ir.vil3ntec.tohid.core.i18n.Str
 import ir.vil3ntec.tohid.core.i18n.StrBranches
 import ir.vil3ntec.tohid.core.i18n.StrOnlineReport
 import ir.vil3ntec.tohid.core.i18n.StrReach
-import ir.vil3ntec.tohid.ui.screens.rememberStaffTimeConfig
 import ir.vil3ntec.tohid.core.i18n.StrReports
 import ir.vil3ntec.tohid.core.nav.MoreGroup
 import ir.vil3ntec.tohid.core.nav.Need
@@ -96,9 +95,7 @@ val AnalyticsModule = AppModule(
     //  (صاحب‌کار ۱۴۰۵/۰۸/۲۴: «این بخشِ عملیات چیه، بردار از برنامه») — ثبتِ `auditLog` و سرور همان؛ فقط راهِ دیدن نیست.
     V3Route(AnalyticsPaths.ADMIN, RouteKind.PAGE, { Str.adminCenter }, chrome = Chrome.OWN) {
       AdminScreen(
-        d = data, canSeeMoney = canSeeMoney(), canManage = Need.MANAGE in access.granted, canAudit = Need.AUDIT in access.granted,
-        members = rememberAdminMembers(), onBack = backOrNull, onOpen = { nav.open(it) }, wide = desk,
-        staffTime = rememberStaffTimeConfig()?.enabled == true,
+        d = data, onBack = backOrNull, onOpen = { nav.open(it) }, groupName = args.query("group"),
       )
     },
     V3Route(AnalyticsPaths.STAFF_TIME, RouteKind.PAGE, { StrReach.staffTime }, parent = AnalyticsPaths.ADMIN, chrome = Chrome.OWN) { StaffTimePage(data) },
