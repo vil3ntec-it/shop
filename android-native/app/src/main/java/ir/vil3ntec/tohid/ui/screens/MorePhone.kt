@@ -1,21 +1,15 @@
 package ir.vil3ntec.tohid.ui.screens
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -26,15 +20,14 @@ import ir.vil3ntec.tohid.core.platform.StoreChannel
 import ir.vil3ntec.tohid.data.ShopData
 import ir.vil3ntec.tohid.plain
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
+import ir.vil3ntec.tohid.ui.v3.PersonalGroup
+import ir.vil3ntec.tohid.ui.v3.PersonalSectionList
 import ir.vil3ntec.tohid.ui.v3.V3Divider
 import ir.vil3ntec.tohid.ui.v3.V3NavRow
 import ir.vil3ntec.tohid.ui.v3.V3NavRowSpec
 import ir.vil3ntec.tohid.ui.v3.V3Scaffold
 import ir.vil3ntec.tohid.ui.v3.V3Section
 import ir.vil3ntec.tohid.ui.v3.nav.ModuleFlags
-import ir.vil3ntec.tohid.ui.v3.rememberV3Stagger
-import ir.vil3ntec.tohid.ui.v3.v3Stagger
-import kotlinx.coroutines.flow.first
 
 /** پیش‌نمایشِ عکس‌ها: «بیشتر» را تا ته (گروهِ «تنظیمات») ببر */
 object MoreShot {
@@ -68,41 +61,10 @@ fun PhoneMoreScreen(
     pinnedRoutes = pinnedRoutes,
     availability = availability,
   )
-  val scroll = rememberScrollState()
-  val stagger = rememberV3Stagger()
-
-  val toEnd = MoreShot.scrollToEnd.value
-  LaunchedEffect(toEnd) {
-    if (toEnd) {
-      snapshotFlow { scroll.maxValue }.first { it < Int.MAX_VALUE }
-      scroll.scrollTo(scroll.maxValue)
-    }
-  }
-
+  val sections = MoreLayout.withSettings(groups, canManage, availability).map { PersonalGroup(it.id, it.title, it.items) }
   V3Scaffold(title = Str.more, largeTitle = false, bottomReserve = bottomReserve) { pad ->
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-      Column(
-        Modifier
-          .widthIn(max = 560.dp)
-          .fillMaxWidth()
-          .verticalScroll(scroll)
-          .padding(start = V3NavRowSpec.GUTTER, end = V3NavRowSpec.GUTTER, bottom = pad.calculateBottomPadding()),
-      ) {
-        groups.forEachIndexed { index, group ->
-          V3Section(group.title, modifier = Modifier.v3Stagger(stagger, group.title, index)) {
-            group.items.forEachIndexed { i, item ->
-              if (i > 0) V3Divider(start = V3NavRowSpec.DIVIDER_START)
-              MoreRow(item) { onOpen(item.route) }
-            }
-          }
-        }
-        val settings = MoreLayout.settingsItem()
-        if (canManage && availability.visible(settings.route)) {
-          V3Section(null) {
-            MoreRow(settings.copy(available = availability.enabled(settings.route))) { onOpen(settings.route) }
-          }
-        }
-      }
+    PersonalSectionList("more", sections, { it.id }, { it.label }, Modifier.padding(pad), MoreShot.scrollToEnd.value) { item ->
+      MoreRow(item) { onOpen(item.route) }
     }
   }
 }
