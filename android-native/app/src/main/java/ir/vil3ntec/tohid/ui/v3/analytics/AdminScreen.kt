@@ -28,9 +28,16 @@ fun AdminScreen(d: ShopData, onBack: (() -> Unit)?, onOpen: (String) -> Unit, gr
   val groups = rememberOffMain(d, today, ExpiryEngine.nearDays) { stockGroups(stockDecisions(d, today)) }
   val shown = groups?.get(group)
   val caption = when (group) {
-    StockGroup.FAST, StockGroup.SLOW -> StrStockDecisions.medianComparison
-    StockGroup.IDLE -> StrStockDecisions.idlePeriod
-    else -> null
+    StockGroup.BUY -> StrStockDecisions.buyHelp
+    StockGroup.LOW -> StrStockDecisions.lowHelp
+    StockGroup.EXPIRY -> StrStockDecisions.expiryHelp
+    StockGroup.FAST -> StrStockDecisions.fastHelp
+    StockGroup.SLOW -> StrStockDecisions.slowHelp
+    StockGroup.SOLD -> StrStockDecisions.soldHelp
+    StockGroup.UNSOLD -> StrStockDecisions.unsoldHelp
+    StockGroup.IDLE -> StrStockDecisions.idleHelp
+    StockGroup.STOCK -> StrStockDecisions.stockHelp
+    null -> null
   }
   V3Scaffold(title = group?.let { it.title() } ?: Str.adminCenter, subtitle = caption, onBack = onBack) { pad ->
     if (group == StockGroup.BUY) {
@@ -112,17 +119,13 @@ private fun PurchaseAdvice(d: ShopData, today: String, pad: PaddingValues, onOpe
 @Composable
 private fun StockCards(groups: Map<StockGroup, List<StockDecision>>, modifier: Modifier, open: (StockGroup) -> Unit) {
   val sections = listOf(
-    StrStockDecisions.buySection to listOf(StockGroup.BUY, StockGroup.LOW, StockGroup.EXPIRY),
-    StrStockDecisions.salesSection to listOf(StockGroup.FAST, StockGroup.SLOW, StockGroup.SOLD),
-    StrStockDecisions.inventorySection to listOf(StockGroup.UNSOLD, StockGroup.IDLE, StockGroup.STOCK),
+    StockGroup.BUY, StockGroup.LOW, StockGroup.EXPIRY, StockGroup.FAST, StockGroup.SLOW,
+    StockGroup.SOLD, StockGroup.UNSOLD, StockGroup.IDLE, StockGroup.STOCK,
   )
-  LazyColumn(modifier, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
-    items(sections) { (heading, categories) ->
-      V3Section(heading) {
-        categories.forEachIndexed { index, category ->
-          if (index > 0) V3Divider(start = V3NavRowSpec.DIVIDER_START)
-          StockCategoryRow(category, groups[category]?.size) { open(category) }
-        }
+  LazyColumn(modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    items(sections, key = { it.name }) { category ->
+      V3Card(padding = PaddingValues(0.dp)) {
+        StockCategoryRow(category, groups[category]?.size) { open(category) }
       }
     }
   }
@@ -130,19 +133,19 @@ private fun StockCards(groups: Map<StockGroup, List<StockDecision>>, modifier: M
 
 @Composable
 private fun StockCategoryRow(section: StockGroup, count: Int?, open: () -> Unit) {
-  val (icon, help) = when (section) {
-    StockGroup.BUY -> Icons.Outlined.ShoppingCart to StrStockDecisions.buyHelp
-    StockGroup.EXPIRY -> Icons.Outlined.Schedule to StrStockDecisions.expiryHelp
-    StockGroup.LOW -> Icons.Outlined.WarningAmber to StrStockDecisions.lowHelp
-    StockGroup.FAST -> Icons.Outlined.Star to StrStockDecisions.fastHelp
-    StockGroup.SLOW -> Icons.Outlined.Timelapse to StrStockDecisions.slowHelp
-    StockGroup.SOLD -> Icons.Outlined.Receipt to StrStockDecisions.soldHelp
-    StockGroup.UNSOLD -> Icons.Outlined.Inventory2 to StrStockDecisions.unsoldHelp
-    StockGroup.IDLE -> Icons.Outlined.History to StrStockDecisions.idleHelp
-    StockGroup.STOCK -> Icons.Outlined.Storefront to StrStockDecisions.stockHelp
+  val icon = when (section) {
+    StockGroup.BUY -> Icons.Outlined.ShoppingCart
+    StockGroup.EXPIRY -> Icons.Outlined.Schedule
+    StockGroup.LOW -> Icons.Outlined.WarningAmber
+    StockGroup.FAST -> Icons.Outlined.Star
+    StockGroup.SLOW -> Icons.Outlined.Timelapse
+    StockGroup.SOLD -> Icons.Outlined.Receipt
+    StockGroup.UNSOLD -> Icons.Outlined.Inventory2
+    StockGroup.IDLE -> Icons.Outlined.History
+    StockGroup.STOCK -> Icons.Outlined.Storefront
   }
   V3NavRow(
-    title = section.title(), icon = icon, hue = null, help = help,
+    title = section.title(), icon = icon, hue = null,
     value = count?.let { StrReports.itemCount(it) },
     valueDot = if ((count ?: 0) > 0 && (section == StockGroup.LOW || section == StockGroup.EXPIRY)) PhoneV3.colors.waiting else null,
     onClick = open,

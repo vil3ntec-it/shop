@@ -1,11 +1,6 @@
 package ir.vil3ntec.tohid.core.i18n
 
 object StrStockDecisions {
-  val buySection get() = t("خرید و هشدارها", "Purchasing and alerts", "پېرود او خبرتیاوې")
-  val salesSection get() = t("فروش در ۳۰ روز اخیر", "Sales in the past 30 days", "د تېرو ۳۰ ورځو پلور")
-  val inventorySection get() = t("وضعیت انبار", "Inventory", "د زېرمې حالت")
-  val medianComparison get() = t("مقایسه با میانهٔ فروش کالاهای هم‌واحد در ۳۰ روز", "Compared with median 30-day sales for the same unit", "د تېرو ۳۰ ورځو پلور د هم‌واحده توکو د پلور له منځني ارزښت سره پرتله کېږي")
-  val idlePeriod get() = t("حداقل ۹۰ روز از آخرین فروش یا ورود کالا گذشته", "No sale or receipt for at least 90 days", "له وروستي پلور یا ترلاسه کولو لږ تر لږه ۹۰ ورځې تېرې شوې")
   val noMatches get() = t("کالایی در این فهرست نیست", "No matching products", "په دې لېست کې توکي نشته")
   val daysSinceMovement get() = t("روز از آخرین فروش یا ورود", "Days since sale or receipt", "له وروستي پلور یا ترلاسه کولو راهیسې ورځې")
   val minimumStock get() = t("حداقل موجودی", "Minimum stock", "لږ تر لږه زېرمه")
