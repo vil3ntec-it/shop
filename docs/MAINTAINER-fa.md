@@ -290,7 +290,7 @@ desktop/gradlew -p ios/shared -Pios=true compileKotlinIosSimulatorArm64   # پی
   `/api/admin/release/beta`). ⚠️ پیش از پایدار، سرور به‌روز شود (`docs/spec/OWNER-ACTIONS-fa.md` §۵).
 - **secretها و متغیرهای GitHub:** امضای APK با `TOHID_KEYSTORE_B64`، `TOHID_KEYSTORE_PASSWORD`، `TOHID_KEY_ALIAS`،
   `TOHID_KEY_PASSWORD` (بی secret ⇒ هشدار و **کلیدِ داخلِ مخزن**، که لو رفته است — D-02)؛ امضای فهرستِ به‌روزرسانی
-  `TOHID_UPDATE_SIGNING_KEY` (اگر متغیرِ `TOHID_UPDATE_PUBLIC_KEY` سنجاق شده و secret نباشد ⇒ خطا)؛ Firebase
+  `SHOP_UPDATE_SIGNING_KEY` (اگر متغیرِ `TOHID_UPDATE_PUBLIC_KEY` سنجاق شده و secret نباشد ⇒ خطا)؛ Firebase
   `GOOGLE_SERVICES_JSON` (اختیاری؛ نبودش ساخت را نمی‌شکند)؛ متغیرهای `TOHID_API_BASE`، `TOHID_LICENSE_PUBLIC_KEY`
   (سنجاقِ کلیدِ عمومیِ مجوز؛ `artifact-gate` آن را در APK می‌سنجد). پوستهٔ قدیم: `ANDROID_KEYSTORE_BASE64` و همتاها.
 - نسخه: `versionBase` در `android-native/app/build.gradle.kts` (امروز ۳٫۲) و `-PbuildNumber` = شمارهٔ اجرای CI؛

@@ -214,7 +214,7 @@ jobs:
       - name: نام‌گذاری و جمع کنترلی
         working-directory: android-native
         env:
-          HAS_UPDATE_SIGNING_KEY: ${{ secrets.TOHID_UPDATE_SIGNING_KEY != '' }}
+          HAS_UPDATE_SIGNING_KEY: ${{ secrets.SHOP_UPDATE_SIGNING_KEY != '' }}
           TOHID_UPDATE_PUBLIC_KEY: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
         run: |
           mkdir -p out
@@ -254,7 +254,7 @@ jobs:
           #  کلیدِ عمومی که در برنامه سنجاق شود ولی امضایش نیاید، یعنی
           #  هیچ گوشی‌ای به‌روز نمی‌شود؛ پس این حالت ساخت را می‌شکند.
           if [ "$HAS_UPDATE_SIGNING_KEY" != true ] && [ -n "$TOHID_UPDATE_PUBLIC_KEY" ]; then
-            echo "::error::کلیدِ عمومیِ به‌روزرسانی سنجاق شده ولی secretِ TOHID_UPDATE_SIGNING_KEY نیست"
+            echo "::error::کلیدِ عمومیِ به‌روزرسانی سنجاق شده ولی secretِ SHOP_UPDATE_SIGNING_KEY نیست"
             exit 1
           fi
           echo "APK_MB=$(du -m "$(ls *.apk *.apk.beta 2>/dev/null | head -n1)" | cut -f1)" >> "$GITHUB_ENV"
@@ -305,7 +305,7 @@ jobs:
         env:
           EXPECTED_CERT: ${{ vars.TOHID_RELEASE_CERT_SHA256 }}
           TOHID_UPDATE_PUBLIC_KEY: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
-          UPDATE_SIGNING_KEY: ${{ secrets.TOHID_UPDATE_SIGNING_KEY }}
+          UPDATE_SIGNING_KEY: ${{ secrets.SHOP_UPDATE_SIGNING_KEY }}
         run: |
           set -euo pipefail
           node tools/security/stable-update-key.mjs
@@ -494,7 +494,7 @@ jobs:
       - name: امضای فهرست
         working-directory: android-native/out
         env:
-          UPDATE_SIGNING_KEY: ${{ secrets.TOHID_UPDATE_SIGNING_KEY }}
+          UPDATE_SIGNING_KEY: ${{ secrets.SHOP_UPDATE_SIGNING_KEY }}
           TOHID_UPDATE_PUBLIC_KEY: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
         run: |
           test -s SHA256SUMS.txt && test -s "$APK_NAME" && test -s version.txt && test -s app-id.txt
@@ -504,7 +504,7 @@ jobs:
             rm -f "$RUNNER_TEMP/update.pem"
             echo "فهرست امضا شد"
           elif [ -n "$TOHID_UPDATE_PUBLIC_KEY" ]; then
-            echo "::error::کلیدِ عمومیِ به‌روزرسانی سنجاق شده ولی secretِ TOHID_UPDATE_SIGNING_KEY نیست"
+            echo "::error::کلیدِ عمومیِ به‌روزرسانی سنجاق شده ولی secretِ SHOP_UPDATE_SIGNING_KEY نیست"
             exit 1
           fi
 

@@ -106,7 +106,7 @@ jobs:
       - name: سنجش و بسته‌بندی
         working-directory: android-native
         env:
-          UPDATE_SIGNING_KEY: ${{ secrets.TOHID_UPDATE_SIGNING_KEY }}
+          UPDATE_SIGNING_KEY: ${{ secrets.SHOP_UPDATE_SIGNING_KEY }}
           TOHID_UPDATE_PUBLIC_KEY: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
         run: |
           set -euo pipefail
@@ -142,7 +142,7 @@ jobs:
             rm -f "$RUNNER_TEMP/update.pem"
             echo "فهرست امضا شد"
           elif [ -n "$TOHID_UPDATE_PUBLIC_KEY" ]; then
-            echo "::error::کلیدِ عمومیِ به‌روزرسانی سنجاق شده ولی secretِ TOHID_UPDATE_SIGNING_KEY نیست"
+            echo "::error::کلیدِ عمومیِ به‌روزرسانی سنجاق شده ولی secretِ SHOP_UPDATE_SIGNING_KEY نیست"
             exit 1
           fi
           if ls -1 | grep -i '\.apk$'; then echo "::error::هیچ فایلِ .apkی نباید منتشر شود"; exit 1; fi
