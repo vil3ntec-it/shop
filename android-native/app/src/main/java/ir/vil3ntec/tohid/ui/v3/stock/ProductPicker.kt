@@ -1,20 +1,13 @@
 package ir.vil3ntec.tohid.ui.v3.stock
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AddCircleOutline
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,24 +15,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import ir.vil3ntec.tohid.core.i18n.Str
 import ir.vil3ntec.tohid.core.i18n.StrKit
+import ir.vil3ntec.tohid.core.i18n.StrSale
 import ir.vil3ntec.tohid.core.i18n.StrStock
 import ir.vil3ntec.tohid.data.Product
 import ir.vil3ntec.tohid.data.ShopData
-import ir.vil3ntec.tohid.data.ShopStore
-import ir.vil3ntec.tohid.qty
-import ir.vil3ntec.tohid.ui.screens.isDark
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
-import ir.vil3ntec.tohid.ui.theme.PhoneV3Roles
-import ir.vil3ntec.tohid.ui.v3.V3Divider
-import ir.vil3ntec.tohid.ui.v3.V3Hue
-import ir.vil3ntec.tohid.ui.v3.V3ListRow
-import ir.vil3ntec.tohid.ui.v3.V3ProductThumb
+import ir.vil3ntec.tohid.ui.v3.PickerGrid
+import ir.vil3ntec.tohid.ui.v3.PickerTile
+import ir.vil3ntec.tohid.ui.v3.V3Chip
 import ir.vil3ntec.tohid.ui.v3.V3SearchField
 import ir.vil3ntec.tohid.ui.v3.V3Type
-import ir.vil3ntec.tohid.ui.v3.v3AnimateItem
 
 /** کالاهای پیدا در جست‌وجوی انتخاب‌گر: نام یا بارکد، فقط کالاهای فعال */
 internal fun pickable(d: ShopData, query: String): List<Product> {
@@ -62,44 +50,30 @@ internal fun ProductPickerList(
 ) {
   val c = PhoneV3.colors
   var query by remember { mutableStateOf("") }
-  val shown = remember(data, query) { pickable(data, query) }
-  Column(modifier.fillMaxWidth()) {
+  var category by remember { mutableStateOf<String?>(null) }
+  val categories = remember(data.products) {
+    data.products.filter { it.active }.map { it.category.trim() }.distinct().sorted()
+  }
+  val activeCategory = category?.takeIf { it in categories }
+  val shown = remember(data.products, query, activeCategory) {
+    pickable(data, query).filter { activeCategory == null || it.category.trim() == activeCategory }
+  }
+  Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     V3SearchField(query, { query = it }, StrStock.searchHint)
-    Spacer(Modifier.height(10.dp))
-    LazyColumn(
-      Modifier
-        .fillMaxWidth()
-        .heightIn(max = 440.dp)
-        .clip(RoundedCornerShape(16.dp))
-        .background(if (c.isDark) c.tile else c.bg),
-    ) {
-      if (onNew != null) item(key = "new") {
-        V3ListRow(
-          title = StrStock.newProduct,
-          subtitle = StrStock.newProductHint,
-          icon = Icons.Outlined.AddCircleOutline,
-          hue = V3Hue.BRAND,
-          onClick = onNew,
-        )
+    if (categories.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      item { V3Chip(Str.all, activeCategory == null, { category = null }) }
+      items(categories.size) { index ->
+        val name = categories[index]
+        V3Chip(name.ifBlank { StrSale.uncategorized }, activeCategory == name, { category = name })
       }
-      itemsIndexed(shown, key = { _, p -> p.id }) { i, p ->
-        val unit = listOf(qty(ShopStore.stock(data, p.id)), p.unit).filter { it.isNotBlank() }.joinToString(" ")
-        Column(Modifier.v3AnimateItem(this)) {
-          if (i > 0 || onNew != null) V3Divider(start = 64.dp)
-          V3ListRow(
-            title = p.name,
-            subtitle = StrStock.inStock(unit),
-            leading = { V3ProductThumb(p.id, p.name, size = 40.dp) },
-            chevron = false,
-            trailing = if (p.id == selectedId) ({
-              Icon(Icons.Outlined.Check, contentDescription = StrKit.selected, tint = PhoneV3Roles.brandText(c), modifier = Modifier.size(20.dp))
-            }) else null,
-            onClick = { onPick(p) },
-          )
-        }
+    }
+    PickerGrid {
+      if (onNew != null) item(key = "action:new") { PickerTile(StrStock.newProduct, false, onPick = onNew) }
+      items(shown, key = { "product:" + it.id }) { product ->
+        PickerTile(product.name, selectedId == product.id) { onPick(product) }
       }
-      if (shown.isEmpty()) item(key = "none") {
-        Text(StrKit.nothingFound, style = V3Type.callout, color = c.inkMuted, modifier = Modifier.fillMaxWidth().padding(16.dp))
+      if (shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+        Text(StrKit.nothingFound, style = V3Type.callout, color = c.inkMuted, modifier = Modifier.padding(12.dp))
       }
     }
   }

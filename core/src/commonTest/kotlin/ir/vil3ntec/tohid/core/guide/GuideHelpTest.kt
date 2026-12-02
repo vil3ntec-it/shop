@@ -48,6 +48,18 @@ class GuideHelpTest {
   }
 
   @Test
+  fun touchRoutesHaveInstructionsForTheirLayout() {
+    for (desk in ScreenGuides.ALL.filter { it.status == GuideStatus.READY }) {
+      val touch = requireNotNull(GuideHelp.forTouchScreen(desk.screen))
+      assertEquals(emptyList(), ScreenGuides.problems(touch), desk.screen)
+      assertTrue(touch.steps != desk.steps, desk.screen)
+      assertTrue(touch.steps.none { "Ctrl+" in it.fa || "Ctrl+" in it.en }, desk.screen)
+    }
+    assertTrue(GuideHelp.forTouchScreen("products")!!.steps.first().fa.contains("+"))
+    assertTrue(ScreenGuides.forScreen("products")!!.steps.any { "Ctrl+N" in it.en })
+  }
+
+  @Test
   fun aVideoAppearsOnlyWhenTheGuideHasOne() {
     val g = ScreenGuides.ALL.first().copy(video = GuideVideo("/guides/home.mp4", 45, 3_000_000))
     assertEquals(GuideVideo("/guides/home.mp4", 45, 3_000_000), GuideHelp.view(g, "fa").video)

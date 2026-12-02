@@ -83,7 +83,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ir.vil3ntec.tohid.data.PhotoStore
-import ir.vil3ntec.tohid.money
 import ir.vil3ntec.tohid.plain
 import ir.vil3ntec.tohid.qty
 import ir.vil3ntec.tohid.ui.screens.Motion
@@ -132,6 +131,7 @@ object PhoneCartShot {
 object PhoneCartUi {
   /** سبد همین حالا باز است */
   val sheetOpen = mutableStateOf(false)
+  val sheetProgress = mutableStateOf<() -> Float>({ 0f })
 
   /**
    *  صندوقِ تمام‌صفحهٔ گوشی همین حالا روی صفحه است — سربرگ و نوارِ پایینِ برنامه باید

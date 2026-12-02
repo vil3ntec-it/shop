@@ -95,6 +95,7 @@ object StrStock {
   fun inStock(q: Any): String = t("موجودی ${asIs(q)}", "$q in stock", "موجودي $q")
   fun unknownBarcode(code: Any): String = t("بارکدِ ${asIs(code)} در دکان نبود", "Barcode $code isn't in the shop", "بارکوډ $code په دوکان کې نه و")
   val quantity: String get() = t("مقدار", "Quantity", "اندازه")
+  val countMode: String get() = t("روش شمارش", "Count by", "د شمېرلو طریقه")
   val modeCartons: String get() = t("کارتن", "Cartons", "کارټن")
   val modeUnits: String get() = t("واحد", "Units", "واحد")
   val cartonCount: String get() = t("تعداد کارتن", "Cartons", "د کارټنونو شمېر")

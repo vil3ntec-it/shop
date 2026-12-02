@@ -1,0 +1,49 @@
+package ir.vil3ntec.tohid.ui.v3
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import ir.vil3ntec.tohid.ui.theme.PhoneV3
+
+@Composable
+internal fun PickerGrid(content: LazyGridScope.() -> Unit) {
+  val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+  LazyVerticalGrid(
+    columns = GridCells.Adaptive(80.dp * fontScale),
+    modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp),
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
+    verticalArrangement = Arrangement.spacedBy(6.dp),
+    content = content,
+  )
+}
+
+@Composable
+internal fun PickerTile(name: String, selected: Boolean, detail: String? = null, onPick: () -> Unit) {
+  val c = PhoneV3.colors
+  val shape = RoundedCornerShape(14.dp)
+  Column(
+    Modifier.fillMaxWidth().aspectRatio(1f).clip(shape)
+      .background(if (selected) androidx.compose.ui.graphics.lerp(c.card, c.accentDeep, 0.12f) else c.card)
+      .border(1.dp, if (selected) c.accentDeep else c.hairline, shape)
+      .selectable(selected, role = Role.Button, onClick = onPick).padding(6.dp),
+    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+  ) {
+    Text(name, style = V3Type.callout, color = c.ink, textAlign = TextAlign.Center,
+      maxLines = if (detail == null) 3 else 2, overflow = TextOverflow.Ellipsis)
+    if (detail != null) Text(detail, style = V3Type.footnote, color = c.inkMuted,
+      textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+  }
+}

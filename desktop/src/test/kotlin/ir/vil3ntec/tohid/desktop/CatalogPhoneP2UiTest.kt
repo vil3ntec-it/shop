@@ -218,22 +218,18 @@ class CatalogPhoneP2UiTest {
     assertTrue(bounds(StockListSpec.FOOTER_TAG).single().top >= bounds(V3DataRowSpec.ROW_TAG).single().bottom - 1f)
   }
 
-  @Test fun theNewProductButtonOpensTheSimpleFormWithOnlyTheRequiredFields() {
+  @Test fun theNewProductButtonOpensAllFieldsInOneCollapsibleRow() {
     phone("products", StockDemo.full())
     awaitRows(3)
     click(StrProducts.newProduct)
     rule.waitUntil(15_000) { fields(StrProducts.name) > 0 }
     assertEquals(1, fields(StrProducts.name))
     assertEquals(1, fields(StrProducts.salePrice))
-    //  «بیشتر» بسته: هیچ کادرِ اختیاری و هیچ کادرِ کشویی
-    for (label in listOf(StrProducts.purchasePrice, StrNewProduct.code, StrNewProduct.stock, StrStock.made, StrStock.expiry)) assertEquals(label, 0, fields(label))
-    assertEquals(0, dropdowns(StrProducts.category) + dropdowns(StrProducts.unit))
-    assertEquals(0, count(StrProducts.minStock))
-    assertTrue(count(StrProducts.addRow) > 0)
-    val more = rule.onNode(hasTestTag(QuickProductSpec.MORE_TAG)).fetchSemanticsNode()
-    assertEquals(StrA11y.collapsed, more.config[SemanticsProperties.StateDescription])
-    //  باز ⇒ همهٔ کادرهای اختیاری؛ دسته و واحد کادرِ کشویی (نه دیوارِ تراشه)
-    click(hasTestTag(QuickProductSpec.MORE_TAG))
+    val header = hasTestTag(QuickProductSpec.ROW_HEADER)
+    assertEquals(StrA11y.expanded, rule.onNode(header).fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+    click(header)
+    assertEquals(0, fields(StrProducts.name) + fields(StrNewProduct.stock))
+    click(header)
     for (label in listOf(StrProducts.purchasePrice, StrNewProduct.code, StrNewProduct.stock, StrStock.made, StrStock.expiry)) assertEquals(label, 1, fields(label))
     assertEquals(1, dropdowns(StrProducts.category))
     assertEquals(1, dropdowns(StrProducts.unit))
@@ -262,19 +258,18 @@ class CatalogPhoneP2UiTest {
     assertTrue(store.data.value.warehouseEntries.none { it.productId == p.id })
   }
 
-  @Test fun aBrokenOptionalFieldOpensMoreAndShowsItsError() {
+  @Test fun savingReopensTheRowContainingAnInvalidOptionalField() {
     phone("products/new", StockDemo.full())
     rule.waitUntil(15_000) { fields(StrProducts.name) > 0 }
     rule.onAllNodes(hasSetTextAction() and hasContentDescription(StrProducts.name))[0].performTextInput("ماست")
     rule.onAllNodes(hasSetTextAction() and hasContentDescription(StrProducts.salePrice))[0].performTextInput("60")
-    click(hasTestTag(QuickProductSpec.MORE_TAG))
     //  تاریخ بی موجودی، سپس «بیشتر» بسته و «ذخیره» ⇒ «بیشتر» باز و خطای «موجودی»
     rule.onAllNodes(hasSetTextAction() and hasContentDescription(StrStock.expiry))[0].performTextInput("14051210")
-    click(hasTestTag(QuickProductSpec.MORE_TAG))
+    click(hasTestTag(QuickProductSpec.ROW_HEADER))
     val n = store.data.value.products.size
     click(StrKit.save)
     rule.waitUntil(15_000) { count(StrNewProduct.stockForDates) > 0 }
-    assertEquals(StrA11y.expanded, rule.onNode(hasTestTag(QuickProductSpec.MORE_TAG)).fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+    assertEquals(StrA11y.expanded, rule.onNode(hasTestTag(QuickProductSpec.ROW_HEADER)).fetchSemanticsNode().config[SemanticsProperties.StateDescription])
     assertEquals(n, store.data.value.products.size)
   }
 

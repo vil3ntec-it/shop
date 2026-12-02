@@ -17,7 +17,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -71,7 +70,6 @@ import ir.vil3ntec.tohid.core.i18n.StrShellPages
 import ir.vil3ntec.tohid.ui.screens.Motion
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
 import ir.vil3ntec.tohid.ui.theme.PhoneV3Colors
-import ir.vil3ntec.tohid.ui.theme.PhoneV3Dark
 
 /** یک تبِ نوارِ پایینِ گوشی — فقط برای صدازننده‌های پیشین (`PhonePreview`) */
 data class NavTab(val id: String, val label: String, val icon: ImageVector)
@@ -172,7 +170,7 @@ fun PhoneNavBar(
       .fillMaxWidth()
       .then(
         if (scrim) Modifier.background(
-          Brush.verticalGradient(0f to p.card.copy(alpha = 0f), 0.32f to p.card.copy(alpha = 0.92f), 1f to p.card),
+          Brush.verticalGradient(0f to p.bg.copy(alpha = 0f), 0.44f to p.bg.copy(alpha = 0.94f), 1f to p.bg),
         ) else Modifier,
       )
       .then(if (systemInsets) Modifier.windowInsetsPadding(WindowInsets.navigationBars) else Modifier)
@@ -242,7 +240,6 @@ private fun NavPill(
       .shadow(floatShadow, shape, clip = false, ambientColor = p.black.copy(alpha = SHADOW_ALPHA), spotColor = p.black.copy(alpha = SHADOW_ALPHA))
       .clip(shape)
       .background(ir.vil3ntec.tohid.ui.v3.v3GlassColor(p.card))
-      .border(1.dp, PhoneNav.edge(p), shape)
       .padding(horizontal = 4.dp),
     contentAlignment = Alignment.CenterStart,
   ) {
@@ -269,8 +266,7 @@ private fun SideCircle(id: String, active: Boolean, p: PhoneV3Colors, onPick: (N
       .size(PhoneNav.CIRCLE)
       .shadow(floatShadow, CircleShape, clip = false, ambientColor = p.black.copy(alpha = SHADOW_ALPHA), spotColor = p.black.copy(alpha = SHADOW_ALPHA))
       .clip(CircleShape)
-      .background(ir.vil3ntec.tohid.ui.v3.v3GlassColor(p.card))
-      .border(1.dp, PhoneNav.edge(p), CircleShape),
+      .background(ir.vil3ntec.tohid.ui.v3.v3GlassColor(p.card)),
     contentAlignment = Alignment.Center,
   ) {
     val shown by animateFloatAsState(if (active) 1f else 0f, if (Motion.enabled) tween(200) else snap(), label = "sideHi")

@@ -19,5 +19,11 @@ object GuideHelp {
    *  نام‌های دیگرِ نسخهٔ ۳ ([ScreenGuides.screenOf]). زیرصفحه، مسیرِ خالی یا بخشِ بی راهنمای آماده ⇒ `null`.
    */
   fun forRoute(segments: List<String>): ScreenGuide? =
-    segments.singleOrNull()?.let { ScreenGuides.forScreen(ScreenGuides.screenOf(it)) }
+    segments.singleOrNull()?.let { forTouchScreen(ScreenGuides.screenOf(it)) }
+
+  fun forTouchScreen(screen: String?): ScreenGuide? {
+    val guide = ScreenGuides.forScreen(screen) ?: return null
+    val steps = touchGuideSteps[guide.screen] ?: return null
+    return guide.copy(steps = steps, video = null)
+  }
 }

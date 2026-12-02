@@ -6,7 +6,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,9 +45,7 @@ import ir.vil3ntec.tohid.ui.screens.newId
 import ir.vil3ntec.tohid.ui.theme.V3ButtonKind
 import ir.vil3ntec.tohid.ui.theme.V3Tone
 import ir.vil3ntec.tohid.ui.v3.V3Button
-import ir.vil3ntec.tohid.ui.v3.V3Divider
 import ir.vil3ntec.tohid.ui.v3.V3Form
-import ir.vil3ntec.tohid.ui.v3.V3Section
 import ir.vil3ntec.tohid.ui.v3.V3Message
 import ir.vil3ntec.tohid.ui.v3.V3SuccessCheck
 import ir.vil3ntec.tohid.ui.v3.V3Toasts
@@ -78,16 +75,12 @@ internal fun NewProductsScreen(
   seed: List<ProductRowDraft>? = null,
   /** خطاها از آغاز دیده شوند (همان حالِ پس از «ذخیره») */
   showErrors: Boolean = false,
-  startMore: Boolean? = null,
   onSaved: (List<String>) -> Unit,
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val defaultUnit = remember { data.productUnits.firstOrNull { it.isNotBlank() } ?: DEFAULT_UNITS.first() }
   val initial = remember { seed?.takeIf { it.isNotEmpty() } ?: listOf(ProductRowDraft(key = 0, barcode = barcode.orEmpty(), unit = defaultUnit)) }
-  var details by remember {
-    mutableStateOf(initial.associate { it.key to (startMore ?: ProductFormModel.quickHasMore(it)) })
-  }
   var rows by remember { mutableStateOf(initial) }
   var seq by remember { mutableIntStateOf((initial.maxOfOrNull { it.key } ?: 0) + 1) }
   var expanded by remember { mutableIntStateOf(initial.first().key) }
@@ -116,7 +109,6 @@ internal fun NewProductsScreen(
     shake = (shake.first + 1) to key
     val row = rows.firstOrNull { it.key == key } ?: return
     val field = ProductFormModel.quickFirst(ProductFormModel.errors(row, Mode.QUICK))
-    if (field != null && field in ProductFormModel.QUICK_MORE) details = details + (key to true)
     scope.launch {
       delay(MotionTokens.MEDIUM.toLong())
       views[key]?.bringIntoView()
@@ -210,29 +202,14 @@ internal fun NewProductsScreen(
             row.key, ProductFormModel.errors(row, Mode.QUICK)
               .takeUnless { ProductFormModel.quickUntouched(row, defaultUnit) && rows.size > 1 }.orEmpty(),
           )
-          val moreFields: @Composable () -> Unit = {
-            val open = details[row.key] ?: ProductFormModel.quickHasMore(row)
-            QuickMoreHeader(open, moreSummary(row, defaultUnit, today)) { details = details + (row.key to !open) }
-            V3Collapse(open) {
-              V3Divider()
-              Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                QuickMoreFields(row, errors, data.productCategories, data.productUnits, hooks, today)
-              }
-            }
-          }
-          if (rows.size == 1) {
-            Column(modifier.v3Shake(shake.first.takeIf { shake.second == row.key && it > 0 })) {
-              V3Section(null, padding = PaddingValues(16.dp)) { QuickRequiredFields(row, errors, hooks, suggest) }
-              V3Section(null, padding = PaddingValues(0.dp)) { moreFields() }
-            }
-          } else ProductRowCard(
+          ProductRowCard(
             number = index + 1,
             row = row,
             expanded = expanded == row.key,
             ready = ProductFormModel.quickReady(row),
-            canRemove = true,
+            canRemove = rows.size > 1,
             shake = if (shake.second == row.key) shake.first else 0,
-            onExpand = { expanded = row.key },
+            onExpand = { expanded = if (expanded == row.key) -1 else row.key },
             onDuplicate = {
               val copy = ProductFormModel.duplicate(row, seq++)
               rows = rows.toMutableList().also { it.add(index + 1, copy) }
@@ -248,11 +225,8 @@ internal fun NewProductsScreen(
             },
             modifier = modifier,
           ) {
-            Spacer(Modifier.height(16.dp))
-            QuickRequiredFields(row, errors, hooks, suggest)
             Spacer(Modifier.height(8.dp))
-            V3Divider()
-            moreFields()
+            QuickProductFields(row, errors, data.productCategories, data.productUnits, hooks, today, suggest)
           }
         } }
       }

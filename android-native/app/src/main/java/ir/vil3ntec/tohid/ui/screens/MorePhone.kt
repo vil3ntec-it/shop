@@ -62,9 +62,11 @@ fun PhoneMoreScreen(
     availability = availability,
   )
   val sections = MoreLayout.withSettings(groups, canManage, availability).map { PersonalGroup(it.id, it.title, it.items) }
-  V3Scaffold(title = Str.more, largeTitle = false, bottomReserve = bottomReserve) { pad ->
-    PersonalSectionList("more", sections, { it.id }, { it.label }, Modifier.padding(pad), MoreShot.scrollToEnd.value) { item ->
-      MoreRow(item) { onOpen(item.route) }
+  androidx.compose.runtime.CompositionLocalProvider(ir.vil3ntec.tohid.ui.v3.LocalHeaderDivider provides false) {
+    V3Scaffold(title = Str.more, largeTitle = false, bottomReserve = bottomReserve) { pad ->
+      PersonalSectionList("more", sections, { it.id }, { it.label }, Modifier.padding(pad).padding(top = 6.dp), MoreShot.scrollToEnd.value, showOrderMenu = false) { item ->
+        MoreRow(item) { onOpen(item.route) }
+      }
     }
   }
 }

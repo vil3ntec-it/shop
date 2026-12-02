@@ -92,7 +92,7 @@ fun KeyMapHelp() {
   ir.vil3ntec.tohid.ui.ProvideLang {
     Column(Modifier.fillMaxSize().background(Shop.colors.surfaceSolid).verticalScroll(rememberScrollState()).padding(16.dp)) {
       //  OPS-06: راهنمای همین صفحه، مثلِ فهرستِ پیشین
-      val guide = ir.vil3ntec.tohid.core.guide.ScreenGuides.forScreen(AppNav.screen.value)
+      val guide = ir.vil3ntec.tohid.core.guide.GuideHelp.forTouchScreen(AppNav.screen.value)
       if (guide != null) {
         val lang = ir.vil3ntec.tohid.LocaleChoice.lang.code
         Text(guide.title.of(lang), fontWeight = FontWeight.Bold, color = Shop.colors.primary, modifier = Modifier.padding(bottom = 4.dp))

@@ -1,8 +1,5 @@
 package ir.vil3ntec.tohid.ui.v3.products
 
-import ir.vil3ntec.tohid.core.i18n.I18n
-import ir.vil3ntec.tohid.core.i18n.Lang
-import ir.vil3ntec.tohid.core.i18n.StrNewProduct
 import ir.vil3ntec.tohid.data.OpeningStock
 import ir.vil3ntec.tohid.data.ShopData
 import ir.vil3ntec.tohid.data.WarehouseEngine
@@ -73,26 +70,13 @@ class QuickProductRulesTest {
     assertTrue(bare.data.warehouseEntries.isEmpty())
   }
 
-  @Test fun `نخستین کادرِ خراب به ترتیبِ صفحه و «بیشتر» فقط برای کادرهای اختیاری`() {
+  @Test fun `نخستین کادرِ خراب به ترتیبِ صفحه`() {
     val errs = ProductFormModel.errors(ProductRowDraft(purchase = "x"), Mode.QUICK)
     assertEquals(Field.NAME, ProductFormModel.quickFirst(errs))
     assertEquals(Field.SALE, ProductFormModel.quickFirst(ProductFormModel.errors(ProductRowDraft(name = "ماست", purchase = "x"), Mode.QUICK)))
     assertEquals(Field.PURCHASE, ProductFormModel.quickFirst(ProductFormModel.errors(minimal.copy(purchase = "x"), Mode.QUICK)))
-    assertFalse(Field.NAME in ProductFormModel.QUICK_MORE || Field.SALE in ProductFormModel.QUICK_MORE)
-    assertTrue(listOf(Field.PURCHASE, Field.CATEGORY, Field.UNIT, Field.STOCK, Field.MADE, Field.EXPIRY).all { it in ProductFormModel.QUICK_MORE })
-    //  بارکدِ اسکن‌شده ⇒ «بیشتر» باز دیده می‌شود؛ پیش‌نویسِ خالی (با واحدِ پیش‌فرض) بسته
-    assertTrue(ProductFormModel.quickHasMore(ProductRowDraft(barcode = "626")))
-    assertFalse(ProductFormModel.quickHasMore(ProductRowDraft(unit = "عدد")))
   }
 
-  @Test fun `خطِ زیرِ «بیشتر» — خالی ⇒ آنچه درونش است؛ پر ⇒ همان مقدارها، بی واحدِ پیش‌فرض`() {
-    I18n.source = { Lang.FA }
-    assertEquals(StrNewProduct.moreHint, moreSummary(ProductRowDraft(unit = "عدد"), "عدد", "2026-11-15"))
-    val filled = moreSummary(ProductRowDraft(unit = "عدد", purchase = "70", category = "خوراکی", stock = "12"), "عدد", "2026-11-15")
-    assertTrue(filled, filled.contains("خوراکی") && filled.contains("70") && filled.contains("12"))
-    assertFalse(filled, filled.contains(StrNewProduct.moreHint))
-    assertTrue(moreSummary(ProductRowDraft(unit = "کیلو"), "عدد", "2026-11-15").contains("کیلو"))
-  }
 
   @Test fun `کاشیِ حرفِ کالا فقط از شش خانوادهٔ آرامِ برند — هرگز عقیقِ خطر، هیچ صورتی، بی تکرار`() {
     assertEquals(6, V3ThumbHues.size)

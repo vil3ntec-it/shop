@@ -41,6 +41,7 @@ object StrSale {
   fun saleRecorded(a: Any): String = t("فروش به مبلغ ${asIs(a)} ؋ ثبت شد", "Sale of $a ؋ recorded", "د $a ؋ پلور ثبت شو")
   fun owes(a: Any): String = t("${asIs(a)} ؋ بدهکار", "owes $a ؋", "$a ؋ پوروړی")
   fun hasCredit(a: Any): String = t("${asIs(a)} ؋ موجودی دارد", "has $a ؋ credit", "$a ؋ اضافه پیسې لري")
+  val creditBalanceFilter: String get() = t("پیش‌پرداخت", "In credit", "مخکې ورکړه")
   val settled: String get() = t("حساب صاف است", "Account settled", "حساب صاف دی")
   val customPrice: String get() = t("(قیمت دستی)", "(manual price)", "(لاسي بیه)")
   val qtyAndPrice: String get() = t("تعداد و قیمت", "Quantity and price", "شمېر او بیه")

@@ -99,7 +99,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import ir.vil3ntec.tohid.money
 import ir.vil3ntec.tohid.qty
 import ir.vil3ntec.tohid.ui.screens.Motion
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
@@ -256,7 +255,7 @@ internal fun CatalogItems(
   /** صندوقِ نسخهٔ ۳: ردیفِ آرامِ فهرست (`TillListRow`، −/+ فقط برای کالای درونِ سبد) */
   till: Boolean = false,
 ) {
-  Box(modifier.fillMaxWidth()) {
+  androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
     if (listMode) {
       LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = pad) {
         if (scanning) item(key = "scan") { Box(Modifier.padding(bottom = 8.dp)) { scanPanel() } }
@@ -268,7 +267,12 @@ internal fun CatalogItems(
       }
     } else {
       LazyVerticalGrid(
-        columns = GridCells.Fixed(3),
+        columns = GridCells.Fixed(
+          ((maxWidth - pad.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) -
+            pad.calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) + 8.dp) /
+            (80.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f) + 8.dp))
+            .toInt().coerceIn(1, 4),
+        ),
         state = grid,
         modifier = Modifier.fillMaxSize(),
         contentPadding = pad,
@@ -491,18 +495,18 @@ internal fun rememberAddPop(inCart: Double): Animatable<Float, AnimationVector1D
  *  عکس‌دار و در سبد ⇐ نشانِ کوچکِ رنگِ سبد روی گوشهٔ عکس.
  */
 @Composable
-private fun ItemThumb(item: PhoneCatalogItem) {
+private fun ItemThumb(item: PhoneCatalogItem, size: Dp = 32.dp) {
   val v = PhoneV3.colors
   val image = rememberProductImage(item.id, item.hasPhoto)
   val inCart = item.inCart > 0
   val qtyText = qty(item.inCart)
-  Box(Modifier.size(32.dp)) {
+  Box(Modifier.size(size)) {
     Box(
-      Modifier.size(32.dp).clip(CircleShape).background(if (inCart && image == null) v.cart else v.bg),
+      Modifier.size(size).clip(CircleShape).background(if (inCart && image == null) v.cart else androidx.compose.ui.graphics.lerp(v.card, v.accentDeep, 0.12f)),
       contentAlignment = Alignment.Center,
     ) {
       when {
-        image != null -> Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(32.dp))
+        image != null -> Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size))
         inCart -> Text(qtyText, color = v.onCart, fontSize = if (qtyText.length <= 3) 12.sp else 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         else -> Text(CartSummary.initials(item.name), color = v.inkMuted, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
       }
@@ -556,7 +560,7 @@ fun PhoneTile(
   Column(
     Modifier
       .fillMaxWidth()
-      .heightIn(min = 100.dp)
+      .heightIn(min = 80.dp)
       .graphicsLayer { val s = press * pop.value; scaleX = s; scaleY = s }
       .clip(RoundedCornerShape(PhoneV3.tileRadius))
       .background(v.card)
@@ -577,17 +581,17 @@ fun PhoneTile(
         contentDescription = "${item.name}، $priceText، $stockText" +
           if (item.inCart > 0) "، ${StrSale.inCartQty(qty(item.inCart))}" else ""
       }
-      .padding(8.dp),
+      .padding(6.dp),
   ) {
     Column(Modifier.alpha(if (out) SOLD_OUT_ALPHA else 1f)) {
       Row(verticalAlignment = Alignment.Top) {
-        ItemThumb(item)
-        Spacer(Modifier.width(6.dp))
+        ItemThumb(item, size = 24.dp)
+        Spacer(Modifier.width(4.dp))
         Text(
           item.name,
           color = v.ink,
           fontSize = 13.sp,
-          lineHeight = 18.sp,
+          lineHeight = 16.sp,
           fontWeight = FontWeight.SemiBold,
           minLines = 2,
           maxLines = 2,

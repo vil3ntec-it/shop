@@ -143,6 +143,11 @@ fun TillFrame(
     onDispose { if (AppNav.addAction.value === action) AppNav.addAction.value = null }
   }
   val progress = remember { Animatable(if (showing) 1f else 0f) }
+  DisposableEffect(progress) {
+    val readProgress = { progress.value }
+    PhoneCartUi.sheetProgress.value = readProgress
+    onDispose { if (PhoneCartUi.sheetProgress.value === readProgress) PhoneCartUi.sheetProgress.value = { 0f } }
+  }
   suspend fun animate(open: Boolean) {
     val target = if (open) 1f else 0f
     if (motion) progress.animateTo(target, SHEET_SPRING) else progress.snapTo(target)
@@ -154,10 +159,12 @@ fun TillFrame(
   val cartColors = remember { tillCartColors() }
   val barSpace by animateDpAsState(
     targetValue = if (model.visible) TillSpec.BAR_SPACE else 0.dp,
-    animationSpec = if (motion && model.visible && !showing) tween(260) else snap(),
+    animationSpec = if (motion) tween(260) else snap(),
     label = "till-bar-space",
   )
-  BoxWithConstraints(Modifier.fillMaxSize().background(if (model.visible) cartColors.backgroundSubtle else c.bg)) {
+  val lastCart = remember { androidx.compose.runtime.mutableStateOf(model) }
+  if (model.visible) androidx.compose.runtime.SideEffect { lastCart.value = model }
+  BoxWithConstraints(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.lerp(c.bg, cartColors.backgroundSubtle, progress.value))) {
     val bottomGap = TillSpec.BAR_SPACE + navBottom
     val reserved = barSpace + navBottom
     val sheetHeight = (maxHeight - TillSpec.SHEET_TOP_GAP).coerceAtLeast(0.dp)
@@ -209,7 +216,7 @@ fun TillFrame(
     }
 
     Box(Modifier.fillMaxSize().clipToBounds().then(swipe)) {
-      val p = if (model.visible) progress.value else 0f
+      val p = progress.value
       val paneShape = RoundedCornerShape(bottomStart = PhoneV3.sheetRadius, bottomEnd = PhoneV3.sheetRadius)
       Box(
         Modifier.fillMaxSize().padding(bottom = reserved)
@@ -220,15 +227,17 @@ fun TillFrame(
         //  چند ردیف پایینِ فهرست از پشتِ لبهٔ بالاییِ سبد پیدا می‌مانند.
         Box(Modifier.fillMaxSize().graphicsLayer { translationY = p * catalogPeek }) { catalog(8.dp) }
       }
-      CompositionLocalProvider(LocalShopColors provides cartColors) {
-        if (model.visible) TillBar(
-          model, pulse, onOpen, onPay, onScan, navBottom,
+      if (model.visible || barSpace > 0.dp) {
+        TillBar(
+          if (model.visible) model else lastCart.value, pulse,
+          { if (model.visible) onOpen() }, { if (model.visible) onPay() }, onScan, navBottom,
           Modifier.align(Alignment.BottomCenter).graphicsLayer {
             translationY = (TillSpec.BAR_SPACE - barSpace).toPx()
             alpha = (1f - 4f * p).coerceIn(0f, 1f)
           },
         )
-
+      }
+      CompositionLocalProvider(LocalShopColors provides cartColors) {
         if (p > 0.001f && sheetHeight > 0.dp) {
           //  با ضربه روی بخش باقی‌ماندهٔ صفحه، سبد بسته می‌شود.
           Box(
@@ -242,7 +251,10 @@ fun TillFrame(
               .widthIn(max = 640.dp)
               .fillMaxWidth()
               .height(sheetHeight)
-              .graphicsLayer { translationY = (1f - p) * travel }
+              .graphicsLayer {
+                translationY = (1f - p) * travel
+                alpha = (4f * p).coerceIn(0f, 1f)
+              }
               .background(cartColors.backgroundSubtle)
               .testTag(TillSpec.SHEET_TAG)
               .padding(start = 20.dp, end = 20.dp, bottom = 16.dp + navBottom),
