@@ -103,7 +103,7 @@ internal fun GateFrame(
         Column(Modifier.fillMaxWidth().v3Stagger(stagger, "head", 0)) {
           Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) { WelcomeMark() }
           Spacer(Modifier.height(10.dp))
-          Text(title, style = V3Type.largeTitle, color = c.ink)
+          GateHeading(title)
           if (subtitle != null) {
             Spacer(Modifier.height(6.dp))
             Text(subtitle, style = V3Type.body, color = muted)
@@ -183,3 +183,8 @@ internal fun SignupProgress(stage: Int, muted: Color = PhoneV3.colors.inkMuted) 
 /** فاصلهٔ استانداردِ میانِ کادرهای یک کارت */
 @Composable
 internal fun FieldGap() = Spacer(Modifier.height(14.dp))
+
+@Composable
+internal fun GateHeading(title: String) {
+  Text(title, style = V3Type.largeTitle, color = PhoneV3.colors.ink)
+}

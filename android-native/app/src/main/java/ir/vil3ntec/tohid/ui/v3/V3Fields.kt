@@ -1,14 +1,9 @@
 package ir.vil3ntec.tohid.ui.v3
 
+import androidx.compose.runtime.getValue
 import ir.vil3ntec.tohid.core.i18n.StrKit
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -32,7 +27,6 @@ import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -188,26 +182,18 @@ fun V3TextField(
         }
       },
     )
-    AnimatedContent(
-      targetState = error ?: helper,
-      transitionSpec = {
-        (fadeIn(MotionSpec.tweenOf(MotionTokens.SHORT)) + expandVertically(MotionSpec.tweenOf(MotionTokens.SHORT)))
-          .togetherWith(fadeOut(MotionSpec.tweenOf(90)) + shrinkVertically(MotionSpec.tweenOf(MotionTokens.SHORT)))
-      },
-      label = "fieldNote",
-    ) { note ->
-      if (note != null) {
-        Row(Modifier.padding(start = 2.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-          if (error != null && note == error) {
-            Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = PhoneV3Roles.errorText(c), modifier = Modifier.size(15.dp))
-            Spacer(Modifier.width(4.dp))
-          }
-          Text(
-            note,
-            style = v3Text(12, FontWeight.Medium, 17),
-            color = if (error != null && note == error) PhoneV3Roles.errorText(c) else c.inkMuted,
-          )
+    val note = error ?: helper
+    if (note != null) {
+      Row(Modifier.padding(start = 2.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (error != null) {
+          Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = PhoneV3Roles.errorText(c), modifier = Modifier.size(15.dp))
+          Spacer(Modifier.width(4.dp))
         }
+        Text(
+          note,
+          style = v3Text(12, FontWeight.Medium, 17),
+          color = if (error != null) PhoneV3Roles.errorText(c) else c.inkMuted,
+        )
       }
     }
   }

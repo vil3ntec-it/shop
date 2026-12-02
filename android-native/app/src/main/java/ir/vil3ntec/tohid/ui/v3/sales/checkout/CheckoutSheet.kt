@@ -1,12 +1,9 @@
 package ir.vil3ntec.tohid.ui.v3.sales.checkout
 
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import ir.vil3ntec.tohid.ui.v3.V3CurrentPane
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -23,8 +20,6 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -40,8 +35,6 @@ import ir.vil3ntec.tohid.data.SalesEngine
 import ir.vil3ntec.tohid.data.ShopData
 import ir.vil3ntec.tohid.ui.components.pos.PayPanelState
 import ir.vil3ntec.tohid.ui.components.pos.PhoneSaleText
-import ir.vil3ntec.tohid.ui.screens.MotionSpec
-import ir.vil3ntec.tohid.ui.screens.MotionTokens
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
 import ir.vil3ntec.tohid.ui.theme.V3ButtonKind
 import ir.vil3ntec.tohid.ui.theme.V3Status
@@ -146,14 +139,7 @@ fun CheckoutSheet(
     scroll = false,
     detents = false,
   ) { closer ->
-    AnimatedContent(
-      targetState = receipt != null,
-      transitionSpec = {
-        (fadeIn(MotionSpec.tweenOf(MotionTokens.MEDIUM)) + scaleIn(MotionSpec.tweenOf(MotionTokens.MEDIUM), initialScale = 0.96f)) togetherWith
-          fadeOut(MotionSpec.tweenOf(MotionTokens.SHORT)) using SizeTransform(clip = false)
-      },
-      label = "checkoutMorph",
-    ) { done ->
+    V3CurrentPane(receipt != null) { done ->
       if (done) receipt?.invoke(closer) else if (view != null) FormBody(view, pay, actions)
     }
   }

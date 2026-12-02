@@ -1,21 +1,16 @@
 package ir.vil3ntec.tohid.ui.v3.settings
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import ir.vil3ntec.tohid.core.i18n.Str
+import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import ir.vil3ntec.tohid.ui.v3.V3CurrentPane
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
-import ir.vil3ntec.tohid.core.i18n.Str
-import ir.vil3ntec.tohid.ui.screens.MotionSpec
-import ir.vil3ntec.tohid.ui.screens.MotionTokens
 import ir.vil3ntec.tohid.ui.screens.SettingsLayout
 import ir.vil3ntec.tohid.ui.screens.SettingsSearchIndex
 import ir.vil3ntec.tohid.ui.v3.V3TwoPane
@@ -77,7 +72,7 @@ internal fun RouteScope.DeskSettingsScreen(group: String? = null, section: Strin
       }
     },
     detail = {
-      AnimatedContent(cat to pick, transitionSpec = { fadeIn(MotionSpec.tweenOf(MotionTokens.MEDIUM)) togetherWith fadeOut(MotionSpec.tweenOf(MotionTokens.SHORT)) }, label = "deskSettings") { (c, key) ->
+      V3CurrentPane(cat to pick) { (c, key) ->
         when {
           //  «این چه می‌کند؟» بالای صفحهٔ همان بخش (`SettingsPageFrame`)؛ برگشت ⇐ صفحهٔ دسته
           key != null -> CompositionLocalProvider(LocalSettingsKey provides key) { SettingsPages.of(key)?.content?.invoke(this@DeskSettingsScreen, { pick = null }) }
