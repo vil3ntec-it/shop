@@ -74,6 +74,11 @@ const versionOf = (req) => String(req.headers['x-app-version'] || '').slice(0, 3
 router.post('/request-code', edgeLimit, async (req, res, next) => {
   try {
     const app = codes.appOf(req.params.app);
+    if (config.env === 'production') {
+      const mailer = require('../lib/mailer');
+      if (!mailer.readiness(await mailer.current()).ok)
+        return sendFail(res, codes.fail(503, 'EMAIL_SERVICE_DOWN', 'ارسال ایمیل اکنون در دسترس نیست.', 15));
+    }
     const result = await codes.requestCode({
       app,
       email: String(req.body?.email || ''),

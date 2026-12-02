@@ -340,6 +340,8 @@ function isEmail(destination) {
 async function sender(destination) {
   if (!isEmail(destination)) return senders.log;
   const cfg = await require('./mailer').current();
+  if (config.env === 'production' && !require('./mailer').readiness(cfg).ok)
+    throw upstream('ارسال ایمیل اکنون در دسترس نیست.', 'delivery_failed');
   return cfg.provider === 'log' ? senders.log : senders.email;
 }
 

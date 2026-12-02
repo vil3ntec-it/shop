@@ -348,7 +348,7 @@ function buildMessage(cfg, mail) {
     inline.length
       ? `Content-Type: multipart/related; type="multipart/alternative"; boundary="${boundary}"`
       : `Content-Type: multipart/alternative; boundary="${boundary}"`,
-    '',
+    '', '',
   ].join('\r\n');
 
   const alternative = [

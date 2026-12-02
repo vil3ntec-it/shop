@@ -88,6 +88,10 @@ test('۲ج) نامهٔ دارای تصویر multipart/related است و هر ت
   const plain = buildMessage({ from: 'a@b.c' }, { to: 'x@y.z', subject: 's', text: 't', html: '<p>t</p>' });
   assert.match(plain, /Content-Type: multipart\/alternative; boundary="b/);
   assert.ok(!plain.includes('Content-ID'));
+  for (const wire of [msg, plain]) {
+    const boundary = wire.match(/boundary="([^"]+)"/)[1];
+    assert.ok(wire.includes('\r\n\r\n--' + boundary), 'MIME body must start after a blank header line');
+  }
 });
 
 test('۲ب) ⛔ عنوانِ ایمیل همان <title>ِ فایل است و کد ندارد؛ فرستنده نامِ برنامه', () => {
