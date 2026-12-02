@@ -126,6 +126,10 @@ async function reports(s) {
   const rec = await h.get(`/api/shop/orders/reconciliation?from=${WIN.from}&to=${WIN.to}`, { token: s.token });
   assert.equal(rec.status, 200, JSON.stringify(rec.body));
   const { serverTime, ...counts } = sum.body;
+  if (counts.presence) {
+    assert.match(counts.presence.localTime, /^\d{2}:\d{2}$/);
+    delete counts.presence.localTime;
+  }
   const { serverTime: _t, ...recon } = rec.body;
   return { counts, recon };
 }
