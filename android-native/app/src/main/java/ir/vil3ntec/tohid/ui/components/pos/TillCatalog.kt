@@ -103,7 +103,7 @@ internal fun TillCatalog(
   onMinus: (PhoneCatalogItem) -> Unit,
   onMenu: (() -> Unit)?,
   top: Dp,
-  list: androidx.compose.foundation.lazy.LazyListState,
+  list: androidx.compose.foundation.lazy.grid.LazyGridState,
   grid: androidx.compose.foundation.lazy.grid.LazyGridState,
   scanInHeader: Boolean,
 ) {
@@ -164,6 +164,7 @@ internal fun TillListRow(
   onTap: (PhoneCatalogItem) -> Unit,
   onHold: (PhoneCatalogItem) -> Unit,
   onMinus: (PhoneCatalogItem) -> Unit,
+  stackQuantity: Boolean = false,
 ) {
   val v = PhoneV3.colors
   val haptic = LocalHapticFeedback.current
@@ -179,7 +180,20 @@ internal fun TillListRow(
   val priceText = PhoneSaleText.amount(item.price)
   val stockText = PhoneSaleText.stock(item)
   val danger = PhoneV3Roles.errorText(v)
-  Row(
+  val stepper: @Composable () -> Unit = {
+    TillQtyStepper(
+      qty = qty(item.inCart),
+      minusIcon = Icons.Outlined.Remove,
+      minusLabel = StrSale.oneLess(item.name),
+      minusTint = v.ink,
+      plusLabel = if (item.weighed) StrSale.weigh else StrSale.oneMore(item.name),
+      qtyLabel = StrSale.typeQty,
+      onMinus = { onMinus(item) },
+      onPlus = { onTap(item) },
+      onQty = { onHold(item) },
+    )
+  }
+  Column(
     Modifier
       .fillMaxWidth()
       .heightIn(min = 64.dp)
@@ -210,36 +224,31 @@ internal fun TillListRow(
         },
       )
       .padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
-    verticalAlignment = Alignment.CenterVertically,
   ) {
-    Box(Modifier.alpha(dim).graphicsLayer { scaleX = pop.value; scaleY = pop.value }) { TillThumb(item) }
-    Spacer(Modifier.width(12.dp))
-    Column(Modifier.weight(1f).alpha(dim)) {
-      Text(item.name, style = V3Type.rowTitle, color = v.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      Text(
-        buildAnnotatedString {
-          withStyle(SpanStyle(color = v.ink, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")) { append(priceText) }
-          withStyle(SpanStyle(color = v.inkMuted)) { append("  ·  ") }
-          withStyle(SpanStyle(color = if (out) danger else v.inkMuted)) { append(stockText) }
-        },
-        style = V3Type.rowHelp,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+      Box(Modifier.alpha(dim).graphicsLayer { scaleX = pop.value; scaleY = pop.value }) { TillThumb(item) }
+      Spacer(Modifier.width(12.dp))
+      Column(Modifier.weight(1f).alpha(dim)) {
+        Text(item.name, style = V3Type.rowTitle, color = v.ink, overflow = TextOverflow.Clip)
+        Text(
+          buildAnnotatedString {
+            withStyle(SpanStyle(color = v.ink, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")) { append(priceText) }
+            withStyle(SpanStyle(color = v.inkMuted)) { append("  ·  ") }
+            withStyle(SpanStyle(color = if (out) danger else v.inkMuted)) { append(stockText) }
+          },
+          style = V3Type.rowHelp,
+          maxLines = 3,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+      if (item.inCart > 0 && !stackQuantity) {
+        Spacer(Modifier.width(8.dp))
+        stepper()
+      }
     }
-    if (item.inCart > 0) {
-      Spacer(Modifier.width(8.dp))
-      TillQtyStepper(
-        qty = qty(item.inCart),
-        minusIcon = Icons.Outlined.Remove,
-        minusLabel = StrSale.oneLess(item.name),
-        minusTint = v.ink,
-        plusLabel = if (item.weighed) StrSale.weigh else StrSale.oneMore(item.name),
-        qtyLabel = StrSale.typeQty,
-        onMinus = { onMinus(item) },
-        onPlus = { onTap(item) },
-        onQty = { onHold(item) },
-      )
+    if (item.inCart > 0 && stackQuantity) {
+      Spacer(Modifier.height(4.dp))
+      stepper()
     }
   }
 }
