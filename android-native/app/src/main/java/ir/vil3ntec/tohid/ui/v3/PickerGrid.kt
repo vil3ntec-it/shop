@@ -21,24 +21,27 @@ import ir.vil3ntec.tohid.ui.theme.PhoneV3
 @Composable
 internal fun PickerGrid(content: LazyGridScope.() -> Unit) {
   val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-  LazyVerticalGrid(
-    columns = GridCells.Adaptive(80.dp * fontScale),
-    modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp),
-    horizontalArrangement = Arrangement.spacedBy(6.dp),
-    verticalArrangement = Arrangement.spacedBy(6.dp),
-    content = content,
-  )
+  BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val cellWidth = if (maxWidth >= 460.dp) 66.dp else 78.dp
+    LazyVerticalGrid(
+      columns = GridCells.Adaptive(cellWidth * fontScale),
+      modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp),
+      horizontalArrangement = Arrangement.spacedBy(4.dp),
+      verticalArrangement = Arrangement.spacedBy(4.dp),
+      content = content,
+    )
+  }
 }
 
 @Composable
 internal fun PickerTile(name: String, selected: Boolean, detail: String? = null, onPick: () -> Unit) {
   val c = PhoneV3.colors
-  val shape = RoundedCornerShape(14.dp)
+  val shape = RoundedCornerShape(10.dp)
   Column(
-    Modifier.fillMaxWidth().aspectRatio(1f).clip(shape)
+    Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape)
       .background(if (selected) androidx.compose.ui.graphics.lerp(c.card, c.accentDeep, 0.12f) else c.card)
       .border(1.dp, if (selected) c.accentDeep else c.hairline, shape)
-      .selectable(selected, role = Role.Button, onClick = onPick).padding(6.dp),
+      .selectable(selected, role = Role.Button, onClick = onPick).padding(horizontal = 4.dp, vertical = 3.dp),
     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
   ) {
     Text(name, style = V3Type.callout, color = c.ink, textAlign = TextAlign.Center,
