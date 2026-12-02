@@ -203,38 +203,14 @@ class ReleaseFeedTest {
 
   // ── پیش‌نمایش ─────────────────────────────────────────────────────
 
-  private fun preview(tag: String = "tohid-native-preview", label: String = "3.2.17-preview", sums: Boolean = true) =
-    """{"tag_name":"$tag","draft":false,"body":"پیش","assets":[""" +
-      """{"name":"tohid-preview.apk.preview","label":"$label","size":5000000,"browser_download_url":"https://dl.example/tohid-preview.apk.preview"},""" +
-      """{"name":"tohid-preview.zip","size":4900000,"browser_download_url":"https://dl.example/tohid-preview.zip"}""" +
-      (if (sums) "," + asset("SHA256SUMS.txt") else "") + "]}"
-
-  @Test
-  fun `پیش‌نمایش فقط از برچسبِ خودش و با نسخهٔ برچسبِ دارایی`() {
-    val p = ReleaseFeed.previewPick(preview())!!
-    assertEquals("3.2.17-preview", p.version)
-    val apk = p.assets.first { it.name == ReleaseFeed.PREVIEW_ASSET }
-    assertEquals("tohid-preview.apk.preview", apk.name)
-    assertEquals("https://dl.example/tohid-preview.apk.preview", apk.url)
-    assertEquals(5000000L, apk.size)
-    assertTrue(p.hasSums)
-    assertNull(ReleaseFeed.previewPick(preview(tag = "tohid-native")))
-    assertNull(ReleaseFeed.previewPick(preview(tag = "tohid-native-beta")))
-    assertNull(ReleaseFeed.previewPick(preview(label = "")))
-    assertNull(ReleaseFeed.previewPick(preview(sums = false)))
-    //  پایدار هرگز پیش‌نمایش را برنمی‌دارد: نصبی‌اش به `.apk` ختم نمی‌شود
-    assertNull(ReleaseFeed.githubPick(preview(tag = "tohid-native"), "tohid-native"))
+  @Test fun previewFeedRequiresExplicitPreviewTagAndVersion() {
+    val tag = ReleaseFeed.PREVIEW_TAG
+    val payload = """{"tag":"$tag","version":"3.2.10205-preview","assets":[]}"""
+    assertEquals("3.2.10205-preview", ReleaseFeed.parseLatest(payload, tag)?.version)
+    assertNull(ReleaseFeed.parseLatest(payload.replace(tag, "tohid-native"), tag))
+    assertNull(ReleaseFeed.parseLatest(payload.replace("10205-preview", "10205"), tag))
+    assertNull(ReleaseFeed.parseLatest(payload, "tohid-native"))
   }
-
-  @Test
-  fun `شمارهٔ ساختِ پیش‌نمایش عددی سنجیده می‌شود`() {
-    assertEquals(17, ReleaseFeed.previewBuild("3.2.17-preview"))
-    assertTrue(ReleaseFeed.previewBuild("3.3.10-preview") > ReleaseFeed.previewBuild("3.2.9-preview"))
-    assertEquals(-1, ReleaseFeed.previewBuild("3.2.17"))
-    assertEquals(-1, ReleaseFeed.previewBuild(""))
-  }
-
-  // ── شناسهٔ نصب (`AppMove`، ۱۴۰۵/۰۸/۲۴) ───────────────────────────────
 
   @Test
   fun `سرور شناسهٔ نصبِ انتشار را می‌گوید؛ سرورِ قدیمی یا شناسهٔ ناجور یعنی نامعلوم`() {
@@ -269,12 +245,5 @@ class ReleaseFeedTest {
     assertEquals("", ReleaseFeed.githubPick(release("tohid-native", "Tohid-Native-3.2.50.apk"), "tohid-native")!!.appIdUrl)
   }
 
-  @Test
-  fun `پیش‌نمایش app-id txt را کنارِ نصبی و فهرست دارد`() {
-    val withId = preview().removeSuffix("]}") + "," + asset("app-id.txt") + "]}"
-    val p = ReleaseFeed.previewPick(withId)!!
-    assertEquals("https://dl.example/app-id.txt", p.assets.first { it.name == AppMove.FILE }.url)
-    assertEquals(3, p.assets.size)
-    assertEquals(2, ReleaseFeed.previewPick(preview())!!.assets.size)
-  }
+
 }

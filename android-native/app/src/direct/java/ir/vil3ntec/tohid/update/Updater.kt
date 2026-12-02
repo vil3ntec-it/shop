@@ -100,10 +100,11 @@ object Updater {
     withContext(Dispatchers.IO) {
       runCatching {
         val installed = ReleaseVersion.androidFeedVersion(currentVersion)
-        //  پیش‌نمایش: فقط برچسبِ `tohid-native-preview` روی GitHub — نه سرور، نه پایدار
         if (ir.vil3ntec.tohid.BuildConfig.PREVIEW) {
-          return@runCatching fromPreview()
-            ?.takeIf { isNewer(it.version, installed) }?.withPublicVersion()
+          val origin = ir.vil3ntec.tohid.core.config.AppConfig.buildTimeBaseUrl
+          val preview = fromServer(origin, "", "", ReleaseFeed.PREVIEW_TAG)
+            ?: throw IllegalStateException(StrUpdate.noRelease)
+          return@runCatching preview.takeIf { isNewer(it.version, installed) }?.withPublicVersion()
         }
         //  راهِ اصلی: سرورِ خودمان (`/api/releases`) — برنامه به github.com وصل
         //  نمی‌شود و نامِ مخزن لازم نیست. GitHub فقط وقتی پرسیده می‌شود که
@@ -137,9 +138,13 @@ object Updater {
    *  `tohid-native-beta`)؛ نصبیِ آزمایشی `….apk.beta` است. سرورِ قدیمی `tag`
    *  نمی‌دهد ⇒ همان `tohid-native`، مثلِ پیش. خواندنِ پاسخ: `ReleaseFeed`.
    */
-  private fun fromServer(server: String, shop: String, device: String): Release? {
-    val latest = ReleaseFeed.parseLatest(get(ReleaseFeed.latestUrl(server, TAG, shop, device, ownId)), TAG) ?: return null
-    val chosen = ReleaseFeed.androidInstaller(latest.assets) ?: return null
+  private fun fromServer(server: String, shop: String, device: String, tag: String = TAG): Release? {
+    val latest = ReleaseFeed.parseLatest(get(ReleaseFeed.latestUrl(server, tag, shop, device, ownId)), tag) ?: return null
+    val chosen = if (tag == ReleaseFeed.PREVIEW_TAG) {
+      if (!latest.hasSums) return null
+      latest.assets.singleOrNull { it.name == ReleaseFeed.PREVIEW_ASSET }
+    } else ReleaseFeed.androidInstaller(latest.assets)
+    if (chosen == null) return null
     return Release(
       version = latest.version,
       notes = latest.notes,
@@ -172,26 +177,6 @@ object Updater {
       size = pick.apk.size,
       sumsUrl = pick.sumsUrl,
       movedTo = movedVia(pick.appIdUrl),
-    )
-  }
-
-  /**
-   *  نسخهٔ پیش‌نمایش (`BuildConfig.PREVIEW`): نامِ نصبی ثابت، نسخه از `label`ِ آن
-   *  (`ReleaseFeed.previewPick`). دانلود همان `ResumableDownload` و سنجش همان
-   *  `verify` با `SHA256SUMS.txt` (و امضایش، اگر کلید سنجاق شده باشد).
-   */
-  private fun fromPreview(): Release? {
-    val p = ReleaseFeed.previewPick(
-      get("https://api.github.com/repos/vil3ntec-it/shop/releases/tags/${ReleaseFeed.PREVIEW_TAG}")
-    ) ?: return null
-    val apk = p.assets.first { it.name == ReleaseFeed.PREVIEW_ASSET }
-    return Release(
-      version = p.version,
-      notes = p.notes,
-      apkUrl = apk.url,
-      size = apk.size,
-      sumsUrl = p.assets.first { it.name == ReleaseFeed.SUMS }.url,
-      movedTo = movedVia(p.assets.firstOrNull { it.name == AppMove.FILE }?.url.orEmpty()),
     )
   }
 

@@ -5,7 +5,7 @@ name: توحید بومی — پیش‌نمایش
 #
 #  بستهٔ جدا (`com.vill3n.dailyshop.preview` از ۱۴۰۵/۰۸/۲۴، buildTypeِ `preview`) کنارِ برنامهٔ
 #  اصلی نصب می‌شود و به داده‌اش دست نمی‌زند. برنامهٔ پیش‌نمایش فقط از
-#  `releases/tags/tohid-native-preview` به‌روز می‌شود (`Updater.fromPreview`).
+#  `/api/releases/tohid-native-preview/latest` به‌روز می‌شود (`Updater.fromServer`).
 #
 #  ⛔ این ورک‌فلو به `tohid-native` و `tohid-native-beta` دست نمی‌زند و روی
 #  انتشارش هیچ `.apk`ی نمی‌گذارد: نسخه‌های قدیمیِ نصب‌شده اولین `.apk` را از
@@ -177,7 +177,7 @@ jobs:
 
           فقط برای دیدن، نه کارِ روزانه. کنارِ «Daily Shop» با نامِ «Daily Shop · پیش‌نمایش» نصب می‌شود و به داده‌اش دست نمی‌زند.
 
-          **نصبِ اول:** [tohid-preview.zip](https://github.com/$REPO/releases/download/$TAG/tohid-preview.zip) را بگیرید، باز کنید و \`tohid-preview.apk\` را نصب کنید. بعد از آن، خودِ برنامه از همین‌جا به‌روز می‌شود.
+          **نصبِ اول:** [tohid-preview.zip](https://api.vill3n.top/api/releases/$TAG/file/tohid-preview.zip) را بگیرید، باز کنید و \`tohid-preview.apk\` را نصب کنید. بعد از آن، خودِ برنامه از همین‌جا به‌روز می‌شود.
 
           ---
           <sub>نسخهٔ \`$VERSION\` — شاخهٔ \`$BRANCH\` — \`$SHA\`</sub>
@@ -227,4 +227,4 @@ jobs:
             echo "::error::انتشارِ پیش‌نمایش نباید فایلِ .apk داشته باشد"; exit 1
           fi
           echo "منتشر شد: $VERSION"
-          echo "دانلود: https://github.com/$REPO/releases/download/$TAG/tohid-preview.zip" >> "$GITHUB_STEP_SUMMARY"
+          echo "دانلود: https://api.vill3n.top/api/releases/$TAG/file/tohid-preview.zip" >> "$GITHUB_STEP_SUMMARY"

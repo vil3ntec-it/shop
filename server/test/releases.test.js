@@ -19,6 +19,18 @@ const APK = Buffer.from('fake-apk-bytes-0123456789');
 
 test.before(async () => {
   fake = http.createServer((req, res) => {
+    if (req.url === '/repos/o/r/releases/tags/tohid-native-preview') {
+      if (req.headers.authorization !== 'Bearer secret-token') { res.statusCode = 404; return res.end(); }
+      return res.end(JSON.stringify({
+        tag_name: 'tohid-native-preview', prerelease: true,
+        assets: [
+          { id: 31, name: 'tohid-preview.apk.preview', label: '3.2.10205-preview', size: APK.length },
+          { id: 32, name: 'SHA256SUMS.txt', size: 0 },
+          { id: 33, name: 'internal.log', size: 10 },
+        ],
+      }));
+    }
+    if (req.url === '/repos/o/r/releases/assets/31' && req.headers.authorization === 'Bearer secret-token') return res.end(APK);
     if (req.url === '/repos/o/r/releases/tags/tohid-native') {
       hits.release++; hits.auth = req.headers.authorization || '';
       res.setHeader('Content-Type', 'application/json');
@@ -157,4 +169,18 @@ test('§۳۸.۹: حداقل نسخهٔ دکان در خوراکِ انتشار؛
   r = await h.api('GET', '/api/releases/tohid-native/latest');
   assert.equal(r.body.minVersion, '');
   await plans.setConfig('min_app_version_shop', '');
+});
+
+test('preview is served through the server with private upstream credentials', async () => {
+  const base = '/api/releases/tohid-native-preview';
+  const r = await h.api('GET', base + '/latest?staged=1');
+  assert.equal(r.status, 200);
+  assert.equal(r.body.tag, 'tohid-native-preview');
+  assert.equal(r.body.channel, 'preview');
+  assert.equal(r.body.version, '3.2.10205-preview');
+  assert.deepEqual(r.body.assets.map(a => a.name), ['tohid-preview.apk.preview', 'SHA256SUMS.txt']);
+  const f = await h.download(base + '/file/tohid-preview.apk.preview');
+  assert.equal(f.status, 200);
+  assert.deepEqual(Buffer.from(f.buffer), APK);
+  assert.equal((await h.api('GET', base + '/file/internal.log')).status, 404);
 });

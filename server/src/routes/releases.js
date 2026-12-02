@@ -55,7 +55,10 @@ const router = express.Router();
 
 const STABLE = ['tohid-native', 'tohid-desktop'];
 const BETA = (tag) => `${tag}-beta`;
-const TAGS = new Set([...STABLE, ...STABLE.map(BETA)]);
+const PREVIEW = 'tohid-native-preview';
+const PREVIEW_APK = 'tohid-preview.apk.preview';
+const PREVIEW_FILES = new Set([PREVIEW_APK, 'tohid-preview.zip', 'SHA256SUMS.txt', 'SHA256SUMS.txt.sig', 'app-id.txt']);
+const TAGS = new Set([...STABLE, ...STABLE.map(BETA), PREVIEW]);
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/;
 /** نامِ بستهٔ اندروید — همان قاعدهٔ `AppMove.valid` ِ برنامه */
@@ -86,11 +89,13 @@ async function release(tag) {
     const res = await fetch(url, { headers: headers(), signal: AbortSignal.timeout(15000) });
     if (!res.ok) throw new Error(`github ${res.status}`);
     const r = await res.json();
+    if (r.draft || (r.tag_name && r.tag_name !== tag)) throw new Error('unpublished release');
+    const assets = (r.assets || []).filter(a => tag !== PREVIEW || PREVIEW_FILES.has(a.name));
     const data = {
       tag,
       notes: String(r.body || ''),
       publishedAt: r.published_at || null,
-      assets: (r.assets || []).map(a => ({ id: a.id, name: a.name, size: a.size, updatedAt: a.updated_at })),
+      assets: assets.map(a => ({ id: a.id, name: a.name, size: a.size, updatedAt: a.updated_at, label: a.label })),
     };
     cache.set(tag, { at: Date.now(), data });
     return data;
@@ -103,6 +108,13 @@ async function release(tag) {
 
 /** نسخه: اول `version.txt`ِ انتشار، وگرنه شماره‌ای که در نامِ نصبی هست */
 async function versionOf(data) {
+  if (data.tag === PREVIEW) {
+    const label = data.assets.find(a => a.name === PREVIEW_APK)?.label || '';
+    if (!/^\d+(?:\.\d+)+-preview$/.test(label) || !data.assets.some(a => a.name === 'SHA256SUMS.txt')) {
+      throw new Error('incomplete preview release');
+    }
+    return label;
+  }
   const v = data.assets.find(a => a.name === 'version.txt');
   if (v) {
     const file = await cached(data.tag, v);
@@ -229,7 +241,7 @@ router.get('/:tag/latest', async (req, res, next) => {
     let use = tag;
     let data = await release(tag);
     let version = await versionOf(data);
-    let channel = tag.endsWith('-beta') ? 'beta' : 'stable';
+    let channel = tag === PREVIEW ? 'preview' : tag.endsWith('-beta') ? 'beta' : 'stable';
     //  OPS-01: دستگاهِ درونِ مرحله (و برنامه‌ای که برچسبِ نسخه‌دار را می‌شناسد) نسخهٔ مرحله
     //  را از برچسبِ ثابتش می‌گیرد، اگر از برچسبِ روان بالاتر است. انتشارِ نسخه‌دار نبود یا
     //  خراب بود ⇒ همان برچسبِ روان، بی خطا.
