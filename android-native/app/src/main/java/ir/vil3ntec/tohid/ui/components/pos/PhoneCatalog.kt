@@ -260,7 +260,8 @@ internal fun CatalogItems(
     val available = maxWidth - pad.calculateLeftPadding(LayoutDirection.Ltr) - pad.calculateRightPadding(LayoutDirection.Ltr)
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     val columns = if (listMode) {
-      if (available >= (384.dp * fontScale) + 8.dp) 2 else 1
+      val minCell = if (till) 144.dp else 192.dp
+      if (available >= minCell * (2f * fontScale) + 8.dp) 2 else 1
     } else {
       val compactColumns = ((available + 8.dp) / (82.dp * fontScale + 8.dp)).toInt().coerceIn(1, 4)
       maxOf(compactColumns, kotlin.math.ceil(available / (148.dp * fontScale)).toInt())
@@ -272,7 +273,7 @@ internal fun CatalogItems(
       modifier = Modifier.fillMaxSize(),
       contentPadding = pad,
       horizontalArrangement = Arrangement.spacedBy(8.dp),
-      verticalArrangement = Arrangement.spacedBy(if (listMode && !paired) 0.dp else 8.dp),
+      verticalArrangement = Arrangement.spacedBy(if (listMode && !paired && !till) 0.dp else 8.dp),
     ) {
       if (scanning) item(key = "scan", span = { GridItemSpan(maxLineSpan) }) { scanPanel() }
       if (items.isEmpty()) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) { EmptyText(emptyText) }
@@ -281,7 +282,7 @@ internal fun CatalogItems(
         val last = paired || i == items.lastIndex
         when {
           !listMode -> PhoneTile(item, onTap, onHold, onMinus)
-          till -> TillListRow(item, first, last, onTap, onHold, onMinus, stackQuantity = paired || available < 344.dp * fontScale)
+          till -> TillListRow(item, onTap, onHold, onMinus)
           else -> PhoneListRow(item, first, last, onTap, onHold, onMinus)
         }
       }
@@ -408,7 +409,7 @@ private fun Chip(text: String, selected: Boolean, onClick: () -> Unit, onHold: (
     Modifier
       //  جای لمسِ ۴۸dp (کارِ یک‌دستی)؛ نمای ۳۲dp همان
       .minimumInteractiveComponentSize()
-      .height(32.dp)
+      .heightIn(min = 32.dp)
       .clip(RoundedCornerShape(percent = 50))
       //  انتخاب ⇐ رنگِ برند (نشانِ روشنِ فعال)؛ بقیه کارت با مرز
       .background(if (selected) v.accent else v.card)
@@ -425,7 +426,10 @@ private fun Chip(text: String, selected: Boolean, onClick: () -> Unit, onHold: (
     Text(
       text,
       color = if (selected) v.onAccent else v.ink,
-      fontSize = 13.sp,
+      fontSize = 12.sp,
+      lineHeight = 16.sp,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.widthIn(max = 152.dp),
       fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
       maxLines = 1,
     )
@@ -451,7 +455,7 @@ internal fun BestsellerRow(items: List<PhoneCatalogItem>, onTap: (PhoneCatalogIt
       Row(
         Modifier
           .minimumInteractiveComponentSize()
-          .height(32.dp)
+          .heightIn(min = 32.dp)
           .graphicsLayer { scaleX = pop.value; scaleY = pop.value }
           .alpha(if (b.soldOut) SOLD_OUT_ALPHA else 1f)
           .clip(RoundedCornerShape(percent = 50))
@@ -586,16 +590,22 @@ fun PhoneTile(
       Text(
         item.name,
         color = v.ink,
-        fontSize = 13.sp,
-        lineHeight = 17.sp,
+        fontSize = 12.sp,
+        lineHeight = 15.sp,
         fontWeight = FontWeight.SemiBold,
+        minLines = 2,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier.fillMaxWidth(),
       )
       Spacer(Modifier.height(4.dp))
       Text(
         priceText,
         color = v.ink,
-        fontSize = PhoneSaleText.priceSp(priceText).sp,
+        fontSize = 12.sp,
+        lineHeight = 15.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         fontWeight = FontWeight.Bold,
       )
     }
