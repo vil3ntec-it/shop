@@ -116,8 +116,9 @@ class CoreFlowsE2EIosTest {
         e.shot("01a-mode")
         e.tap(Find.button(StrKit.modeShop), StrKit.modeShop)
         e.tap(Find.button(StrKit.continueLabel) and isEnabled(), StrKit.continueLabel)
+        e.tap(Find.button(StrAuth.continueEmail) and isEnabled(), StrAuth.continueEmail)
         e.waitFor(Find.field(StrAuth.email), StrAuth.email)
-        e.waitFor(Find.button(StrAuth.signInToAccount), StrAuth.signInToAccount)
+        e.waitFor(Find.button(Str.signIn), Str.signIn)
         e.shot("01b-login")
       }
 
@@ -125,7 +126,7 @@ class CoreFlowsE2EIosTest {
         e.type(StrAuth.email, env.email)
         e.type(StrAuth.password, env.password)
         e.shot("02a-login-filled")
-        e.tap(Find.button(StrAuth.signInToAccount) and isEnabled(), StrAuth.signInToAccount)
+        e.tap(Find.button(Str.signIn) and isEnabled(), Str.signIn)
         //  پس از ورود: «رمزِ برنامه» یک بار پیشنهاد می‌شود (`LockSetupGate`) ⇐ «فعلاً نه»؛ سپس خانه با نوارِ پایین
         //  (`shown(home)` تنها کافی نیست: در جابه‌جاییِ AnimatedContent خانه و دروازه هر دو در درخت‌اند)
         val home = Find.tab(NavCatalog.HOME)
