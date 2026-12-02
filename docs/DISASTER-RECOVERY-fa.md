@@ -109,4 +109,4 @@ node scripts/move-db.js compare --a pglite:<پوشهٔ pg> --b postgres://…/sh
 | رمزِ یک مدیر | پنل ⇐ مدیران ⇐ غیرفعال (نشست‌هایش همان دم بسته می‌شود). اگر مدیرِ ارشد است، رمز را با `ADMIN_BOOTSTRAP_PASSWORD` عوض کنید. |
 | `JWT_SECRET` | عوضش کنید و سرور را از نو بالا بیاورید. همه باید دوباره وارد شوند. |
 | کلیدِ امضای اندروید (`tohid-release.jks`) | ⛔ کلیدِ تازه بسازید، `TOHID_KEYSTORE_B64`، `TOHID_KEYSTORE_PASSWORD`، `TOHID_KEY_ALIAS` و `TOHID_KEY_PASSWORD` را در GitHub عوض کنید، و کلیدِ قدیمی را از تاریخچهٔ مخزن پاک کنید (کارِ صاحب مخزن). |
-| کلیدِ امضای به‌روزرسانی (`TOHID_UPDATE_SIGNING_KEY`) | کلیدِ تازه بسازید و کلیدِ عمومی را در `TOHID_UPDATE_PUBLIC_KEY` بگذارید. نسخهٔ بعدیِ برنامه کلیدِ تازه را سنجاق می‌کند. |
+| کلیدِ امضای به‌روزرسانی (`SHOP_UPDATE_SIGNING_KEY`) | کلیدِ تازه بسازید و کلیدِ عمومی را در `TOHID_UPDATE_PUBLIC_KEY` بگذارید. نسخهٔ بعدیِ برنامه کلیدِ تازه را سنجاق می‌کند. |
