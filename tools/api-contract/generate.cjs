@@ -113,8 +113,10 @@ const rel = (file) => path.relative(ROOT, file).split(path.sep).join('/');
 /** نخستین frame ِ درونِ server/ (بیرون از node_modules) — جای واقعیِ ثبت. */
 function callSite() {
   for (const l of new Error().stack.split('\n').slice(2)) {
-    const m = /\(?([^()\s]+):(\d+):(\d+)\)?$/.exec(l.trim());
-    if (!m || !m[1].startsWith(SERVER + path.sep) || m[1].includes(`${path.sep}node_modules${path.sep}`)) continue;
+    const start = l.indexOf(SERVER + path.sep);
+    if (start < 0) continue;
+    const m = /^(.+):(\d+):(\d+)\)?$/.exec(l.slice(start).trimEnd());
+    if (!m || m[1].includes(`${path.sep}node_modules${path.sep}`)) continue;
     return { file: m[1], line: Number(m[2]), col: Number(m[3]) };
   }
   return null;
