@@ -77,7 +77,7 @@ internal fun WelcomeChoices(ui: AuthUi, env: AuthEnv, act: AuthActions, onBack: 
       Column(horizontalAlignment = Alignment.CenterHorizontally) {
         WelcomeMark(size = 96.dp)
         Spacer(Modifier.height(12.dp))
-        Text(StrAuth.welcome, style = V3Type.largeTitle, color = PhoneV3.colors.ink)
+        GateHeading(StrAuth.welcome)
       }
       Column(
         Modifier.fillMaxWidth().padding(top = 32.dp),
