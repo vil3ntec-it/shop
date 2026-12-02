@@ -1,10 +1,11 @@
 package ir.vil3ntec.tohid.data
 
+import ir.vil3ntec.tohid.core.i18n.StrGoods
 import ir.vil3ntec.tohid.core.promo.PromoCore
 import kotlin.math.roundToLong
 
 /**
- *  تخفیف‌های خودکار در صندوق (PRM-01..09، 12، 17، 18) — پلِ `PromoCore` و سبدِ
+ *  تخفیف‌های خودکار در صندوق (PRM-01..10، 12، 17، 18) — پلِ `PromoCore` و سبدِ
  *  `SalesEngine`.
  *
  *  ⛔ پیش‌فرض خاموش: کلیدِ دکان خاموش، بی قاعدهٔ فعال یا سبدِ خالی ⇒ `null`، و
@@ -47,6 +48,24 @@ object PromoEngine {
      *  بایت‌به‌بایت همان پیشین.
      */
     val stamp: Boolean = false,
+    /** POS-19 — پرچمِ `shop.promo_tier_price` ِ سرور: فرمِ قاعده گزینهٔ «پلهٔ قیمتِ ثابت» را نشان می‌دهد */
+    val tierPrice: Boolean = false,
+    /**
+     *  PRM-02 — پرچمِ `shop.promo_uses` ِ سرور (`redeem` در پاسخ، پیش‌فرض خاموش): کدِ سقف‌دار پیش از ثبتِ
+     *  فاکتور از سرور گرفته می‌شود (`PromoLive.redeemGate`) و ویرایشگر «سقفِ مصرف» را نشان می‌دهد.
+     *  خاموش ⇒ همان رفتارِ پیشین.
+     */
+    val redeem: Boolean = false,
+    /**
+     *  PRM-10 — پرچمِ `shop.promo_expiry` ِ سرور (`expiry` در پاسخ، پیش‌فرض خاموش): فرمِ قاعده نوعِ
+     *  «تخفیفِ نزدیکِ انقضا» را نشان می‌دهد. خاموش ⇒ همان فرمِ پیشین.
+     */
+    val expiry: Boolean = false,
+    /**
+     *  PRM-11 — پرچمِ تخفیفِ ویترینِ سرور `shop.storefront.promos` (`online` در پاسخ، پیش‌فرض خاموش): فرمِ قاعده
+     *  «کجا اعمال شود» (صندوق / ویترین / هر دو) را نشان می‌دهد. خاموش ⇒ همان فرمِ پیشین و کانالِ قاعده دست نمی‌خورد.
+     */
+    val online: Boolean = false,
   ) {
     val active: Boolean get() = enabled && rules.any { it.active }
     val hasCodes: Boolean get() = rules.any { it.active && it.code.isNotBlank() }
@@ -74,6 +93,8 @@ object PromoEngine {
     val tags: Map<String, LineTag> = emptyMap(),
     /** همان `Snapshot.stamp` هنگامِ سنجش */
     val stamp: Boolean = false,
+    /** PRM-11 — مشتریِ سبدی که تخفیف با او سنجیده شد؛ `PromoLive.redeemGate` همان را به `POST /redeem` می‌دهد */
+    val debtorId: String? = null,
   )
 
   /** سقفِ `Sale.coupons` — کدِ هسته ۳ تا ۳۲ نویسه است */
@@ -123,18 +144,41 @@ object PromoEngine {
     }
   }
 
-  /** ردیف‌های سبد ⇒ ورودیِ هسته. مبلغِ هر ردیف همان `SalesEngine.lineTotal`ِ امروز است. */
-  fun lines(d: ShopData, cart: List<SalesEngine.CartLine>): List<PromoCore.Line> = cart.map { line ->
+  /**
+   *  ردیف‌های سبد ⇒ ورودیِ هسته. مبلغِ هر ردیف همان `SalesEngine.lineTotal`ِ امروز است.
+   *
+   *  @param today PRM-10 — تاریخِ محلیِ دکان؛ داده شود ⇒ هر ردیفِ کالایی ماندهٔ محموله‌های انقضادارِ
+   *    همان کالا را به FEFO می‌گیرد (`ExpiryEngine.lots`، به هزارم). `null` ⇒ بی محموله، همان پیشین.
+   */
+  fun lines(d: ShopData, cart: List<SalesEngine.CartLine>, today: String? = null): List<PromoCore.Line> {
+    val lots = today?.let { t -> lotsOf(d, t) }.orEmpty()
+    return cart.map { line -> line(d, line, lots) }
+  }
+
+  /** S125: محموله‌های همان دفتر و همان روز یک بار (هر اسکن سبد را عوض می‌کند، نه دفتر را) — کلید: همان شیءِ `d` */
+  private class LotsMemo(val d: ShopData, val today: String, val lots: Map<String, List<PromoCore.Lot>>)
+  @Volatile private var lotsMemo: LotsMemo? = null
+
+  private fun lotsOf(d: ShopData, today: String): Map<String, List<PromoCore.Lot>> {
+    lotsMemo?.let { if (it.d === d && it.today == today) return it.lots }
+    //  تاریخِ خرابِ یک محموله فروش را نمی‌خواباند — فقط بی تخفیفِ انقضا
+    val lots = runCatching { ExpiryEngine.lots(d, today) }.getOrDefault(emptyList())
+      .groupBy({ it.product.id }) { PromoCore.Lot(it.daysLeft, (it.remaining * 1000).roundToLong()) }
+    lotsMemo = LotsMemo(d, today, lots)
+    return lots
+  }
+
+  private fun line(d: ShopData, line: SalesEngine.CartLine, lots: Map<String, List<PromoCore.Lot>>): PromoCore.Line {
     val qtyMilli = (line.quantity * 1000).roundToLong()
-    val p = if (line.free) null else d.products.find { it.id == line.productId }
-    if (p == null) {
+    val p = if (line.free) null else ShopStore.product(d, line.productId)
+    return if (p == null) {
       val price = line.unitPrice ?: 0.0
       PromoCore.Line(
         key = line.productId, productId = "", qtyMilli = qtyMilli, unitMinor = (price * 100).roundToLong(),
         amountMinor = (SalesEngine.lineTotal(price, line.quantity) * 100).roundToLong(),
       )
     } else {
-      val price = line.unitPrice ?: p.salePrice
+      val price = line.unitPrice ?: ProductPlansMap.price(p) // PRD-13
       PromoCore.Line(
         key = line.productId,
         productId = p.id,
@@ -144,9 +188,25 @@ object PromoEngine {
         costMinor = (p.purchasePrice * 100).roundToLong().coerceAtLeast(0),
         category = p.category,
         supplierId = p.supplierId,
+        //  PRM-08: برندِ کالا (PRD-06) برای قاعده‌های شامل/مستثنای برند؛ بی برند ⇒ "" (همان پیشین)
+        brand = p.brand?.trim().orEmpty(),
         noPromo = line.unitPrice != null,
+        lots = lots[p.id].orEmpty(),
       )
     }
+  }
+
+  /**
+   *  PRM-11 — گروهِ مشتریِ همین فاکتور برای قاعده‌های «فقط این گروه‌ها» (`PromoCore.Rule.groups`). گروه همان
+   *  `Debtor.group` (CRM-08) است و هسته آن را **دقیقاً** با نامِ گروهِ قاعده می‌سنجد؛ پس اگر قاعده‌ای همان گروه را با
+   *  نوشتنِ دیگری دارد («عمده» و «عمده »، «ي/ی») نامِ قاعده برمی‌گردد — همان کلیدِ `CustomerCrm.groups`.
+   *  بی مشتری، مشتریِ ناشناس یا بی گروه ⇒ "" (همان ورودیِ پیشین: قاعدهٔ گروه‌دار اعمال نمی‌شود).
+   */
+  fun groupOf(d: ShopData, debtorId: String?, rules: List<PromoCore.Rule>): String {
+    val raw = debtorId?.let { id -> d.debtors.find { it.id == id } }?.group?.trim().orEmpty()
+    if (raw.isEmpty()) return ""
+    val key = ir.vil3ntec.tohid.core.text.TextNormalizer.compareKey(raw)
+    return rules.asSequence().flatMap { it.groups.asSequence() }.firstOrNull { ir.vil3ntec.tohid.core.text.TextNormalizer.compareKey(it) == key } ?: raw
   }
 
   /**
@@ -155,6 +215,8 @@ object PromoEngine {
    *
    *  @param date تاریخِ محلیِ دکان «YYYY-MM-DD»
    *  @param minute دقیقه از نیمه‌شب
+   *  @param group PRM-11 — گروهِ مشتریِ فاکتور ([groupOf])؛ "" ⇒ همان سبدِ بی گروهِ پیشین
+   *  @param debtorId PRM-11 — همان مشتری، فقط برای [Outcome.debtorId] (سرور گروه را از دفترِ خودش می‌سنجد)
    */
   fun evaluate(
     d: ShopData,
@@ -163,9 +225,13 @@ object PromoEngine {
     coupons: List<String>,
     date: String,
     minute: Int,
+    group: String = "",
+    debtorId: String? = null,
   ): Outcome? {
     if (!snap.active || cart.isEmpty()) return null
-    val input = PromoCore.Cart(lines(d, cart), coupons, group = "", channel = "pos", at = PromoCore.At(date, minute.toLong()), stepMinor = 100)
+    //  PRM-10: محموله‌ها فقط وقتی قاعدهٔ فعالِ «نزدیکِ انقضا» هست — وگرنه همان ورودیِ پیشین
+    val expiry = snap.rules.any { it.active && it.kind == "expiry" }
+    val input = PromoCore.Cart(lines(d, cart, if (expiry) date else null), coupons, group = group, channel = "pos", at = PromoCore.At(date, minute.toLong()), stepMinor = 100)
     val r = runCatching { PromoCore.evaluate(input, snap.rules) }.getOrNull() ?: return null
     val net = r.lines.associate { it.key to it }
     val parts = runCatching { split(input, snap.rules, r) }.getOrNull()
@@ -176,13 +242,13 @@ object PromoEngine {
       else line.copy(unitPrice = (o.netMinor / 100.0) / line.quantity)
     }
     val tags = cart.associate { line ->
-      val p = if (line.free) null else d.products.find { it.id == line.productId }
+      val p = if (line.free) null else ShopStore.product(d, line.productId)
       val o = net[line.productId]
       val promo = if (o == null || o.discountMinor <= 0 || line.quantity <= 0) emptyList()
       //  تقسیم نشد (هرگز نباید) ⇒ جمعِ ردیف درست می‌ماند، فقط بی نامِ قاعده
       else parts?.get(line.productId)?.map { (id, minor) -> SalePromo(id, snap.revs[id] ?: 0, nameOf[id].orEmpty(), minor) }
         ?: listOf(SalePromo(discountMinor = o.discountMinor))
-      line.productId to LineTag(p?.let { (it.salePrice * 100).roundToLong() }, promo)
+      line.productId to LineTag(p?.let { (ProductPlansMap.price(it) * 100).roundToLong() }, promo)
     }
     return Outcome(
       gross = SalesEngine.cartTotal(d, cart),
@@ -192,6 +258,7 @@ object PromoEngine {
       cart = priced,
       tags = tags,
       stamp = snap.stamp,
+      debtorId = debtorId,
     )
   }
 
@@ -273,10 +340,10 @@ object PromoEngine {
 
   /** پیامِ فارسیِ وضعیتِ یک کدِ واردشده */
   fun codeText(status: String): String = when (status) {
-    "applied" -> "اعمال شد"
-    "no_effect" -> "روی این سبد اثری ندارد"
-    "used_up" -> "ظرفیتِ این کد پر شده است"
-    "inactive" -> "این کد الآن فعال نیست"
-    else -> "این کد پیدا نشد"
+    "applied" -> StrGoods.promoApplied
+    "no_effect" -> StrGoods.promoNoEffect
+    "used_up" -> StrGoods.promoUsedUp
+    "inactive" -> StrGoods.promoInactive
+    else -> StrGoods.promoNotFound
   }
 }

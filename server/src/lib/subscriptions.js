@@ -27,6 +27,20 @@ const idempotency = require('./idempotency');
 const DAY = 24 * 60 * 60 * 1000;
 
 /**
+ * پایانِ دورهٔ «مقدار + واحد» از `base` — **تنها** حسابِ اعطا، و همان که پلِ پنل از `GET /admin/subscriptions/period-end`
+ * می‌خواند (S15 ِ ممیزیِ پنلِ مرکزی: تصمیمِ اشتراک فقط این‌جا).
+ * ⛔ SUB-03 (فقط دکان؛ پمپ بیت‌به‌بیت همان): «همین روز در ماهِ بعد» به روزِ کابل — هرگز کمتر از حسابِ UTC ِ پیشین.
+ * منطقهٔ نادرست در `DEFAULT_TIMEZONE` (RangeError ِ Intl) تمدید را نمی‌شکند ⇒ همان حسابِ UTC.
+ */
+function periodEnd(T, base, amount, unit) {
+  let end = plans.endOfPeriod(base, amount, unit);
+  if (T === tenancy.SHOP) {
+    try { end = Math.max(end, plans.endOfPeriodIn(base, amount, unit, require('./finance-window').tz())); } catch { /* UTC */ }
+  }
+  return end;
+}
+
+/**
  * نقشهٔ گذارهای مجازِ وضعیتِ اشتراک — تنها جای این قاعده.
  *
  *   pending ──▶ active ──▶ suspended ──▶ active
@@ -54,13 +68,28 @@ const TRANSITIONS = Object.freeze({
  * «مهلت» (پس از `ends_at` و تا `graceEndsAt`) از «فعال» است، و «هنوز
  * شروع‌نشده» (`scheduled`). دسترسی فقط از `active` می‌آید و عوض نشده.
  */
+/*
+ *  ⛔ SUB-03 ساعت (فقط دکان؛ مهاجرتِ ۳۳۳): ردیفِ جدولِ دکان ستونِ `auto_expired_at` را دارد (NULL یا عدد)؛ ردیفِ پمپ
+ *  هرگز ⇒ پمپ بیت‌به‌بیت همان پیشین. در ناسازگاریِ ساعتِ کنونی با شاهدِ ثبت‌شده، همیشه به سودِ دکان:
+ *   ۱) بستنِ **خودکار** (نه دستیِ مدیر) که ساعتِ کنونی هنوز به لحظه‌اش نرسیده و هنوز در مدت/مهلت است ⇒ ساعت جلو
+ *      پریده بود و درست شده: «فعال» (خانه‌تکانیِ بعدی ستون را هم برمی‌گرداند — `healClockExpired`).
+ *   ۲) ردیفی که سرور آن را **پس از** شروعش نوشته (`updated_at ≥ starts_at`: اعطا یا تمدیدِ «همین لحظه») «شروع‌نشده»
+ *      نیست، حتی اگر ساعت پس از آن عقب رفته باشد. شروعِ آیندهٔ واقعیِ مدیر پیش از شروع نوشته شده ⇒ همان «شروع‌نشده».
+ *  هزینه: خطای ساعت حداکثر به اندازهٔ همان خطا دسترسیِ پولیِ اضافه می‌دهد، نه کمتر.
+ */
+const clockSafe = (sub) => Object.prototype.hasOwnProperty.call(sub, 'auto_expired_at');
+
 function stateOf(sub, at = now()) {
   if (!sub) return { status: 'none', phase: 'none', active: false, endsAt: 0, startsAt: 0, daysLeft: 0, plan: '' };
   const endsAt = Number(sub.ends_at);
   const graceEnd = endsAt + (sub.grace_days || 0) * DAY;
+  const safe = clockSafe(sub);
   let status = sub.status;
+  if (safe && status === 'expired' && sub.auto_expired_at !== null && sub.auto_expired_at !== undefined
+      && at < Number(sub.auto_expired_at) && at <= graceEnd) status = 'active';
   if (status === 'active' && at > graceEnd) status = 'expired';
-  const active = status === 'active' && at >= Number(sub.starts_at) && at <= graceEnd;
+  const begun = at >= Number(sub.starts_at) || (safe && Number(sub.updated_at) >= Number(sub.starts_at));
+  const active = status === 'active' && begun && at <= graceEnd;
   let phase = status;
   if (status === 'active') phase = !active ? 'scheduled' : at > endsAt ? 'grace' : 'active';
   return {
@@ -100,9 +129,9 @@ function build(T) {
   const TEN = T.tenantTable;
   const KEY = T.tenantKey;
 
-  /** اشتراک زنده‌ی دکان (active/suspended/pending) — یا null. */
-  async function liveOf(tenantId) {
-    return one(
+  /** اشتراک زنده‌ی دکان (active/suspended/pending) — یا null. `get` ⇐ خواندن در تراکنشِ صدازننده. */
+  async function liveOf(tenantId, get = one) {
+    return get(
       `SELECT * FROM ${TBL}
         WHERE ${KEY}=$1 AND status IN ('active','suspended','pending')
         ORDER BY created_at DESC LIMIT 1`,
@@ -113,10 +142,10 @@ function build(T) {
   /**
    * تازه‌ترین اشتراک دکان، حتی اگر تمام شده باشد.
    * برای نمایش وضعیت لازم است: کاربر باید «اشتراک تمام شد» ببیند،
-   * نه «اشتراکی وجود ندارد».
+   * نه «اشتراکی وجود ندارد». `get` ⇐ مثلِ `liveOf`.
    */
-  async function latestOf(tenantId) {
-    return one(
+  async function latestOf(tenantId, get = one) {
+    return get(
       `SELECT * FROM ${TBL} WHERE ${KEY}=$1
         ORDER BY (status IN ('active','suspended','pending')) DESC, ends_at DESC, created_at DESC
         LIMIT 1`,
@@ -130,6 +159,19 @@ function build(T) {
 
   /** بستن اشتراک‌هایی که مهلتشان تمام شده — با ساعت سرور. */
   async function expireDue(at = now()) {
+    //  ⛔ دکان (مهاجرتِ ۳۳۳): پیش از بستن، برگرداندنِ بستنِ خودکارِ نادرستِ پیشین؛ بستن با شاهدِ ساعت و روی نمایهٔ
+    //  عبارتیِ `ix_subs_active_grace_end` (عددِ روز همان‌جا ثابت است، نه پارامتر). پمپ همان پرس‌وجوی پیشین.
+    if (T === tenancy.SHOP) {
+      await healClockExpired(at);
+      const r = await query(
+        `UPDATE ${TBL}
+            SET status='expired', updated_at=$1, auto_expired_at=$1
+          WHERE status='active'
+            AND (ends_at + grace_days * ${DAY}::bigint) < $1`,
+        [at]
+      );
+      return r.rowCount;
+    }
     const r = await query(
       `UPDATE ${TBL}
           SET status='expired', updated_at=$1
@@ -140,15 +182,61 @@ function build(T) {
     return r.rowCount;
   }
 
+  /*
+   *  ⛔ SUB-03 ساعت (فقط دکان): بستنِ خودکاری که ساعتِ کنونی هنوز به لحظه‌اش نرسیده و مدت/مهلتش هنوز نگذشته ⇒ ساعت
+   *  جلو پریده بود. ستون `active` برمی‌گردد تا `grant`، `liveOf` و فهرست‌های SQL همان «فعال» ِ `stateOf` را ببینند:
+   *  تمدیدِ بعدی از پایانِ خودِ ردیف است، نه از «اکنون». زیرِ همان قفلِ `sub-grant` ِ اعطا و فقط وقتی ردیفِ زندهٔ دیگری
+   *  نیست (ایندکسِ یکتای «یک زنده»؛ اعطای پنجرهٔ نادرست خودش زنده است). در حالتِ عادی هیچ ردیفی ندارد: یک نگاه به نمایهٔ
+   *  جزئیِ `ix_subs_auto_expired`.
+   */
+  async function healClockExpired(at) {
+    const rows = await many(
+      `SELECT id, ${KEY} AS tenant_id FROM ${TBL}
+        WHERE status='expired' AND auto_expired_at IS NOT NULL AND auto_expired_at > $1
+          AND (ends_at + grace_days * ${DAY}::bigint) >= $1
+        ORDER BY auto_expired_at LIMIT 200`,
+      [at]
+    );
+    let healed = 0;
+    for (const r of rows) {
+      const back = await tx(async (c) => {
+        await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`sub-grant:${T.app}:${r.tenant_id}`]);
+        const u = (await c.query(
+          `UPDATE ${TBL} s SET status='active', auto_expired_at=NULL, updated_at=$2
+            WHERE s.id=$1 AND s.status='expired' AND s.auto_expired_at > $2
+              AND (s.ends_at + s.grace_days * ${DAY}::bigint) >= $2
+              AND NOT EXISTS (SELECT 1 FROM ${TBL} o WHERE o.${KEY}=s.${KEY} AND o.id<>s.id
+                                AND o.status IN ('active','suspended','pending'))
+          RETURNING *`,
+          [r.id, at]
+        )).rows[0];
+        if (u) {
+          await logChange({
+            subscriptionId: u.id, tenantId: u[KEY], action: 'status', plan: u.plan,
+            prevStatus: 'expired', newStatus: 'active', prevEndsAt: Number(u.ends_at), newEndsAt: Number(u.ends_at),
+            actor: 'system', note: 'clock: بستنِ خودکار با ساعتِ جلورفته برگشت',
+          }, c);
+        }
+        return u;
+      });
+      if (back) healed++;
+    }
+    return healed;
+  }
+
   /**
    * ثبت یک سطر در تاریخچه.
    *
    * هرگز جلوی کار اصلی را نمی‌گیرد: اگر نوشتن تاریخچه شکست بخورد،
    * اشتراک کاربر نباید صادر نشود. خطا در لاگ می‌ماند.
+   *
+   * `c` (client ِ تراکنشِ اعطا): ردیف در **همان** تراکنش می‌نشیند (DATA-03) و زیرِ یک SAVEPOINT،
+   * تا شکستِ همین INSERT تراکنشِ اعطا را «aborted» نکند و همان قاعدهٔ بالا بماند.
    */
-  async function logChange(row) {
+  async function logChange(row, c = null) {
+    if (c) await c.query('SAVEPOINT sub_history');
     try {
-      await query(
+      await (c ? (t, p) => c.query(t, p) : query)(
         `INSERT INTO ${HIST}
            (id, subscription_id, ${KEY}, action, plan, prev_status, new_status,
             prev_ends_at, new_ends_at, actor, note, created_at)
@@ -160,7 +248,9 @@ function build(T) {
           row.actor || '', row.note || '', now(),
         ]
       );
+      if (c) await c.query('RELEASE SAVEPOINT sub_history');
     } catch (err) {
+      if (c) await c.query('ROLLBACK TO SAVEPOINT sub_history');
       console.error('[subscriptions] تاریخچه ثبت نشد:', err.message);
     }
   }
@@ -212,15 +302,29 @@ function build(T) {
     return { row: out.row, replayed: false, response: { subscription: out.row, ...extra } };
   }
 
-  async function grantTx(tenantId, opts, idem, extra = {}) {
+  /*
+   *  ⛔ SUB-06 — اعطایی که پشتِ یک «سند» است (درخواستِ خرید): سند در **همان تراکنشِ** اعطا گرفته می‌شود.
+   *
+   *  `claim(c)` با client ِ همین تراکنش و پیش از قفلِ مشتری می‌دود و باید سند را با یک UPDATE ِ شرط‌دار
+   *  (`… WHERE status='pending' RETURNING`) بگیرد. falsy ⇒ هیچ اعطایی نیست (`{ claimed: false }`). دو درخواستِ
+   *  هم‌زمان پشتِ قفلِ ردیفِ سند می‌مانند و دومی دیگر `pending` نمی‌بیند؛ شکستِ اعطا گرفتنِ سند را هم برمی‌گرداند.
+   *  تا ۲.۱۴.۴ مسیرِ تأیید اول می‌خواند، بعد اعطا می‌کرد و بعد بی شرط می‌نوشت: دو کلیک ⇒ دو دوره برای یک پرداخت.
+   */
+  async function grantClaimed(tenantId, opts, claim) {
+    const out = await grantTx(tenantId, opts, null, {}, claim);
+    return out.skipped ? { row: null, claimed: false } : { row: out.row, claimed: true };
+  }
+
+  async function grantTx(tenantId, opts, idem, extra = {}, claim = null) {
     const out = await tx(async (c) => {
       if (idem) {
         await idempotency.lock(c, idem);
         const prior = await idempotency.find(idem, idempotency.viaClient(c));
         if (prior) return { replayed: true, prior };
       }
+      if (claim && !(await claim(c))) return { skipped: true };
       await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`sub-grant:${T.app}:${tenantId}`]);
-      const r = await grantLocked(tenantId, opts);
+      const r = await grantLocked(c, tenantId, opts);
       if (idem) {
         await idempotency.save(c, idem, {
           tenantId, resultId: r.row.id, response: { subscription: r.row, ...extra },
@@ -228,7 +332,7 @@ function build(T) {
       }
       return r;
     });
-    if (out.replayed) return out;
+    if (out.replayed || out.skipped) return out;
     await require('./notices').onSubscription({ app: T.app, action: out.existing ? 'renew' : 'grant', row: out.row });
     //  صفحهٔ «مشتری‌ها» و «فروش»ِ پنل همان لحظه عدد تازه می‌گیرند
     notifyPanel('customers');
@@ -236,15 +340,26 @@ function build(T) {
     return out;
   }
 
-  async function grantLocked(tenantId, { plan = 'custom', days = null, startsAt = null, endsAt = null,
+  /*
+   *  ⛔ DATA-03: همهٔ خواندن و نوشتن‌های اعطا با `c` (client ِ تراکنشِ `grantTx`).
+   *  تا ۲.۱۴.۴ این‌جا `one`/`query` ِ سراسری بود: روی PGlite همان تراکنش است (AsyncLocalStorage)،
+   *  ولی روی PostgreSQL به استخر می‌رفت و جدا COMMIT می‌شد. شکست یا مرگِ فرآیند پس از نوشتنِ
+   *  اشتراک و پیش از ثبتِ کلیدِ یکتایی (`idempotency.save`) تمدید را نگه می‌داشت و تکرارِ همان کلید
+   *  دورهٔ دوم می‌نشاند. خواندنِ پلن (`plans.getPlan`) هم با همان `c` است (فقط خواندن، همان ردیفِ ثبت‌شده):
+   *  پیش‌تر از استخر بود و اعطاهای هم‌زمانِ پشتِ قفلِ `sub-grant` همهٔ اتصال‌ها را نگه می‌داشتند ⇒
+   *  `timeout exceeded when trying to connect` (همان RSK-07 ِ `orders.flagOf`).
+   */
+  async function grantLocked(c, tenantId, { plan = 'custom', days = null, startsAt = null, endsAt = null,
     features = [], maxDevices = 10, graceDays = 0, note = '', createdBy = '', price = null,
     allowUnsuspend = false } = {}) {
+    const get = async (text, params) => (await c.query(text, params)).rows[0] || null;
+    const run = (text, params) => c.query(text, params);
 
-    const tenant = await one(`SELECT id FROM ${TEN} WHERE id=$1`, [tenantId]);
+    const tenant = await get(`SELECT id FROM ${TEN} WHERE id=$1`, [tenantId]);
     if (!tenant) throw notFound(T.notFoundMessage, T.notFoundCode);
 
     const t = now();
-    const existing = await liveOf(tenantId);
+    const existing = await liveOf(tenantId, get);
     /*
      *  ⛔ اشتراکِ **معلق** با یک کد باز نمی‌شود.
      *
@@ -277,9 +392,9 @@ function build(T) {
       //  وگرنه در گزارش‌ها اشتراکی دیده می‌شد که ماه‌ها پیش شروع شده.
       start = if_live(existing, t) ?? start;
     } else {
-      const p = await plans.getPlan(plan, T.app);
+      const p = await plans.getPlan(plan, T.app, run);
       if (!p || !p.amount || !p.unit) throw badRequest('مدت اشتراک مشخص نیست', 'missing_duration');
-      end = plans.endOfPeriod(base, p.amount, p.unit);
+      end = periodEnd(T, base, p.amount, p.unit);
       start = if_live(existing, t) ?? start;
       maxDevices = maxDevices || p.max_devices;
     }
@@ -303,7 +418,7 @@ function build(T) {
      *  نمی‌کند — پس اشتراک‌های امروزیِ `m1`/`m6`/`y1` دست‌نخورده‌اند.
      */
     if (!features.length) {
-      const p = await plans.getPlan(plan, T.app);
+      const p = await plans.getPlan(plan, T.app, run);
       if (p && Array.isArray(p.features) && p.features.length) features = p.features;
     }
 
@@ -319,14 +434,14 @@ function build(T) {
      */
     let snapPrice = price === null || price === undefined || price === '' ? null : Math.round(Number(price));
     if (snapPrice === null) {
-      const p = await plans.getPlan(plan, T.app);
+      const p = await plans.getPlan(plan, T.app, run);
       snapPrice = p ? plans.discountOf(p, t).finalPrice : null;
     }
     const currency = T.app === 'pump' ? 'USD' : 'AFN';
 
     let row;
     if (existing) {
-      row = await one(
+      row = await get(
         `UPDATE ${TBL}
             SET plan=$2, status='active', starts_at=$3, ends_at=$4, features=$5::jsonb,
                 max_devices=$6, grace_days=$7, note=$8, updated_at=$9, created_by=$10,
@@ -340,9 +455,9 @@ function build(T) {
         prevStatus: existing.status, newStatus: row.status,
         prevEndsAt: Number(existing.ends_at), newEndsAt: Number(row.ends_at),
         actor: createdBy, note,
-      });
+      }, c);
     } else {
-      row = await one(
+      row = await get(
         `INSERT INTO ${TBL} (id, ${KEY}, plan, status, starts_at, ends_at, features, max_devices, grace_days, note,
                              created_at, updated_at, created_by, price, currency)
          VALUES ($1,$2,$3,'active',$4,$5,$6::jsonb,$7,$8,$9,$10,$10,$11,$12,$13) RETURNING *`,
@@ -353,7 +468,7 @@ function build(T) {
         subscriptionId: row.id, tenantId, action: 'grant', plan,
         newStatus: row.status, newEndsAt: Number(row.ends_at),
         actor: createdBy, note,
-      });
+      }, c);
     }
     /*
      *  ⛔ دائمیِ تازه (یا تبدیل‌شده به دائمی): سالِ اولِ خدماتِ سرور رایگان،
@@ -363,11 +478,11 @@ function build(T) {
     if (T.app === 'pump') {
       const svc = require('./pump-services');
       if (svc.isPermanent(row, t) && !(existing && svc.isPermanent(existing, t))) {
-        row = await one(`UPDATE ${TBL} SET services_until=$2 WHERE id=$1 RETURNING *`,
+        row = await get(`UPDATE ${TBL} SET services_until=$2 WHERE id=$1 RETURNING *`,
           [row.id, plans.endOfPeriod(t, 1, 'year')]);
       } else if (!svc.isPermanent(row, t) && row.services_until !== null && row.services_until !== undefined) {
         //  دائمی ⇒ زمان‌دار: مهرِ خدماتِ کهنه نمی‌ماند تا «دائمی کنِ» بعدی آن را تازه بگیرد
-        row = await one(`UPDATE ${TBL} SET services_until=NULL WHERE id=$1 RETURNING *`, [row.id]);
+        row = await get(`UPDATE ${TBL} SET services_until=NULL WHERE id=$1 RETURNING *`, [row.id]);
       }
     }
     /*
@@ -517,9 +632,10 @@ function build(T) {
           shopId: T === tenancy.SHOP ? row.tenantId : '',
           stationId: T === tenancy.SHOP ? '' : row.tenantId,
           who: row.ownerName || row.tenantName || '',
+          //  S47: با تاریخِ دقیقِ پایان (همان لحظه‌ای که `daysLeft` تا آن شمرده شد)، نه فقط «N روز»
           body: row.daysLeft <= 0
-            ? `اشتراک ${T.expiryNoun} امروز تمام می‌شود. برای اینکه قابلیت‌ها بسته نشوند، تمدیدش کنید.`
-            : `اشتراک ${T.expiryNoun} ${row.daysLeft} روز دیگر تمام می‌شود. اگر بخواهید، همین‌جا بگویید تا تمدید شود.`,
+            ? `اشتراک ${T.expiryNoun} امروز (${endDayOf(row.graceEndsAt)}) تمام می‌شود. برای اینکه قابلیت‌ها بسته نشوند، تمدیدش کنید.`
+            : `اشتراک ${T.expiryNoun} ${row.daysLeft} روز دیگر تمام می‌شود — روزِ ${endDayOf(row.graceEndsAt)}. اگر بخواهید، همین‌جا بگویید تا تمدید شود.`,
         });
         await plans.setConfig(key, String(now()));
         sent++;
@@ -532,9 +648,22 @@ function build(T) {
 
   return {
     tenancy: T,
-    liveOf, latestOf, historyOf, changeLog, stateOf, expireDue, grant, grantOnce, setStatus, TRANSITIONS,
+    liveOf, latestOf, historyOf, changeLog, stateOf, expireDue, grant, grantOnce, grantClaimed, setStatus, TRANSITIONS,
     expiringSoon, notifyExpiring, DAY,
   };
+}
+
+/**
+ * S47: روزِ پایان به خورشیدی («۲۲ عقرب ۱۴۰۵») در منطقهٔ زمانیِ سرور (`DEFAULT_TIMEZONE`، پیش‌فرض کابل) — برای
+ * یادآورِ «رو به پایان» و متغیرِ `{تاریخ-پایان}` ِ مرکزِ اعلان. نام‌ها و حسابِ تقویم همان `calendar-core` (همتای Kotlin).
+ */
+function endDayOf(at) {
+  const t = Number(at);
+  if (!Number.isSafeInteger(t) || t <= 0) return '';
+  const { localParts } = require('./storefront-hours');
+  let iso;
+  try { iso = localParts(t, require('../config').defaults.timezone || 'Asia/Kabul').date; } catch { iso = localParts(t, 'Asia/Kabul').date; }
+  return require('./calendar-core').formatSolarLong(iso, 'fa', 'fa');
 }
 
 const shop = build(tenancy.SHOP);
@@ -549,5 +678,7 @@ module.exports = {
   pump,
   forApp: (app) => (app === 'pump' ? pump : shop),
   stateOf,
+  periodEnd,
+  endDayOf,
   DAY,
 };

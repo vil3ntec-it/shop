@@ -3,7 +3,7 @@ name: توحید بومی — پیش‌نمایش
 #  ⏳ موقت: پیش‌نمایشِ برنامهٔ در حالِ بازسازی روی گوشیِ صاحب‌کار.
 #  برای برداشتن: همین فایل، انتشار و برچسبِ `tohid-native-preview`.
 #
-#  بستهٔ جدا (`ir.vil3ntec.tohid.preview`، buildTypeِ `preview`) کنارِ برنامهٔ
+#  بستهٔ جدا (`com.vill3n.dailyshop.preview` از ۱۴۰۵/۰۸/۲۴، buildTypeِ `preview`) کنارِ برنامهٔ
 #  اصلی نصب می‌شود و به داده‌اش دست نمی‌زند. برنامهٔ پیش‌نمایش فقط از
 #  `releases/tags/tohid-native-preview` به‌روز می‌شود (`Updater.fromPreview`).
 #
@@ -14,16 +14,25 @@ name: توحید بومی — پیش‌نمایش
 on:
   push:
     branches:
+      #  main: هر مرج همان پیش‌نمایشِ گوشیِ صاحب‌کار را هم تازه می‌کند (بی main از ۱۴۰۵/۰۷/۲۸ کهنه مانده بود)
+      - main
       - ccr-3a0d593c-ac0jpj-phone-v3
       - ccr-3a0d593c-ac0jpj-v3-foundation
     paths:
       - 'android-native/**'
+      - 'desktop/**'
+      - 'ios/**'
       - 'core/**'
+      - '!core/test-vectors/**'
+      - 'install.ps1'
+      - '.github/workflows/tohid-native.yml'
+      - '.github/workflows/tohid-desktop.yml'
       - '.github/workflows/tohid-native-preview.yml'
   #  PR فقط ساخته و سنجیده می‌شود (هرگز منتشر نمی‌شود) تا buildTypeِ preview پیش از مرج دیده شود
   pull_request:
     paths:
       - 'android-native/app/build.gradle.kts'
+      - 'core/shop-version.*'
       - '.github/workflows/tohid-native-preview.yml'
   workflow_dispatch:
 
@@ -46,6 +55,13 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: شمارهٔ مشترک دیلی‌شاپ
+        shell: bash
+        run: |
+          version=$(bash core/shop-version.sh)
+          echo "SHOP_VERSION=$version" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@v4
         with:
@@ -67,6 +83,13 @@ jobs:
             echo "::warning::secret به نام TOHID_KEYSTORE_B64 تنظیم نشده — کلیدِ داخلِ مخزن استفاده می‌شود"
           fi
 
+      #  پوشِ گوشی (Firebase، O-01؛ docs/FIREBASE-SETUP-fa.md): `app/google-services.json` از secret ِ
+      #  GOOGLE_SERVICES_JSON. ⛔ نبودِ secret (یا فایلِ نادرست) ساخت را نمی‌شکند — همان برنامهٔ بی‌پوش، با یک هشدار.
+      - name: تنظیمِ Firebase (اختیاری)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: bash android-native/tools/google-services.sh com.vill3n.dailyshop.preview
+
       - name: ساختِ نسخهٔ پیش‌نمایش
         working-directory: android-native
         env:
@@ -78,12 +101,12 @@ jobs:
           TOHID_LICENSE_PUBLIC_KEY: ${{ vars.TOHID_LICENSE_PUBLIC_KEY }}
         run: gradle --no-daemon assemblePreview -PbuildNumber=${{ github.run_number }}
 
-      #  بسته باید `.preview` باشد (هرگز روی برنامهٔ اصلی ننشیند)، نسخه `-preview`
+      #  بسته باید `.preview` باشد (هرگز روی برنامهٔ اصلی ننشیند)، نسخهٔ عمومیِ مشترک
       #  و versionCode همان «۱۰۰ + شمارهٔ اجرا» (همیشه رو به بالا)
       - name: سنجش و بسته‌بندی
         working-directory: android-native
         env:
-          UPDATE_SIGNING_KEY: ${{ secrets.TOHID_UPDATE_SIGNING_KEY }}
+          UPDATE_SIGNING_KEY: ${{ secrets.SHOP_UPDATE_SIGNING_KEY }}
           TOHID_UPDATE_PUBLIC_KEY: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
         run: |
           set -euo pipefail
@@ -95,10 +118,12 @@ jobs:
           code=$(sed -n "s/.* versionCode='\([^']*\)'.*/\1/p" <<<"$badge")
           ver=$(sed -n "s/.* versionName='\([^']*\)'.*/\1/p" <<<"$badge")
           echo "بسته: $pkg · نسخه: $ver · versionCode: $code"
-          [ "$pkg" = ir.vil3ntec.tohid.preview ] || { echo "::error::بسته باید ir.vil3ntec.tohid.preview باشد، نه $pkg"; exit 1; }
+          [ "$pkg" = com.vill3n.dailyshop.preview ] || { echo "::error::بسته باید com.vill3n.dailyshop.preview باشد، نه $pkg"; exit 1; }
           [ "$code" = "$((100 + ${{ github.run_number }}))" ] || { echo "::error::versionCode نادرست: $code"; exit 1; }
-          [[ "$ver" =~ \.[0-9]+-preview$ ]] || { echo "::error::نامِ نسخه باید با preview تمام شود: $ver"; exit 1; }
+          [[ "$ver" == "$SHOP_VERSION" ]] || { echo "::error::شمارهٔ عمومی با نسخهٔ مشترک نمی‌خواند: $ver"; exit 1; }
           echo "VERSION=$ver" >> "$GITHUB_ENV"
+          feed=$(cd "$GITHUB_WORKSPACE" && bash core/shop-version.sh --android-feed)
+          echo "FEED_VERSION=$feed-preview" >> "$GITHUB_ENV"
 
           rm -rf out && mkdir out && cd out
           cp "../$apk" tohid-preview.apk.preview
@@ -106,6 +131,8 @@ jobs:
           cp "../$apk" tohid-preview.apk
           zip -q -j tohid-preview.zip tohid-preview.apk
           rm tohid-preview.apk
+          #  شناسهٔ نصب (`update/AppMove.kt`): پیش‌نمایشِ شناسهٔ قدیمی این را «برنامه با نامِ تازه» می‌بیند، نه به‌روزرسانی
+          printf '%s\n' "$pkg" > app-id.txt
           sha256sum tohid-preview.apk.preview tohid-preview.zip > SHA256SUMS.txt
           cat SHA256SUMS.txt
           #  امضای فهرست، همان قاعدهٔ انتشار (`update/ReleaseSignature.kt`)
@@ -115,7 +142,7 @@ jobs:
             rm -f "$RUNNER_TEMP/update.pem"
             echo "فهرست امضا شد"
           elif [ -n "$TOHID_UPDATE_PUBLIC_KEY" ]; then
-            echo "::error::کلیدِ عمومیِ به‌روزرسانی سنجاق شده ولی secretِ TOHID_UPDATE_SIGNING_KEY نیست"
+            echo "::error::کلیدِ عمومیِ به‌روزرسانی سنجاق شده ولی secretِ SHOP_UPDATE_SIGNING_KEY نیست"
             exit 1
           fi
           if ls -1 | grep -i '\.apk$'; then echo "::error::هیچ فایلِ .apkی نباید منتشر شود"; exit 1; fi
@@ -148,14 +175,14 @@ jobs:
           cat > "$RUNNER_TEMP/notes.md" <<EOF
           ## پیش‌نمایشِ برنامهٔ در حالِ بازسازی (موقت)
 
-          فقط برای دیدن، نه کارِ روزانه. کنارِ «فروشگاه من» با نامِ «توحید · پیش‌نمایش» نصب می‌شود و به داده‌اش دست نمی‌زند.
+          فقط برای دیدن، نه کارِ روزانه. کنارِ «Daily Shop» با نامِ «Daily Shop · پیش‌نمایش» نصب می‌شود و به داده‌اش دست نمی‌زند.
 
           **نصبِ اول:** [tohid-preview.zip](https://github.com/$REPO/releases/download/$TAG/tohid-preview.zip) را بگیرید، باز کنید و \`tohid-preview.apk\` را نصب کنید. بعد از آن، خودِ برنامه از همین‌جا به‌روز می‌شود.
 
           ---
           <sub>نسخهٔ \`$VERSION\` — شاخهٔ \`$BRANCH\` — \`$SHA\`</sub>
           EOF
-          title="توحید — پیش‌نمایش (موقت)"
+          title="Daily Shop — پیش‌نمایش (موقت)"
           if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
             gh release edit "$TAG" -R "$REPO" --prerelease --latest=false --title "$title" --notes-file "$RUNNER_TEMP/notes.md"
           else
@@ -175,22 +202,23 @@ jobs:
           #  یک‌جا بالا می‌رود، پس هیچ لحظه‌ای شماره‌ای اعلام نمی‌شود که فایلش نیامده
           up SHA256SUMS.txt
           if [ -f SHA256SUMS.txt.sig ]; then up SHA256SUMS.txt.sig; fi
+          up app-id.txt
           up tohid-preview.zip
-          up "tohid-preview.apk.preview#$VERSION"
+          up "tohid-preview.apk.preview#$FEED_VERSION"
 
           rel=$(gh api "repos/$REPO/releases/tags/$TAG")
           names=$(jq -r '.assets[].name' <<<"$rel")
-          for f in tohid-preview.apk.preview tohid-preview.zip SHA256SUMS.txt; do
+          for f in tohid-preview.apk.preview tohid-preview.zip SHA256SUMS.txt app-id.txt; do
             grep -qx "$f" <<<"$names" || { echo "::error::$f روی انتشار نیست"; exit 1; }
           done
           label=$(jq -r '.assets[] | select(.name == "tohid-preview.apk.preview") | .label' <<<"$rel")
-          [ "$label" = "$VERSION" ] || { echo "::error::labelِ نصبی «$label» است، نه $VERSION"; exit 1; }
+          [ "$label" = "$FEED_VERSION" ] || { echo "::error::labelِ نصبی «$label» است، نه $FEED_VERSION"; exit 1; }
           [ "$(jq -r '.prerelease' <<<"$rel")" = true ] || { echo "::error::انتشار باید prerelease باشد"; exit 1; }
 
           #  هر چیزِ دیگری برداشته می‌شود
           jq -r '.assets[] | "\(.id) \(.name)"' <<<"$rel" | while read -r id name; do
             case "$name" in
-              tohid-preview.apk.preview|tohid-preview.zip|SHA256SUMS.txt|SHA256SUMS.txt.sig) ;;
+              tohid-preview.apk.preview|tohid-preview.zip|SHA256SUMS.txt|SHA256SUMS.txt.sig|app-id.txt) ;;
               *) gh api -X DELETE "repos/$REPO/releases/assets/$id" ;;
             esac
           done

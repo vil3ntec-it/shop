@@ -20,6 +20,7 @@ const { query, one, many, newId, now } = require('../db');
 const { notifyPanel } = require('./panel-live');
 const push = require('./push');
 const { ApiError, badRequest, notFound } = require('../middleware/errors');
+const mediaStore = require('./media-store');   //  بایتِ رسانه در `data` یا انبار (مهاجرتِ ۲۷۵)
 
 const MAX_BODY = 4000;
 
@@ -209,13 +210,19 @@ async function threadFor({ app = 'shop', userId = '', shopId = '', stationId = '
  * می‌سازد.
  */
 async function post(threadId, { sender = 'user', senderId = '', senderName = '', body = '', kind = 'text', mediaId = null }) {
-  const text = String(body || '').trim();
+  let text = String(body || '').trim();
   const isMedia = MEDIA_KINDS.includes(kind);
   if (!text && !isMedia) throw badRequest('پیام خالی است', 'empty_message');
   if (text.length > MAX_BODY) throw badRequest('پیام خیلی بلند است', 'message_too_long');
 
   const thread = await one('SELECT * FROM support_threads WHERE id=$1', [threadId]);
   if (!thread) throw notFound('این گفت‌وگو پیدا نشد', 'thread_not_found');
+  /*
+   *  S117 — متنِ آزادِ پشتیبانیِ دکان (کاربر، پورتال و جوابِ مدیر) شمارهٔ کاملِ کارت را نگه نمی‌دارد: همان قاعدهٔ
+   *  `ops-errors.maskCards` (۱۵ تا ۱۹ رقم با Luhn ⇒ «[کارت]») پیش از نوشتن در دیتابیس، پیش‌نمایش و پوش.
+   *  ⛔ رشتهٔ پمپ دست نمی‌خورد (کدِ مشترک با پروژهٔ پمپ؛ O-19) — رفتارِ پیامِ پمپ بیت‌به‌بیت همان پیشین.
+   */
+  if (thread.app !== require('./tenancy').PUMP.app) text = require('./ops-errors').maskCards(text);
 
   /*
    *  پیامِ رسانه‌ای فقط به رسانه‌ای اشاره می‌کند که در **همین** رشته
@@ -281,7 +288,8 @@ async function post(threadId, { sender = 'user', senderId = '', senderName = '',
         app: thread.app,
       }, {
         title: 'پاسخ پشتیبانی',
-        body: preview.slice(0, 120),
+        body: thread.app === 'shop' ? 'پاسخ تازه در گفت‌وگوی پشتیبانی' : preview.slice(0, 120),
+        channel: 'support',
         data: { type: 'support', threadId },
       });
     }
@@ -299,14 +307,14 @@ async function post(threadId, { sender = 'user', senderId = '', senderName = '',
 async function putMedia({ threadId, uploader, mime, buf }) {
   const kind = mediaKindOf(mime);
   if (!kind) throw badRequest('فقط عکس، ویدیو و صدا', 'bad_media');
-  if (!Buffer.isBuffer(buf) || !buf.length) throw badRequest('فایل خالی است', 'bad_media');
-  if (buf.length > MAX_MEDIA) throw new ApiError(413, 'too_large', 'فایل بزرگ‌تر از ۲۵ مگابایت است');
+  const bytes = require('./raw-body').mediaBytes(buf);   //  ⛔ نوع با typeof/Array.isArray، نه `Buffer.isBuffer` (type confusion)
+  if (bytes.length > MAX_MEDIA) throw new ApiError(413, 'too_large', 'فایل بزرگ‌تر از ۲۵ مگابایت است');
   if (uploader !== 'user' && uploader !== 'admin') throw badRequest('فرستنده نامعتبر است');
-  const row = await one(
-    `INSERT INTO support_media (id, thread_id, uploader, mime, size, data, created_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id, mime, size`,
-    [newId('smd'), threadId, uploader, String(mime).toLowerCase().split(';')[0].trim().slice(0, 80), buf.length, buf, now()]
-  );
+  const row = await mediaStore.support.put(threadId, bytes, async (st) => (st.used = await one(
+    `INSERT INTO support_media (id, thread_id, uploader, mime, size, data, created_at, store_key)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id, mime, size`,
+    [newId('smd'), threadId, uploader, String(mime).toLowerCase().split(';')[0].trim().slice(0, 80), bytes.length, st.data, now(), st.key]
+  )));
   return { mediaId: row.id, kind, mime: row.mime, size: Number(row.size) };
 }
 
@@ -317,11 +325,15 @@ async function putMedia({ threadId, uploader, mime, buf }) {
 async function getMedia({ id, threadId = null }) {
   const mid = String(id || '').trim();
   if (!mid || mid.length > 80) return null;
-  return one(
-    'SELECT id, thread_id, uploader, mime, size, data FROM support_media WHERE id=$1'
+  const m = await one(
+    'SELECT id, thread_id, uploader, mime, size, data, store_key FROM support_media WHERE id=$1'
       + (threadId ? ' AND thread_id=$2' : ''),
     threadId ? [mid, threadId] : [mid]
   );
+  const data = m && await mediaStore.support.bytes(m);   //  شیءِ گم‌شده/ناسالم ⇒ همان «نیست»
+  if (!data) return null;
+  const { store_key: _key, ...out } = m;   //  کلیدِ انبار هرگز بیرون نمی‌رود
+  return { ...out, data };
 }
 
 /**
@@ -343,7 +355,8 @@ function sendMedia(req, res, m, side) {
   const recipient = m.uploader !== side;
   if (recipient && req.method === 'GET') {
     res.on('finish', () => {
-      query('DELETE FROM support_media WHERE id=$1', [m.id])
+      query('DELETE FROM support_media WHERE id=$1 RETURNING thread_id, store_key', [m.id])
+        .then((r) => mediaStore.support.drop(r.rows))
         .catch((err) => console.error('[support:media-relay]', err.message));
     });
   }

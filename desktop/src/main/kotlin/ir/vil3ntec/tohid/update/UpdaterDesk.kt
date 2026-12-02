@@ -1,6 +1,7 @@
 package ir.vil3ntec.tohid.update
 
 import android.content.Context
+import ir.vil3ntec.tohid.core.i18n.StrUpdate
 import ir.vil3ntec.tohid.desktop.DesktopContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -25,6 +26,7 @@ import java.net.URL
 object Updater {
 
   private const val TAG = "tohid-desktop"
+  const val stableListing = "https://github.com/vil3ntec-it/shop/releases/tag/$TAG"
 
   private val os = System.getProperty("os.name").orEmpty().lowercase()
   private val arch = System.getProperty("os.arch").orEmpty().lowercase()
@@ -51,6 +53,8 @@ object Updater {
     val sumsUrl: String = "",
     /** §۳۸.۹: حداقل نسخهٔ پشتیبانی‌شده (فقط از سرورِ خودمان)؛ خالی ⇒ حداقلی نیست */
     val minVersion: String = "",
+    /** `AppMove` (شناسهٔ نصبِ اندروید) — کامپیوتر شناسهٔ نصبش را عوض نکرد، پس همیشه خالی */
+    val movedTo: String = "",
   )
 
   suspend fun check(
@@ -70,9 +74,9 @@ object Updater {
           if (viaServer != null) return@runCatching viaServer.takeIf { isNewer(it.version, currentVersion) }
         }
         val slug = repo.trim().trim('/')
-        require(Regex("^[\\w.-]+/[\\w.-]+$").matches(slug)) { "آدرس مخزن درست نیست" }
+        require(Regex("^[\\w.-]+/[\\w.-]+$").matches(slug)) { StrUpdate.badRepo }
         val text = get(versionUrl(slug)).trim().lineSequence().firstOrNull()?.trim().orEmpty()
-        if (!Regex("^\\d+(\\.\\d+)+$").matches(text)) throw IllegalStateException("نسخه‌ای برای دانلود پیدا نشد")
+        if (!Regex("^\\d+(\\.\\d+)+$").matches(text)) throw IllegalStateException(StrUpdate.noRelease)
         val url = stableApkUrl(slug)
         Release(
           version = text,
@@ -102,23 +106,10 @@ object Updater {
     )
   }
 
-  fun versionOf(assetName: String, tag: String): String {
-    val fromName = Regex("(\\d+(?:\\.\\d+)+)").find(assetName)?.value
-    if (fromName != null) return fromName
-    val fromTag = Regex("(\\d+(?:\\.\\d+)+)").find(tag)?.value
-    return fromTag ?: tag.removePrefix("v")
-  }
+  /** همان قاعدهٔ اندروید و آیفون (`ReleaseVersion` ِ مشترک) */
+  fun versionOf(assetName: String, tag: String): String = ReleaseVersion.of(assetName, tag)
 
-  fun isNewer(remote: String, local: String): Boolean {
-    val a = remote.split(".", "-").mapNotNull { it.toIntOrNull() }
-    val b = local.split(".", "-").mapNotNull { it.toIntOrNull() }
-    for (i in 0 until maxOf(a.size, b.size)) {
-      val x = a.getOrElse(i) { 0 }
-      val y = b.getOrElse(i) { 0 }
-      if (x != y) return x > y
-    }
-    return false
-  }
+  fun isNewer(remote: String, local: String): Boolean = ReleaseVersion.isNewer(remote, local)
 
   private fun target(context: Context, release: Release): File =
     File(File(context.cacheDir, "updates"), "${release.version}-$assetName")
@@ -163,11 +154,11 @@ object Updater {
 
       if (out.length() < 1_000_000) {
         out.delete()
-        throw IllegalStateException("چیزی که گرفته شد فایلِ نصبی نیست — دوباره بزنید")
+        throw IllegalStateException(StrUpdate.notApk)
       }
       if (release.size > 0 && out.length() != release.size) {
         out.delete()
-        throw IllegalStateException("اندازهٔ فایلِ گرفته‌شده با انتشار نمی‌خواند — دوباره بزنید")
+        throw IllegalStateException(StrUpdate.apkSizeMismatch)
       }
       val bad = verify(out, release)
       if (bad != null) {
@@ -192,19 +183,19 @@ object Updater {
   private fun verify(file: File, release: Release): String? {
     val pinnedKey = ir.vil3ntec.tohid.BuildConfig.UPDATE_PUBLIC_KEY
     val strict = ReleaseSignature.pinned(pinnedKey)
-    if (release.sumsUrl.isBlank()) return if (strict) "این نسخه فهرستِ امضاشده ندارد؛ برای امنیت نصب نشد" else null
+    if (release.sumsUrl.isBlank()) return if (strict) StrUpdate.noSignedList else null
     val text = runCatching { get(release.sumsUrl) }.getOrNull()
-      ?: return if (strict) "فهرستِ جمعِ کنترلی گرفته نشد؛ برای امنیت نصب نشد — دوباره بزنید" else null
+      ?: return if (strict) StrUpdate.noChecksums else null
     if (strict) {
       val signature = runCatching { get(release.sumsUrl + ".sig") }.getOrNull().orEmpty()
-      if (!ReleaseSignature.verify(text, signature, pinnedKey)) return "امضای این نسخه با کلیدِ برنامه نمی‌خواند؛ نصب نشد"
+      if (!ReleaseSignature.verify(text, signature, pinnedKey)) return StrUpdate.badSignature
     }
     val lines = text.lines().mapNotNull { line ->
       val parts = line.trim().split(Regex("\\s+"))
       if (parts.size >= 2) parts[0].lowercase() to parts[1].removePrefix("*") else null
     }
     val expected = lines.firstOrNull { (_, n) -> n.equals(assetName, true) }?.first
-      ?: return if (strict) "این نسخه در فهرستِ امضاشده نیست؛ نصب نشد" else null
+      ?: return if (strict) StrUpdate.notInSignedList else null
     val digest = java.security.MessageDigest.getInstance("SHA-256")
     file.inputStream().use { input ->
       val buffer = ByteArray(64 * 1024)
@@ -216,8 +207,12 @@ object Updater {
     }
     val actual = digest.digest().joinToString("") { "%02x".format(it) }
     return if (actual.equals(expected, ignoreCase = true)) null
-    else "جمعِ کنترلیِ فایل با نسخهٔ منتشرشده یکی نیست — دوباره دانلود کنید"
+    else StrUpdate.checksumMismatch
   }
+
+  /** `AppMove`: فقط اندروید شناسهٔ نصبِ دیگری دارد؛ نصبیِ کامپیوتر همیشه همین برنامه است */
+  @Suppress("UNUSED_PARAMETER")
+  fun foreignPackage(context: Context, apk: File): String? = null
 
   fun readyFile(context: Context, release: Release): File? =
     target(context, release).takeIf { it.isFile && release.size > 0 && it.length() == release.size }
@@ -228,7 +223,7 @@ object Updater {
   fun openInstallSettings(context: Context): Result<Unit> = Result.success(Unit)
 
   fun openInBrowser(context: Context, url: String): Result<Unit> = runCatching {
-    check(DesktopContext.openExternal(url)) { "مرورگر باز نشد" }
+    check(DesktopContext.openExternal(url)) { StrUpdate.browserFailed }
   }
 
   /**
@@ -244,7 +239,7 @@ object Updater {
         Thread { Thread.sleep(1500); Runtime.getRuntime().halt(0) }.start()
       }
       os.contains("mac") -> ProcessBuilder("open", apk.absolutePath).start()
-      else -> check(DesktopContext.openExternal(apk.toURI().toString())) { "نصب‌کننده باز نشد" }
+      else -> check(DesktopContext.openExternal(apk.toURI().toString())) { StrUpdate.installerFailedDesk }
     }
     Unit
   }
@@ -276,9 +271,9 @@ object Updater {
   }
 
   private fun reason(code: Int): String = when (code) {
-    403, 429 -> "گیت‌هاب فعلاً جواب نمی‌دهد — کمی بعد دوباره بزنید"
-    404 -> "فایلِ نسخهٔ تازه روی گیت‌هاب پیدا نشد"
-    in 500..599 -> "گیت‌هاب خطا داد ($code) — کمی بعد دوباره بزنید"
-    else -> "سرورِ به‌روزرسانی جواب نداد ($code)"
+    403, 429 -> StrUpdate.githubBusy
+    404 -> StrUpdate.githubNoFile
+    in 500..599 -> StrUpdate.updateServerError
+    else -> StrUpdate.updateServerNoAnswer
   }
 }

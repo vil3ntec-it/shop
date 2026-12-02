@@ -16,10 +16,14 @@ const plans = require('../lib/plans');
 const { publicUser } = require('./auth');
 const audit = require('../lib/audit');
 const reauth = require('../lib/reauth');
+const { forbidden } = require('../middleware/errors');
 
 const router = express.Router();
 
 router.use(requireUser, optionalShop);
+
+//  «حذفِ حساب» به دستِ خودِ کاربر (Google Play) — شرح: `routes/account-deletion.js`، پیش‌فرض خاموش (`account.self_delete`)
+router.use('/account/deletion', require('./account-deletion'));
 
 router.get('/', async (req, res) => {
   const ent = req.shopId ? await entitlementOf(req.shopId) : null;
@@ -32,7 +36,9 @@ router.get('/', async (req, res) => {
     shop: req.member ? {
       id: req.member.shop_id,
       name: req.member.shop_name || '',
-      role: req.member.role,
+      //  A16: نقشِ تازه در فیلدِ قدیم «staff» (نسخهٔ قدیم)، نقشِ واقعی در `actualRole`
+      role: require('../lib/permissions').legacyRole(req.member.role),
+      actualRole: req.member.role,
       isOwner: req.member.role === 'owner',
     } : null,
     permissions: pol.permissions,
@@ -48,7 +54,7 @@ router.get('/', async (req, res) => {
 });
 
 /*
- *  ══ اعلان‌های من · پرداخت‌های من · تنظیماتِ من ══════════════════════
+ *  ══ اعلان‌های من · پرداخت‌های من ═══════════════════════════════════
  *  منطق در `routes/portal.js` است (همان که پورتالِ وب هم می‌خواند)؛
  *  این‌جا فقط با هویتِ نشستِ **دکان** صدا زده می‌شود.
  */
@@ -56,17 +62,16 @@ const portal = require('./portal');
 router.get('/notices', (req, res, next) => portal.noticesHandler('shop', req, res, next));
 router.post('/notices/:id/read', (req, res, next) => portal.readNoticeHandler('shop', req, res, next));
 router.get('/payments', (req, res, next) => portal.paymentsHandler('shop', req, res, next));
-router.get('/settings', (req, res, next) => portal.settingsHandler('shop', req, res, next));
-router.put('/settings', (req, res, next) => portal.saveSettingsHandler('shop', req, res, next));
-router.post('/redeem', (req, res, next) => portal.redeemHandler('shop', req, res, next));
 router.get('/heartbeat', (req, res, next) => portal.heartbeatHandler('shop', req, res, next));
-router.post('/errors', (req, res, next) => portal.reportErrorHandler('shop', req, res, next));
+//  ⛔ برداشته (۱۴۰۵/۰۸/۲۲، هیچ برنامه‌ای صدایشان نمی‌زد): `GET`/`PUT /settings` (شاگرد هم «همگام‌سازیِ ابری» ِ
+//  کلِ دکان را عوض می‌کرد)، `POST /redeem` و `POST /errors`. همان کار برای برنامه‌ها: `/api/portal/settings`،
+//  `/api/portal/redeem` (SDK)، `/api/vip/redeem` (کدِ VIP) و `/api/errors`؛ پمپ همان دستگیره‌ها را زیرِ `/api/pump` دارد.
 
 /** وضعیت اشتراک — همیشه با ساعت سرور. */
 async function subscriptionHandler(req, res) {
   if (!req.shopId) {
     return res.json({
-      status: 'none', active: false, source: 'none',
+      status: 'none', phase: 'none', active: false, source: 'none',
       features: [], serverTime: now(), shop: null,
     });
   }
@@ -75,11 +80,14 @@ async function subscriptionHandler(req, res) {
   res.json({
     shop: { id: req.shopId, name: req.member.shop_name || '' },
     status: ent.subscription.status,
+    //  SUB-01 (docs/SUB-STATES-fa.md): مرحلهٔ رفتاری — «مهلت» (grace) از «فعال» جدا؛ فقط افزوده
+    phase: ent.subscription.phase,
     active: ent.subscription.active,
     source: ent.source,
     plan: ent.subscription.plan || '',
     startsAt: ent.subscription.startsAt,
     endsAt: ent.subscription.endsAt,
+    graceEndsAt: ent.subscription.graceEndsAt ?? 0,
     daysLeft: ent.subscription.daysLeft,
     trial: ent.trial,
     features: ent.features,
@@ -91,6 +99,7 @@ async function subscriptionHandler(req, res) {
 /** پلن‌ها و شماره‌ی واتساپ — برای صفحه‌ی اشتراک. */
 async function plansHandler(req, res) {
   const cfg = await plans.allConfig();
+  res.set('Cache-Control', 'no-store');
   res.json({
     plans: await plans.listPlans(),
     whatsapp: { number: cfg.whatsapp_number || '', message: cfg.whatsapp_message || '' },
@@ -145,7 +154,8 @@ router.get('/plans', plansHandler);
 async function purchaseRequestHandler(req, res) {
   if (!req.shopId) return res.status(403).json({ error: { code: 'no_shop', message: 'اول دکان بسازید' } });
   const planCode = v.text(req.body?.plan ?? req.body?.planCode, { max: 20, required: true, field: 'پلن' });
-  const note = v.text(req.body?.note, { max: 300 });
+  //  S117: یادداشتِ آزادِ درخواست (کاربر گاهی جزئیاتِ پرداخت را این‌جا می‌نویسد) بی شمارهٔ کاملِ کارت ذخیره می‌شود
+  const note = require('../lib/ops-errors').maskCards(v.text(req.body?.note, { max: 300 }));
   const { newId } = require('../db');
   const row = await one(
     `INSERT INTO purchase_requests (id, shop_id, user_id, plan_code, note, status, created_at)
@@ -178,59 +188,108 @@ router.delete('/devices/:id', async (req, res) => {
   if (r.rowCount) {
     await query('UPDATE tokens SET revoked_at=$1 WHERE device_id=$2 AND subject_id=$3 AND revoked_at IS NULL',
       [now(), id, req.user.id]);
+    //  O-01: دستگاهی که از آن بیرون رفت دیگر پوشِ این کس را نمی‌گیرد
+    await require('../lib/push').revokeDevice({ deviceId: id, userId: req.user.id, reason: 'logout' });
+    //  ⛔ S78: سوکتِ زندهٔ همان دستگاه هم در همین درخواست
+    await require('../lib/sync-v1-live').accessChanged({ userId: req.user.id });
   }
   res.json({ ok: true });
 });
 
 /**
- * ویرایش حساب — نام، و یک‌بار ثبت شماره.
+ * ویرایش حساب — نام، شمارهٔ تماس، و یک‌بار افزودنِ ایمیل.
  *
- * ── چه چیزی عوض می‌شود و چه چیزی نه ──────────────────────────────────
- * نام هر وقت خواست عوض می‌شود؛ اسم آدم نشانه‌ی هویت حساب نیست.
- *
- * ایمیل و شماره **راه ورود**اند. عوض کردنشان یعنی حساب از دست صاحبش
- * در می‌آید: کسی که یک بار توکن گرفته باشد می‌توانست ایمیل را عوض کند
- * و از آن به بعد بازیابی رمز به ایمیل خودش برود. پس هیچ‌کدام از این
- * مسیر عوض نمی‌شوند.
- *
- * ولی یک حالت مانده بود: کسی که با ایمیل ثبت‌نام کرده و شماره ندارد.
- * برای او شماره «عوض کردن» نیست، «افزودن» است — و همان یک بار.
- * ثبتش که شد، دیگر از اینجا دست نمی‌خورد.
- * ────────────────────────────────────────────────────────────────────
+ * ⛔ «فقط ایمیل» (تصمیمِ صاحب‌کار ۱۴۰۵/۰۸/۲۳: «شماره توی برنامه بشه ثبت کرد ولی برای لاگین نه اصلن»):
+ *   • شماره **فیلدِ داده** است، نه راهِ ورود: افزودن، تغییر و پاک (`""`) بی کد و بی تأییدِ دوباره؛ فقط شکلش
+ *     (`validate.phone`) سنجیده می‌شود و یکتا نیست (مهاجرتِ ۸۸۰) — پس «این شماره گرفته شده» هم نیست.
+ *     نیامدنِ `phone` یعنی دست نزن. حسابِ بی‌ایمیل شماره‌اش را پاک نمی‌کند (قیدِ `users_need_identifier`).
+ *   • ایمیل راهِ ورود است و از این‌جا **عوض** نمی‌شود (۴۰۹ `email_locked`): کسی که یک بار توکن گرفته نباید
+ *     بازیابیِ رمز را به ایمیلِ خودش ببرد.
+ *   • AUTH-08 ⇐ ایمیل (درِ کدِ پیامکیِ شماره `POST /api/me/phone/code` و پرچمِ `auth.phone_add_code` رفتند ⇐
+ *     به‌جایش): حسابِ **بی‌ایمیل** (کهنهٔ فقط‌شماره) ایمیل را فقط با نشستِ تازه (بندِ ۲۱.۱) و کدِ یک‌بارمصرفِ
+ *     **همان ایمیل** و **همان حساب** می‌افزاید:
+ *       ۱) `POST /api/me/email/code { email }` ⇒ کدِ `lib/otp` با هدفِ `email_add:<شناسهٔ حساب>`؛ «این ایمیل
+ *          حسابِ دیگری دارد» این‌جا گفته نمی‌شود (بی شمارش‌پذیری).
+ *       ۲) `PUT /api/me { email, emailCode }` ⇒ فقط پس از کدِ درست ۴۰۹ `email_taken`.
+ *     صدازننده: «ویرایشِ حساب» ِ برنامهٔ مدیریت (`core/account/EmailClaimForm`).
  */
+const EMAIL_ADD = (userId) => `email_add:${userId}`;
+
+const emailLocked = (res) => res.status(409).json({
+  error: { code: 'email_locked', message: 'ایمیلِ ثبت‌شده از این‌جا عوض نمی‌شود — با پشتیبانی تماس بگیرید' },
+});
+const emailTaken = (res) => res.status(409).json({
+  error: { code: 'email_taken', message: 'این ایمیل روی حسابِ دیگری ثبت شده' },
+});
+
+//  هر حساب سطلِ خودش را دارد (کنارِ فاصله و سقفِ روزانهٔ خودِ `otp.request`)
+const emailCodeLimit = require('../middleware/ratelimit').rateLimit({
+  max: require('../config').rateLimit.otpMax, keyPrefix: 'email-add',
+  key: (req) => (req.user ? req.user.id : null),
+});
+
+router.post('/email/code', emailCodeLimit, async (req, res, next) => {
+  try {
+    if (req.user.email) return emailLocked(res);
+    await reauth.assertFresh(req);
+    const email = v.email(req.body?.email, { required: true });
+    const out = await require('../lib/otp').request(email, {
+      purpose: EMAIL_ADD(req.user.id), ip: require('../middleware/ratelimit').clientIp(req), app: 'shop',
+    });
+    res.json({
+      ok: true, email, sent: out.sent === true, expiresAt: out.expiresAt, resendSeconds: out.resendSeconds,
+      ...(out.devCode ? { devCode: out.devCode } : {}),
+    });
+  } catch (err) { next(err); }
+});
+
 router.put('/', async (req, res) => {
   const name = v.text(req.body?.name, { max: 80 });
-  const phone = v.phone(req.body?.phone);
+  const rawPhone = req.body?.phone;
+  //  نیامد ⇒ دست نزن؛ "" ⇒ پاک؛ وگرنه فقط شکل
+  const phone = rawPhone === undefined || rawPhone === null ? undefined : (String(rawPhone).trim() ? v.phone(rawPhone) : '');
+  const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+  const email = rawEmail ? v.email(rawEmail, { required: true }) : '';
 
-  //  شماره‌ای که آمده و کاربر از قبل شماره داشته: بی‌صدا نادیده گرفته
-  //  نمی‌شود، وگرنه برنامه فکر می‌کند ثبت شد
-  if (phone && req.user.phone && phone !== req.user.phone) {
-    return res.status(409).json({
-      error: { code: 'phone_locked', message: 'شماره ثبت‌شده عوض نمی‌شود — با پشتیبانی تماس بگیرید' },
-    });
-  }
-
-  const claiming = phone && !req.user.phone;
-  //  شماره «راهِ ورود» است — افزودنش کارِ حساس است (بندِ ۲۱.۱، AUTH-08)
-  if (claiming) await reauth.assertFresh(req);
+  if (email && req.user.email && email !== req.user.email) return emailLocked(res);
+  const claiming = Boolean(email) && !req.user.email;
   if (claiming) {
-    const taken = await one('SELECT id FROM users WHERE phone=$1 AND id<>$2', [phone, req.user.id]);
-    if (taken) {
-      return res.status(409).json({
-        error: { code: 'phone_taken', message: 'این شماره روی حساب دیگری ثبت شده' },
+    await reauth.assertFresh(req);
+    const code = String(req.body?.emailCode ?? '').trim();
+    if (!code) {
+      return res.status(400).json({
+        error: { code: 'email_code_required', message: 'برای افزودنِ ایمیل، کدی را که به همان ایمیل فرستاده شد وارد کنید' },
       });
     }
+    //  ⛔ پیش از «این ایمیل گرفته شده»: فقط کسی که کدِ همان ایمیل را دارد آن را می‌فهمد
+    await require('../lib/otp').verify(email, code, { purpose: EMAIL_ADD(req.user.id) });
+    const taken = await one('SELECT id FROM users WHERE email=$1 AND id<>$2', [email, req.user.id]);
+    if (taken) return emailTaken(res);
+  }
+  const hasEmail = claiming || Boolean(req.user.email);
+  if (phone === '' && !hasEmail) {
+    return res.status(400).json({ error: { code: 'email_first', message: 'پیش از پاک کردنِ شماره، ایمیلِ حساب را بیفزایید' } });
   }
 
-  const user = await one(
-    `UPDATE users SET name=$2, phone=COALESCE($3, phone), updated_at=$4
-     WHERE id=$1 RETURNING *`,
-    [req.user.id, name, claiming ? phone : null, now()]
-  );
+  let user;
+  try {
+    user = await one(
+      `UPDATE users SET name=$2,
+              phone = CASE WHEN $3::boolean THEN NULLIF($4, '') ELSE phone END,
+              email = COALESCE($5, email), updated_at=$6
+       WHERE id=$1 RETURNING *`,
+      [req.user.id, name, phone !== undefined, phone || '', claiming ? email : null, now()]
+    );
+  } catch (err) {
+    //  دو درخواستِ هم‌زمان با یک ایمیل: یکتاییِ `users.email` دومی را رد می‌کند — ۴۰۹، نه ۵۰۰
+    if (claiming && err && err.code === '23505') return emailTaken(res);
+    throw err;
+  }
   if (claiming) {
-    await audit.log({
-      shopId: req.shopId, userId: req.user.id, action: 'account.phone_added', detail: {},
-    });
+    await audit.log({ shopId: req.shopId, userId: req.user.id, action: 'account.email_added', detail: { method: 'code' } });
+  }
+  if (phone !== undefined && (phone || null) !== (req.user.phone || null)) {
+    await audit.log({ shopId: req.shopId, userId: req.user.id, action: 'account.phone_changed', detail: { cleared: phone === '' } });
   }
   res.json({ user: publicUser(user) });
 });
@@ -250,7 +309,8 @@ router.post('/push', async (req, res, next) => {
     await require('../lib/push').register({
       app: req.appSection || 'shop',
       token: v.text(req.body?.token, { max: 500, required: true, field: 'توکن پوش' }),
-      provider: v.oneOf(req.body?.provider, ['fcm', 'webpush'], { field: 'سرویس', def: 'fcm' }),
+      //  `apns`: برنامهٔ آیفون (docs/IOS-PLAN-fa.md §۰.۹–۰.۱۰) — از درِ FCM نمی‌رود؛ فرستنده‌اش `lib/apns.js` (کلید از محیط)
+      provider: v.oneOf(req.body?.provider, ['fcm', 'webpush', 'apns'], { field: 'سرویس', def: 'fcm' }),
       userId: req.user.id,
       //  ⚠️ دکان هم ثبت می‌شود: خبرِ «کالا تمام شد» مالِ دکان است نه
       //  مالِ یک نفر، و باید به هر گوشی‌ای که به آن دکان وصل است برسد
@@ -279,12 +339,33 @@ router.delete('/push', async (req, res, next) => {
  *  خالی باشد و خودِ مسیرِ پشتیبان همان‌جا `no_shop` می‌گوید — نه
  *  این‌که کلِ `/me` برای او ۴۰۳ شود.
  */
+//  A16: پشتیبانِ کاملِ دفتر را فقط نقشی می‌فرستد که همهٔ دفتر را می‌نویسد (صاحب، مدیر، شاگرد)
+const canUploadBackup = (req) => require('../lib/perm-core').writable(req.role) === '*';
+/*
+ *  ⛔ ممیزیِ ۳۵ (`security-audit-35.test.js`) — نگهبانِ پیش از روترِ مشترکِ پشتیبان (پمپ همان روتر را بی این دارد):
+ *   B2  دکان و نقش **پیش از** خواندنِ بدنهٔ تا ۶۵ مگابایتی: پیش‌تر هر حسابِ ثبت‌شده (حتی بی دکان یا جمع‌آور) سرور را
+ *       وادار به نگه‌داشتنِ کلِ بدنه در حافظه می‌کرد و بعد ۴۰۳ می‌گرفت. پاسخ همان است، فقط زودتر.
+ *   B1  (CRM-15) پشتیبان کلِ دفتر است با شماره و نشانیِ مشتری ⇒ با پرچمِ `shop.backup_contact_guard` (پیش‌فرض خاموش؛
+ *       جمع‌آور و انباردارِ امروز تنظیم و عکس را از همین پشتیبان برمی‌گردانند) فقط کسی که `customers.contact` دارد.
+ */
+router.use('/backups', (req, res, next) => (async () => {
+  if (req.method === 'POST' && req.path === '/') {
+    if (!req.shopId) return next(forbidden('برای این حساب دکانی ثبت نشده است', 'no_shop'));
+    if (!canUploadBackup(req)) return next(forbidden('فرستادنِ پشتیبان در حدِ نقشِ شما نیست', 'permission_denied'));
+    return next();
+  }
+  if (req.method !== 'GET' || req.path === '/' || !req.shopId) return next();
+  if (!(await require('../lib/orders').flagOf(req.shopId, 'shop.backup_contact_guard'))) return next();
+  if (!(await require('../lib/customer-contact').hiddenForReq(req))) return next();
+  next(forbidden('پشتیبانِ کاملِ دفتر شمارهٔ مشتریان را دارد؛ صاحب دکان دیدنِ آن را برای شما بسته است', 'permission_denied'));
+})().catch(next));
 router.use('/backups', require('./account-backups').makeRouter(
   'shop',
   (req) => req.shopId || '',
   {
     actor: (req) => ({ userId: req.user ? req.user.id : '', deviceId: req.device ? req.device.id : '' }),
     canDelete: (req) => req.role === 'owner' || req.role === 'manager',
+    canUpload: canUploadBackup,
   }
 ));
 

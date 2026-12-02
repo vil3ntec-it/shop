@@ -45,7 +45,9 @@ class ReportBridgeParityTest {
   private fun opts(c: JsonObject) = c["opts"] as? JsonObject ?: JsonObject(emptyMap())
   private fun today(l: ReportLedger, o: JsonObject) =
     ReportCore.today(l, s(o, "date"), clock(o), costing(o), (o["now"] as? JsonPrimitive)?.longOrNull ?: 0L, s(o, "costApproved") == "true")
-  private fun sales(l: ReportLedger, o: JsonObject) = ReportCore.sales(l, s(o, "from"), s(o, "to"), clock(o), costing(o), s(o, "costApproved") == "true")
+  //  POS-23: `lineSeller` ِ همان opts (نبودش ⇒ خاموش، همان پیشین) — فروشندهٔ ردیف از `SaleItem.seller` ِ مدلِ برنامه
+  private fun sales(l: ReportLedger, o: JsonObject) =
+    ReportCore.sales(l, s(o, "from"), s(o, "to"), clock(o), costing(o), s(o, "costApproved") == "true", lineSeller = s(o, "lineSeller") == "true")
   private fun debts(l: ReportLedger, o: JsonObject) =
     ReportCore.debts(l, s(o, "asOf")!!, (o["buckets"] as? JsonArray)?.map { it.jsonPrimitive.long } ?: listOf(30L, 60L, 90L), clock(o))
 
@@ -94,7 +96,7 @@ class ReportBridgeParityTest {
    */
   @Test
   fun `ضدتقلب از دفترِ برنامه — جمع‌ها همان و کاربرِ بی‌فیلد نامعلوم`() {
-    val c = cases("fraud").single()
+    val c = cases("fraud").single { it.getValue("ledger").jsonPrimitive.content == "kabul" }
     val want = c.getValue("expect").jsonObject.getValue("totals").jsonObject
     val o = opts(c)
     val r = ReportCore.fraud(bridged("kabul"), s(o, "from"), s(o, "to"), clock(o))
@@ -116,6 +118,19 @@ class ReportBridgeParityTest {
     assertTrue(r.rows.any { it.key == "" && it.returnCount > 0 })
   }
 
+  /**
+   *  RPT-09 — فیلدهایی که برنامه با «سابقهٔ ضدتقلب» می‌نویسد (`SaleReturn.by`/`approvedBy`،
+   *  `AuditEntry.by` ِ `cancel_sale` و `line_delete`) همه در مدل‌اند: از دفترِ برنامه پاسخ **عیناً**
+   *  همان پاسخِ مرجع است، هر ردیف و هر کاربر.
+   */
+  @Test
+  fun `ضدتقلب با فیلدهای برنامه — از دفترِ برنامه عیناً همان پاسخِ مرجع`() {
+    val c = cases("fraud").single { it.getValue("ledger").jsonPrimitive.content == "trail" }
+    val o = opts(c)
+    val r = ReportCore.fraud(bridged("trail"), s(o, "from"), s(o, "to"), clock(o))
+    assertEquals(c.getValue("expect"), json.encodeToJsonElement(ReportCore.FraudReport.serializer(), r))
+  }
+
   @Test
   fun `تابلوی خانه از دفترِ برنامه همان تابلوی دفترِ وب است`() {
     val date = "2026-10-14"
@@ -123,5 +138,39 @@ class ReportBridgeParityTest {
     val app = ReportBoard.build(bridged("kabul"), date)
     //  رویدادِ کشوی a3 تاریخ ندارد (فقط `at`) و در روزِ «۱۴» بی ساعت شمرده نمی‌شود؛ پس تابلو یکی است
     assertEquals(web, app)
+  }
+
+  /**
+   *  S08 — تأییدکنندهٔ تخفیفِ بیش از سقف از برگهٔ امضاشدهٔ خودِ فاکتور (`Sale.approval`، همان `DiscountGate.json`) به ضدتقلب
+   *  (RPT-09) می‌رسد: فروشنده `overrideCount`، تأییدکننده `approvalCount`؛ «درخواستِ از راهِ دور» (`{v, request}`) نام ندارد ⇒
+   *  نه. همان قاعدهٔ `slipBy` ِ `license/report-core.js` (موردِ «S08» ِ `report-v1.json`).
+   */
+  @Test
+  fun `تأییدکنندهٔ تخفیف از برگهٔ فاکتورِ برنامه به ضدتقلب می‌رسد`() {
+    fun slip(by: String) = ir.vil3ntec.tohid.core.perm.ApprovalSlip.Slip(
+      shop = "sh1", doc = "sales/s1", perm = "sales.discount", pctBp = 1000, amount = null, by = by, key = "k1",
+      iat = 1, exp = 2, nonce = "n1", reason = "مشتریِ همیشگی",
+    )
+    fun sale(id: String, seller: String, discount: Double, approval: JsonObject?) = Sale(
+      id = id, invoiceNumber = id.drop(1).toInt(), total = 1000.0, discount = discount, finalTotal = 1000.0 - discount,
+      paidAmount = 1000.0 - discount, status = "completed", createdAt = 1_791_600_000_000L, date = "2026-10-10", seller = seller,
+      approval = approval,
+    )
+    val d = ShopData(sales = listOf(
+      sale("s1", "کریم", 100.0, DiscountGate.json(slip("مدیر"))),
+      sale("s2", "کریم", 50.0, null),
+      sale("s3", "احمد", 80.0, JsonObject(mapOf("v" to JsonPrimitive(1), "request" to JsonPrimitive("n2")))),
+    ))
+    val r = ReportCore.fraud(ReportBridge.ledgerOf(d), "2026-10-01", "2026-10-31", null)
+    val by = r.rows.associateBy { it.key }
+    assertEquals(1, by.getValue("کریم").overrideCount)
+    assertEquals(1, by.getValue("مدیر").approvalCount)
+    assertEquals(0, by.getValue("احمد").overrideCount)
+    assertEquals(1, r.totals.overrideCount)
+    assertEquals(1, r.totals.approvalCount)
+    //  ریزِ ضدتقلب همان فاکتور را با نامِ تأییدکننده نشان می‌دهد
+    val events = ReportCore.fraudEvents(ReportBridge.ledgerOf(d), "2026-10-01", "2026-10-31", "کریم")
+    assertTrue(events.toString(), events.any { it.kind == "discount" && it.docId == "s1" && it.approvedBy == "مدیر" })
+    assertTrue(events.toString(), events.any { it.kind == "discount" && it.docId == "s2" && it.approvedBy == "" })
   }
 }

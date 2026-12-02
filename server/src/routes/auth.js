@@ -3,32 +3,37 @@
  * ورود و ثبت‌نام.
  *
  * سه راه ورود پشتیبانی می‌شود و هر سه به یک user_id می‌رسند:
- *   ۱) شماره + کد یک‌بارمصرف
- *   ۲) حساب گوگل
- *   ۳) ایمیل یا شماره + رمز عبور
+ *   ۱) ایمیل + کد یک‌بارمصرف
+ *   ۲) حساب گوگل (و اپل ِ آیفون)
+ *   ۳) ایمیل + رمز عبور
+ *
+ * ⛔ «فقط ایمیل» (تصمیمِ صاحب‌کار ۱۴۰۵/۰۸/۲۳): شماره هرگز برای ورود، ثبت‌نام، بازیابی یا کد به کار نمی‌رود؛
+ * فقط فیلدِ دادهٔ حساب است (`PUT /api/me`). شماره در این درها ⇒ ۴۰۰ ِ `email_required` (`test/email-only-auth.test.js`).
  *
  * ثبت‌نامِ تازه سه پله دارد و شماره‌ی موبایل نمی‌خواهد — `/register/start`،
  * `/register/verify` و `/register/complete`. مسیر قدیمیِ `/register`
  * سر جایش است تا نسخه‌های قدیمیِ برنامه از کار نیفتند.
  *
- * ایمیل و شماره فقط «راه ورود»اند؛ شناسه‌ی اصلی همیشه user_id است.
+ * ایمیل فقط «راه ورود» است؛ شناسه‌ی اصلی همیشه user_id است.
  * حساب‌ها هرگز خودبه‌خود در هم ادغام نمی‌شوند.
  */
 const express = require('express');
-const { query, one, tx, newId, now } = require('../db');
+const { query, one, newId, now } = require('../db');
 const config = require('../config');
 const v = require('../lib/validate');
 const pw = require('../lib/password');
 const tokens = require('../lib/tokens');
 const otp = require('../lib/otp');
-const google = require('../lib/google');
+const apple = require('../lib/apple');
+const { PROVIDERS, accountOfProviderEmail, linkRequired } = require('../lib/external-login');
 const geo = require('../lib/geo');
 const loginAlerts = require('../lib/login-alerts');
 const terms = require('../lib/terms');
 const audit = require('../lib/audit');
 const reauth = require('../lib/reauth');
+const hardening = require('../lib/auth-session-hardening');
 const { membershipOf } = require('../lib/shops');
-const staffCodes = require('../lib/staff-codes');
+const staffLogin = require('../lib/staff-login');
 const { rateLimit, clientIp } = require('../middleware/ratelimit');
 const { requireAnyUser } = require('../middleware/auth');
 const { badRequest, unauthorized, forbidden, conflict, tooMany, notFound } = require('../middleware/errors');
@@ -50,28 +55,24 @@ const authLimit = rateLimit({ max: config.rateLimit.authMax, keyPrefix: 'auth' }
 const sessionLimit = rateLimit({ max: config.rateLimit.sessionMax, keyPrefix: 'session' });
 //  کد شاگرد خودش رمز است، پس مثل رمز محدود می‌شود
 const joinLimit = rateLimit({ max: config.rateLimit.joinMax, keyPrefix: 'staff-login' });
-const otpLimit = rateLimit({
-  max: config.rateLimit.otpMax, keyPrefix: 'otp',
-  //  کلید همان مقصد است — شماره یا ایمیل. تا دیروز فقط شماره بود، پس
-  //  ثبت‌نامِ ایمیلی روی IP جمع می‌شد و یک اینترنت مشترک (کافی‌نت، دکانِ
-  //  چند نفره) همه را با هم می‌بست.
-  key: (req) => {
-    const raw = String(req.body?.phone || req.body?.email || req.body?.destination || '').trim();
-    if (!raw) return null;
-    return raw.includes('@') ? raw.toLowerCase() : raw.replace(/\D/g, '') || null;
-  },
-});
+//  ⛔ سطلِ دوم به‌ازای **هر کد** کنارِ `joinLimit` ِ هر IP (کلید HMAC ِ کد، نه خودش — `lib/staff-login.codeKey`)
+const staffCodeLimit = rateLimit({ max: config.rateLimit.joinCodeMax, keyPrefix: 'staff-login-code', key: staffLogin.codeKey });/**
+ * کلیدِ سطلِ کد همان مقصد است — شماره یا ایمیل. تا دیروز فقط شماره بود، پس ثبت‌نامِ ایمیلی روی IP
+ * جمع می‌شد و یک اینترنت مشترک (کافی‌نت، دکانِ چند نفره) همه را با هم می‌بست.
+ * شماره با کلیدِ یکتا (RSK-07): ‎0700…‎، ‎+93700…‎، ‎0093700…‎ و ‎+9300700…‎ یک سطل‌اند، نه چهار.
+ */
+function destinationKey(req) {
+  const raw = String(req.body?.phone || req.body?.email || req.body?.destination || '').trim();
+  if (!raw) return null;
+  if (raw.includes('@')) return raw.toLowerCase();
+  try { return v.phoneKey(v.phone(raw)) || null; } catch { return raw.replace(/\D/g, '') || null; }
+}
+
+const otpLimit = rateLimit({ max: config.rateLimit.otpMax, keyPrefix: 'otp', key: destinationKey });
 
 //  ⛔ زدنِ کد سطلِ خودش را دارد — شرح بالای `verifyMax` در `config.js`.
 //  کلید همان ایمیل/شماره است، مثلِ `otpLimit`.
-const verifyLimit = rateLimit({
-  max: config.rateLimit.verifyMax, keyPrefix: 'otp-verify',
-  key: (req) => {
-    const raw = String(req.body?.phone || req.body?.email || req.body?.destination || '').trim();
-    if (!raw) return null;
-    return raw.includes('@') ? raw.toLowerCase() : raw.replace(/\D/g, '') || null;
-  },
-});
+const verifyLimit = rateLimit({ max: config.rateLimit.verifyMax, keyPrefix: 'otp-verify', key: destinationKey });
 
 /*
  *  ⛔ F0-16 — سقفِ دوم برای دو درِ «آیا این ایمیل حساب دارد؟»
@@ -285,11 +286,15 @@ function publicUser(u) {
 /** پاسخ استاندارد ورود — همراه دکان و نقش، تا برنامه بداند کجاست. */
 async function loginPayload(user, session) {
   const member = await membershipOf(user.id);
+  //  کاربرِ چنددکانی: فهرست هم می‌آید تا برنامه بپرسد «کدام دکان؟» و با
+  //  `POST /api/shop/active` نشست را به آن ببندد (بندِ ۲۹.۲ قاعدهٔ ۱)
+  const all = member ? await require('../lib/shops').membershipsOf(user.id) : [];
   return {
     user: publicUser(user),
     shop: member ? {
-      id: member.shop_id, name: member.shop_name || '', role: member.role,
+      id: member.shop_id, name: member.shop_name || '', role: require('../lib/permissions').legacyRole(member.role), actualRole: member.role, // A16
     } : null,
+    shops: all.map((m) => ({ id: m.shop_id, name: m.shop_name || '', role: m.role })),
     ...session,
   };
 }
@@ -305,77 +310,36 @@ async function loginPayload(user, session) {
  * شاگردی که ایمیل ندارد اصلاً وارد نمی‌شد.
  *
  * ── همان دستگاه، همان حساب ─────────────────────────────────────────
- * شناسه‌ی دستگاه با شناسه‌ی دکان یک هویت پایدار می‌سازد
- * (`user_identities` با provider='staff'). پس شاگردی که فردا دوباره
- * وارد می‌شود همان حساب قبلی را می‌گیرد، نه یک عضو تازه — وگرنه هر
- * ورود یک صندلی از ظرفیت دکان می‌خورد و کد هم زودتر تمام می‌شد.
+ * شاگردی که فردا دوباره وارد می‌شود همان حساب قبلی را می‌گیرد، نه یک
+ * عضو تازه — وگرنه هر ورود یک صندلی از ظرفیت دکان می‌خورد و کد هم
+ * زودتر تمام می‌شد. ⛔ «همان دستگاه» با **رازِ دستگاه** ثابت می‌شود
+ * (`lib/staff-device-keys`، مهاجرتِ ۳۲۰)، نه با شناسه‌اش: شناسه راز
+ * نیست و پیش‌تر «کد + شناسهٔ دستگاهِ عضوِ دیگر» نشستِ همان عضو را می‌داد.
+ * هویتِ `user_identities` (provider='staff') فقط می‌گوید این شناسه به
+ * حسابی بسته است.
  *
  * ── امنیت ──────────────────────────────────────────────────────────
- * کد خودش رمز است، پس مثل رمز با آن رفتار می‌شود: محدودیت نرخ روی
- * همین مسیر، و صاحب دکان هر وقت بخواهد کد را باطل یا عوض می‌کند و
- * دسترسی همان لحظه بسته می‌شود.
+ * کد خودش رمز است، پس مثل رمز با آن رفتار می‌شود: سقفِ نرخ به‌ازای هر IP
+ * و هر کد، و صاحب دکان هر وقت بخواهد کد را باطل یا عوض می‌کند و همان
+ * کد دیگر کسی را — عضوِ موجود را هم — وارد نمی‌کند (نشستِ باز می‌ماند).
+ * هر ورود (موفق و هر دلیلِ شکست) در سابقه است: `staff_login.ok` و
+ * `staff_login.failed`. کلیدِ اضطراری: پرچمِ `auth.staff_session_guard`
+ * (پیش‌فرض روشن؛ فقط `false` ِ صریح).
  */
-router.post(['/staff', '/staff-login'], joinLimit, async (req, res, next) => {
+router.post('/staff', joinLimit, staffCodeLimit, async (req, res, next) => {   //  نامِ دومِ `/staff-login` ۱۴۰۵/۰۸/۲۲ رفت (بی صدازننده)
   try {
-    const rawCode = v.text(req.body?.code, { max: 40, required: true, field: 'کد شاگرد' });
-    const name = v.text(req.body?.name, { max: 80 });
-    const device = req.body?.device || {};
-    const deviceUid = v.id(device?.uid || device?.deviceId || '', {
-      field: 'شناسه دستگاه', required: false, max: 64,
-    });
-    const ip = clientIp(req);
+    res.status(201).json(await staffLogin.login(req, { issueSession, loginPayload }));
+  } catch (err) { next(err); }
+});
 
-    const shopId = await staffCodes.shopIdOf(rawCode);
-    const subject = deviceUid ? `${shopId}:${deviceUid}` : '';
-
-    //  همان دستگاه پیش از این آمده؟ همان حساب را برمی‌گردانیم
-    let user = null;
-    if (subject) {
-      const found = await one(
-        `SELECT u.* FROM user_identities i JOIN users u ON u.id = i.user_id
-          WHERE i.provider='staff' AND i.subject=$1`, [subject]
-      );
-      if (found) user = found;
-    }
-
-    const t = now();
-    if (!user) {
-      user = await one(
-        `INSERT INTO users (id, name, kind, status, created_at, updated_at)
-         VALUES ($1,$2,'staff','active',$3,$3) RETURNING *`,
-        [newId('usr'), name || 'شاگرد', t]
-      );
-      if (subject) {
-        await query(
-          `INSERT INTO user_identities (id, user_id, provider, subject, created_at)
-           VALUES ($1,$2,'staff',$3,$4) ON CONFLICT (provider, subject) DO NOTHING`,
-          [newId('idn'), user.id, subject, t]
-        );
-      }
-    } else if (name && name !== user.name) {
-      await query('UPDATE users SET name=$2, updated_at=$3 WHERE id=$1', [user.id, name, t]);
-      user.name = name;
-    }
-
-    if (user.status !== 'active') {
-      return next(forbidden('این حساب غیرفعال شده است', 'user_disabled'));
-    }
-
-    /*
-     *  عضوِ فعالِ همین دکان است؟ کد دوباره خرج نمی‌شود.
-     *
-     *  بدون این، هر بار باز کردن برنامه یک استفاده از کد می‌خورد و
-     *  کدی که «یک بار مصرف» ساخته شده، دفعه‌ی دوم کار نمی‌کرد.
-     */
-    const member = await membershipOf(user.id);
-    if (!member || member.shop_id !== shopId) {
-      await staffCodes.redeem(rawCode, user.id, ip);
-    }
-
-    //  کدِ شاگرد مالِ دفترِ دکان است، پس نشستش هم همان بخش است.
-    //  بخشِ پمپ راهِ پیوستنِ خودش را دارد.
-    const session = await issueSession(user, { ...device, uid: deviceUid }, ip, 'shop');
-    res.status(201).json(await loginPayload(user, session));
+/**
+ * ⛔ رازِ دستگاه برای نشستِ **بازِ** شاگرد که پیش از ۲.۱۴.۵ وارد شده (مهاجرتِ آرام، بی بیرون انداختن) — فقط حسابِ
+ * کدِ شاگرد، فقط دستگاهِ همین توکن، فقط وقتی رازِ زنده‌ای نیست (`lib/staff-login.enrollDevice`). سقف: سطلِ IP پیش از احراز و سطلِ **هر حساب** (`deviceKeyMax`) پس از آن — توکنِ دزدیده از IP های تازه هم بسته (بازبینیِ درهای دستهٔ ۳۲).
+ */
+router.post('/staff/device-key', sessionLimit, requireAnyUser, rateLimit({ max: config.rateLimit.deviceKeyMax, keyPrefix: 'staff-device-key', key: (req) => (req.user ? `u:${req.user.id}` : null) }), async (req, res, next) => {
+  try {
+    const out = await staffLogin.enrollDevice(req);
+    res.status(out.deviceKey ? 201 : 200).json(out);
   } catch (err) { next(err); }
 });
 
@@ -573,31 +537,29 @@ router.get('/terms', (req, res) => {
 
 // ---------- ورود با رمز ----------
 router.post('/login', authLimit, async (req, res, next) => {
-  const raw = String(req.body?.identifier || req.body?.email || req.body?.phone || '').trim();
-  if (!raw) return next(badRequest('ایمیل یا شماره موبایل لازم است', 'identifier_required'));
+  const raw = String(req.body?.identifier || req.body?.email || '').trim();
+  //  ⛔ «فقط ایمیل»: شماره (در `identifier` یا `phone`) راهِ ورود نیست
+  //  کادرِ خالی: همان کدِ پیشینِ قرارداد؛ شماره در `phone` ⇒ همان «فقط ایمیل»
+  if (!raw && !req.body?.phone) return next(badRequest('ایمیل لازم است', 'identifier_required'));
+  if (!raw.includes('@')) return next(badRequest('ورود فقط با ایمیل است؛ ایمیلِ حساب را بنویسید', 'email_required'));
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
   //  رمزِ خالی اصلاً درخواستِ ورود نیست. زودتر ردش می‌کنیم تا نه جای
   //  قفل را بگیرد و نه یک scrypt بی‌خود اجرا شود. چیزی هم لو نمی‌دهد:
   //  جواب به این ربطی ندارد که آن ایمیل حساب دارد یا نه.
   if (!password) return next(badRequest('رمز عبور لازم است', 'password_required'));
 
-  const isEmail = raw.includes('@');
-  const identifier = isEmail ? v.email(raw, { required: true }) : v.phone(raw, { required: true });
+  const identifier = v.email(raw, { required: true });
   await assertNotLocked('user', identifier, clientIp(req));
 
-  const user = await one(
-    isEmail ? 'SELECT * FROM users WHERE email=$1' : 'SELECT * FROM users WHERE phone=$1',
-    [identifier]
-  );
-  //  حساب نبود؟ باز هم همان‌قدر وقت می‌گیرد — شرحش سرِ `pw.burnTime`
-  let ok = false;
-  if (user && user.password_hash) ok = await pw.verifyPassword(password, user.password_hash);
-  else await pw.burnTime(password);
+  const user = await one('SELECT * FROM users WHERE email=$1', [identifier]);
+  //  حساب نبود یا هشِ کهنه؟ باز هم همان‌قدر وقت می‌گیرد (SEC-AUTH-01، `lib/auth-session-hardening`)
+  const ok = await hardening.checkPassword(user, password);
 
   await noteAttempt('user', identifier, clientIp(req), ok);
-  if (!ok) return next(unauthorized('ایمیل/شماره یا رمز درست نیست', 'bad_credentials'));
+  if (!ok) return next(unauthorized('ایمیل یا رمز درست نیست', 'bad_credentials'));
   await clearAttempts('user', identifier);
   if (user.status !== 'active') return next(forbidden('این حساب غیرفعال است', 'account_disabled'));
+  await hardening.upgradeHash('users', user, password);
 
   const session = await issueSession(user, req.body?.device, clientIp(req), appOf(req), appVersionOf(req));
   await audit.log({ actorType: 'user', userId: user.id, action: 'auth.login', detail: { method: 'password' }, ip: clientIp(req) });
@@ -606,21 +568,16 @@ router.post('/login', authLimit, async (req, res, next) => {
 
 // ---------- کد یک‌بارمصرف ----------
 /**
- * مقصد کد: شماره یا ایمیل.
- *
- * هر دو یک راه دارند — کاربر چیزی را که بلد است می‌زند و کد به همان
- * می‌رود. برای شماره پیامک یا واتساپ، برای ایمیل سرویس ایمیل؛ کدام
- * کدام است را خود سرور تصمیم می‌گیرد، نه برنامه.
+ * مقصد کد: فقط ایمیل. ⛔ «فقط ایمیل» (۱۴۰۵/۰۸/۲۳): کدِ پیامکی به شماره برداشته شد ⇐ به‌جایش همان کدِ ایمیل
+ * (`lib/otp` ‹`email_only`›). شماره ⇒ ۴۰۰ ِ `email_required` پیش از هر ردیف یا ارسال.
  */
 function destinationOf(body) {
-  const raw = String(body?.phone || body?.email || body?.destination || '').trim();
-  if (!raw) throw badRequest('شماره یا ایمیل لازم است', 'destination_required');
-  return raw.includes('@')
-    ? { kind: 'email', value: v.email(raw, { required: true }) }
-    : { kind: 'phone', value: v.phone(raw, { required: true }) };
+  const raw = String(body?.email || body?.destination || body?.phone || '').trim();
+  if (!raw || !raw.includes('@')) throw badRequest('کد فقط به ایمیل فرستاده می‌شود؛ ایمیل را بنویسید', 'email_required');
+  return { kind: 'email', value: v.email(raw, { required: true }) };
 }
 
-router.post('/otp/request', otpLimit, async (req, res, next) => {
+router.post('/otp/request', rateLimit({ max: config.rateLimit.otpIpMax, keyPrefix: 'otp-ip' }), otpLimit, async (req, res, next) => {   //  S18: IP پیش از مقصد
   const to = destinationOf(req.body);
   const out = await otp.request(to.value, { purpose: 'login', ip: clientIp(req), app: appOf(req) });
   res.json({ ok: true, [to.kind]: to.value, destination: to.value, ...out });
@@ -640,20 +597,14 @@ router.post('/otp/verify', verifyLimit, async (req, res, next) => {
   //  کدِ درست هم مثل رمزِ درست، ردِ تلاش‌های ناموفق را پاک می‌کند
   await clearAttempts('otp', to.value);
 
-  let user = await one(
-    to.kind === 'email' ? 'SELECT * FROM users WHERE email=$1' : 'SELECT * FROM users WHERE phone=$1',
-    [to.value]
-  );
+  let user = await one('SELECT * FROM users WHERE email=$1', [to.value]);
   let created = false;
   if (!user) {
     if (!config.allowRegistration) return next(forbidden('ثبت‌نام روی این سرور بسته است', 'registration_closed'));
     const t = now();
     user = await one(
-      to.kind === 'email'
-        ? `INSERT INTO users (id, name, email, status, created_at, updated_at)
-           VALUES ($1,$2,$3,'active',$4,$4) RETURNING *`
-        : `INSERT INTO users (id, name, phone, status, created_at, updated_at)
-           VALUES ($1,$2,$3,'active',$4,$4) RETURNING *`,
+      `INSERT INTO users (id, name, email, status, created_at, updated_at)
+       VALUES ($1,$2,$3,'active',$4,$4) RETURNING *`,
       [newId('usr'), v.text(req.body?.name, { max: 80 }), to.value, t]
     );
     created = true;
@@ -666,48 +617,7 @@ router.post('/otp/verify', verifyLimit, async (req, res, next) => {
 });
 
 // ---------- ورود با گوگل ----------
-/*
- *  ⛔ بندِ ۲۹.۲ قاعدهٔ ۵ و AUTH-04 — «برابر بودنِ ایمیل به‌تنهایی مجوزِ ادغام نیست».
- *
- *  تا دیروز اگر شناسهٔ گوگل (`sub`) هنوز به حسابی وصل نبود، حسابی که همان
- *  ایمیل را داشت **بی هیچ پرسشی** برداشته و گوگل به آن چسبانده می‌شد. یعنی
- *  هر کسی که یک حسابِ گوگل با نشانیِ ایمیلِ شما داشت (دامنهٔ ایمیلی که دستِ
- *  دیگری افتاده، حسابِ Workspaceِ بازیافته…) بی رمز وارد دکانِ شما می‌شد.
- *
- *  حالا وصل شدن فقط وقتی است که روشِ **قبلیِ** همان حساب هم ثابت شود: رمزِ
- *  حساب (`password`) یا کدی که به ایمیلِ حساب رفته (`code`، از
- *  `POST /google/link-code`). بی آن، پاسخ ۴۰۹ `google_link_required` است و
- *  برنامه همان‌جا رمز یا کد را می‌خواهد. کسی که گوگلش از قبل وصل است (یافتن
- *  با `sub`) هیچ تغییری نمی‌بیند.
- *
- *  بازگشت: `GOOGLE_EMAIL_AUTOLINK=1` رفتارِ قبلی را برمی‌گرداند (فقط برای
- *  اضطرار؛ هر اتصال هنوز در سابقه `auth.identity_linked` می‌نشیند).
- */
-const LINK_METHODS_MESSAGE = 'این ایمیل از قبل حساب دارد. برای وصل کردنِ گوگل به همان حساب، رمزِ حساب را بزنید یا کدی را که به همین ایمیل می‌فرستیم وارد کنید.';
-
-/*
- *  ⛔ بازبینیِ امنیتی ۱۴۰۵/۰۷/۲۷ — گوگلِ «ایمیلِ تأییدنشده».
- *
- *  گوگل اجازه می‌دهد حسابی با نشانیِ ایمیلِ کسِ دیگری ساخته شود بی آن‌که آن
- *  ایمیل تأیید شود؛ توکنش `email_verified=false` دارد و هیچ چیزی دربارهٔ
- *  مالکیتِ ایمیل ثابت نمی‌کند. تا امروز چنین توکنی (۱) برای ایمیلِ کسی که
- *  هنوز حساب نداشت **حساب می‌ساخت** — مهاجم پیش از قربانی جا را می‌گرفت و
- *  پس از «رمزِ فراموش‌شده»ی قربانی هم با همان گوگل وارد می‌شد — و (۲) برای
- *  حسابِ موجود «این ایمیل حساب دارد + روش‌هایش» را می‌گفت و کدِ وصل را به
- *  صندوقِ قربانی می‌فرستاد (بمبارانِ ایمیل).
- *
- *  حالا ساختن و وصل کردن فقط با ایمیلِ تأییدشده است. پاسخِ تأییدنشده برای
- *  ایمیلِ دارای حساب و بی‌حساب **یکی** است. شناسه‌ای که از قبل وصل است
- *  (یافتن با `sub`) همان‌طور وارد می‌شود؛ «رمزِ فراموش‌شده» شناسه‌های
- *  تأییدنشده را جدا می‌کند (`unlinkUnverifiedGoogle`).
- */
-const GOOGLE_UNVERIFIED_MESSAGE = 'ایمیلِ این حسابِ گوگل نزدِ خودِ گوگل تأیید نشده است، پس با آن نمی‌شود حساب ساخت یا به حسابی وصل شد. اول ایمیل را در حسابِ گوگل تأیید کنید، یا با ایمیل و رمز/کدِ ایمیل وارد شوید.';
-
-/** حسابِ موجودی که این ایمیل را دارد و هنوز این گوگل به آن وصل نیست — فقط برای ایمیلِ تأییدشده. */
-async function accountOfGoogleEmail(profile) {
-  if (!profile.email || !profile.emailVerified) return null;
-  return one('SELECT * FROM users WHERE email=$1', [profile.email]);
-}
+//  قاعدهٔ مشترکِ گوگل و اپل (AUTH-04، پیام‌ها، جدولِ PROVIDERS): `lib/external-login.js`
 
 /**
  *  شناسه‌های گوگلی که تأییدِ ایمیلشان ثابت نیست (`email_verified` نه `true`:
@@ -734,73 +644,76 @@ async function unlinkUnverifiedGoogle(userId, ip, reason) {
  *  سقفِ کدِ وصل به‌ازای «ایمیلِ توکن + IP». کلیدِ `otpLimit` از بدنه می‌آید
  *  و این مسیر ایمیلی در بدنه ندارد (فقط توکن)، پس پس از خواندنِ توکن شمرده می‌شود.
  */
-const linkCodeLimit = rateLimit({
-  max: config.rateLimit.linkCodeMax, keyPrefix: 'google-link-code',
-  key: (req) => (req.googleProfile?.email ? `${req.googleProfile.email.toLowerCase()}|${clientIp(req)}` : null),
-});
-async function readGoogleProfile(req, res, next) {
-  req.googleProfile = await google.verifyIdToken(req.body?.idToken || req.body?.id_token);
+const linkCodeLimits = {
+  google: rateLimit({
+    max: config.rateLimit.linkCodeMax, keyPrefix: 'google-link-code',
+    key: (req) => (req.externalProfile?.email ? `${req.externalProfile.email.toLowerCase()}|${clientIp(req)}` : null),
+  }),
+  apple: rateLimit({
+    max: config.rateLimit.linkCodeMax, keyPrefix: 'apple-link-code',
+    key: (req) => (req.externalProfile?.email ? `${req.externalProfile.email.toLowerCase()}|${clientIp(req)}` : null),
+  }),
+};
+const readProfileOf = (p) => async (req, res, next) => {
+  req.externalProfile = await p.readProfile(req);
   next();
+};
+
+/*
+ *  ⛔ رازِ حساب (`proveExistingMethod`، `/reauth`): بدنه فقط می‌گوید **کدام** راز آمده؛ «ثابت شد» فقط از این دو
+ *  تابع (هشِ رمزِ همان حساب / کدِ همان مقصد و `purpose`، پشتِ قفلِ ورود). هیچ پرچم/سرآیندی سنجش را جا نمی‌اندازد؛
+ *  بی راز ⇒ رد. سنجش بی شرطِ بیرونی است (CodeQL `js/user-controlled-bypass`). رمز: حسابِ بی‌رمز همان زمان را می‌سوزاند.
+ */
+async function provePassword(user, password, lockId, ip, { message, clear = false }) {
+  await assertNotLocked('user', lockId, ip);
+  let ok = false;
+  if (user.password_hash) ok = await pw.verifyPassword(password, user.password_hash);
+  else await pw.burnTime(password);
+  await noteAttempt('user', lockId, ip, ok);
+  if (!ok) throw unauthorized(message, 'bad_credentials');
+  if (clear) await clearAttempts('user', lockId);
+}
+
+async function proveCode(to, code, ip, { purpose, clear = false }) {
+  await assertNotLocked('otp', to, ip);
+  try {
+    await otp.verify(to, code, { purpose });
+  } catch (err) {
+    await noteAttempt('otp', to, ip, false);
+    throw err;
+  }
+  await noteAttempt('otp', to, ip, true);
+  if (clear) await clearAttempts('otp', to);
 }
 
 /**
  *  اثباتِ روشِ قبلیِ حساب — رمز یا کدِ ایمیل. هر دو پشتِ همان قفلِ تلاشِ
  *  ناموفقِ ورودِ عادی‌اند، پس این در راهِ تازه‌ای برای حدس زدنِ رمز نیست.
- *  @returns {Promise<'password'|'email_code'|null>}
+ *  @returns {Promise<'password'|'email_code'|null>} null ⇒ هیچ رازی نیامد (فراخوان ۴۰۹ ِ «اثبات لازم» می‌دهد)
  */
 async function proveExistingMethod(user, body, ip) {
   const password = typeof body?.password === 'string' ? body.password : '';
   const code = String(body?.code || body?.emailCode || '').trim();
   if (password) {
-    await assertNotLocked('user', user.email, ip);
-    let ok = false;
-    if (user.password_hash) ok = await pw.verifyPassword(password, user.password_hash);
-    else await pw.burnTime(password);
-    await noteAttempt('user', user.email, ip, ok);
-    if (!ok) throw unauthorized('رمزِ همین حساب درست نیست', 'bad_credentials');
-    await clearAttempts('user', user.email);
+    await provePassword(user, password, user.email, ip, { message: 'رمزِ همین حساب درست نیست', clear: true });
     return 'password';
   }
   if (code) {
-    await assertNotLocked('otp', user.email, ip);
-    try {
-      await otp.verify(user.email, code, { purpose: 'link' });
-    } catch (err) {
-      await noteAttempt('otp', user.email, ip, false);
-      throw err;
-    }
-    await noteAttempt('otp', user.email, ip, true);
-    await clearAttempts('otp', user.email);
+    await proveCode(user.email, code, ip, { purpose: 'link', clear: true });
     return 'email_code';
   }
   return null;
 }
 
-function linkRequired(res, user) {
-  return res.status(409).json({
-    error: {
-      code: 'google_link_required',
-      message: LINK_METHODS_MESSAGE,
-      //  فقط به دارندهٔ توکنِ معتبرِ گوگلِ همین ایمیل گفته می‌شود — کسی که
-      //  ایمیل را نمی‌تواند ثابت کند به این‌جا نمی‌رسد
-      link: {
-        email: user.email,
-        methods: [...(user.password_hash ? ['password'] : []), 'email_code'],
-      },
-    },
-  });
-}
-
-router.post('/google', authLimit, async (req, res, next) => {
-  const idToken = req.body?.idToken || req.body?.id_token;
-  const profile = await google.verifyIdToken(idToken);
+const externalLogin = (p) => async (req, res, next) => {
+  const profile = await p.readProfile(req);
   const ip = clientIp(req);
 
-  //  اول با شناسه‌ی گوگل — حسابی که گوگلش از قبل وصل است همان‌طور وارد می‌شود
+  //  اول با شناسهٔ فراهم‌کننده — حسابی که از قبل وصل است همان‌طور وارد می‌شود
   let user = await one(
     `SELECT u.* FROM user_identities i JOIN users u ON u.id = i.user_id
-      WHERE i.provider='google' AND i.subject=$1`,
-    [profile.sub]
+      WHERE i.provider=$1 AND i.subject=$2`,
+    [p.id, profile.sub]
   );
 
   let linkedVia = '';
@@ -809,36 +722,38 @@ router.post('/google', authLimit, async (req, res, next) => {
     if (profile.emailVerified) {
       await query(
         `UPDATE user_identities SET email_verified=true
-          WHERE provider='google' AND subject=$1 AND email_verified IS NOT TRUE`, [profile.sub]
+          WHERE provider=$1 AND subject=$2 AND email_verified IS NOT TRUE`, [p.id, profile.sub]
       );
     }
   } else {
     //  ساختن یا وصل کردن فقط با ایمیلِ تأییدشده — پیش از هر جست‌وجو، تا
     //  پاسخ برای ایمیلِ دارای حساب و بی‌حساب یکی باشد
     if (profile.email && !profile.emailVerified) {
-      return next(forbidden(GOOGLE_UNVERIFIED_MESSAGE, 'google_email_unverified'));
+      return next(forbidden(p.unverified[0], p.unverified[1]));
     }
-    const existing = await accountOfGoogleEmail(profile);
+    const existing = await accountOfProviderEmail(profile);
     if (existing) {
-      if (config.google.legacyEmailLink && profile.emailVerified) {
+      if (p.legacyEmailLink() && profile.emailVerified) {
         linkedVia = 'email_auto';
       } else {
         linkedVia = await proveExistingMethod(existing, req.body, ip);
-        if (!linkedVia) return linkRequired(res, existing);
+        if (!linkedVia) return linkRequired(res, existing, p);
       }
       user = existing;
     }
   }
 
+  await p.beforeSession(profile);
+
   let created = false;
   if (!user) {
     if (!config.allowRegistration) return next(forbidden('ثبت‌نام روی این سرور بسته است', 'registration_closed'));
-    if (!profile.email) return next(badRequest('حساب گوگل ایمیل ندارد', 'google_no_email'));
+    if (!profile.email) return next(badRequest(p.noEmail[0], p.noEmail[1]));
     const t = now();
     user = await one(
       `INSERT INTO users (id, name, email, status, created_at, updated_at)
        VALUES ($1,$2,$3,'active',$4,$4) RETURNING *`,
-      [newId('usr'), profile.name || '', profile.email, t]
+      [newId('usr'), p.nameOf(profile, req), profile.email, t]
     );
     created = true;
   }
@@ -846,36 +761,37 @@ router.post('/google', authLimit, async (req, res, next) => {
 
   const linked = await query(
     `INSERT INTO user_identities (id, user_id, provider, subject, email, email_verified, created_at)
-     VALUES ($1,$2,'google',$3,$4,$5,$6) ON CONFLICT (provider, subject) DO NOTHING`,
-    [newId('idn'), user.id, profile.sub, profile.email || '', !!profile.emailVerified, now()]
+     VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (provider, subject) DO NOTHING`,
+    [newId('idn'), user.id, p.id, profile.sub, profile.email || '', !!profile.emailVerified, now()]
   );
   if (linkedVia && linked.rowCount) {
     await audit.log({
       actorType: 'user', userId: user.id, action: 'auth.identity_linked',
-      targetType: 'user', targetId: user.id, detail: { provider: 'google', via: linkedVia }, ip,
+      targetType: 'user', targetId: user.id, detail: { provider: p.id, via: linkedVia }, ip,
     });
   }
 
   const session = await issueSession(user, req.body?.device, ip, appOf(req), appVersionOf(req));
-  await audit.log({ actorType: 'user', userId: user.id, action: created ? 'auth.register' : 'auth.login', detail: { method: 'google' }, ip });
+  await audit.log({ actorType: 'user', userId: user.id, action: created ? 'auth.register' : 'auth.login', detail: { method: p.id }, ip });
   res.status(created ? 201 : 200).json({ created, ...(await loginPayload(user, session)) });
-});
+};
 
 /**
- *  کدِ اثبات برای وصل کردنِ گوگل — به ایمیلِ **خودِ حساب** می‌رود.
+ *  کدِ اثبات برای وصل کردنِ فراهم‌کننده — به ایمیلِ **خودِ حساب** می‌رود.
  *
- *  فقط کسی که توکنِ معتبرِ گوگل با همان ایمیل دارد می‌تواند بخواهدش، و کد
+ *  فقط کسی که توکنِ معتبرِ همان ایمیل دارد می‌تواند بخواهدش، و کد
  *  `purpose='link'` دارد: نه برای ورود کار می‌کند و نه برای بازیابیِ رمز.
- *  حسابی که نیست یا گوگلش از قبل وصل است کدی نمی‌گیرد (پاسخ همان ۲۰۰ است).
- *  ⛔ گوگلِ تأییدنشده هم کدی نمی‌گیرد و همان پاسخِ «حساب نیست» را می‌بیند
- *  (`accountOfGoogleEmail`)؛ و سقفِ «ایمیل + IP» (`linkCodeLimit`) دارد.
+ *  حسابی که نیست یا فراهم‌کننده‌اش از قبل وصل است کدی نمی‌گیرد (پاسخ همان ۲۰۰ است).
+ *  ⛔ ایمیلِ تأییدنشده هم کدی نمی‌گیرد و همان پاسخِ «حساب نیست» را می‌بیند
+ *  (`accountOfProviderEmail`)؛ و سقفِ «ایمیل + IP» (`linkCodeLimits`) دارد.
+ *  اپل: nonce این‌جا مصرف نمی‌شود — همان توکن در گامِ اثبات دوباره می‌آید.
  */
-router.post('/google/link-code', authLimit, otpLimit, readGoogleProfile, linkCodeLimit, async (req, res) => {
-  const profile = req.googleProfile;
+const externalLinkCode = (p) => async (req, res) => {
+  const profile = req.externalProfile;
   const already = await one(
-    `SELECT 1 FROM user_identities WHERE provider='google' AND subject=$1`, [profile.sub]
+    `SELECT 1 FROM user_identities WHERE provider=$1 AND subject=$2`, [p.id, profile.sub]
   );
-  const existing = already ? null : await accountOfGoogleEmail(profile);
+  const existing = already ? null : await accountOfProviderEmail(profile);
   let out = {};
   if (existing) {
     out = await otp.request(existing.email, { purpose: 'link', ip: clientIp(req), app: appOf(req) });
@@ -885,7 +801,21 @@ router.post('/google/link-code', authLimit, otpLimit, readGoogleProfile, linkCod
     resendSeconds: Math.ceil(config.otp.resendMs / 1000),
     ...(out.devCode ? { devCode: out.devCode } : {}),
   });
+};
+
+router.post('/google', authLimit, externalLogin(PROVIDERS.google));
+router.post('/google/link-code', authLimit, otpLimit, readProfileOf(PROVIDERS.google), linkCodeLimits.google, externalLinkCode(PROVIDERS.google));
+
+/**
+ *  nonce ِ ورود با اپل — یک‌بارمصرف و ده‌دقیقه‌ای، بی نوشتن در پایگاه (`lib/apple.js`). برنامهٔ آیفون
+ *  SHA-256 ِ آن را به پنجرهٔ اپل می‌دهد و خامش را با توکن به `POST /apple` می‌فرستد.
+ */
+router.post('/apple/nonce', authLimit, (req, res) => {
+  apple.assertConfigured();
+  res.json(apple.issueNonce());
 });
+router.post('/apple', authLimit, externalLogin(PROVIDERS.apple));
+router.post('/apple/link-code', authLimit, otpLimit, readProfileOf(PROVIDERS.apple), linkCodeLimits.apple, externalLinkCode(PROVIDERS.apple));
 
 // ---------- تازه‌سازی نشست ----------
 router.post('/refresh', sessionLimit, async (req, res, next) => {
@@ -919,13 +849,14 @@ router.post('/refresh', sessionLimit, async (req, res, next) => {
     const user = await one('SELECT * FROM users WHERE id=$1', [row.subject_id]);
     if (!user || user.status !== 'active') return next(unauthorized('حساب در دسترس نیست', 'invalid_token'));
 
+    //  دکانِ برگزیدهٔ نشست و زمانِ ورودِ زنجیره (`session_at`، دستگاهِ مطمئنِ حساب‌پی) با تازه‌سازی می‌مانند
     const acc = await tokens.issue({
       kind: 'access', subjectId: user.id, deviceId: row.device_id,
-      ttlMs: config.tokens.accessTtlMs, app: row.app || 'shop',
+      ttlMs: config.tokens.accessTtlMs, app: row.app || 'shop', shopId: row.shop_id || null, sessionAt: Number(row.session_at) || Number(row.issued_at),
     });
     const fresh = await tokens.issue({
       kind: 'refresh', subjectId: user.id, deviceId: row.device_id,
-      ttlMs: config.tokens.refreshTtlMs, app: row.app || 'shop',
+      ttlMs: config.tokens.refreshTtlMs, app: row.app || 'shop', shopId: row.shop_id || null, sessionAt: Number(row.session_at) || Number(row.issued_at),
     });
     if (await tokens.markRotated(found.hash, fresh.token)) {
       access = acc; refreshToken = fresh.token; refreshExpiresAt = fresh.expiresAt;
@@ -954,8 +885,7 @@ router.post('/refresh', sessionLimit, async (req, res, next) => {
 router.post('/logout', sessionLimit, async (req, res) => {
   const refresh = String(req.body?.refreshToken || req.body?.refresh_token || '');
   const access = (req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
-  if (refresh) await tokens.revoke(refresh, 'refresh');
-  if (access) await tokens.revoke(access, 'access');
+  await require('../lib/push').endSession(tokens, { access, refresh });   // + پوشِ همین دستگاه (O-01)
   res.json({ ok: true });
 });
 
@@ -968,25 +898,38 @@ router.post('/logout', sessionLimit, async (req, res) => {
  */
 router.post('/logout-all', requireAnyUser, reauth.requireRecentAuth, async (req, res) => {
   const app = req.appSection || 'shop';
-  const n = await tokens.revokeAllForSubject(req.user.id, null, app);
-  await audit.log({ actorType: 'user', userId: req.user.id, action: 'auth.logout_all', detail: { sessions: n, app } });
-  res.json({ ok: true, sessions: n, app });
+  const deviceKeys = require('../lib/staff-device-keys');
+  //  ⛔ نشست‌ها و رازهای دستگاهِ شاگرد (فقط بخشِ دکان) در یک تراکنش: پس از «خروج از همه» هیچ دستگاهی با رازِ
+  //  پیشینش برنمی‌گردد — فقط با کدِ تازهٔ صاحب (و آن هم حسابِ تازه، `lib/staff-login`)
+  //  راز پیش از نشست‌ها (همان ترتیبِ `staff-device-keys.revokeDevice`): ورودِ هم‌زمان با همین راز را `staff-login` پس
+  //  از نوشتنِ نشستش دوباره می‌سنجد
+  const out = await require('../db').tx(async (c) => {
+    const keys = app === require('../lib/tenancy').SHOP.app
+      ? await deviceKeys.revokeIn(c, { userIds: [req.user.id], reason: 'logout_all', by: req.user.id, ip: clientIp(req) })
+      : deviceKeys.NONE;
+    return { keys, n: await tokens.revokeAllForSubject(req.user.id, null, app, { client: c }) };
+  });
+  await out.keys.afterCommit();
+  await tokens.liveRecheck(req.user.id);
+  await require('../lib/push').revokeUser(req.user.id, app, 'logout_all');
+  await audit.log({ actorType: 'user', userId: req.user.id, action: 'auth.logout_all', detail: { sessions: out.n, app, deviceKeys: out.keys.revoked } });
+  res.json({ ok: true, sessions: out.n, app, deviceKeys: out.keys.revoked });
 });
 
 /* ---------- تأییدِ دوبارهٔ هویت برای کارهای حساس (بندِ ۲۱.۱) ---------- */
 
-/** مقصدِ کدِ تأییدِ دوباره: ایمیلِ حساب، وگرنه شمارهٔ آن. */
+/** مقصدِ کدِ تأییدِ دوباره: فقط ایمیلِ حساب («فقط ایمیل»؛ کدِ پیامکی به شمارهٔ حساب برداشته شد). */
 function reauthDestination(user) {
-  return user.email || user.phone || '';
+  return user.email || '';
 }
 
 /**
- *  کد برای تأییدِ دوباره — فقط به ایمیل/شمارهٔ **خودِ حساب**، با
- *  `purpose='reauth'`؛ نه برای ورود کار می‌کند و نه برای بازیابی.
+ *  کد برای تأییدِ دوباره — فقط به ایمیلِ **خودِ حساب**، با `purpose='reauth'`؛ نه برای ورود کار می‌کند
+ *  و نه برای بازیابی. حسابِ بی‌ایمیل ⇒ ۴۰۰ ِ `no_email` (رمز همچنان پذیرفته است).
  */
 router.post('/reauth/code', requireAnyUser, sessionLimit, async (req, res, next) => {
   const to = reauthDestination(req.user);
-  if (!to) return next(badRequest('این حساب ایمیل یا شماره ندارد که کد به آن برود', 'no_destination'));
+  if (!to) return next(badRequest('این حساب ایمیل ندارد که کد به آن برود؛ با رمز تأیید کنید', 'no_email'));
   const out = await otp.request(to, { purpose: 'reauth', ip: clientIp(req), app: req.appSection || 'shop' });
   res.json({ ok: true, sent: true, resendSeconds: Math.ceil(config.otp.resendMs / 1000), ...(out.devCode ? { devCode: out.devCode } : {}) });
 });
@@ -1000,30 +943,16 @@ router.post('/reauth', requireAnyUser, sessionLimit, passwordSessionLimit, async
   const ip = clientIp(req);
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
   const code = String(req.body?.code || '').trim();
-  let method = '';
+  const to = reauthDestination(user);   //  قفل و مقصدِ کد از خودِ حساب (`req.user` ِ توکن)، نه از بدنه
+  let method = '';   //  فقط پس از سنجشِ موفق پر می‌شود؛ خطا با Express 5 به next می‌رسد
   if (password) {
-    const id = user.email || user.phone || user.id;
-    await assertNotLocked('user', id, ip);
-    let ok = false;
-    if (user.password_hash) ok = await pw.verifyPassword(password, user.password_hash);
-    else await pw.burnTime(password);
-    await noteAttempt('user', id, ip, ok);
-    if (!ok) return next(unauthorized('رمز درست نیست', 'bad_credentials'));
+    await provePassword(user, password, user.email || user.phone || user.id, ip, { message: 'رمز درست نیست' });
     method = 'password';
-  } else if (code) {
-    const to = reauthDestination(user);
-    await assertNotLocked('otp', to, ip);
-    try {
-      await otp.verify(to, code, { purpose: 'reauth' });
-    } catch (err) {
-      await noteAttempt('otp', to, ip, false);
-      return next(err);
-    }
-    await noteAttempt('otp', to, ip, true);
+  } else if (code && to) {
+    await proveCode(to, code, ip, { purpose: 'reauth' });
     method = 'code';
-  } else {
-    return next(badRequest('رمز یا کد لازم است', 'reauth_proof_required'));
   }
+  if (!method) return next(badRequest('رمز یا کد لازم است', 'reauth_proof_required'));
   await reauth.markFresh({ tokenHash: req.tokenRow.token_hash, ip });
   await audit.log({ actorType: 'user', userId: user.id, action: 'auth.reauth', detail: { method }, ip });
   res.json({ ok: true, freshUntil: await reauth.freshUntil(req.tokenRow.token_hash) });

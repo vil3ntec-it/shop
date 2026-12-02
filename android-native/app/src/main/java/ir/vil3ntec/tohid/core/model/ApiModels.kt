@@ -36,7 +36,15 @@ data class ShopRefDto(
   val id: String = "",
   val name: String = "",
   val role: String = "staff",
-)
+  /**
+   *  نقشِ واقعی (A16). سرور در `role` برای چهار نقشِ تازه «staff» می‌فرستد تا
+   *  نسخهٔ قدیمِ برنامه دست‌کم مثلِ شاگرد ببندد؛ این نسخه نقشِ واقعی را از این‌جا می‌خواند.
+   */
+  val actualRole: String = "",
+) {
+  /** نقشی که برنامه به‌کار می‌برد — سرورِ قدیم `actualRole` ندارد */
+  val effectiveRole: String get() = actualRole.ifBlank { role }
+}
 
 /**
  *  پاسخِ همهٔ راه‌های ورود — رمز، کد یک‌بارمصرف، گوگل، و رمزِ تازه.
@@ -73,6 +81,26 @@ data class MeDto(
 /** پاسخِ مسیرهایی که فقط حساب را برمی‌گردانند — مثل ویرایشِ پروفایل */
 @Serializable
 data class UserWrapDto(val user: UserDto = UserDto())
+
+/**
+ *  «حذفِ حساب» به دستِ خودِ کاربر — پیش‌نمایشِ بی نوشتنِ `GET /api/me/account/deletion`
+ *  (`server/src/routes/account-deletion.js`؛ مرحله‌ها و سنجشِ نشانی: `AccountDeletion` ِ core).
+ */
+@Serializable
+data class AccountDeletionDto(
+  /** پرچمِ سراسریِ `account.self_delete` (پیش‌فرض خاموش ⇒ راهِ پشتیبانی) */
+  val enabled: Boolean = false,
+  /** `has_pump` ⇒ فقط از پشتیبانی؛ null یعنی می‌شود */
+  val blocked: String? = null,
+  /** `email`، `phone` یا `id` — کدام نشانیِ حساب باید نوشته شود */
+  val confirmWith: String = "email",
+  val confirmValue: String = "",
+  /** دکان‌هایی که با حساب می‌روند */
+  val shops: List<Shop> = emptyList(),
+) {
+  @Serializable
+  data class Shop(val name: String = "", val otherMembers: Int = 0)
+}
 
 /* ------------------------------ کد یک‌بارمصرف ------------------------------ */
 
@@ -126,6 +154,8 @@ data class ServerConfigDto(
   val serverTime: Long = 0,
   val registrationOpen: Boolean = true,
   val googleClientId: String = "",
+  //  ورود با اپل روی این سرور باز است (`APPLE_CLIENT_IDS`) — فقط برنامهٔ آیفون دکمه‌اش را دارد
+  val appleLogin: Boolean = false,
   val otpEnabled: Boolean = true,
   val trialDays: Int = 0,
   val minAppVersion: String = "",
@@ -134,6 +164,10 @@ data class ServerConfigDto(
   val emailSignup: Boolean = false,
   val termsVersion: String = "",
 )
+
+/** `POST /auth/apple/nonce` — nonce ِ یک‌بارمصرف و ده‌دقیقه‌ایِ سرور برای «ورود با اپل» ِ آیفون */
+@Serializable
+data class AppleNonceDto(val nonce: String = "", val expiresIn: Int = 0)
 
 /* ------------------------------ دکان ------------------------------ */
 
@@ -165,8 +199,13 @@ data class ShopStateDto(
   val policy: kotlinx.serialization.json.JsonObject? = null,
   val memberCount: Int = 0,
   val serverTime: Long = 0,
+  /** نقشِ واقعی (A16) — `role` برای نقش‌های تازه «staff» است تا نسخهٔ قدیم ببندد */
+  val actualRole: String? = null,
 ) {
   val hasShop: Boolean get() = shop != null && shop.id.isNotBlank()
+
+  /** نقشی که برنامه به‌کار می‌برد — سرورِ قدیم `actualRole` ندارد */
+  val effectiveRole: String? get() = actualRole?.takeIf { it.isNotBlank() } ?: role
 }
 
 @Serializable
@@ -281,7 +320,7 @@ data class PlanDiscountDto(
 data class PlanDto(
   val code: String = "",
   val title: String = "",
-  val price: Long = 0,
+  val price: Long,
   /** قیمت پیش از تخفیف — اگر با `price` یکی بود، تخفیفی نیست */
   val fullPrice: Long = 0,
   val discount: PlanDiscountDto? = null,
@@ -352,6 +391,24 @@ data class SupportViewDto(
 @Serializable
 data class SupportSendDto(
   val message: SupportMessageDto = SupportMessageDto(),
+)
+
+/** «از پشتیبانی بخواه» — فقط کد و حال (`POST /api/support/requests`)؛ متنِ کاربر همان پیامِ رشته است */
+@Serializable
+data class SupportRequestDto(
+  val id: String = "",
+  val code: String = "",
+  val status: String = "open",
+  val createdAt: Long = 0,
+)
+
+@Serializable
+data class SupportAskDto(
+  val request: SupportRequestDto = SupportRequestDto(),
+  /** false ⇒ همین درخواست پیش‌تر باز بود (لمسِ دوباره) */
+  val created: Boolean = false,
+  /** همکارِ همین دکان همین را خواسته (پیامش در رشتهٔ اوست) */
+  val sameShop: Boolean = false,
 )
 
 /* ============================== تپشِ بازدید ============================== */

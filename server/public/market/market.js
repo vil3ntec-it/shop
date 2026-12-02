@@ -12,8 +12,15 @@
   var state = { overview: null, category: '', near: null, offset: 0, q: '', verifyAvailable: true, view: '' };
   var searchTimer = 0; var searchSeq = 0; var feedSeq = 0;
 
-  //  نشانه‌های دسته‌ها (فقط بازارچه؛ کیت سبک می‌ماند)
+  //  نشانه‌های فقط-بازارچه (پوسته و دسته‌ها؛ کیت و بارِ نخستِ ویترین سبک می‌مانند)
   var I = K.ICONS;
+  I.clock = 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 7v5l3 2';
+  I.pin = 'M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z M12 11.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z';
+  I.locate = 'M12 2.5v3 M12 18.5v3 M2.5 12h3 M18.5 12h3 M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z';
+  I.chev = 'M15 6l-6 6 6 6';
+  I.grid = 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z';
+  I.tag = 'M3.5 12.5V4h8.5l8.5 8.5-8.5 8.5z M8 8.5h.01';
+  I.shield = 'M12 3l7.5 3v5.5c0 4.5-3.2 8-7.5 9.5-4.3-1.5-7.5-5-7.5-9.5V6z M9 12l2 2 4-4';
   I.cart = 'M3 4h2l2.4 11h10.2L20 7.5H6.2 M9.5 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2z M17 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2z';
   I.bread = 'M5 11a3.5 3.5 0 0 1 0-7h14a3.5 3.5 0 0 1 0 7v9H5z M9.5 8v3 M14.5 8v3';
   I.apple = 'M12 7.5c-2-1.5-6.5-1-7 3.5-.4 3.6 1.6 8.5 4.5 9 1 .2 1.7-.4 2.5-.4s1.5.6 2.5.4c2.9-.5 4.9-5.4 4.5-9-.5-4.5-5-5-7-3.5z M12 7.5c0-2 1-3.5 3-4.5';
@@ -71,8 +78,9 @@
     if (s.fulfillment.delivery) meta.appendChild(el('span', {}, K.icon('truck'), s.deliveryFeeMinor > 0 ? t('ship.fee', { fee: K.money(s.deliveryFeeMinor) }) : t('ship.free')));
     else if (s.fulfillment.pickup) meta.appendChild(el('span', {}, K.icon('box'), t('pickup')));
     if (s.distanceKm !== null && s.distanceKm !== undefined) meta.appendChild(el('span', {}, K.icon('pin'), t('dist', { n: K.fa(s.distanceKm, 1) })));
-    var cover = el('span', { class: 'cover' + (s.cover ? ' tile' : '') });
-    if (s.cover) cover.appendChild(el('img', { attrs: { src: K.photo(s.slug, s.cover), alt: '', loading: 'lazy', decoding: 'async', width: '84', height: '84' } }));
+    //  WEB-01 (ممیزیِ ۱۴۰۵/۰۸/۱۷، مشکلِ ۵): لوگوی خودِ دکان، پیش از عکسِ یکی از کالاها
+    var cover = el('span', { class: 'cover' + (s.logo ? ' logo' : s.cover ? ' tile' : '') });
+    if (s.logo || s.cover) cover.appendChild(el('img', { attrs: { src: s.logo || photo(s.slug, s.cover), alt: '', loading: 'lazy', decoding: 'async', width: '84', height: '84' } }));
     else cover.appendChild(K.avatar(s.title, s.accent, s.slug));
     var pills = el('div', { class: 'pills' });
     if (s.isNew) pills.appendChild(el('span', { class: 'pill plain new', text: t('shop.new') }));
@@ -95,11 +103,12 @@
   }
 
   // ── کارتِ کالا با «افزودن» به سبدِ همان دکان (روی همین دستگاه) ──
+  function photo(slug, id, v) { return '/api/store/' + encodeURIComponent(slug) + '/products/' + encodeURIComponent(id) + '/thumb' + (v ? '?v=' + encodeURIComponent(v) : ''); }
   function cartOf(slug) { return K.load(K.cartKey(slug), {}) || {}; }
   function productCard(p) {
     var li = K.productCard(p, {
       href: '/store/' + encodeURIComponent(p.shop.slug) + '#/p/' + encodeURIComponent(p.id),
-      photo: K.photo(p.shop.slug, p.id), qty: (cartOf(p.shop.slug)[p.id] || {}).qtyMilli || 0, onAdd: add, shop: true,
+      photo: photo(p.shop.slug, p.id, p.photoVersion), qty: (cartOf(p.shop.slug)[p.id] || {}).qtyMilli || 0, onAdd: add, shop: true,
     });
     li.setAttribute('data-shop', p.shop.slug);
     return li;
@@ -108,7 +117,7 @@
     var c = cartOf(p.shop.slug);
     var cur = c[p.id] ? c[p.id].qtyMilli : 0;
     if (p.maxQtyMilli && cur + 1000 > p.maxQtyMilli) { K.toast(t('maxq', { q: K.qty(p.maxQtyMilli) })); return; }
-    c[p.id] = { qtyMilli: cur + 1000, name: p.name, unit: p.unit || '', priceMinor: p.priceMinor, maxQtyMilli: p.maxQtyMilli || null, photo: Boolean(p.photo), unavailable: false };
+    c[p.id] = { qtyMilli: cur + 1000, name: p.name, unit: p.unit || '', priceMinor: p.priceMinor, maxQtyMilli: p.maxQtyMilli || null, photo: Boolean(p.photo), photoVersion: p.photoVersion, unavailable: false };
     K.save(K.cartKey(p.shop.slug), c);
     K.save(K.cartMetaKey(p.shop.slug), { title: p.shop.title, accent: p.shop.accent, at: Date.now() });
     var focused = document.activeElement;
@@ -378,7 +387,7 @@
       drawOrders(localOrders());
       return;
     }
-    $('who-phone').textContent = K.localPhone(tk.phone);
+    $('who-phone').textContent = tk.email;
     skeleton($('orders'), 3);
     $('orders-empty').hidden = true;
     K.api(API + '/orders').then(function (r) { drawOrders(r.orders); }).catch(function (e) {
@@ -388,22 +397,22 @@
     });
   }
   function sendCode() {
-    var phone = $('v-phone').value.trim();
-    if (!phone) { K.note($('v-msg'), 'err', t('v.need')); $('v-phone').focus(); return; }
+    var email = $('v-email').value.trim();
+    if (!email) { K.note($('v-msg'), 'err', t('v.need')); $('v-email').focus(); return; }
     var b = $('v-send'); b.disabled = true;
-    K.api(API + '/verify/start', { method: 'POST', body: { phone: phone } }).then(function (r) {
+    K.api(API + '/verify/start', { method: 'POST', body: { email: email } }).then(function (r) {
       $('v-code-row').hidden = false;
       K.note($('v-msg'), 'info', t('v.sent') + (r.devCode ? ' ' + t('v.dev', { code: r.devCode }) : ''));
       $('v-code').focus();
     }).catch(function (e) {
       if (e.code === 'verification_unavailable') { state.verifyAvailable = false; b.hidden = true; }
-      K.note($('v-msg'), e.code === 'verification_unavailable' ? 'warn' : 'err', e.code === 'bad_request' ? t('err.bad_phone') : e.message);
+      K.note($('v-msg'), e.code === 'verification_unavailable' ? 'warn' : 'err', e.code === 'bad_request' ? t('err.bad_email') : e.message);
     }).then(function () { b.disabled = false; });
   }
   function checkCode(ev) {
     if (ev) ev.preventDefault();
     var b = $('v-check'); b.disabled = true;
-    K.api(API + '/verify/check', { method: 'POST', body: { phone: $('v-phone').value, code: $('v-code').value } }).then(function (r) {
+    K.api(API + '/verify/check', { method: 'POST', body: { email: $('v-email').value, code: $('v-code').value } }).then(function (r) {
       K.setTicket(r);
       K.account();
       $('v-code').value = ''; $('v-code-row').hidden = true; $('v-msg').hidden = true;

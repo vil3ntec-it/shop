@@ -32,7 +32,7 @@
   function pad2(n) { return n < 10 ? '0' + n : String(n); }
   function pad4(n) { var s = String(n); while (s.length < 4) s = '0' + s; return s; }
 
-  var DIGITS_FA = '۰۱۲۳۴۵۶۷۸۹';
+  var DIGITS_FA = '۰۱۲۳۴۵۶۷۸۹';  // داده: رقم و نامِ ماه، جدولِ هسته (همان SolarHijri؛ زبان با solarMonthName)
   function digits(text, style) {
     if (style !== 'fa') return text;
     return String(text).replace(/[0-9]/g, function (d) { return DIGITS_FA.charAt(+d); });
@@ -155,8 +155,8 @@
   }
 
   var SOLAR_MONTHS = {
-    fa: ['حمل', 'ثور', 'جوزا', 'سرطان', 'اسد', 'سنبله', 'میزان', 'عقرب', 'قوس', 'جدی', 'دلو', 'حوت'],
-    ps: ['وری', 'غویی', 'غبرګولی', 'چنګاښ', 'زمری', 'وږی', 'تله', 'لړم', 'لیندۍ', 'مرغومی', 'سلواغه', 'کب'],
+    fa: ['حمل', 'ثور', 'جوزا', 'سرطان', 'اسد', 'سنبله', 'میزان', 'عقرب', 'قوس', 'جدی', 'دلو', 'حوت'],  // داده: رقم و نامِ ماه، جدولِ هسته (همان SolarHijri؛ زبان با solarMonthName)
+    ps: ['وری', 'غویی', 'غبرګولی', 'چنګاښ', 'زمری', 'وږی', 'تله', 'لړم', 'لیندۍ', 'مرغومی', 'سلواغه', 'کب'],  // داده: رقم و نامِ ماه، جدولِ هسته (همان SolarHijri؛ زبان با solarMonthName)
   };
 
   /** lang: 'ps' ⇒ پشتو؛ هر چیزِ دیگر ⇒ دری */
@@ -185,6 +185,24 @@
     return from && to ? { from: from, to: to } : null;
   }
 
+  /**
+   * سه‌ماههٔ مالی (LOC-02) ⇒ {from, to} میلادی: ۱ = حمل–جوزا، ۲ = سرطان–سنبله،
+   * ۳ = میزان–قوس، ۴ = جدی–حوت (حوتِ کبیسه ۳۰ روز). سه‌ماههٔ نادرست یا سالِ بیرونِ بازه ⇒ null
+   */
+  function fiscalQuarterRange(jy, q) {
+    if (q !== 1 && q !== 2 && q !== 3 && q !== 4) return null;
+    var m1 = (q - 1) * 3 + 1;
+    var from = fromSolar(jy, m1, 1);
+    var to = fromSolar(jy, m1 + 2, solarMonthLength(jy, m1 + 2));
+    return from && to ? { from: from, to: to } : null;
+  }
+
+  /** سه‌ماههٔ مالیِ یک روزِ میلادی ⇒ {y, q}؛ تاریخِ نادرست ⇒ null */
+  function fiscalQuarterOf(iso) {
+    var j = toSolar(iso);
+    return j ? { y: j.y, q: div(j.m - 1, 3) + 1 } : null;
+  }
+
   /* ---------- هجری قمری (جدولیِ مدنی، اختیاری روی اسناد) ----------
      ماهِ واقعی با دیدنِ هلال است؛ جدولی تا یکی‌دو روز می‌لغزد، پس
      `adjust` (روز، مثبت یا منفی) را تنظیمِ فروشگاه می‌دهد. */
@@ -206,8 +224,8 @@
     return { y: y, m: m, d: jdn - lunarStart(y, m) + 1 };
   }
 
-  var LUNAR_MONTHS = ['محرم', 'صفر', 'ربیع‌الاول', 'ربیع‌الثانی', 'جمادی‌الاول', 'جمادی‌الثانی',
-    'رجب', 'شعبان', 'رمضان', 'شوال', 'ذوالقعده', 'ذوالحجه'];
+  var LUNAR_MONTHS = ['محرم', 'صفر', 'ربیع‌الاول', 'ربیع‌الثانی', 'جمادی‌الاول', 'جمادی‌الثانی',  // داده: رقم و نامِ ماه، جدولِ هسته (همان SolarHijri؛ زبان با solarMonthName)
+    'رجب', 'شعبان', 'رمضان', 'شوال', 'ذوالقعده', 'ذوالحجه'];  // داده: رقم و نامِ ماه، جدولِ هسته (همان SolarHijri؛ زبان با solarMonthName)
 
   function lunarMonthName(m) { return LUNAR_MONTHS[m - 1] || ''; }
 
@@ -287,6 +305,8 @@
     formatSolarNumeric: formatSolarNumeric,
     formatSolarLong: formatSolarLong,
     fiscalYearRange: fiscalYearRange,
+    fiscalQuarterRange: fiscalQuarterRange,
+    fiscalQuarterOf: fiscalQuarterOf,
     toLunar: toLunar,
     lunarMonthName: lunarMonthName,
     formatLunarLong: formatLunarLong,

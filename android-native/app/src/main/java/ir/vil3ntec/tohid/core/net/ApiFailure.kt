@@ -1,5 +1,7 @@
 package ir.vil3ntec.tohid.core.net
 
+import ir.vil3ntec.tohid.core.i18n.I18n
+import ir.vil3ntec.tohid.core.i18n.asIs
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -45,23 +47,48 @@ sealed class ApiFailure(
 
   internal fun withStatus(code: Int): ApiFailure { status = code; return this }
 
+  /**
+   *  شیءِ کاملِ `error` ِ پاسخ — دادهٔ همراهِ خطا، نه فقط پیام و کد.
+   *
+   *  ثبتِ سفارشِ ویترین با خطا راهِ درست را هم می‌دهد: برگهٔ قیمتِ تازه
+   *  (`price_changed` ⇒ `quote`)، کالاهای ناموجود (`unavailable`)، ناحیه‌ها و
+   *  بازه‌های تازه. بی این، برنامه فقط می‌توانست بگوید «نشد». `null` یعنی
+   *  پاسخ شیءِ `error` نداشت (یا خطا از شبکه بود).
+   */
+  var detail: JsonObject? = null
+    private set
+
+  internal fun withDetail(error: JsonObject?): ApiFailure { detail = error; return this }
+
+  /**
+   *  SYN-12 / ۳-۱۳: `Retry-After` ِ همین پاسخ به میلی‌ثانیه (فقط عددِ ثانیه، تا ۵ دقیقه — `SyncRetryAfter.parse`)؛ null یعنی
+   *  سرور نگفت. فقط دورِ خودکارِ همگام‌سازی آن را می‌خواند (`ReconnectGate.serverAsked`).
+   */
+  var retryAfterMs: Long? = null
+    private set
+
+  internal fun withRetryAfter(header: String?): ApiFailure {
+    retryAfterMs = ir.vil3ntec.tohid.core.sync.SyncRetryAfter.parse(header)
+    return this
+  }
+
   /** هنوز نشانی سروری تنظیم نشده — برنامه کاملاً آفلاین کار می‌کند */
-  class NotConfigured : ApiFailure("نشانی سرور تنظیم نشده است", "not_configured")
+  class NotConfigured : ApiFailure(localText("نشانی سرور تنظیم نشده است"), "not_configured")
 
   /** نشانی هست ولی پذیرفتنی نیست */
   class BadConfiguration(message: String) : ApiFailure(message, "bad_configuration")
 
   /** خودِ دستگاه نت ندارد — پیش از فرستادن معلوم می‌شود */
-  class Offline : ApiFailure("اینترنت وصل نیست", "offline", retryable = true)
+  class Offline : ApiFailure(localText("اینترنت وصل نیست"), "offline", retryable = true)
 
   /** نت هست ولی سرور جواب نداد: دامنه پیدا نشد، یا در دسترس نیست */
-  class Unreachable : ApiFailure("سرور در دسترس نیست", "unreachable", retryable = true)
+  class Unreachable : ApiFailure(localText("سرور در دسترس نیست"), "unreachable", retryable = true)
 
   /** سرور هست ولی به‌موقع جواب نداد */
-  class Timeout : ApiFailure("سرور به‌موقع پاسخ نداد", "timeout", retryable = true)
+  class Timeout : ApiFailure(localText("سرور به‌موقع پاسخ نداد"), "timeout", retryable = true)
 
   /** نشستِ کاربر منقضی شده و تازه هم نشد — باید دوباره وارد شود */
-  class SessionExpired : ApiFailure("نشست شما تمام شد؛ دوباره وارد شوید", "session_expired")
+  class SessionExpired : ApiFailure(localText("نشست شما تمام شد؛ دوباره وارد شوید"), "session_expired")
 
   /** ورود نشد — رمز یا کد درست نیست */
   class Unauthorized(message: String, code: String) : ApiFailure(message, code)
@@ -85,9 +112,12 @@ sealed class ApiFailure(
   class ServerFault(message: String, code: String) :
     ApiFailure(message, code, retryable = true)
 
-  /** پاسخ رسید ولی آن چیزی نبود که قرار بود باشد */
+  /**
+   *  پاسخ رسید ولی آن چیزی نبود که قرار بود باشد. ⛔ [detail] ِ فنی (نامِ فیلد مثلِ «dispute»، «وضعیت 302») روی صفحه
+   *  نمی‌آید — فقط جملهٔ سادهٔ بی حرف/رقمِ لاتین ([plainDetail])، مثلِ «ورود کامل نشد».
+   */
   class InvalidResponse(detail: String = "") :
-    ApiFailure(if (detail.isEmpty()) "پاسخ سرور خوانده نشد" else "پاسخ سرور خوانده نشد ($detail)", "invalid_response")
+    ApiFailure(localText(if (!plainDetail(detail)) "پاسخ سرور خوانده نشد" else "پاسخ سرور خوانده نشد (${asIs(detail)})"), "invalid_response")
 
   companion object {
 
@@ -100,6 +130,10 @@ sealed class ApiFailure(
      *  تختِ قدیمی. هر جا از `as?` استفاده شده نه `jsonPrimitive`، چون
      *  دومی روی شیء استثنا پرتاب می‌کند و همان باگِ بالا بود.
      */
+    /** شیءِ `error` ِ پاسخ — یا null */
+    private fun errorObject(body: String?): JsonObject? =
+      runCatching { (json.parseToJsonElement(body ?: "") as? JsonObject)?.get("error") as? JsonObject }.getOrNull()
+
     fun parse(body: String?): Pair<String?, String?> {
       val tree = runCatching { json.parseToJsonElement(body ?: "") as? JsonObject }.getOrNull()
         ?: return null to null
@@ -131,7 +165,8 @@ sealed class ApiFailure(
     fun fromHttp(status: Int, body: String?, authenticated: Boolean): ApiFailure {
       val (parsedMessage, parsedCode) = parse(body)
       val code = parsedCode ?: machineCode(parsedMessage) ?: "http_$status"
-      val message = readable(parsedMessage) ?: known(code) ?: generic(status)
+      //  ردِ شعبه (`docs/BRANCHES-fa.md`): پیامِ روشنِ برنامه به‌جای متنِ فنیِ سرور
+      val message = branchText(code) ?: readable(parsedMessage) ?: known(code) ?: generic(status)
 
       return when {
         status == 401 && authenticated && parsedCode != "bad_credentials" -> SessionExpired()
@@ -143,7 +178,7 @@ sealed class ApiFailure(
         status in 400..499 -> Invalid(message, code)
         status in 500..599 -> ServerFault(message, code)
         else -> InvalidResponse("وضعیت $status")
-      }.withStatus(status)
+      }.withStatus(status).withDetail(errorObject(body))
     }
 
     /**
@@ -173,13 +208,17 @@ sealed class ApiFailure(
     /**
      *  کدهایی که پیامِ فارسیِ خودشان را دارند.
      *
-     *  `not_found` روی مسیرِ API معنایش برای دکان‌دار این است که سرورش
-     *  آن قابلیت را ندارد — و تقریباً همیشه یعنی ظرفِ سرور با کدِ کهنه
-     *  بالا آمده. `docker compose up -d` بدونِ `--build` ایمیج را از نو
-     *  نمی‌سازد و همین یک نکته، ساعت‌ها گشتن می‌سازد.
+     *  `not_found` روی مسیرِ API معنایش این است که سرور آن قابلیت را ندارد — تقریباً همیشه ظرفِ سرور با کدِ کهنه
+     *  بالا آمده. ⛔ این را صاحبِ سرور از گزارشِ پشتیبانی می‌فهمد، نه کاربر از صفحه: پیام بی نامِ نسخه و بی دستورِ
+     *  سرور است («هیچ جزئیاتِ فنی/زیرساخت در صفحه»، `docs/RULES-fa.md`).
      */
-    private fun known(code: String): String? = when (code) {
-      "not_found" -> "سرورِ شما قدیمی است و این بخش را ندارد. نسخهٔ تازهٔ سرور را بالا بیاورید."
+    private fun known(code: String): String? = knownFa(code)?.let(::localText)
+
+    private fun branchText(code: String): String? =
+      ir.vil3ntec.tohid.core.branch.BranchBook.refusalOf(code)?.let { ir.vil3ntec.tohid.core.i18n.branchRefusalText(it) }
+
+    private fun knownFa(code: String): String? = when (code) {
+      "not_found" -> "این بخش هنوز روی سرور فعال نیست؛ به پشتیبانی خبر بدهید."
       "no_shop" -> "برای این حساب دکانی ثبت نشده است"
       "shop_not_found" -> "دکان پیدا نشد"
       "code_not_found" -> "این کد پیدا نشد یا از قبل باطل شده است"
@@ -198,15 +237,18 @@ sealed class ApiFailure(
     }
 
     /** پیامِ جایگزین، فقط وقتی سرور خودش چیزی نگفته باشد */
-    private fun generic(status: Int): String = when (status) {
+    private fun generic(status: Int): String = localText(genericFa(status))
+
+    private fun genericFa(status: Int): String = when (status) {
       400 -> "درخواست درست نبود"
       401 -> "ایمیل/شماره یا رمز درست نیست"
       403 -> "این حساب اجازهٔ این کار را ندارد"
-      404 -> "این مسیر روی سرور پیدا نشد"
+      404 -> "این بخش روی سرور پیدا نشد"
       409 -> "این مورد از قبل ثبت شده است"
       429 -> "درخواست‌ها زیاد بود؛ کمی بعد دوباره امتحان کنید"
       in 500..599 -> "سرور خطا داد؛ کمی بعد دوباره امتحان کنید"
-      else -> "پاسخ سرور درست نبود ($status)"
+      //  ⛔ کدِ HTTP روی صفحه نمی‌آید (همان «هیچ جزئیاتِ فنی/زیرساخت»)؛ `status` خودش روی خطا هست
+      else -> "پاسخ سرور درست نبود"
     }
 
     /**
@@ -222,7 +264,7 @@ sealed class ApiFailure(
       is java.net.UnknownHostException -> Unreachable()
       is java.net.ConnectException -> Unreachable()
       is java.net.NoRouteToHostException -> Unreachable()
-      is javax.net.ssl.SSLException -> BadConfiguration("اتصال امن با سرور برقرار نشد")
+      is javax.net.ssl.SSLException -> BadConfiguration(localText("اتصال امن با سرور برقرار نشد"))
       is java.io.IOException -> Unreachable()
       else -> InvalidResponse()
     }
@@ -236,5 +278,15 @@ sealed class ApiFailure(
  *  (خطای محلی، خواندنِ پرونده) متنِ جایگزین به کار می‌آید. هیچ‌وقت
  *  پیامِ خامِ انگلیسیِ یک کتابخانه به کاربر نشان داده نمی‌شود.
  */
+/**
+ *  پیامِ محلیِ همین لایه (نه پیامِ خودِ سرور): فارسی، انگلیسی و پشتو همان فارسیِ امروز — این پیام‌ها هنوز
+ *  ترجمه ندارند و `SyncModel.classify` و صف‌ها همین متن را می‌خوانند — و دری از لایهٔ واژه (`DariText`)
+ *  می‌گذرد. مقدارِ درونِ متن با `asIs`. پیامِ سرور داده است و دست نمی‌خورد.
+ */
+internal fun localText(fa: String): String = I18n.pick(I18n.lang, fa, null, null)
+
+/** جزئیاتِ «پاسخ خوانده نشد» فقط وقتی دیدنی است که جملهٔ ساده باشد: نه حرف/رقمِ لاتین، نه نشانی */
+internal fun plainDetail(detail: String): Boolean = detail.isNotBlank() && !Regex("[A-Za-z0-9]").containsMatchIn(detail)
+
 fun Throwable.userText(fallback: String): String =
   (this as? ApiFailure)?.userMessage ?: fallback

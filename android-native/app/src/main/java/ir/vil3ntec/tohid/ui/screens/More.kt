@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.BuildConfig
+import ir.vil3ntec.tohid.core.platform.StoreChannel
 import ir.vil3ntec.tohid.data.ShopData
 import ir.vil3ntec.tohid.data.ShopStore
 import ir.vil3ntec.tohid.fa
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.LocalShipping
+import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.ManageSearch
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.ReceiptLong
@@ -44,206 +46,42 @@ import ir.vil3ntec.tohid.core.i18n.StrShell
  *  نوارِ پایین جا نمی‌شوند.
  */
 @Composable
-fun MoreScreen(store: ShopStore, d: ShopData, onOpen: (String) -> Unit) {
+fun MoreScreen(store: ShopStore, d: ShopData, pinnedRoutes: Set<String> = emptySet(), onOpen: (String) -> Unit) {
+  //  گوشی نسخهٔ ۳ (بندِ F): کارت‌های گروهیِ r5 و «تنظیمات» در ته — `PhoneMoreScreen`.
+  if (!ir.vil3ntec.tohid.ui.v3.nav.LocalDeskLayout.current) {
+    PhoneMoreScreen(d, pinnedRoutes = pinnedRoutes, onOpen = onOpen)
+    return
+  }
+  //  کامپیوتر (e-desk-d1): شبکهٔ کارت‌های بخش در گروه‌های منوی کناری، نه فهرستِ کشیدهٔ پیشین — همان بخش‌ها و همان «وضعیت»؛
+  //  به‌روزرسانی در کارتِ «نسخه و به‌روزرسانی» (`app/updates`، همان `UpdateControls`)
+  ir.vil3ntec.tohid.ui.desk.DeskMoreScreen(d, onOpen)
+}
+
+/** نشانیِ مخزنِ به‌روزرسانی — ثابت؛ فقط برای عیب‌یابی با همین کلید عوض می‌شود */
+@Composable
+internal fun rememberUpdateRepo(): String {
   val context = LocalContext.current
-  val prefs = remember { context.getSharedPreferences("tohid", android.content.Context.MODE_PRIVATE) }
-  //  شاگرد این ردیف‌ها را اصلاً نمی‌بیند
-  val canManage = remember { ir.vil3ntec.tohid.data.ShopRole.canOpenSettings(context) }
-  LaunchedEffect(Unit) { ir.vil3ntec.tohid.data.ShopChatSync.refreshConfig(context) }
+  return remember {
+    context.getSharedPreferences("tohid", android.content.Context.MODE_PRIVATE)
+      .getString("update_repo", "vil3ntec-it/shop") ?: "vil3ntec-it/shop"
+  }
+}
 
-  // آدرس مخزنِ به‌روزرسانی ثابت است و به کاربر نشان داده نمی‌شود؛ فقط
-  // برای عیب‌یابی می‌شود با همین کلید در تنظیماتِ برنامه عوضش کرد.
-  val repo = remember { prefs.getString("update_repo", "vil3ntec-it/shop") ?: "vil3ntec-it/shop" }
-
-  /*
-   *  وضعیتِ به‌روزرسانی مالِ این صفحه نیست، مالِ خودِ برنامه است.
-   *
-   *  وقتی اینجا نگه داشته می‌شد، بیرون رفتن از صفحه هم دانلود را می‌کشت و
-   *  هم نوارِ پیشرفت را پاک می‌کرد. حالا با برگشتن، همان نوار سرِ جایش
-   *  است و کار ادامه دارد.
-   */
+/**
+ *  بررسی، دانلود و نصبِ نسخهٔ تازه — همان کارِ پیشینِ «بیشتر»، جدا شده تا
+ *  صفحهٔ «بیشتر»ِ گوشی (زیرصفحهٔ «نسخه و به‌روزرسانی») هم همین را بکشد.
+ *  وضعیت مالِ `UpdateManager` است، نه این صفحه: بیرون رفتن دانلود را نمی‌کشد.
+ */
+@Composable
+internal fun UpdateControls(repo: String) {
+  val context = LocalContext.current
   val status = UpdateManager.message
   val found = UpdateManager.release
   val progress = UpdateManager.progress
   val busy = UpdateManager.busy
   val ready = UpdateManager.ready
   val needsPermission = UpdateManager.needsPermission
-
-  Column(
-    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)
-  ) {
-    Spacer(Modifier.height(16.dp))
-    SectionTitle(StrNav.otherSections)
-    Panel {
-      // قرض‌داران و محصولات از اینجا رفتند به نوارِ پایین، و انبار و
-      // گزارش جایشان آمدند
-      //  «سفارش‌ها» فقط وقتی سرور برای این دکان روشن گفته (پیش‌فرض خاموش)
-      if (ir.vil3ntec.tohid.ui.OrdersLive.enabled) MoreCard(
-        title = Str.orders + ir.vil3ntec.tohid.ui.OrdersLive.newCount.let { if (it > 0) " " + StrNav.ordersNew(it) else "" },
-        icon = Icons.Filled.ShoppingBasket,
-        tint = Shop.colors.primary,
-        subtitle = StrNav.ordersSub,
-        onClick = { onOpen("orders") },
-      )
-      MoreCard(
-        title = Str.adminCenter,
-        icon = Icons.Filled.AdminPanelSettings,
-        tint = Shop.colors.primary,
-        subtitle = StrNav.adminSub,
-        onClick = { onOpen("admin") },
-      )
-      //  ویترین (فاز ۴): فقط وقتی سرور روشنش کرده و کاربر صاحب/مدیر است
-      if (StorefrontGate.visible) {
-        MoreCard(
-          title = Str.storefront,
-          icon = Icons.Filled.Storefront,
-          tint = Shop.colors.primary,
-          subtitle = StrNav.storefrontSub,
-          onClick = { onOpen("storefront") },
-        )
-      }
-      MoreCard(
-        title = Str.devices,
-        icon = Icons.Filled.Devices,
-        tint = Shop.colors.accent,
-        subtitle = StrNav.devicesSub,
-        onClick = { onOpen("devices") },
-      )
-      MoreCard(
-        title = Str.warehouse,
-        icon = Icons.Filled.Inventory2,
-        tint = Shop.colors.accent,
-        subtitle = StrNav.warehouseSub,
-        onClick = { onOpen("warehouse") },
-      )
-      MoreCard(
-        title = Str.expenses,
-        icon = Icons.Filled.Payments,
-        tint = Shop.colors.danger,
-        subtitle = StrNav.expensesSub,
-        onClick = { onOpen("expenses") },
-      )
-      MoreCard(
-        title = Str.receipts,
-        icon = Icons.Filled.ReceiptLong,
-        tint = Shop.colors.success,
-        subtitle = StrNav.receiptsSub,
-        onClick = { onOpen("receipts") },
-      )
-      MoreCard(
-        title = Str.salesHistory,
-        icon = Icons.Filled.History,
-        tint = Shop.colors.primary,
-        subtitle = StrNav.salesHistorySub,
-        onClick = { onOpen("sales") },
-      )
-      MoreCard(
-        title = Str.purchasing,
-        icon = Icons.Filled.LocalShipping,
-        tint = Shop.colors.accent,
-        subtitle = StrNav.purchasingSub,
-        onClick = { onOpen("purchasing") },
-      )
-      MoreCard(
-        title = Str.reportsAlt,
-        icon = Icons.Filled.BarChart,
-        tint = Shop.colors.success,
-        subtitle = StrNav.reportsSub,
-        onClick = { onOpen("reports") },
-      )
-      /*
-       *  سابقهٔ عملیات هم مالِ صاحب و مدیر است، نه شاگرد.
-       *
-       *  سرور از اول همین را می‌گفت (`audit.view` فقط owner و manager)
-       *  ولی ردیفش در برنامه برای همه بود؛ یعنی برنامه چیزی را نشان
-       *  می‌داد که سرور برای شاگرد بسته بود.
-       */
-      if (canManage) MoreCard(
-        title = Str.auditLog,
-        icon = Icons.Filled.ManageSearch,
-        tint = Shop.colors.muted,
-        subtitle = StrNav.auditSub,
-        onClick = { onOpen("audit") },
-      )
-      if (canManage) MoreCard(
-        title = Str.staff,
-        icon = Icons.Filled.Groups,
-        tint = Shop.colors.accent,
-        subtitle = StrNav.staffSub,
-        onClick = { onOpen("team") },
-      )
-      //  تخفیف‌ها (PRM) — صاحب و مدیر؛ کلیدِ دکان پیش‌فرض خاموش است
-      if (canManage) MoreCard(
-        title = StrShell.promos,
-        icon = Icons.Filled.LocalOffer,
-        tint = Shop.colors.success,
-        subtitle = StrShell.promosSub,
-        onClick = { onOpen("promos") },
-      )
-      /*
-       *  پشتیبانی — برای همه، نه فقط صاحب دکان.
-       *
-       *  شاگردی که گیر کرده هم باید بتواند بپرسد؛ و کسی که هنوز حساب
-       *  نساخته، بیشتر از همه. سرور برای هر دو باز است.
-       */
-      /*
-       *  «اشتراکِ من» — حالِ اشتراکِ همین حساب، از تپشِ کش‌شده.
-       *
-       *  با «اشتراک و قیمت‌ها»ی سربرگ یکی نیست: آن یکی پلن‌ها و
-       *  قیمت‌های سرور را نشان می‌دهد، این یکی روزهای مانده، دستگاه‌ها،
-       *  پرداخت‌ها و پیام‌های مدیر را.
-       */
-      MoreCard(
-        title = Str.mySubscription,
-        icon = Icons.Filled.WorkspacePremium,
-        tint = Shop.colors.warning,
-        subtitle = StrNav.mySubscriptionSub,
-        onClick = { onOpen("myplan") },
-      )
-      /*
-       *  گفت‌وگو با مشتری (v3 §۳۳) — ⛔ فقط وقتی سرور برای همین دکان پرچمِ
-       *  `shop.chat` را روشن گفته. خاموش ⇒ نه ردیف و نه دکمه‌ای بی‌اثر.
-       */
-      //  میزِ تحویل (C01): فقط وقتی سرور پرچمِ `shop.delivery` را روشن گفته
-      if (DeliveryGate.visible) MoreCard(
-        title = StrNav.deliveryDesk,
-        icon = Icons.Filled.DeliveryDining,
-        tint = Shop.colors.primary,
-        subtitle = StrNav.deliverySub,
-        onClick = { onOpen("delivery") },
-      )
-      if (ir.vil3ntec.tohid.data.ShopChatSync.config.value?.enabled == true) MoreCard(
-        title = Str.customerChat,
-        icon = Icons.Filled.Forum,
-        tint = Shop.colors.accent,
-        subtitle = StrNav.customerChatSub,
-        onClick = { onOpen("chat") },
-      )
-      MoreCard(
-        title = Str.support,
-        icon = Icons.AutoMirrored.Filled.Chat,
-        tint = Shop.colors.primary,
-        subtitle = StrNav.supportSub,
-        onClick = { onOpen("support") },
-      )
-      /*
-       *  «تنظیمات» اینجا نیست — عمداً.
-       *
-       *  گزارشِ صاحب مخزن: «از بخش بیشتر کادر تنظیمات را بردار، آن بالا
-       *  است و این‌جا هم بدهند؛ این‌جا را فقط می‌گیرد». درست است: چرخ‌دنده
-       *  همیشه در سربرگِ هر صفحه هست و همان یک راه بس است. دو راه به یک
-       *  صفحه، فقط فهرست را بلندتر می‌کند.
-       *
-       *  «کارمندان دکان» بالاتر همچنان فقط برای صاحب و مدیر است — شاگرد
-       *  نه ردیفش را می‌بیند و نه سرور برایش بازش می‌کند.
-       */
-    }
-
-    //  نسخهٔ بازار خودش را به‌روز نمی‌کند — به‌روزرسانی فقط از خودِ بازار (قانونِ بازار)
-    if (BuildConfig.STORE != "bazaar") {
-    Spacer(Modifier.height(20.dp))
-    SectionTitle(StrNav.appUpdate)
-    Panel {
+  Column {
       Text(
         StrNav.updateNote,
         style = MaterialTheme.typography.bodySmall,
@@ -349,58 +187,4 @@ fun MoreScreen(store: ShopStore, d: ShopData, onOpen: (String) -> Unit) {
         Text(it, style = MaterialTheme.typography.bodySmall, color = Shop.colors.muted)
       }
     }
-    }
-
-    /*
-     *  «وضعیت» ته صفحه است، نه سرِ آن.
-     *
-     *  شمارشِ اجناس و فاکتورها خواندنی است ولی کاری با آن نمی‌شود کرد؛
-     *  چیزی که کاربر برای آن این صفحه را باز می‌کند، خودِ بخش‌هاست.
-     *  وقتی این پنل بالا بود، فهرستِ بخش‌ها زیرِ خطِ دید می‌افتاد و برای
-     *  رسیدن به «انبار» باید از روی شش عدد رد می‌شد.
-     */
-    Spacer(Modifier.height(20.dp))
-    SectionTitle(StrNav.status)
-    Panel {
-      InfoRow(StrNav.versionLabel, BuildConfig.VERSION_NAME)
-      InfoRow(StrNav.goods, d.products.size.fa())
-      InfoRow(Str.invoices, d.sales.size.fa())
-      InfoRow(Str.debtors, d.debtors.size.fa())
-      InfoRow(Str.expenses, d.expenses.size.fa())
-      InfoRow(StrNav.suppliers, d.suppliers.size.fa())
-    }
-
-    Spacer(Modifier.height(24.dp))
-  }
-}
-
-@Composable
-private fun MoreCard(
-  title: String,
-  subtitle: String,
-  icon: androidx.compose.ui.graphics.vector.ImageVector,
-  tint: androidx.compose.ui.graphics.Color,
-  onClick: () -> Unit,
-) {
-  // همان شکلِ ردیف‌های تنظیمات: آیکنِ رنگی در ظرفِ گرد، عنوان، توضیح و
-  // فلش. ردیفِ فقط‌متنی روی زمینهٔ خالی، فهرست را یک تودهٔ خاکستری
-  // می‌کرد که چشم نمی‌توانست اسکنش کند.
-  SettingsRow(
-    icon = icon,
-    title = title,
-    description = subtitle,
-    tint = tint,
-    onClick = onClick,
-  )
-}
-
-@Composable
-private fun InfoRow(label: String, value: String) {
-  Row(
-    Modifier.fillMaxWidth().padding(vertical = 5.dp),
-    horizontalArrangement = Arrangement.SpaceBetween,
-  ) {
-    Text(label, style = MaterialTheme.typography.bodySmall, color = Shop.colors.muted)
-    Text(value, style = MaterialTheme.typography.bodyMedium, color = Shop.colors.text)
-  }
 }

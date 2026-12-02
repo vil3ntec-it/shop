@@ -33,6 +33,7 @@ import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
 import androidx.compose.ui.window.MenuBar
 import ir.vil3ntec.tohid.scan.scanChar
+import ir.vil3ntec.tohid.ui.screens.matches
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
@@ -71,31 +72,63 @@ import java.awt.event.MouseEvent
  *  - **Ctrl + / − / 0** بزرگ‌نمایی (روی مانیتورِ بزرگِ پشتِ دخل).
  */
 fun main() {
+  StartupTrace.mark("main") // PERF-DESK: زمانِ باز شدن و موتورِ کشیدن ⇐ files/startup.txt
   if (!SingleInstance.acquire()) return
   DevShot.start()
 
   val context = DesktopContext
+  // Initialize shared Compose state before any UI snapshot or worker reads it.
+  ir.vil3ntec.tohid.data.TillUser.load(context)
+  //  OPS-03: خطای گرفته‌نشده ⇒ گزارشِ بی دادهٔ شخصی با کد؛ صفِ اجرای پیش فرستاده می‌شود
+  ir.vil3ntec.tohid.data.platform.CrashReporter.install(context)
+  //  «سرورِ بعدی» (پرچمِ `app.multi_server`) فقط این‌جا، پیش از هر دفتر و درخواستی
+  ir.vil3ntec.tohid.platform.ServerSwitchAndroid.applyPending(context)
+  //  SYN-09: هابِ محلی — پرچمِ بالا **و** تنظیمِ `hub.local` ِ همین دستگاه؛ هر کدام خاموش ⇒ هیچ (‎desktop/hub/HubBoot.kt‎)
+  runCatching { ir.vil3ntec.tohid.desktop.hub.HubBoot.startIfEnabled(context) }
   val prefs = context.getSharedPreferences("tohid", 0)
+  ir.vil3ntec.tohid.ui.components.keys.KeyHelpPref.load(context) //  S50، پیش‌فرض روشن (تنظیماتِ کم، ۱۴۰۵/۰۸/۱۱)
+  ir.vil3ntec.tohid.sync.LicenseGuard.warm() // وضعِ سراسریِ Compose پیش از کارِ پس‌زمینه و نخستین ترکیب (#1028)
   val store = ShopStore(context)
   val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-  scope.launch { store.loadAndSummarize() }
+  //  e-paymethods: پس از خواندنِ دفتر، پیش‌فرضِ «ترکیبی و شیفت» برای دستگاهی که هرگز انتخاب نکرده (`ShopStore.adoptPayDefault`)
+  scope.launch { store.loadAndSummarize(adoptPay = true); StartupTrace.ledgerReady() }
+  scope.launch(Dispatchers.IO) { runCatching { ir.vil3ntec.tohid.data.platform.CrashReporter.flush(context) } }
 
   runCatching { ir.vil3ntec.tohid.sync.SavedLogins.purgeTokens(context) }
   //  HW-09/HW-10: ترازوی سریال و پنجرهٔ دومِ مشتری فقط این‌جا هستند
   ir.vil3ntec.tohid.hw.HwPlatform.serial = DeskSerial
   ir.vil3ntec.tohid.hw.CustomerFacing.supported = true
+  //  «دستگاه‌ها»: بارکدخوانِ COM (بلوتوثِ SPP یا USB-CDC) وصل می‌ماند — پنجرهٔ بسته ⇒ صفِ پایدار (‎scan/ScanServiceDesk.kt‎)
+  runCatching { ir.vil3ntec.tohid.scan.ScanBackground.sync(context) }
   Motion.load(context)
   ir.vil3ntec.tohid.LocaleChoice.load(context)
+  ir.vil3ntec.tohid.ShopDayChoice.load(context)
+  ir.vil3ntec.tohid.TillSynonyms.load(context) // POS-04: نسخهٔ ذخیره‌شدهٔ فهرستِ مترادف
+  ir.vil3ntec.tohid.data.ExpiryPref.load(context) // S22: روزِ هشدارِ انقضا
+  ir.vil3ntec.tohid.ui.theme.ThemeStore.load(context)
 
-  var live: LiveSocket? = null
-  runCatching {
-    SyncV1Worker.schedule(context)
-    live = LiveSocket(context) { SyncV1Worker.now(context) }
-    live?.connect()
+  //  PERF-DESK: سوکتِ زنده و کارگرِ همگام‌سازی بیرون از رشتهٔ آغاز — ساختنِ کلاینتِ OkHttp (بارِ گواهی‌های TLS ِ JDK)
+  //  پیش‌تر نیمی از کارِ پیش از پنجره بود و پنجره تا پایانش باز نمی‌شد؛ هیچ کدام به پنجره وابسته نیست
+  val live = java.util.concurrent.atomic.AtomicReference<LiveSocket?>(null)
+  scope.launch(Dispatchers.IO) {
+    runCatching {
+      SyncV1Worker.schedule(context)
+      live.set(LiveSocket(context) { SyncV1Worker.now(context) })
+      live.get()?.connect()
+    }
   }
+  //  NOTIF-06: زنگِ سفارشِ تازه جدا از پنجره (پیدا، کوچک‌شده یا در سینی) — ‎OrderTrayAlarmDesktop.kt‎
+  val orderAlarm = OrderTrayAlarm.start(context, scope)
+  StartupTrace.mark("boot")
 
   application(exitProcessOnExit = true) {
     var visible by remember { mutableStateOf(true) }
+    //  پنجرهٔ پیدا ⇒ اسکنِ بارکدخوانِ COM یک‌راست به صفحهٔ باز؛ پنهان (سینی) ⇒ صفِ «اسکن‌های در انتظار»
+    androidx.compose.runtime.SideEffect { ir.vil3ntec.tohid.scan.ScanInbox.foreground = visible }
+    //  LOC-04: جدولِ تعطیلاتِ رسمیِ سرور روزی یک بار (همان `AppShell` ِ اندروید و آیفون؛ بی‌شبکه نسخهٔ ذخیره‌شده)
+    LaunchedEffect(Unit) { ir.vil3ntec.tohid.ShopDayChoice.keepHolidaysFresh(context) }
+    //  POS-04: فهرستِ مرکزیِ مترادفِ جست‌وجوی صندوق، همان روزی یک بار
+    LaunchedEffect(Unit) { ir.vil3ntec.tohid.TillSynonyms.keepFresh(context) }
     var zoom by remember { mutableFloatStateOf(prefs.getFloat("desktop_zoom", 1f).coerceIn(0.7f, 1.8f)) }
     fun setZoom(z: Float) { zoom = z.coerceIn(0.7f, 1.8f); prefs.edit().putFloat("desktop_zoom", zoom).apply() }
 
@@ -115,7 +148,7 @@ fun main() {
         .putInt("desktop_h", windowState.size.height.value.toInt())
         .putBoolean("desktop_max", windowState.placement == WindowPlacement.Maximized)
         .commit()
-      runCatching { live?.disconnect() }
+      runCatching { live.get()?.disconnect() }
       //  نسخهٔ محلیِ پایانِ روز (OPS-02) — فقط اگر دفتر از نسخهٔ نیم‌ساعتهٔ آخر
       //  عوض شده؛ یک مقایسه و یک رونوشت، چند ده میلی‌ثانیه
       runCatching { ir.vil3ntec.tohid.data.AutoBackup.take(context, ir.vil3ntec.tohid.todayIso()) }
@@ -127,12 +160,14 @@ fun main() {
 
     if (trayOk) {
       Tray(
-        icon = icon,
+        icon = rememberOrderAlarmIcon(icon, orderAlarm),
         state = tray,
-        tooltip = "فروشگاه من",
-        onAction = { visible = true; SingleInstance.front() },
+        tooltip = orderAlarm.tooltip() ?: ir.vil3ntec.tohid.core.i18n.Str.appName,
+        //  کلیکِ بالنِ سفارش یا نشانِ سینی وقتی زنگ می‌زند ⇒ «دیدم» و همان سفارش
+        onAction = { orderAlarm.seen(open = true); visible = true; SingleInstance.front() },
         menu = {
-          Item("باز کردنِ فروشگاه من", onClick = { visible = true; SingleInstance.front() })
+          OrderAlarmItems(orderAlarm) { visible = true; SingleInstance.front() }
+          Item(ir.vil3ntec.tohid.core.i18n.StrDesktop.trayOpen, onClick = { visible = true; SingleInstance.front() })
           Separator()
           Item("خروج", onClick = { quit() })
         },
@@ -147,7 +182,7 @@ fun main() {
     if (customerOpen) {
       Window(
         onCloseRequest = { ir.vil3ntec.tohid.hw.CustomerFacing.open.value = false },
-        title = "نمایشگرِ مشتری — فروشگاه من",
+        title = "${ir.vil3ntec.tohid.core.i18n.StrDevices.kindDisplay} — ${ir.vil3ntec.tohid.core.i18n.Str.appName}",
         icon = icon,
         state = rememberWindowState(size = DpSize(800.dp, 600.dp)),
       ) {
@@ -164,7 +199,8 @@ fun main() {
     }
 
     var shortcutsOpen by ir.vil3ntec.tohid.ui.AppNav.help
-    val windowHid = remember { ir.vil3ntec.tohid.scan.HidScan() }
+    //  HW-05: تنظیمِ بارکدخوانِ همین دستگاه پیش از نخستین کلید (پیش‌تر فقط با باز شدنِ «دستگاه‌ها»)
+    val windowHid = remember { ir.vil3ntec.tohid.scan.ScanPrefs.load(context); ir.vil3ntec.tohid.scan.HidScan() }
     Window(
       onCloseRequest = {
         //  بی سینی (بعضی میزکارهای لینوکس) بستن یعنی خروج
@@ -172,13 +208,13 @@ fun main() {
           visible = false
           if (!prefs.getBoolean("desktop_tray_told", false)) {
             prefs.edit().putBoolean("desktop_tray_told", true).apply()
-            DesktopNotify.show("فروشگاه من هنوز باز است", "همگام‌سازی و هشدارها پشتِ صحنه می‌مانند. برای خروج: سینیِ سیستم ⇒ خروج")
+            DesktopNotify.show("Daily Shop هنوز باز است", "همگام‌سازی و هشدارها پشتِ صحنه می‌مانند. برای خروج: سینیِ سیستم ⇒ خروج")
           }
         } else quit()
       },
       visible = visible,
       state = windowState,
-      title = "فروشگاه من",
+      title = ir.vil3ntec.tohid.core.i18n.Str.appName,
       icon = icon,
       /*
        *  بارکدخوانِ USB/بلوتوث وقتی هیچ کادرِ نوشتنی فوکوس ندارد: نویسه‌های
@@ -196,10 +232,15 @@ fun main() {
         } else {
           //  F0-06: با کلیدِ فیزیکی — چیدمانِ فارسی/پشتو «۶» و «ش» می‌سازد
           val ch = e.scanChar()
-          if (ch != null && !e.isCtrlPressed && !e.isAltPressed) { windowHid.feed(ch, now); true } else false
+          //  HW-05: پسوندِ تنظیم‌شده (بارکدخوانِ بی Enter) اسکن را همین‌جا تمام می‌کند
+          if (ch != null && !e.isCtrlPressed && !e.isAltPressed) {
+            windowHid.feed(ch, now)?.let { code -> ir.vil3ntec.tohid.scan.ScanRouter.dispatch(code) { ir.vil3ntec.tohid.ui.AppNav.go("sale") } }
+            true
+          } else false
         }
       },
       onPreviewKeyEvent = { e ->
+        ir.vil3ntec.tohid.ui.components.keys.KeyLabels.onKey(e) //  S50: نگه‌داشتنِ Ctrl ⇒ برچسب‌ها (تنظیمِ خاموش ⇒ هیچ)
         if (e.type != KeyEventType.KeyDown) return@Window false
         val mod = e.isCtrlPressed || e.isMetaPressed
         //  Ctrl+۱ تا ۹ ⇒ صفحه‌ها (`AppNav.SHORTCUTS`)؛ F11 ⇒ تمام‌صفحه
@@ -226,13 +267,16 @@ fun main() {
           //  Ctrl+K ⇒ جست‌وجوی سریع (صفحه، کالا، بارکد، قرض‌دار)
           mod && e.key == Key.K -> { ir.vil3ntec.tohid.ui.AppNav.palette.value = !ir.vil3ntec.tohid.ui.AppNav.palette.value; true }
           mod && e.key == Key.M -> { ir.vil3ntec.tohid.ui.AppNav.go("admin"); true }
+          //  Ctrl+L ⇒ قفلِ صندوق (STF-04)؛ سبدِ نیمه‌کاره می‌ماند
+          mod && e.key == Key.L -> { ir.vil3ntec.tohid.ui.AppNav.lock(); true }
           //  Ctrl+N ⇒ «تازه»ِ همین صفحه (قرض‌دار، کالا، مصرف، تأمین‌کننده)
           mod && e.key == Key.N -> ir.vil3ntec.tohid.ui.AppNav.addAction.value?.let { it(); true } ?: false
           e.key == Key.Escape -> BackDispatcher.dispatch()
           mod && (e.key == Key.Equals || e.key == Key.Plus || e.key == Key.NumPadAdd) -> { setZoom(zoom + 0.1f); true }
           mod && (e.key == Key.Minus || e.key == Key.NumPadSubtract) -> { setZoom(zoom - 0.1f); true }
           mod && (e.key == Key.Zero || e.key == Key.NumPad0) -> { setZoom(1f); true }
-          else -> false
+          //  S42: کارِ keymap ِ صفحهٔ باز (Ctrl+B ِ «شلوغم»)؛ صفحه‌ای که چیزی نگذاشته ⇒ همان false
+          else -> ir.vil3ntec.tohid.ui.AppNav.dispatchKey { e.matches(it) }
         }
       },
     ) {
@@ -249,9 +293,14 @@ fun main() {
           val dialogTheme = remember {
             runCatching { ThemeChoice.valueOf(prefs.getString("theme", "SYSTEM")!!) }.getOrDefault(ThemeChoice.SYSTEM)
           }
-          TohidTheme(dialogTheme) { ShortcutsHelp() }
+          //  S50: با تنظیمِ «راهنمای کلیدِ هر صفحه» از keymap.json؛ خاموش ⇒ همان فهرستِ پیشین
+          if (ir.vil3ntec.tohid.ui.components.keys.KeyHelpPref.on.value) TohidTheme(dialogTheme) { ir.vil3ntec.tohid.ui.components.keys.KeyMapHelp() }
+          else TohidTheme(dialogTheme) { ShortcutsHelp() }
         }
       }
+      //  پیش‌نمایشِ گوشی — فقط برای عکس‌های خودکار (`DevShot` ⇐ `phone:<صفحه>`)
+      PhonePreviewWindow(store, context)
+      StartupMarks(store, context) { window.renderApi.name }
       LaunchedEffect(Unit) {
         //  منوی سیستم راست‌به‌چپ، مثلِ خودِ برنامه
         window.jMenuBar?.applyComponentOrientation(java.awt.ComponentOrientation.RIGHT_TO_LEFT)
@@ -301,9 +350,11 @@ fun main() {
           ir.vil3ntec.tohid.ui.AppNav.theme.value = null
         }
 
-        TohidTheme(theme) {
+        //  PERF-SCREEN: چیزهای زنده (`V3Live`) فقط با پنجرهٔ RESUMED
+        ir.vil3ntec.tohid.ui.v3.ProvideV3Foreground { TohidTheme(theme) {
           //  زبان و جهت: فارسی و پشتو راست‌به‌چپ، انگلیسی چپ‌به‌راست
           ir.vil3ntec.tohid.ui.ProvideLang {
+            if (ir.vil3ntec.tohid.update.StoreUpdateGate(context, ir.vil3ntec.tohid.update.Updater.stableListing)) return@ProvideLang
             if (!welcomed) {
               WelcomeScreen(store) {
                 prefs.edit().putBoolean("welcomed", true).apply()
@@ -318,14 +369,52 @@ fun main() {
                   prefs.edit().putString("theme", it.name).apply()
                 },
               )
+              ir.vil3ntec.tohid.ui.components.keys.KeyLabelsOverlay() //  S50: برچسب‌های Ctrl (تنظیمِ خاموش ⇒ هیچ)
+              OrderAlarmBanner(orderAlarm) //  NOTIF-06: نوارِ «سفارشِ تازه» تا «دیدم» (زنگ خاموش ⇒ هیچ)
             }
+            SessionLostNotice(context)
           }
-        }
+        } }
       }
     }
   }
 }
 
+
+/**
+ *  کلیدِ نشست همین حالا خوانده نشد (کلیددانِ سیستم قفل و فایلی نیست، `SecretBox`) ⇒ یک بار پیامِ روشن: «دوباره وارد
+ *  شوید»، داده سالم است، و راهِ برگشتِ همان نشست. سنجش بیرون از نخِ رابط (Keychain شاید بپرسد)؛ هیچ چیز پاک نمی‌شود.
+ */
+@androidx.compose.runtime.Composable
+private fun SessionLostNotice(context: android.content.Context) {
+  var notice by remember { mutableStateOf<Boolean?>(null) }
+  LaunchedEffect(Unit) {
+    notice = kotlinx.coroutines.withContext(Dispatchers.IO) {
+      runCatching {
+        //  همان خواندنِ آغازِ برنامه: نشستِ ذخیره‌شده‌ای که باز نشد ⇒ `SecretBox.lostNotice`
+        val tokens = ir.vil3ntec.tohid.core.net.TokenStore(context)
+        tokens.accessToken
+        tokens.refreshToken
+        SecretBox.lostNotice() != null
+      }.getOrDefault(false)
+    }
+  }
+  if (notice != true) return
+  //  متن هر بار از نو ⇒ همان زبانِ همین دم (دری هم)
+  val text = SecretBox.lostNotice() ?: return
+  val c = Shop.colors
+  androidx.compose.material3.AlertDialog(
+    onDismissRequest = { notice = false },
+    containerColor = c.surfaceSolid,
+    title = { androidx.compose.material3.Text(ir.vil3ntec.tohid.core.i18n.StrAppData.deskSessionLostTitle, color = c.text) },
+    text = { androidx.compose.material3.Text(text, color = c.text) },
+    confirmButton = {
+      androidx.compose.material3.TextButton(onClick = { notice = false }) {
+        androidx.compose.material3.Text(ir.vil3ntec.tohid.core.i18n.Str.close)
+      }
+    },
+  )
+}
 
 /** پنجرهٔ «میان‌برهای صفحه‌کلید» — همان چیزهایی که `onPreviewKeyEvent` می‌گیرد */
 @androidx.compose.runtime.Composable
@@ -333,20 +422,20 @@ private fun ShortcutsHelp() {
   //  همهٔ میان‌برها، بخش‌به‌بخش — هر کلیدی که در برنامه کار می‌کند همین‌جا نوشته شده
   val pages = ir.vil3ntec.tohid.ui.AppNav.SHORTCUTS.mapIndexed { i, (_, label) -> "Ctrl+${i + 1}" to label }
   val groups: List<Pair<String, List<Pair<String, String>>>> = listOf(
-    "همه‌جا" to pages + listOf(
+    ir.vil3ntec.tohid.core.i18n.StrCourierArea.everywhere to pages + listOf(
       "F1" to "همین فهرستِ میان‌برها",
       "Ctrl+K" to "جست‌وجوی سریع: صفحه، کالا، بارکد، مشتری",
-      "Ctrl+M" to "مرکزِ مدیریت",
+      "Ctrl+M" to ir.vil3ntec.tohid.core.i18n.Str.adminCenter,
       "Ctrl+N" to "موردِ تازه در همین صفحه",
       "F11" to "تمام‌صفحه",
       "Ctrl+= / Ctrl+− / Ctrl+0" to "بزرگ‌نمایی / کوچک‌نمایی / عادی",
       "Esc" to "بستنِ پنجره یا برگشت",
-      "دکمهٔ عقبِ ماوس" to "برگشت",
+      "دکمهٔ عقبِ ماوس" to ir.vil3ntec.tohid.core.i18n.Str.back,
       "کلیکِ راست روی ردیف" to "منوی کارها",
     ),
-    "بارکدخوان" to listOf(
-      "صندوق" to "کالا به سبد",
-      "کالاها" to "ثبت‌شده: ویرایش — تازه: ردیفِ «کالای تازه»",
+    ir.vil3ntec.tohid.core.i18n.StrSettings.scannerRow to listOf(
+      ir.vil3ntec.tohid.core.i18n.StrAdmin.register to "کالا به سبد",
+      ir.vil3ntec.tohid.core.i18n.StrProducts.listTitle to "ثبت‌شده: ویرایش — تازه: ردیفِ «کالای تازه»",
       "انبار و خرید" to "ثبت‌شده: ورودِ انبار — تازه: فرمِ کالای تازه",
       "صفحه‌های دیگر" to "صندوق باز می‌شود و کالا به سبد می‌رود",
     ),
@@ -356,26 +445,26 @@ private fun ShortcutsHelp() {
       "3*" to "تعدادِ کالای بعدی (مثلاً 3*بارکد)",
       "+ / −" to "یکی بیشتر / کمتر",
       "Delete" to "حذفِ ردیفِ انتخاب‌شده",
-      "F2" to "انتخابِ مشتری",
+      "F2" to ir.vil3ntec.tohid.core.i18n.StrPos.pickCustomer,
       "F3" to "ویرایشِ ردیف (قیمت، تخفیف)",
       "F4" to "ردیفِ آزاد بی‌کالا",
       "F8" to "چاپِ آخرین فاکتور",
-      "F9 / F12 / Ctrl+Enter" to "ثبتِ فروش",
+      "F9 / F12 / Ctrl+Enter" to ir.vil3ntec.tohid.core.i18n.StrPos.recordSaleBtn,
       "Esc" to "خالی کردنِ کادر",
     ),
-    "کالاها" to listOf(
+    ir.vil3ntec.tohid.core.i18n.StrProducts.listTitle to listOf(
       "Ctrl+F" to "جست‌وجو در جدول",
       "Tab / Enter" to "رفتن به کادرِ بعدیِ «کالای تازه» و ثبت",
       "Ctrl+S" to "ذخیرهٔ ویرایش",
       "Esc" to "بستنِ پنلِ ویرایش",
     ),
     "مشتری‌ها و قرض" to listOf(
-      "F7" to "دریافت از مشتری",
+      "F7" to ir.vil3ntec.tohid.core.i18n.StrHome.receiveFromCustomer,
       "F6" to "دادن / قرضِ تازه",
       "Enter" to "ثبتِ ردیف",
       "Ctrl+P" to "چاپِ صورت‌حساب",
-      "Ctrl+E" to "خروجیِ اکسل",
-      "Esc" to "بستن",
+      "Ctrl+E" to ir.vil3ntec.tohid.core.i18n.StrProductPages.excelExport,
+      "Esc" to ir.vil3ntec.tohid.core.i18n.Str.close,
     ),
   )
   ir.vil3ntec.tohid.ui.ProvideLang {
@@ -384,6 +473,17 @@ private fun ShortcutsHelp() {
       androidx.compose.ui.Modifier.fillMaxSize().background(Shop.colors.surfaceSolid)
         .verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp)
     ) {
+      //  OPS-06: راهنمای همین صفحه — فقط وقتی متنش آماده است (۱۶ صفحه؛ جای خالی هرگز دیده نمی‌شود)
+      val guide = ir.vil3ntec.tohid.core.guide.ScreenGuides.forScreen(ir.vil3ntec.tohid.ui.AppNav.screen.value)
+      if (guide != null) {
+        val lang = ir.vil3ntec.tohid.LocaleChoice.lang.code
+        androidx.compose.material3.Text(guide.title.of(lang), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+          color = Shop.colors.primary, modifier = androidx.compose.ui.Modifier.padding(bottom = 4.dp))
+        guide.steps.forEachIndexed { i, step ->
+          androidx.compose.material3.Text("${i + 1}. ${step.of(lang)}", color = Shop.colors.text,
+            modifier = androidx.compose.ui.Modifier.padding(vertical = 2.dp))
+        }
+      }
       groups.forEach { (title, rows) ->
         androidx.compose.material3.Text(title, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
           color = Shop.colors.primary, modifier = androidx.compose.ui.Modifier.padding(top = 10.dp, bottom = 4.dp))

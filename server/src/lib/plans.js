@@ -25,10 +25,9 @@ const DEFAULT_PLANS = [
  *     `/config`، `/plans` و `/me/plans` همه از همین.
  *
  * ⚠️ پیش از F0-13 دو عدد بود: کاشته ۷ و پشتوانه ۱۴ (و `TRIAL_DAYS`ی در
- * محیط که هیچ جا خوانده نمی‌شد). هر نصبی ردیفِ کاشته را داشت، پس **در عمل**
- * دکان ۷ روز بود؛ همان ماند. عددِ نهایی منتظرِ تصمیمِ D-03 است — و چون
- * ردیف فقط یک بار کاشته می‌شود، عوض کردنِ این پیش‌فرض روی نصب‌های موجود
- * اثری ندارد؛ آن‌جا باید `trial_days` را در پنل عوض کرد.
+ * محیط که هیچ جا خوانده نمی‌شد). D-03 (گرفته‌شده ۱۴۰۵/۰۸/۱۳): **۱۴ روز**.
+ * ردیف فقط یک بار کاشته می‌شود، پس نصبِ موجود را مهاجرتِ ۲۱۴ از ۷ به ۱۴
+ * می‌برد — فقط اگر هنوز همان ۷ ِ کاشته باشد؛ عددِ دیگرِ پنل دست نمی‌خورد.
  *
  * پمپ یک ماه — خواستهٔ صریحِ صاحب سامانه (۱۴۰۵/۰۷/۰۸): «برای کسایی که
  * تازه حساب افتتاح می‌کنن هم یک ماه رایگان داده بشه.»
@@ -36,7 +35,7 @@ const DEFAULT_PLANS = [
  * ⚠️ مقدارِ نوشته‌شده در تنظیمات همیشه جلوتر است، پس نصبی که خودش عددی
  * گذاشته با به‌روزرسانی چیزی‌اش عوض نمی‌شود.
  */
-const TRIAL_DEFAULT = Object.freeze({ shop: '7', pump: '30' });
+const TRIAL_DEFAULT = Object.freeze({ shop: '14', pump: '30' });
 
 const DEFAULT_CONFIG = {
   trial_days: TRIAL_DEFAULT.shop,
@@ -89,6 +88,19 @@ function endOfPeriod(startMs, amount, unit) {
   return d.getTime();
 }
 
+/**
+ * ⛔ SUB-03 — همان `endOfPeriod`، ولی «همین روز» روزِ **تقویمِ محلیِ** `zone` (کابل) است، نه UTC.
+ * بامدادِ ۰۰:۰۰ تا ۰۴:۲۹ ِ کابل در UTC هنوز روزِ پیش است؛ پایانی که یکمِ ماه بود با `endOfPeriod` ِ خام
+ * «روزِ آخرِ ماهِ پیش + ۱ ماه» می‌شد ⇒ یکمِ مارس + ۱ ماه = ۲۹ مارس (سه روز کم). ساعتِ دیواریِ محلی
+ * جابه‌جا حساب و با اختلافِ همان لحظهٔ پایان برگردانده می‌شود (منطقهٔ دارای ساعتِ تابستانی هم).
+ */
+function endOfPeriodIn(startMs, amount, unit, zone) {
+  const { tzOffsetMs } = require('./finance-window');
+  const off = tzOffsetMs(startMs, zone);
+  const wall = endOfPeriod(startMs + off, amount, unit);
+  return wall - tzOffsetMs(wall - off, zone);
+}
+
 async function seedDefaults() {
   const t = now();
   /*
@@ -106,7 +118,8 @@ async function seedDefaults() {
     for (const p of DEFAULT_PLANS) {
       await query(
         `INSERT INTO plans (id,code,title,amount,unit,price_afn,negotiable,features,max_devices,badge,sort_order,active,created_at,updated_at,app)
-         VALUES ($1,$2,$3,$4,$5,$6,false,'[]'::jsonb,10,$7,$8,true,$9,$9,$10)`,
+         VALUES ($1,$2,$3,$4,$5,$6,false,'[]'::jsonb,10,$7,$8,true,$9,$9,$10)
+         ON CONFLICT DO NOTHING`,   //  دو نمونهٔ خوشه که هم‌زمان روی پایگاهِ تازه بالا می‌آیند (`CLUSTER_ENABLED`)
         [newId('plan'), p.code, p.title, p.amount, p.unit, p.price, p.badge, p.sort, t, app]
       );
     }
@@ -198,8 +211,14 @@ async function listPlans({ activeOnly = true, app = 'shop' } = {}) {
   return rows.map(r => shapePlan(r, at));
 }
 
-async function getPlan(code, app = 'shop') {
-  return one('SELECT * FROM plans WHERE code=$1 AND app=$2', [code, app]);
+/*
+ *  `run` = اتصالِ تراکنشِ جاری (`(sql, params) ⇒ {rows}`)؛ نیامده ⇒ استخر. درونِ تراکنش از همان اتصال، نه
+ *  اتصالِ دوم ِ استخر — وگرنه تراکنش‌های هم‌زمانِ پشتِ یک قفل همهٔ استخر را نگه می‌دارند و این پرسش اتصال
+ *  نمی‌گیرد (همان RSK-07 ِ `orders.flagOf`). خواندن همان است: READ COMMITTED همان ردیفِ ثبت‌شده را می‌بیند.
+ */
+async function getPlan(code, app = 'shop', run = null) {
+  const sql = 'SELECT * FROM plans WHERE code=$1 AND app=$2';
+  return run ? (await run(sql, [code, app])).rows[0] || null : one(sql, [code, app]);
 }
 
 
@@ -210,13 +229,15 @@ function trialConfig(app = 'shop') {
 }
 
 /** روزهای دورهٔ آزمایشیِ یک بخش، از تنظیمات یا پیش‌فرض. */
-async function trialDaysOf(app = 'shop') {
+async function trialDaysOf(app = 'shop', run = null) {
   const { key, def } = trialConfig(app);
-  return Number(await getConfig(key, def)) || 0;
+  return Number(await getConfig(key, def, run)) || 0;
 }
 
-async function getConfig(key, def = '') {
-  const r = await one('SELECT value FROM app_config WHERE key=$1', [key]);
+/** `run` مثلِ `getPlan`. */
+async function getConfig(key, def = '', run = null) {
+  const sql = 'SELECT value FROM app_config WHERE key=$1';
+  const r = run ? (await run(sql, [key])).rows[0] : await one(sql, [key]);
   return r ? r.value : def;
 }
 
@@ -263,7 +284,7 @@ async function publicConfig() {
 }
 
 module.exports = {
-  DEFAULT_PLANS, DEFAULT_CONFIG, approxDays, endOfPeriod,
+  DEFAULT_PLANS, DEFAULT_CONFIG, approxDays, endOfPeriod, endOfPeriodIn,
   seedDefaults, listPlans, getPlan, getConfig, setConfig, allConfig,
   publicConfig, PUBLIC_CONFIG_KEYS,
   TRIAL_DEFAULT, trialConfig, trialDaysOf,

@@ -24,6 +24,7 @@ const { query, one, newId, now } = require('../src/db');
 const chat = require('../src/lib/shop-chat');
 const chatMedia = require('../src/lib/chat-media');
 const push = require('../src/lib/push');
+const mailOf = (p) => `c${String(p).replace(/\D/g, '').slice(-9)}@test.local`;   //  «فقط ایمیل»: بلیتِ مشتری با ایمیل (شمارهٔ تماس جدا)
 
 let admin = '';
 let seq = 0;
@@ -337,6 +338,40 @@ test('CHAT-04: رسید فقط با اعلامِ گیرنده؛ خواندنِ �
   assert.equal(bad.status, 400);
 });
 
+test('CHAT-04: رسیدی که میانِ دو long-poll رسید (هیچ منتظری نبود) ⇒ long-poll ِ بعدی با `pd`/`pr` ِ کهنه همان دم برمی‌گردد، نه پس از مهلت', async () => {
+  //  ریشهٔ لرزشِ «خوانده شد» ِ web-store-chat.mjs (۹۰۰ms تأخیرِ GET): رسید فقط منتظرانِ همان لحظه را بیدار می‌کرد و
+  //  long-poll ِ بعدی جز پیامِ تازه چیزی نمی‌دید ⇒ «خوانده شد» تا پایانِ مهلت (۲۵ ثانیه) نمی‌رسید
+  const o = await chatShop('رسیدِ میانه');
+  const me = customer(o.shopId, '+93790000014');
+  const conv = (await chat.open(me, {})).conversation.id;
+  const m = (await chat.send(me, conv, { clientId: cid(), body: 'سلام' })).message;
+  const reply = (await h.post(`${base}/conversations/${conv}/messages`, { clientId: cid(), body: 'بفرمایید' }, { token: o.token })).body.message;
+  const seenByShop = await msgs(o.token, conv);
+  assert.equal(seenByShop.status, 200);
+  const known = seenByShop.body.conversation.receipts;
+  assert.deepEqual([known.peerDeliveredSeq, known.peerReadSeq], [0, 0]);
+  //  مشتری پاسخِ دکان را می‌خواند در حالی که دکان هنوز پرسشِ بعدی را نفرستاده
+  await chat.receipts(me, conv, { deliveredSeq: reply.seq, readSeq: reply.seq });
+  const t0 = Date.now();
+  const got = await msgs(o.token, conv, seenByShop.body.cursor, `&wait=3000&pd=${known.peerDeliveredSeq}&pr=${known.peerReadSeq}`);
+  assert.equal(got.status, 200, JSON.stringify(got.body));
+  assert.ok(Date.now() - t0 < 1500, `منتظرِ پایانِ مهلت ماند (${Date.now() - t0}ms)`);
+  assert.deepEqual(got.body.messages, []);
+  assert.equal(got.body.conversation.receipts.peerReadSeq, reply.seq);
+  //  رسیدِ دانسته ⇒ همان صبرِ همیشگی (بی چرخشِ پیاپی)
+  const t1 = Date.now();
+  const idle = await msgs(o.token, conv, got.body.cursor, `&wait=400&pd=${reply.seq}&pr=${reply.seq}`);
+  assert.equal(idle.status, 200);
+  assert.ok(Date.now() - t1 >= 350, `بی تغییر هم زود برگشت (${Date.now() - t1}ms)`);
+  //  همان برای مشتری (درِ کتابخانه): «خواندم» ِ دکان میانِ دو پرسش
+  const cur = (await chat.changes(me, conv, { after: 0 })).cursor;
+  await h.post(`${base}/conversations/${conv}/receipts`, { deliveredSeq: m.seq, readSeq: m.seq }, { token: o.token });
+  const t2 = Date.now();
+  const mine = await chat.changes(me, conv, { after: cur, wait: 3000, known: { d: 0, r: 0 } });
+  assert.ok(Date.now() - t2 < 1500, `مشتری منتظرِ پایانِ مهلت ماند (${Date.now() - t2}ms)`);
+  assert.equal(mine.conversation.receipts.peerReadSeq, m.seq);
+});
+
 test('CHAT-05 و CHAT-06: عکس — نوع از بایت، EXIF ِ مکان پاک و جهت باقی؛ پیش‌نمایش؛ بایت‌های سالم', async () => {
   //  خودِ پاک‌کننده
   const clean = chatMedia.stripImageMetadata(jpegWithGps(6), 'image/jpeg');
@@ -438,6 +473,20 @@ test('CHAT-10: فایلِ اجرایی، MIME ِ جعلی، SVG و فایلِ ب
   assert.equal(alive.status, 200);
 });
 
+test('⛔ putMedia (CodeQL type confusion): فقط Buffer؛ رشته، آرایه، شیءِ «length»دار، null و Uint8Array ⇒ ۴۰۰ bad_media بی هیچ ردیف؛ Buffer ِ درست مثلِ پیش', async () => {
+  const o = await chatShop('نوعِ بدنه');
+  const me = customer(o.shopId, '+93790000017');
+  const conv = (await chat.open(me, { name: 'نوع' })).conversation.id;
+  for (const bad of ['abcd', ['a', 'b'], { length: 5 }, null, undefined, 7, new Uint8Array([0xff, 0xd8, 0xff])]) {
+    await assert.rejects(chat.putMedia(me, conv, bad), (e) => e.status === 400 && e.code === 'bad_media', JSON.stringify(bad));
+  }
+  assert.equal(await count('shop_chat_media', o.shopId), 0);
+  const ok = await chat.putMedia(me, conv, smallJpeg(4));
+  assert.equal(ok.kind, 'image');
+  assert.equal(ok.reused, false);
+  assert.equal(await count('shop_chat_media', o.shopId), 1);
+});
+
 test('CHAT-08: حذف برای من فقط در نمای همان؛ حذف برای همه سنگِ قبر به دستگاهِ آفلاین می‌رسد و رسانه می‌رود', async () => {
   const o = await chatShop('حذف');
   const mgr = await member(o.shopId, 'manager', 'مدیرِ حذف');
@@ -499,6 +548,34 @@ test('CHAT-08: حذف برای من فقط در نمای همان؛ حذف بر�
   await query('UPDATE shop_chat_messages SET created_at=$2 WHERE id=$1', [c1.message.id, now() - 2 * 24 * 3600 * 1000]);
   await assert.rejects(chat.remove(me, conv, c1.message.id, 'all'), (e) => e.code === 'delete_window_passed');
   await assert.rejects(chat.remove(me, conv, c1.message.id, 'x'), (e) => e.code === 'bad_scope');
+});
+
+test('CHAT-08: مهلتِ «حذف برای همه» فقط روی پیامِ زندهٔ خودِ مشتری و از ساعتِ سرور (deleteUntil)؛ دوباره زدن همان سنگِ قبر', async () => {
+  const config = require('../src/config');
+  const o = await chatShop('مهلتِ حذف');
+  const me = customer(o.shopId, '+93790000018');
+  const conv = (await chat.open(me, {})).conversation.id;
+  const mine = (await chat.send(me, conv, { clientId: cid(), body: 'پیامِ من' })).message;
+  assert.equal(mine.deleteUntil, mine.createdAt + config.shopChat.deleteWindowMs);
+  const shopMsg = (await sendHttp(o.token, conv, { clientId: cid(), body: 'پیامِ دکان' })).body.message;
+  assert.equal(shopMsg.deleteUntil, undefined, 'دکان مهلت را از /config دارد، نه از پیام');
+  const seen = (await chat.changes(me, conv, { after: 0 })).messages;
+  assert.equal(seen.find((m) => m.id === mine.id).deleteUntil, mine.deleteUntil);
+  assert.equal(seen.find((m) => m.id === shopMsg.id).deleteUntil, undefined, 'پیامِ دکان برای مشتری مهلت ندارد');
+  const shopSeen = (await msgs(o.token, conv)).body.messages.find((m) => m.id === mine.id);
+  assert.equal(shopSeen.deleteUntil, undefined, 'دکان مهلتِ مشتری را نمی‌بیند');
+
+  //  دو بار «حذف برای همه» (دوبار زدن، دو برگه) ⇒ هر دو ۲۰۰ و همان سنگِ قبر، بی مهلت؛ rev فقط یک بار جلو رفت
+  const first = await chat.remove(me, conv, mine.id, 'all');
+  const again = await chat.remove(me, conv, mine.id, 'all');
+  assert.equal(first.message.deleted, true);
+  assert.deepEqual(again.message, first.message);
+  assert.equal(first.message.deleteUntil, undefined);
+  //  «حذف برای من» ِ دوباره هم همان پنهان
+  const h1 = await chat.remove(me, conv, shopMsg.id, 'me');
+  const h2 = await chat.remove(me, conv, shopMsg.id, 'me');
+  assert.deepEqual(h2.message, h1.message);
+  assert.equal(h1.message.hidden, true);
 });
 
 test('CHAT-09: دکان یا مشتریِ دیگر با عوض کردنِ شناسه به هیچ گفت‌وگو، پیام یا رسانه‌ای نمی‌رسد', async () => {
@@ -623,6 +700,10 @@ test('§۳۳.۳: شمارهٔ کامل فقط با orders.contact؛ بلاک د�
   await assert.rejects(chat.putMedia(me, conv, smallJpeg()), (e) => e.code === 'chat_blocked');
   //  گفت‌وگوی تازه (مثلاً به اسمِ سفارش) هم ساخته نمی‌شود؛ خواندنِ گذشته آزاد است
   await assert.rejects(chat.open({ ...me }, { orderNo: 77 }), (e) => e.status === 404 || e.code === 'chat_blocked');
+  //  RSK-07: شکلِ دیگرِ همان گوشی (‎+930…‎، ‎+9300…‎) گفت‌وگوی تازهٔ بی‌بلاک نمی‌سازد
+  for (const alt of ['+930791234567', '+9300791234567']) {
+    await assert.rejects(chat.open(customer(o.shopId, alt), { name: 'مشتری' }), (e) => e.code === 'chat_blocked', alt);
+  }
   assert.equal((await chat.changes(me, conv, {})).messages.length, 1);
   assert.equal((await chat.viewOf(me, conv)).canSend, false);
   await h.del(`${base}/conversations/${conv}/block`, { token: o.token });
@@ -659,15 +740,15 @@ test('§۳۳.۳: شمارهٔ کامل فقط با orders.contact؛ بلاک د�
   assert.ok(!JSON.stringify(logs.rows).includes('پیامِ زشت'));
 });
 
-test('گفت‌وگو از روی سفارش: کارمند فقط سفارشِ دکانِ خودش؛ مشتری فقط سفارشِ شمارهٔ خودش', async () => {
+test('گفت‌وگو از روی سفارش: کارمند فقط سفارشِ دکانِ خودش؛ مشتری فقط سفارشِ ایمیلِ خودش', async () => {
   const o = await chatShop('سفارش');
   const other = await chatShop('سفارشِ دیگر');
   const t = now();
   const orderId = `ord${uniq()}`;
   await query(
-    `INSERT INTO online_orders (id, shop_id, order_no, client_key, request_hash, source, fulfillment, customer_name, customer_phone, created_at, updated_at)
-     VALUES ($1,$2,7,$3,'h','storefront','pickup','کریم','+93790000777',$4,$4)`,
-    [orderId, o.shopId, `ck-${uniq()}`, t]
+    `INSERT INTO online_orders (id, shop_id, order_no, client_key, request_hash, source, fulfillment, customer_name, customer_phone, customer_email, created_at, updated_at)
+     VALUES ($1,$2,7,$3,'h','storefront','pickup','کریم','+93790000777',$5,$4,$4)`,
+    [orderId, o.shopId, `ck-${uniq()}`, t, mailOf('+93790000777')]
   );
   const made = await h.post(`${base}/conversations`, { orderId }, { token: o.token });
   assert.equal(made.status, 201, JSON.stringify(made.body));
@@ -679,16 +760,17 @@ test('گفت‌وگو از روی سفارش: کارمند فقط سفارشِ �
   assert.equal((await h.post(`${base}/conversations`, { orderId }, { token: other.token })).status, 404);
   assert.equal((await h.post(`${base}/conversations`, {}, { token: o.token })).body.error.code, 'order_required');
 
-  //  مشتریِ همان شماره همان گفت‌وگو را با شمارهٔ سفارش می‌گیرد؛ شمارهٔ دیگر نه
-  const mine = await chat.open(customer(o.shopId, '+93790000777'), { orderNo: 7 });
+  //  «فقط ایمیل»: مشتریِ همان ایمیلِ تأییدشده همان گفت‌وگو را با شمارهٔ سفارش می‌گیرد؛ ایمیلِ دیگر نه، و خودِ شماره هم نه
+  const mine = await chat.open(customer(o.shopId, mailOf('+93790000777')), { orderNo: 7 });
   assert.equal(mine.conversation.id, made.body.conversation.id);
   assert.equal(mine.conversation.orderNo, 7);
-  await assert.rejects(chat.open(customer(o.shopId, '+93790000778'), { orderNo: 7 }), (e) => e.code === 'order_not_found');
+  await assert.rejects(chat.open(customer(o.shopId, mailOf('+93790000778')), { orderNo: 7 }), (e) => e.code === 'order_not_found');
+  await assert.rejects(chat.open(customer(o.shopId, '+93790000777'), { orderNo: 7 }), (e) => e.code === 'order_not_found', 'شماره هویت نیست');
   //  وضعیت
   const closed = await h.put(`${base}/conversations/${mine.conversation.id}/status`, { status: 'closed' }, { token: o.token });
   assert.equal(closed.body.conversation.status, 'closed');
-  await chat.send(customer(o.shopId, '+93790000777'), mine.conversation.id, { clientId: cid(), body: 'هنوز نیامده' });
-  assert.equal((await chat.viewOf(customer(o.shopId, '+93790000777'), mine.conversation.id)).status, 'open', 'پیامِ تازه گفت‌وگو را باز می‌کند');
+  await chat.send(customer(o.shopId, mailOf('+93790000777')), mine.conversation.id, { clientId: cid(), body: 'هنوز نیامده' });
+  assert.equal((await chat.viewOf(customer(o.shopId, mailOf('+93790000777')), mine.conversation.id)).status, 'open', 'پیامِ تازه گفت‌وگو را باز می‌کند');
 });
 
 test('پاک‌سازی: رسانهٔ بی‌پیام پس از یک ساعت می‌رود؛ رسانهٔ پیام می‌ماند؛ نگهداری فقط اگر روشن شود', async () => {
@@ -729,9 +811,9 @@ test('درِ مشتری /api/store/:slug/chat با بلیتِ ویترین', { s
   const slug = `chat-${uniq()}`;
   const put = await h.put('/api/shop/storefront', { slug, enabled: true, title: 'ویترینِ چت', contactPhone: '0700000001' }, { token: o.token });
   assert.equal(put.status, 200, JSON.stringify(put.body));
-  const start = await h.post(`/api/store/${slug}/verify/start`, { phone: '0790000031' });
+  const start = await h.post(`/api/store/${slug}/verify/start`, { email: mailOf('0790000031') });
   assert.equal(start.status, 200, JSON.stringify(start.body));
-  const check = await h.post(`/api/store/${slug}/verify/check`, { phone: '0790000031', code: start.body.devCode });
+  const check = await h.post(`/api/store/${slug}/verify/check`, { email: mailOf('0790000031'), code: start.body.devCode });
   assert.equal(check.status, 200, JSON.stringify(check.body));
   const ticket = check.body.ticket;
   const pub = (method, path, body, t = ticket) => h.api(method, `/api/store/${slug}/chat${path}`, { body: body || null, headers: t ? { 'X-Store-Ticket': t } : {} });
@@ -744,7 +826,7 @@ test('درِ مشتری /api/store/:slug/chat با بلیتِ ویترین', { s
   await setFlag(o.shopId, 'shop.chat', true);
   //  بی بلیت یا با بلیتِ دست‌خورده ⇒ ۴۰۱
   assert.equal((await pub('POST', '/conversations', {}, '')).status, 401);
-  assert.equal((await pub('POST', '/conversations', {}, `${ticket.slice(0, -2)}xx`)).body.error.code, 'verification_required');
+  assert.equal((await pub('POST', '/conversations', {}, h.tampered(ticket))).body.error.code, 'verification_required');
 
   r = await pub('POST', '/conversations', { name: 'نادر' });
   assert.equal(r.status, 201, JSON.stringify(r.body));

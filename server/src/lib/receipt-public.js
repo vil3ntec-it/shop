@@ -9,6 +9,7 @@
  * ⛔ «هنوز همگام نشده»، توکن یا نشانِ ناشناخته، فروشِ پاک‌شده، دکانِ غیرفعال و
  *    «QR خاموش» همه **یک** پاسخ‌اند (۴۰۴ ِ یکسان) — هیچ پیشگویی دربارهٔ وجودِ فروش نیست.
  * ⛔ فقط آن‌چه روی کاغذ است: نامِ قرض‌دار، شناسه‌ها، دستگاه و تلفنِ مشتری هرگز.
+ * • TEN-03 / O-08: با پرچمِ `shop.storefront.link_expiry` یک سال پس از رسیدنِ فروش ⇒ ۴۱۰ (`lib/paper-links.js`).
  * • خواندن از دفترِ Sync v1 (`sync_rows`) و، اگر v3 روشن است، `sync_v3_rows`
  *   (`Minor`/`Milli` با `toLegacy` به واحدِ دفتر). نمایه‌ها: مهاجرتِ ۱۱۹.
  * • عددها همین‌جا با هستهٔ مشترکِ متن و تقویم (`text-core.js`، `calendar-core.js`)
@@ -28,6 +29,7 @@ const C = require('./calendar-core');
 const schema = require('./sync-v3-schema');
 const { toLegacy } = require('./sync-v3-to-v1');
 const { notFound } = require('../middleware/errors');
+const paperLinks = require('./paper-links');
 
 const STORES = Object.freeze([
   Object.freeze({ fmt: 'v1', table: 'sync_rows', order: "(field_seq->>'saleId')::bigint" }),
@@ -50,6 +52,8 @@ const LABELS = Object.freeze({
   subtotal: 'جمع اقلام', discount: 'تخفیف', total: 'مبلغ نهایی', paid: 'پرداختی',
   tendered: 'دریافتی', change: 'پولِ پس', remaining: 'باقی‌مانده (نسیه)',
   cash: 'نقدی', credit: 'نسیه', online: 'آنلاین', item: 'کالا',
+  rounding: 'گردکردنِ نقدی',
+  tax: 'مالیات',
 });
 
 const gone = () => notFound(NOT_YET, 'receipt_not_found');
@@ -96,7 +100,7 @@ async function findSale(tagRaw, tokenRaw) {
   hits.sort((a, b) => Number(a.created_at) - Number(b.created_at));
   const hit = hits[0];
   if (!hit || (hit.deleted_at !== null && hit.deleted_at !== undefined)) throw gone();
-  return { shopId: hit.account_id, saleId: hit.row_id, store: hit.store, sale: legacy(hit.store, 'sales', hit.data) };
+  return { shopId: hit.account_id, saleId: hit.row_id, store: hit.store, sale: legacy(hit.store, 'sales', hit.data), arrivedAt: hit.created_at };
 }
 
 async function itemsOf(store, shopId, saleId) {
@@ -174,6 +178,17 @@ function paymentRows(sale, money) {
   return [{ label: LABELS.paid, amount: money(sale.paidAmount) }];
 }
 
+/**
+ * یادداشتِ ردیف یا فاکتور (POS-11) — هم‌زادِ `SaleNotes.clean` ِ core: یک خط، بی نویسهٔ کنترلی، حداکثر ۱۲۰
+ * نویسه؛ نبود یا خالی ⇒ null (و کلیدش در خروجی نمی‌آید، تا فاکتورِ بی یادداشت همان پاسخِ پیشین باشد).
+ */
+function noteOf(x) {
+  if (typeof x !== 'string') return null;
+  const one = x.replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, ' ').trim();
+  if (!one) return null;
+  return one.length <= 120 ? one : one.slice(0, 120).trimEnd();
+}
+
 /** سهم‌های تخفیفِ خودکارِ یک قلم (`SaleItem.promo`)؛ فقط عددِ صحیحِ مثبت */
 function promoParts(it) {
   return (Array.isArray(it.promo) ? it.promo : []).map(asObject)
@@ -220,6 +235,8 @@ function render({ sale, items, products, profile, tz, stamp = false }) {
       line.unitPrice = plain(it.listPriceMinor / 100);
       line.autoDiscount = plain(promo / 100);
     }
+    const note = noteOf(it.note);
+    if (note) line.note = note;
     return line;
   });
   const allWhole = items.every((it) => Number.isInteger(num(it.quantity)));
@@ -232,7 +249,7 @@ function render({ sale, items, products, profile, tz, stamp = false }) {
     no: T.displayDigits(invoiceNo(sale), digits),
     date: iso ? C.formatSolarNumeric(iso, digits) : '',
     time: T.displayDigits(local.time, digits),
-    cashier: typeof sale.seller === 'string' ? sale.seller.trim() : '',
+    cashier: [profile.sellerName, profile.name].find((name) => typeof name === 'string' && name.trim() && !name.includes('@')) || '',
     kind: kindOf(sale),
     cancelled: sale.status === 'cancelled',
     items: lines,
@@ -244,25 +261,38 @@ function render({ sale, items, products, profile, tz, stamp = false }) {
     remaining: num(sale.remaining) > 0 ? { label: LABELS.remaining, amount: money(sale.remaining) } : null,
   };
   if (included) view.included = [included];
+  //  PAY-09: ردیفِ جدای گردکردنِ نقدی (`roundingMinor`، علامت‌دار)؛ بی گرد ⇒ همان پاسخِ پیشین
+  const rounding = sale.roundingMinor;
+  if (Number.isSafeInteger(rounding) && rounding !== 0) {
+    view.rounding = { label: LABELS.rounding, amount: (rounding < 0 ? '−' : '+') + money(Math.abs(rounding) / 100) };
+  }
+  //  POS-37: ردیفِ مالیاتِ فاکتور (`taxMinor`، به پول)؛ بی مالیات ⇒ کلیدی نیست و همان پاسخِ پیشین
+  const tax = sale.taxMinor;
+  if (Number.isSafeInteger(tax) && tax > 0) view.tax = { label: LABELS.tax, amount: '+' + money(tax / 100) };
+  const note = noteOf(sale.note);
+  if (note) view.note = note;
   return view;
 }
 
 /** دادهٔ صفحه — یا ۴۰۴ ِ یکسان */
 async function receiptOf(tag, tok) {
-  const { shopId, saleId, store, sale } = await findSale(tag, tok);
+  const { shopId, saleId, store, sale, arrivedAt } = await findSale(tag, tok);
   const shop = await one('SELECT name, status FROM shops WHERE id=$1', [shopId]);
   if (!shop || shop.status !== 'active') throw gone();
   const { profile } = await profiles.read(shopId);
   if (!profile.qr) throw gone();
+  //  TEN-03 / O-08: پس از همهٔ ۴۰۴ها — یک سال پس از رسیدنِ فروش به سرور (پرچمِ `shop.storefront.link_expiry`)
+  await paperLinks.assertFresh(shopId, arrivedAt, 'این لینکِ فاکتور پس از یک سال کهنه شده است؛ خودِ فاکتور در دفترِ دکان می‌ماند');
   const items = await itemsOf(store, shopId, saleId);
   const ids = [...new Set(items.map((i) => i.productId).filter((x) => typeof x === 'string' && x))];
   const [products, tz, stamp] = await Promise.all([
     productsOf(store, shopId, ids), timezoneOf(shopId), require('./orders').flagOf(shopId, PROMO_FLAG),
   ]);
-  const view = render({ sale, items, products, profile: { ...profile, name: profile.name || shop.name || '' }, tz, stamp });
+  const name = [profile.name, shop.name].find((value) => typeof value === 'string' && value.trim() && !value.includes('@')) || '';
+  const view = render({ sale, items, products, profile: { ...profile, name }, tz, stamp });
   const logo = profile.logo ? await profiles.blob(profile.logo.hash) : null;
   view.shop.logo = logo ? `data:${logo.mime};base64,${logo.data.toString('base64')}` : null;
   return view;
 }
 
-module.exports = { NOT_YET, PROMO_FLAG, receiptOf, render, formatQty };
+module.exports = { NOT_YET, PROMO_FLAG, receiptOf, render, formatQty, noteOf };

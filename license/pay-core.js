@@ -17,6 +17,7 @@
    - شیفت: باز کردن با موجودی، ورود/خروجِ نقد با دلیل، بازکردنِ کشو بی فروش،
      گزارشِ X، بستن با شمارشِ اسکناس و شمارشِ هر روش (Z)، اختلاف با دلیل.
      اختلاف هرگز خودکار اصلاح نمی‌شود.
+   - اصلاحِ روشِ پرداخت پس از فروش (POS-40): `payFix`، `payFixApply`، `payFixClosed`.
 
    هنوز هیچ صفحه‌ای آن را بار نمی‌کند؛ `shiftTotals` و فروشِ `index.html`
    همان حسابِ امروز را می‌کنند (گامِ بعدی، با پرچم).
@@ -33,10 +34,12 @@
 })(function (M) {
   'use strict';
 
-  if (!M) throw new Error('license/money.js باید پیش از pay-core.js بار شود');
+  if (!M) throw new Error('license/money.js باید پیش از pay-core.js بار شود');  // داده: خطای برنامه‌نویس
 
   // ── ثابت‌ها ─────────────────────────────────────────────
   var ACCOUNT = 'account';            // روشِ رزرو: باقی‌ماندهٔ پرداختِ جزئی به حسابِ مشتری
+  var FX = 'fx';                      // روش و نوعِ رزرو: ارزِ نقدِ تبادل‌شده (PAY-10)؛ شمردنیِ افغانی نیست
+  var FX_PER = [1, 10, 100, 1000, 10000, 100000, 1000000]; // نرخ برای چند واحدِ ارز
   var KINDS = ['cash', 'wallet', 'card', 'transfer', 'store_credit', 'gift_card', 'other'];
   var COUNTABLE = { cash: 1, wallet: 1, card: 1, transfer: 1, other: 1 }; // در شمارشِ صندوق
   var NOTES = [1000, 2000, 5000, 10000, 50000, 100000];  // ۱۰ تا ۱۰۰۰ افغانی، به پول
@@ -65,16 +68,16 @@
   /* PAY-06 — جدولِ پیش‌فرض؛ هر دکان می‌تواند فهرستِ خودش را بدهد (`defineMethods`).
      اعتبارِ فروشگاه و کارتِ هدیه تا دفترشان (PAY-24) خاموش‌اند. سقفِ ATOMA Pay بخشِ ۴.۲. */
   var DEFAULT_METHODS = Object.freeze([
-    m('cash', 'cash', 'نقد', false, null, true),
+    m('cash', 'cash', 'نقد', false, null, true),  // داده: نامِ روشِ پیش‌فرض (Pay.DEFAULT_METHODS، ذخیره و همگام می‌شود)
     m('hesabpay', 'wallet', 'HesabPay', true, null, true),
     m('e_money', 'wallet', 'e& money', true, null, true),
     m('my_money', 'wallet', 'My Money', true, null, true),
     m('atoma_pay', 'wallet', 'ATOMA Pay', true, 1500000, true),
     m('m_paisa', 'wallet', 'M-Paisa', true, null, true),
-    m('afpay_card', 'card', 'کارت AfPay', true, null, true),
-    m('hawala', 'transfer', 'حواله', true, null, true),
-    m('store_credit', 'store_credit', 'اعتبار فروشگاه', false, null, false),
-    m('gift_card', 'gift_card', 'کارت هدیه', true, null, false),
+    m('afpay_card', 'card', 'کارت AfPay', false, null, true),  //  صاحب‌کار ۱۴۰۵/۰۸/۲۶: شمارهٔ تأییدِ کارت اختیاری (هم‌زاد: Payment.kt، بردار)  // داده: نامِ روشِ پیش‌فرض (Pay.DEFAULT_METHODS، ذخیره و همگام می‌شود)
+    m('hawala', 'transfer', 'حواله', true, null, true),  // داده: نامِ روشِ پیش‌فرض (Pay.DEFAULT_METHODS، ذخیره و همگام می‌شود)
+    m('store_credit', 'store_credit', 'اعتبار فروشگاه', false, null, false),  // داده: نامِ روشِ پیش‌فرض (Pay.DEFAULT_METHODS، ذخیره و همگام می‌شود)
+    m('gift_card', 'gift_card', 'کارت هدیه', true, null, false),  // داده: نامِ روشِ پیش‌فرض (Pay.DEFAULT_METHODS، ذخیره و همگام می‌شود)
   ]);
 
   // ── کمک‌ها ──────────────────────────────────────────────
@@ -89,25 +92,32 @@
   function text(v) { return typeof v === 'string' ? v.trim() : ''; }
   function exactMul(a, b) {
     var r = a * b;
-    if (!Number.isSafeInteger(r)) throw new RangeError('ضرب بیرون از بازهٔ دقیق: ' + a + ' × ' + b);
+    if (!Number.isSafeInteger(r)) throw new RangeError('ضرب بیرون از بازهٔ دقیق: ' + a + ' × ' + b);  // داده: خطای برنامه‌نویس
     return r + 0;
   }
   function add(a, b) {
     var r = a + b;
-    if (!Number.isSafeInteger(r)) throw new RangeError('جمع بیرون از بازهٔ دقیق: ' + a + ' + ' + b);
+    if (!Number.isSafeInteger(r)) throw new RangeError('جمع بیرون از بازهٔ دقیق: ' + a + ' + ' + b);  // داده: خطای برنامه‌نویس
     return r + 0;
   }
   function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  /** نقشهٔ شناسه ⇐ مقدار بی پروتوتایپ: «__proto__» و «constructor» شناسهٔ ساده‌اند (همان Kotlin؛ فازِ تفاضلی) */
+  function idMap() { return Object.create(null); }
+  /** همان، در شیءِ سادهٔ خروجی (گزارشِ شیفت): ویژگیِ خودِ شیء، نه انتسابی که پروتوتایپ را عوض کند */
+  function setKey(o, k, v) {
+    Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true });
+    return v;
+  }
 
   // ── روش‌های پرداخت (PAY-06) ────────────────────────────
   function defineMethods(list) {
     if (!Array.isArray(list)) return fail('BAD_METHOD', { index: -1 });
-    var seen = {}, cash = 0, out = [];
+    var seen = idMap(), cash = 0, out = [];
     for (var i = 0; i < list.length; i++) {
       var x = list[i] || {};
       var id = text(x.id), name = text(x.name);
       var limit = x.limit === undefined ? null : x.limit;
-      if (!id || id === ACCOUNT || has(seen, id) || KINDS.indexOf(x.kind) < 0 || !name ||
+      if (!id || id === ACCOUNT || id === FX || has(seen, id) || KINDS.indexOf(x.kind) < 0 || !name ||
           (limit !== null && !posInt(limit))) return fail('BAD_METHOD', { index: i });
       if (x.kind === 'cash') cash++;
       seen[id] = 1;
@@ -120,7 +130,7 @@
   function table(list) {
     var r = list === undefined || list === null ? { ok: true, methods: DEFAULT_METHODS } : defineMethods(list);
     if (!r.ok) return r;
-    var by = {}, cashId = null, creditId = null;
+    var by = idMap(), cashId = null, creditId = null;
     r.methods.forEach(function (x) {
       by[x.id] = x;
       if (x.kind === 'cash') cashId = x.id;
@@ -129,7 +139,7 @@
     return { ok: true, methods: r.methods, by: by, cashId: cashId, creditId: creditId };
   }
 
-  function kindOf(t, id) { return id === ACCOUNT ? ACCOUNT : (t.by[id] ? t.by[id].kind : null); }
+  function kindOf(t, id) { return id === ACCOUNT || id === FX ? id : (t.by[id] ? t.by[id].kind : null); }
 
   // ── وضعیتِ پرداخت (PAY-07) ─────────────────────────────
   function canTransition(from, to) {
@@ -176,22 +186,57 @@
         rows.push({ method: meth.id, kind: meth.kind, amount: x.amount, ref: ref || null, status: 'pending', verification: 'manual' });
       }
     }
+    // PAY-10: ارزِ دیگر فقط رکوردِ همین `exchange`؛ بازسازی و برابر ⇐ رکوردِ دست‌خورده یا ناقص رد می‌شود
+    var fx = input.fx === undefined || input.fx === null ? [] : input.fx;
+    if (!Array.isArray(fx)) return fail('FX_INVALID', { index: -1, field: 'fx' });
+    var fxTotal = 0, fxRecs = [];
+    for (var j = 0; j < fx.length; j++) {
+      var rec = fx[j] || {}, again = null;
+      try { again = fxAgain(rec); } catch (e) { again = null; }
+      if (!again) return fail('FX_INVALID', { index: j, field: 'fx' });
+      if (again.to.currency !== cur.code) return fail('CURRENCY_MISMATCH', { index: j, field: 'fx' });
+      fxTotal = add(fxTotal, again.to.amount);
+      fxRecs.push(again);
+    }
     // پول پس فقط از نقد: بیش‌پرداختِ کیف پول یا کارت پس داده نمی‌شود
     if (nonCash > input.total) return fail('NON_CASH_OVERPAY');
 
     var cashDue = input.total - nonCash;
     var rounded = step > 0 ? exactMul(M.roundHalfUp(cashDue, step), step) : cashDue;
+    // نقدِ افغانی و ارزِ نقد یک «نقد» اند؛ پولِ پس همیشه افغانیِ نقد (بی ارز: همان `cash` ِ امروز)
+    var pool = add(cash, fxTotal);
     // گردکردنِ نقدی فقط وقتی نقد فاکتور را می‌بندد؛ هرگز بیش از مبلغِ دقیق از مشتری نمی‌خواهد
-    var rounding = (cash > 0 && step > 0 && cash >= rounded) ? rounded - cashDue : 0;
+    var rounding = (pool > 0 && step > 0 && pool >= rounded) ? rounded - cashDue : 0;
     var due = add(cashDue, rounding);
-    var change = cash >= due ? cash - due : 0;
-    var kept = cash - change;
+    var change = pool >= due ? pool - due : 0;
+    var kept = pool - change;
     var remaining = due - kept;
+    // ارز اول به فاکتور می‌نشیند؛ ارزی که هیچ سهمی نمی‌گیرد لازم نبود (صندوق صرافی نیست)
+    var left = kept, fxRows = [];
+    for (j = 0; j < fxRecs.length; j++) {
+      var take = Math.min(fxRecs[j].to.amount, left);
+      if (take <= 0) return fail('FX_EXCESS', { index: j, field: 'fx' });
+      left -= take;
+      fxRows.push({ method: FX, kind: FX, amount: take, ref: null, status: 'confirmed', verification: null, fx: fxRecs[j] });
+    }
 
     return {
       ok: true, cur: cur, t: t, total: input.total, cash: cash, nonCash: nonCash, cashDue: cashDue, rounded: rounded,
       rounding: rounding, change: change, kept: kept, remaining: remaining, rows: rows, cashAt: cashAt,
+      fxTotal: fxTotal, afnKept: left, fxRows: fxRows,
     };
+  }
+
+  /* رکوردِ تبادل از نو با همان ورودی؛ همان رکورد ⇒ رکوردِ یک‌دست (با `per`)، وگرنه null */
+  function fxAgain(rec) {
+    var from = rec.from || {}, to = rec.to || {};
+    var r = exchange({ from: from, to: to.currency, rate: rec.rate, per: rec.per, source: rec.source, at: rec.at, approvedBy: rec.approvedBy });
+    if (!r.ok) return null;
+    var x = r.record, per = rec.per === undefined || rec.per === null ? 1 : rec.per;
+    var same = x.from.currency === from.currency && x.from.amount === from.amount && x.to.currency === to.currency &&
+      x.to.amount === to.amount && x.rate === rec.rate && x.per === per && x.source === rec.source && x.at === rec.at &&
+      x.approvedBy === rec.approvedBy;
+    return same && x.to.amount > 0 ? x : null;
   }
 
   function settle(input) {
@@ -202,8 +247,9 @@
     var payments = [];
     a.rows.forEach(function (r) {
       if (r !== null) payments.push(r);
-      else if (a.kept > 0) payments.push({ method: a.t.cashId, kind: 'cash', amount: a.kept, ref: null, status: 'confirmed', verification: null });
+      else if (a.afnKept > 0) payments.push({ method: a.t.cashId, kind: 'cash', amount: a.afnKept, ref: null, status: 'confirmed', verification: null });
     });
+    a.fxRows.forEach(function (r) { payments.push(r); });
     if (toAccount > 0) payments.push({ method: ACCOUNT, kind: ACCOUNT, amount: toAccount, ref: null, status: 'confirmed', verification: null });
     return {
       ok: true,
@@ -212,7 +258,7 @@
       total: a.total,
       rounding: a.rounding,
       due: add(a.total, a.rounding),
-      tendered: add(a.cash, a.nonCash),
+      tendered: add(add(a.cash, a.nonCash), a.fxTotal),
       change: a.change,
       remaining: a.remaining,
       toAccount: toAccount,
@@ -224,11 +270,11 @@
   function exactCash(input) {
     var a = analyse(input);
     if (!a.ok) return a;
-    return { ok: true, amount: a.remaining === 0 ? 0 : a.rounded - a.cash };
+    return { ok: true, amount: a.remaining === 0 ? 0 : a.rounded - a.cash - a.fxTotal };
   }
 
   // ── تبادلِ ارز (PAY-10) ────────────────────────────────
-  /* `rate` = چند واحدِ کوچکِ ارزِ مقصد برای یک واحدِ اصلیِ ارزِ مبدأ (۷۰٫۲۵ افغانی ⇐ 7025).
+  /* `rate` = چند واحدِ کوچکِ ارزِ مقصد برای `per` واحدِ اصلیِ ارزِ مبدأ (۷۰٫۲۵ افغانی ⇐ 7025؛ `per` از FX_PER، پیش‌فرض ۱).
      مبلغِ مقصد به پلهٔ ارزِ مقصد گرد و در خودِ رکورد ثابت می‌شود؛ نرخِ بعدی آن را عوض نمی‌کند. */
   function exchange(op) {
     op = op || {};
@@ -236,17 +282,18 @@
     try { src = M.currency(from.currency); dst = M.currency(op.to || 'AFN'); } catch (e) { return fail('UNKNOWN_CURRENCY'); }
     if (src.code === dst.code) return fail('EXCHANGE_SAME_CURRENCY');
     if (!posInt(from.amount)) return fail('INVALID_AMOUNT');
-    if (!posInt(op.rate)) return fail('INVALID_RATE');
+    var per = op.per === undefined || op.per === null ? 1 : op.per;
+    if (!posInt(op.rate) || FX_PER.indexOf(per) < 0) return fail('INVALID_RATE');
     var fields = { source: text(op.source), at: posInt(op.at), approvedBy: text(op.approvedBy) };
     for (var k in fields) if (!fields[k]) return fail('EXCHANGE_FIELDS', { field: k });
-    var amount = M.roundHalfUp(exactMul(from.amount, op.rate), exactMul(src.minorPerMajor, dst.stepMinor));
+    var amount = M.roundHalfUp(exactMul(from.amount, op.rate), exactMul(exactMul(src.minorPerMajor, per), dst.stepMinor));
     amount = exactMul(amount, dst.stepMinor);
     return {
       ok: true,
       record: {
         from: { currency: src.code, amount: from.amount },
         to: { currency: dst.code, amount: amount },
-        rate: op.rate, source: fields.source, at: op.at, approvedBy: fields.approvedBy,
+        rate: op.rate, per: per, source: fields.source, at: op.at, approvedBy: fields.approvedBy,
       },
     };
   }
@@ -289,7 +336,7 @@
     for (i = pays.length - 1; i >= 0; i--) if (pays[i].method !== ACCOUNT) order.push(i);
 
     var fallback = mode === 'store_credit' ? t.creditId : t.cashId;
-    var payouts = [], at = {}, rest = input.amount, used = pays.map(function () { return 0; });
+    var payouts = [], at = idMap(), rest = input.amount, used = pays.map(function () { return 0; });
     function pay(method, amount) {
       if (amount <= 0) return;
       if (has(at, method)) { payouts[at[method]].amount = add(payouts[at[method]].amount, amount); return; }
@@ -306,7 +353,8 @@
         pay(ACCOUNT, debt);
         pay(fallback, take - debt); // بدهیِ تسویه‌شده: پولش جدا آمده، پس نقد یا اعتبار
       } else {
-        pay(mode === 'original' ? pays[idx].method : fallback, take);
+        // PAY-10: سهمِ ارز به افغانی پس داده می‌شود (نقد یا اعتبار)، نه اسکناسِ ارز
+        pay(mode === 'original' && pays[idx].method !== FX ? pays[idx].method : fallback, take);
       }
     });
 
@@ -437,7 +485,7 @@
     var methods = {}, moves = { in: 0, out: 0 };
     var events = { sales: 0, refunds: 0, receipts: 0, cashIn: 0, cashOut: 0, noSale: 0 };
     function bucket(id) {
-      if (!has(methods, id)) methods[id] = { sales: 0, refunds: 0, receipts: 0, net: 0 };
+      if (!has(methods, id)) setKey(methods, id, { sales: 0, refunds: 0, receipts: 0, net: 0 });
       return methods[id];
     }
     s.events.forEach(function (e) {
@@ -454,10 +502,10 @@
       else if (e.type === 'no_sale') events.noSale++;
     });
     var expected = {};
-    expected[t.cashId] = add(add(s.float, has(methods, t.cashId) ? methods[t.cashId].net : 0), moves.in - moves.out);
+    setKey(expected, t.cashId, add(add(s.float, has(methods, t.cashId) ? methods[t.cashId].net : 0), moves.in - moves.out));
     Object.keys(methods).forEach(function (id) {
       var kind = kindOf(t, id);
-      if (id !== t.cashId && has(COUNTABLE, kind)) expected[id] = methods[id].net;
+      if (id !== t.cashId && has(COUNTABLE, kind)) setKey(expected, id, methods[id].net);
     });
     return { methods: methods, moves: moves, events: events, expected: expected, t: t };
   }
@@ -497,7 +545,7 @@
       var kind = kindOf(t, k);
       if (!kind || k === t.cashId || !has(COUNTABLE, kind)) return fail('UNKNOWN_METHOD', { method: k });
       if (!nonNeg(mc[k])) return fail('INVALID_COUNT');
-      methodCounts[k] = mc[k];
+      setKey(methodCounts, k, mc[k]);
     }
     return {
       ok: true, t: t, cash: cash,
@@ -522,19 +570,20 @@
     b = buildClose(s, c, id);
     if (!b.ok) return b;
     var op = b.op, counted = {};
-    counted[b.t.cashId] = b.cash;
-    Object.keys(op.methodCounts).forEach(function (m) { counted[m] = op.methodCounts[m]; });
+    setKey(counted, b.t.cashId, b.cash);
+    Object.keys(op.methodCounts).forEach(function (m) { setKey(counted, m, op.methodCounts[m]); });
     var rep = reportOf(s, 'Z', op.at, op.by);
     var variance = {}, over = false, review = false;
     Object.keys(rep.expected).concat(Object.keys(counted)).forEach(function (m) {
       if (has(variance, m)) return;
-      if (!has(counted, m)) { variance[m] = null; return; }
+      if (!has(counted, m)) { setKey(variance, m, null); return; }
       var v = add(counted[m], -(has(rep.expected, m) ? rep.expected[m] : 0));
-      variance[m] = v;
+      setKey(variance, m, v);
       if (v !== 0) review = true;
       if (Math.abs(v) > s.threshold) over = true;
     });
-    if (over && !op.reason) return op.blind ? fail('REASON_REQUIRED') : fail('REASON_REQUIRED', { variance: variance });
+    /* ⛔ شمارشِ کور هرگز به‌خاطرِ اختلاف رد نمی‌شود (ردِ «بالای آستانه» پیشگوی موردِ انتظار بود)؛ needsReview برای مدیر */
+    if (over && !op.reason && !op.blind) return fail('REASON_REQUIRED', { variance: variance });
 
     rep.counted = counted;
     rep.denominations = op.counts;
@@ -556,12 +605,112 @@
     return { ok: true, report: s.z };
   }
 
-  /* شمارشِ کور: صندوقدار نه مبلغِ مورد انتظار را می‌بیند نه اختلاف را */
-  function cashierView(report) {
-    var out = {};
-    for (var k in report) if (has(report, k)) out[k] = report[k];
-    if (report.blind) { delete out.expected; delete out.variance; }
-    return out;
+  /* شمارشِ کور: نمای شاگرد فقط در برنامه (`ShiftSlip.forViewer` ِ core)؛ «نمای صندوقدار» ِ نیمه‌کور این‌جا نیست */
+
+  // ── اصلاحِ روشِ پرداخت پس از فروش (POS-40) ─────────────────
+  /* هم‌زادِ `core/pay/PayFix.kt`، با بخشِ `payFix` ِ بردار. فاکتور ویرایش نمی‌شود: اصلاح سندِ جدای `pay_fix`
+     است و فقط مبلغی را میانِ دو روشِ همان فاکتور جابه‌جا می‌کند (جمع همان). */
+  var FIX_REASON_MIN = 3, FIX_REASON_MAX = 120, FIX_REF_MAX = 64;
+  function oneLine(s) { return s.indexOf('\n') < 0 && s.indexOf('\r') < 0; }
+
+  /** روزِ فاکتور بسته است؟ در پنجرهٔ صندوقِ بسته، یا پیش از آخرین بستنِ صندوق‌های همان روز */
+  function payFixClosed(saleAt, saleDay, shifts) {
+    var list = shifts || [], last = null, day = text(saleDay);
+    for (var i = 0; i < list.length; i++) {
+      var w = list[i];
+      if (w.closedAt === null || w.closedAt === undefined) continue;
+      if (saleAt >= w.openedAt && saleAt <= w.closedAt) return true;
+      if (day && text(w.day) === day && (last === null || w.closedAt > last)) last = w.closedAt;
+    }
+    return last !== null && saleAt <= last;
+  }
+
+  /** ردیف‌های فاکتور پس از اصلاح‌های تا `until` به ترتیبِ (زمان، شناسه)؛ اصلاحِ بی‌جا کنار می‌رود */
+  function payFixApply(saleId, rows, fixes, until) {
+    var order = [], sums = idMap();
+    function put(k, v) { if (!has(sums, k)) { order.push(k); sums[k] = 0; } sums[k] = add(sums[k], v); }
+    (rows || []).forEach(function (r) { if (r.amount > 0) put(r.method, r.amount); });
+    var lim = until === null || until === undefined ? Infinity : until;
+    var list = (fixes || []).filter(function (f) { return f.saleId === saleId && f.at <= lim; }).slice();
+    list.sort(function (a, b) { return a.at !== b.at ? a.at - b.at : (a.id < b.id ? -1 : a.id > b.id ? 1 : 0); });
+    var applied = [], skipped = [], seen = idMap();
+    list.forEach(function (f) {
+      if (has(seen, f.id)) return;
+      seen[f.id] = 1;
+      var have = has(sums, f.from) ? sums[f.from] : 0;
+      if (!posInt(f.amount) || f.from === f.to || f.from === ACCOUNT || f.to === ACCOUNT || f.amount > have) {
+        skipped.push(f.id);
+        return;
+      }
+      sums[f.from] = have - f.amount;
+      put(f.to, f.amount);
+      applied.push(f.id);
+    });
+    var out = [];
+    order.forEach(function (k) { if (sums[k] > 0) out.push({ method: k, amount: sums[k] }); });
+    return { rows: out, applied: applied, skipped: skipped };
+  }
+
+  function payFix(p) {
+    var id = text(p.id);
+    if (!id) return fail('ID_REQUIRED');
+    var sale = p.sale || {};
+    var saleId = text(sale.id);
+    if (!saleId) return fail('SALE_REQUIRED');
+    var by = text(p.by), reason = text(p.reason), refText = text(p.ref);
+    var existing = p.existing || [];
+    for (var i = 0; i < existing.length; i++) {
+      var old = existing[i];
+      if (old.id !== id) continue;
+      var same = old.saleId === saleId && old.from === p.from && old.to === p.to && old.amount === p.amount &&
+        old.by === by && old.reason === reason && (old.ref || '') === refText;
+      return same ? { ok: true, duplicate: true, fix: old } : fail('ID_CONFLICT');
+    }
+    if (sale.cancelled) return fail('SALE_CANCELLED');
+    if (sale.online) return fail('SALE_ONLINE');
+    if (sale.returned) return fail('SALE_RETURNED');
+    if (p.closed) return fail('DAY_CLOSED');
+    if (p.decision !== 'allow' && p.decision !== 'approve') return fail('PERM_DENIED');
+    if (!by) return fail('BY_REQUIRED');
+    var approver = text(p.approvedBy);
+    if (p.decision === 'approve') {
+      if (!approver) return fail('APPROVAL_REQUIRED');
+      if (approver === by) return fail('SELF_APPROVAL');
+    }
+    if (reason.length < FIX_REASON_MIN) return fail('REASON_REQUIRED');
+    if (reason.length > FIX_REASON_MAX) return fail('REASON_TOO_LONG');
+    if (!oneLine(reason)) return fail('BAD_REASON');
+    var t = table(p.methods);
+    if (!t.ok) return t;
+    function usable(mid) {
+      var x = mid === ACCOUNT || !has(t.by, mid) ? null : t.by[mid];
+      return x && has(COUNTABLE, x.kind) ? x : null;
+    }
+    var from = usable(p.from);
+    if (!from) return fail('UNKNOWN_METHOD', { field: 'from' });
+    var to = usable(p.to);
+    if (!to) return fail('UNKNOWN_METHOD', { field: 'to' });
+    if (!to.enabled) return fail('METHOD_DISABLED', { field: 'to' });
+    if (from.id === to.id) return fail('SAME_METHOD');
+    if (!posInt(p.amount)) return fail('INVALID_AMOUNT');
+    if (!posInt(p.at)) return fail('INVALID_TIME');
+    var rows = sale.rows || [];
+    for (var r = 0; r < rows.length; r++) if (!nonNeg(rows[r].amount)) return fail('INVALID_AMOUNT', { field: 'rows' });
+    var now = payFixApply(saleId, rows, existing).rows;
+    function haveOf(mid) { return now.reduce(function (a, x) { return x.method === mid ? add(a, x.amount) : a; }, 0); }
+    if (p.amount > haveOf(from.id)) return fail('FIX_EXCEEDS', { method: from.id });
+    var ref = to.kind === 'cash' ? '' : refText;
+    if (to.needsRef && !ref) return fail('REF_REQUIRED', { method: to.id });
+    if (ref.length > FIX_REF_MAX || !oneLine(ref)) return fail('BAD_REF', { method: to.id });
+    if (to.limit !== null && add(haveOf(to.id), p.amount) > to.limit) return fail('METHOD_LIMIT', { method: to.id });
+    return {
+      ok: true,
+      duplicate: false,
+      fix: {
+        id: id, saleId: saleId, from: from.id, to: to.id, amount: p.amount, at: p.at, by: by,
+        approvedBy: p.decision === 'approve' ? approver : (approver || by), reason: reason, ref: ref || null,
+      },
+    };
   }
 
   return {
@@ -573,6 +722,8 @@
     MOVE_REASONS: MOVE_REASONS,
     DEFAULT_METHODS: DEFAULT_METHODS,
     DEFAULT_VARIANCE_THRESHOLD: DEFAULT_VARIANCE_THRESHOLD,
+    FX: FX,
+    FX_PER: FX_PER,
     defineMethods: defineMethods,
     canTransition: canTransition,
     transition: transition,
@@ -587,6 +738,8 @@
     xReport: xReport,
     closeShift: closeShift,
     zReport: zReport,
-    cashierView: cashierView,
+    payFix: payFix,
+    payFixApply: payFixApply,
+    payFixClosed: payFixClosed,
   };
 });

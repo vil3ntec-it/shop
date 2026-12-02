@@ -9,16 +9,42 @@ name: سرور
 
 on:
   push:
-    branches: ['claude/**', main]
+    #  شاخه‌های claude/** فقط از راهِ PR سنجیده می‌شوند (اجرای دوتایی صفِ Actions را چند ساعت عقب انداخت)
+    branches: [main]
     paths:
       - 'server/**'
       - 'index.html'
       - 'sw.js'
       - 'license/**'
       - 'core/test-vectors/**'
+      # سنجهٔ بانکِ تصاویر در اندازهٔ کوچک (image-bank-bench.test.js)
+      - 'bench/image-bank.mjs'
       # نام‌های فارسیِ خروجیِ کاملِ مالک با نسخهٔ وب سنجیده می‌شوند (owner-export.test.js)
       - 'android-native/app/src/main/java/ir/vil3ntec/tohid/data/OwnerExport.kt'
+      # شاخهٔ «ضایعات» ِ برگشتِ تازه را آزمونِ سرتاسریِ return.e2e.mjs از خودِ کاتلین می‌خواند (S13.waste)
+      - 'android-native/app/src/main/java/ir/vil3ntec/tohid/data/ReturnFlow.kt'
+      # SEC-AI-01: قراردادِ API و مولدش با `api-contract.test.js` با سرور سنجیده می‌شوند (ویرایشِ دستی هم)
+      - 'docs/api/routes.json'
+      - 'tools/api-contract/**'
       - '.github/workflows/server.yml'
+      # تصمیمِ ۳-۱۱ «الف»: پرونده‌هایی بیرون از server/ که آزمون‌های سرور می‌خوانند (آینه‌های JS ِ کاتلین، «تازه‌ها»، واژه‌نامهٔ دری،
+      # متنِ حریم‌خصوصی و مولدِ داده) — PR ای که فقط این‌ها را عوض کند همان‌جا سرخ شود، نه در PR ِ بعدیِ سرور
+      - 'docs/WHATS-NEW-fa.md'
+      - 'docs/DARI-REVIEW-fa.md'
+      - 'tools/whatsnew/**'
+      - 'privacy.html'
+      - 'bench/datagen.mjs'
+      - 'core/src/commonMain/kotlin/ir/vil3ntec/tohid/core/text/DariText.kt'
+      - 'core/src/commonTest/kotlin/ir/vil3ntec/tohid/core/text/DariTextTest.kt'
+      - 'core/src/commonMain/kotlin/ir/vil3ntec/tohid/core/guide/WhatsNew.kt'
+      - 'core/src/commonTest/kotlin/ir/vil3ntec/tohid/core/guide/WhatsNewTest.kt'
+      - 'core/src/jvmTest/kotlin/ir/vil3ntec/tohid/core/guide/WhatsNewFileTest.kt'
+      - 'core/src/commonTest/kotlin/ir/vil3ntec/tohid/core/CoreVectorsCommonTest.kt'
+      - 'core/src/jvmTest/kotlin/ir/vil3ntec/tohid/core/CoreVectorsCommonParityTest.kt'
+      - 'android-native/app/build.gradle.kts'
+      - 'android-native/app/src/main/java/ir/vil3ntec/tohid/data/CustomerOnlineOrders.kt'
+      - 'android-native/app/src/test/java/ir/vil3ntec/tohid/data/CustomerOnlineOrdersTest.kt'
+      - 'android-native/app/src/test/java/ir/vil3ntec/tohid/core/i18n/DariCoverageTest.kt'
   pull_request:
     paths:
       - 'server/**'
@@ -26,9 +52,34 @@ on:
       - 'sw.js'
       - 'license/**'
       - 'core/test-vectors/**'
+      # سنجهٔ بانکِ تصاویر در اندازهٔ کوچک (image-bank-bench.test.js)
+      - 'bench/image-bank.mjs'
       # نام‌های فارسیِ خروجیِ کاملِ مالک با نسخهٔ وب سنجیده می‌شوند (owner-export.test.js)
       - 'android-native/app/src/main/java/ir/vil3ntec/tohid/data/OwnerExport.kt'
+      # شاخهٔ «ضایعات» ِ برگشتِ تازه را آزمونِ سرتاسریِ return.e2e.mjs از خودِ کاتلین می‌خواند (S13.waste)
+      - 'android-native/app/src/main/java/ir/vil3ntec/tohid/data/ReturnFlow.kt'
+      # SEC-AI-01: قراردادِ API و مولدش با `api-contract.test.js` با سرور سنجیده می‌شوند (ویرایشِ دستی هم)
+      - 'docs/api/routes.json'
+      - 'tools/api-contract/**'
       - '.github/workflows/server.yml'
+      # تصمیمِ ۳-۱۱ «الف»: پرونده‌هایی بیرون از server/ که آزمون‌های سرور می‌خوانند (آینه‌های JS ِ کاتلین، «تازه‌ها»، واژه‌نامهٔ دری،
+      # متنِ حریم‌خصوصی و مولدِ داده) — PR ای که فقط این‌ها را عوض کند همان‌جا سرخ شود، نه در PR ِ بعدیِ سرور
+      - 'docs/WHATS-NEW-fa.md'
+      - 'docs/DARI-REVIEW-fa.md'
+      - 'tools/whatsnew/**'
+      - 'privacy.html'
+      - 'bench/datagen.mjs'
+      - 'core/src/commonMain/kotlin/ir/vil3ntec/tohid/core/text/DariText.kt'
+      - 'core/src/commonTest/kotlin/ir/vil3ntec/tohid/core/text/DariTextTest.kt'
+      - 'core/src/commonMain/kotlin/ir/vil3ntec/tohid/core/guide/WhatsNew.kt'
+      - 'core/src/commonTest/kotlin/ir/vil3ntec/tohid/core/guide/WhatsNewTest.kt'
+      - 'core/src/jvmTest/kotlin/ir/vil3ntec/tohid/core/guide/WhatsNewFileTest.kt'
+      - 'core/src/commonTest/kotlin/ir/vil3ntec/tohid/core/CoreVectorsCommonTest.kt'
+      - 'core/src/jvmTest/kotlin/ir/vil3ntec/tohid/core/CoreVectorsCommonParityTest.kt'
+      - 'android-native/app/build.gradle.kts'
+      - 'android-native/app/src/main/java/ir/vil3ntec/tohid/data/CustomerOnlineOrders.kt'
+      - 'android-native/app/src/test/java/ir/vil3ntec/tohid/data/CustomerOnlineOrdersTest.kt'
+      - 'android-native/app/src/test/java/ir/vil3ntec/tohid/core/i18n/DariCoverageTest.kt'
   workflow_dispatch:
 
 concurrency:
@@ -42,13 +93,19 @@ permissions:
 jobs:
   # ⛔ تا ۱۴۰۵/۰۷/۲۷ همهٔ این‌ها در یک کار و پشتِ‌سرِهم می‌دوید (PostgreSQL، PGlite،
   # Electron، کرومیوم و سناریوهای سرتاسری) و با رشدِ آزمون‌ها به سقفِ ۵۰ دقیقه می‌خورد ⇒
-  # «لغو» بی هیچ آزمونِ قرمزی. حالا پنج کارِ هم‌زمان‌اند و کارِ پایانی با همان نامِ
+  # «لغو» بی هیچ آزمونِ قرمزی. حالا کارها هم‌زمان‌اند و کارِ پایانی با همان نامِ
   # همیشگی («آزمون‌های سرور») فقط وقتی سبز است که همه سبز باشند — پس قاعدهٔ مرج و نامِ
   # چکی که منتظرش هستیم عوض نمی‌شود.
   pg:
-    name: آزمون‌های سرور روی PostgreSQL
-    runs-on: ubuntu-latest
+    name: آزمون‌های سرور روی PostgreSQL (${{ matrix.shard }}/2)
+    #  pg_dump ِ ubuntu-latest (۲۶٫۰۴) `SET transaction_timeout` می‌نویسد که Postgres ِ سرویس نمی‌شناسد (backup / pump-isolation)
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
+    # هر تکه پایگاه آزمایشی خودش را دارد. اجرای یک‌تکه در #1081 به مهلت ۴۵ دقیقه رسید.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
 
     services:
       postgres:
@@ -68,58 +125,101 @@ jobs:
       TEST_DATABASE_URL: postgres://shop:shoppass@127.0.0.1:5432/shop_test
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
 
+      #  ⛔ §۱۴: فقط از قفل (`package-lock.json`)؛ پیش‌تر `|| npm install` قفلِ ناهم‌خوان را بی صدا دور می‌زد
       - name: نصبِ وابستگی‌ها
         working-directory: server
-        run: npm ci || npm install
+        run: npm ci --no-audit --no-fund
+
+      - name: نصبِ موتورِ خواندنِ فاکتورِ فارسی
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-fas
 
       - name: آزمون‌های سرور
         working-directory: server
+        env:
+          PURCHASE_OCR_REQUIRE_REAL: '1'
+          # GATE-NEW-05: هر آزمون یک خطِ شواهد (شناسه، commit، محیط، نتیجه، دستورِ بازتولید) — scripts/test-evidence.js
+          TEST_EVIDENCE_FILE: ${{ runner.temp }}/evidence/server-postgres-${{ matrix.shard }}.jsonl
+          TEST_POSTGRES_SHARD: ${{ matrix.shard }}/2
         run: npm test
 
+      - name: شواهدِ آزمون‌های سرور (PostgreSQL)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: test-evidence-postgres-${{ matrix.shard }}
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: ignore
+          retention-days: 30
+
   pglite:
-    name: آزمون‌های سرور روی PGlite
+    name: آزمون‌های سرور روی PGlite (${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    #  ⏱ همهٔ پرونده‌ها پشتِ‌سرِ‌هم به سقفِ ۴۵ دقیقه رسیدند (دستهٔ ۴۱) ⇒ دو تکهٔ هم‌زمان؛ هر پرونده دقیقاً
+    #  در یک تکه (`server/scripts/test-shard.js`، `test-shard.test.js`) و «آزمون‌های سرور» منتظرِ هر دو است
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
 
       - name: نصبِ وابستگی‌ها
         working-directory: server
-        run: npm ci || npm install
+        run: npm ci --no-audit --no-fund
 
       # همان آزمون‌ها روی PGlite — راهی که پنلِ سرورِ خانگی این سرور را با آن
       # بالا می‌آورد (بی داکر، بی PostgreSQL). اگر SQLی فقط روی pg کار کند،
       # این‌جا سرخ می‌شود، نه روی کامپیوترِ صاحبِ سامانه.
       - name: آزمون‌های سرور روی PGlite
         working-directory: server
+        env:
+          TEST_EVIDENCE_FILE: ${{ runner.temp }}/evidence/server-pglite-${{ matrix.shard }}.jsonl
+          TEST_SHARD: ${{ matrix.shard }}/2
         run: npm run test:pglite
 
+      - name: شواهدِ آزمون‌های سرور (PGlite)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: test-evidence-pglite-${{ matrix.shard }}
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: ignore
+          retention-days: 30
+
   electron:
-    name: آزمون‌های سرور زیرِ Electron
+    name: آزمون‌های سرور زیرِ Electron (${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    #  ⏱ همان دو تکهٔ کارِ PGlite (دستهٔ ۴۱: ۴۵:۱۵ لغو، همهٔ آزمون‌ها تا آن لحظه سبز)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
 
       - name: نصبِ وابستگی‌ها
         working-directory: server
-        run: npm ci || npm install
+        run: npm ci --no-audit --no-fund
 
       # ⛔ **و همان آزمون‌ها زیرِ خودِ Electron** — همان Nodeی که مرکز فرمان
       # این سرور را با آن بالا می‌آورد (`ELECTRON_RUN_AS_NODE`). کتابخانهٔ رمزش
@@ -129,6 +229,8 @@ jobs:
       # بازهٔ `homelab-panel/desktop/package.json`ِ ریپوی server است.
       - name: آزمون‌های سرور زیرِ Electron (Nodeِ مرکز فرمان)
         working-directory: server
+        env:
+          TEST_SHARD: ${{ matrix.shard }}/2
         run: |
           npm install -g electron@38
           ELECTRON_RUN_AS_NODE=1 "$(npm root -g)/electron/dist/electron" -e "console.log('electron', process.versions.electron, 'openssl', process.versions.openssl)"
@@ -136,7 +238,8 @@ jobs:
 
   browser:
     name: آزمون‌های مرورگر (پنل، وب، ویترین) و باتِ پمپ
-    runs-on: ubuntu-latest
+    #  Playwright 1.56.1 کرومیومِ ubuntu-latest (۲۶٫۰۴) را پشتیبانی نمی‌کند — ثابت تا به‌روزرسانیِ Playwright
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
 
     services:
@@ -157,15 +260,15 @@ jobs:
       TEST_DATABASE_URL: postgres://shop:shoppass@127.0.0.1:5432/shop_test
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
 
       - name: نصبِ وابستگی‌ها
         working-directory: server
-        run: npm ci || npm install
+        run: npm ci --no-audit --no-fund
 
       # پنل جاوااسکریپتِ مرورگر است و هیچ آزمونِ سمتِ سروری آن را
       # نمی‌سنجد: یک `onclick`ِ جانشانده یا یک شناسه‌ی غلط فقط وقتی
@@ -184,30 +287,13 @@ jobs:
         working-directory: server
         run: npm run test:panel
 
-      # نسخهٔ وب همان برنامه است روی مرورگر — نه یک نسخهٔ ساده‌شده.
-      # کاربرانِ آیفون فقط همین را دارند، پس نبودنِ سنجه برای آن یعنی
-      # نصفِ کاربرها بی‌آزمون می‌مانند.
-      - name: آزمونِ نسخهٔ وب
+      # ⛔ وبِ مدیریتِ فروشگاه به تصمیمِ صاحب برداشته شد (۱۴۰۵/۰۸/۲۰؛ docs/RULES-fa.md، بخشِ نخست) و آزمون‌های
+      # رابطش (test:web ِ پیشین، test:web-ui، test:web-idb، test:web-export) با آن رفتند. آنچه می‌ماند: کلاینتِ
+      # Sync v3 ِ مرجع در کرومیوم روبه‌روی سرور (web-sync-v3) و صفحهٔ جانشینِ «برنامه را نصب کنید» (web-shop-gone:
+      # پشتیبانِ دفترِ مانده بی پاک کردنِ چیزی، سرویس‌ورکرِ خداحافظی، axe، CSP).
+      - name: آزمونِ کلاینتِ Sync v3 و صفحهٔ «برنامه را نصب کنید»
         working-directory: server
         run: npm run test:web
-
-      # F0-17: چیدمان (بی بیرون‌زدگی در ۳۲۰ تا ۱۳۶۶) و دسترس‌پذیری (axe-core)
-      # نسخهٔ وب — تا امروز فقط دستی می‌دوید.
-      - name: آزمونِ چیدمان و دسترس‌پذیریِ نسخهٔ وب
-        working-directory: server
-        run: npm run test:web-ui
-
-      # F0-23 (دنباله): دفترِ وب در IndexedDB — آزمایشی و پیش‌فرض خاموش. انتقال،
-      # بارِ دوباره، خروجی/بازیابی، برگشت، نبودِ IndexedDB، سهمیه و دفترِ دیررس.
-      - name: آزمونِ دفترِ وب در IndexedDB
-        working-directory: server
-        run: npm run test:web-idb
-
-      # OPS-08: خروجیِ کاملِ مالک (اکسل و JSON) با دکمهٔ واقعی در کرومیوم —
-      # فایلِ دانلودشده باز و سنجیده می‌شود، و دفتر نباید عوض شود.
-      - name: آزمونِ خروجیِ کاملِ مالک در نسخهٔ وب
-        working-directory: server
-        run: npm run test:web-export
 
       # شورا چ۳: نمایندهٔ فروش در پورتال فقط فروش‌های خودش را می‌بیند
       - name: آزمونِ نمایندگی در پورتال
@@ -219,6 +305,13 @@ jobs:
       - name: آزمونِ ویترین
         working-directory: server
         run: npm run test:web-store
+
+      # WEB-15 (§۳.۱۰): LCP و INP ِ ویترین روی گوشیِ ارزان با 3G ِ تند و 2G (شبکه و پردازندهٔ شبیه‌سازی‌شده با CDP،
+      # gzip ِ همان Caddy، میانهٔ چند بارِ سرد)؛ سقف‌ها و دلیلشان در خودِ آزمون. S92/S110 (`web-store-weak.mjs`): حجمِ سیم،
+      # heap، خطای عکس، برگشت از پس‌زمینه، شکستِ بار بی گم شدنِ سبد و کاهشِ حرکت روی همان 2G
+      - name: آزمونِ LCP و INP ِ ویترین
+        working-directory: server
+        run: npm run test:web-vitals
 
       # بازارچه (WEB، §۲۳): از خانه تا لغوِ سفارش با کرومیومِ واقعی — جداییِ دکان‌ها،
       # سبدِ ماندگار، قیمتِ عوض‌شده (۴۰۹)، پیگیری، CSP ِ سخت، axe روشن/تاریک، بی بیرون‌زدگی
@@ -240,19 +333,20 @@ jobs:
 
   e2e:
     name: سناریوهای سرتاسری (E2E)
-    runs-on: ubuntu-latest
+    #  Playwright 1.56.1 کرومیومِ ubuntu-latest (۲۶٫۰۴) را پشتیبانی نمی‌کند — ثابت تا به‌روزرسانیِ Playwright
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
 
       - name: نصبِ وابستگی‌ها
         working-directory: server
-        run: npm ci || npm install
+        run: npm ci --no-audit --no-fund
 
       # پنل جاوااسکریپتِ مرورگر است و هیچ آزمونِ سمتِ سروری آن را
       # نمی‌سنجد: یک `onclick`ِ جانشانده یا یک شناسه‌ی غلط فقط وقتی
@@ -279,7 +373,7 @@ jobs:
 
       - name: نتیجه و عکس‌های سناریوهای سرتاسری
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: e2e-results
           path: ${{ runner.temp }}/e2e

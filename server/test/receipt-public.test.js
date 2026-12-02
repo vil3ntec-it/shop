@@ -80,7 +80,7 @@ function assertPrivate(r) {
 test('QR ِ فروشِ همگام‌شده همان فاکتورِ کاغذی را نشان می‌دهد — بی قرض‌دار، بی شناسه', async () => {
   const a = await shop('الف');
   const token = newToken();
-  await sell(a, 'sale-a1', token);
+  await sell(a, 'sale-a1', token, { seller: 'account-login@example.test' });
   const r = await read(a.tag, token);
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assertPrivate(r);
@@ -89,7 +89,11 @@ test('QR ِ فروشِ همگام‌شده همان فاکتورِ کاغذی ر
   assert.equal(x.no, 'B1-154');
   assert.equal(x.date, '1405/08/02');
   assert.equal(x.time, '14:35');
-  assert.equal(x.cashier, 'احمد');
+  assert.equal(x.cashier, x.shop.name);
+  assert.doesNotMatch(JSON.stringify(x), /account-login@example\.test/);
+  assert.equal((await h.put('/api/shop/receipt-profile', { sellerName: 'فروشندهٔ نمونه' }, { token: a.token })).status, 200);
+  assert.equal((await read(a.tag, token)).body.receipt.cashier, 'فروشندهٔ نمونه');
+
   assert.equal(x.kind, 'نقدی');
   assert.equal(x.cancelled, false);
   assert.deepEqual(x.items, [
@@ -144,6 +148,52 @@ test('تخفیفِ خودکار (پرچمِ shop.promo_stamp): ستون و «ج�
   assert.deepEqual(on.discounts, []);
   assert.equal(on.total, '1,000 افغانی');
   assert.ok(!JSON.stringify(on).includes('EID5'), 'کدِ تخفیف روی صفحهٔ عمومی نمی‌آید');
+});
+
+test('یادداشتِ ردیف و فاکتور (POS-11) روی صفحهٔ عمومی: یک خط و تمیز؛ بی یادداشت کلیدی نیست', async () => {
+  const a = await shop('یادداشت');
+  const token = newToken();
+  await sell(a, 'sale-n1', token, { note: '  تحویل\n  ساعت ۵ ' });
+  await push(a, [op('update', 'saleItems', 'sale-n1-i1', { note: 'بدون\tشکر\u0007' })]);
+  const r = await read(a.tag, token);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const x = r.body.receipt;
+  assert.equal(x.note, 'تحویل ساعت ۵');
+  assert.equal(x.items[0].note, 'بدون شکر');
+  assert.ok(!('note' in x.items[1]));
+  //  فروشِ بی یادداشت (یا با یادداشتِ تهی) همان پاسخِ پیشین است
+  const plain = newToken();
+  await sell(a, 'sale-n2', plain, { note: '   ' });
+  const y = (await read(a.tag, plain)).body.receipt;
+  assert.ok(!('note' in y));
+  assert.ok(y.items.every((it) => !('note' in it)));
+});
+
+test('گردکردنِ نقدی (PAY-09، `roundingMinor`): ردیفِ جدا با علامت؛ بی گرد کلیدی نیست', async () => {
+  const a = await shop('گرد');
+  const up = newToken();
+  const down = newToken();
+  const plain = newToken();
+  await sell(a, 'sale-r1', up, { finalTotal: 402, paidAmount: 402, roundingMinor: 200 });
+  await sell(a, 'sale-r2', down, { finalTotal: 397, paidAmount: 397, roundingMinor: -300 });
+  await sell(a, 'sale-r3', plain, { roundingMinor: 0 });
+  const x = (await read(a.tag, up)).body.receipt;
+  assert.equal(x.rounding.label, 'گردکردنِ نقدی');
+  assert.match(x.rounding.amount, /^\+/);
+  assert.match((await read(a.tag, down)).body.receipt.rounding.amount, /^−/);
+  assert.ok(!('rounding' in (await read(a.tag, plain)).body.receipt));
+});
+
+test('مالیاتِ فاکتور (POS-37، `taxMinor`): ردیفِ جدا با «+»؛ بی مالیات کلیدی نیست', async () => {
+  const a = await shop('مالیات');
+  const taxed = newToken();
+  const plain = newToken();
+  await sell(a, 'sale-t1', taxed, { finalTotal: 440, paidAmount: 440, taxMinor: 4000 });
+  await sell(a, 'sale-t2', plain, { taxMinor: 0 });
+  const x = (await read(a.tag, taxed)).body.receipt;
+  assert.equal(x.tax.label, 'مالیات');
+  assert.match(x.tax.amount, /^\+/);
+  assert.ok(!('tax' in (await read(a.tag, plain)).body.receipt));
 });
 
 test('ناشناخته، همگام‌نشده، نشانِ دکانِ دیگر و شکلِ بد: یک ۴۰۴ ِ یکسان', async () => {

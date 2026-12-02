@@ -25,6 +25,7 @@ const assert = require('node:assert/strict');
 const h = require('./helpers');
 const { query, newId, now } = require('../src/db');
 const { resetAll } = require('../src/middleware/ratelimit');
+const mailOf = (p) => `c${String(p).replace(/\D/g, '').slice(-9)}@test.local`;   //  «فقط ایمیل»: بلیتِ مشتری با ایمیل (شمارهٔ تماس جدا)
 
 let admin = '';
 let seq = 0;
@@ -88,9 +89,9 @@ const keyOf = (p) => `${p.shop.slug}/${p.id}`;
 const DAY = 24 * 60 * 60 * 1000;
 
 async function ticketOf(phone) {
-  const st = await h.post('/api/market/verify/start', { phone });
+  const st = await h.post('/api/market/verify/start', { email: mailOf(phone) });
   assert.equal(st.status, 200, JSON.stringify(st.body));
-  const c = await h.post('/api/market/verify/check', { phone, code: st.body.devCode });
+  const c = await h.post('/api/market/verify/check', { email: mailOf(phone), code: st.body.devCode });
   assert.equal(c.status, 200, JSON.stringify(c.body));
   return c.body.ticket;
 }
@@ -131,8 +132,12 @@ test('⛔ جداییِ دکان‌ها: فقط کالای منتشرشدهٔ د�
   assert.deepEqual(r.body.shops.map((s) => s.slug).sort(), [a.slug, b.slug].sort());
   assert.ok(r.body.shops.every((s) => s.cover === null), 'بی عکس ⇒ بی جلد');
   const txt = JSON.stringify(r.body);
-  for (const secret of [a.shopId, b.shopId, c.shopId, c.slug, '0700000001', '34.531', '3453']) {
+  for (const secret of [a.shopId, b.shopId, c.shopId, c.slug, '0700000001']) {
     assert.ok(!txt.includes(secret), `پاسخ «${secret}» را ندارد`);
+  }
+  const coords = h.withoutEpochs(txt, r.body.shops.map((s) => s.slug));
+  for (const secret of ['34.531', '3453', '69.172', '6917']) {
+    assert.ok(!coords.includes(secret), `پاسخ مختصاتِ «${secret}» را ندارد`);
   }
 
   //  حذف ⇒ همان دم بیرون (قفسه با feedCacheMs=0)

@@ -5,7 +5,8 @@ package ir.vil3ntec.tohid.core.courier
  *
  *  ── قراردادِ سرور (`POST /api/courier/events`) ───────────────────────
  *  `{deviceId, events:[{eventId, assignmentId, type, deviceTime, deviceSeq,
- *     from?, reason?, note?, cashCollectedMinor?, cashReason?, code?}]}`
+ *     from?, reason?, note?, cashCollectedMinor?, cashReason?, code?,
+ *     bags? (DLV-07: فقط picked_up)، position? (DLV-17: فقط delivered)}]}`
  *  پاسخ برای هر رویداد: applied | duplicate | unchanged | rejected(code).
  *    • eventId یکتا و پایدار است ⇒ فرستادنِ دوباره بی‌خطر است (duplicate).
  *    • deviceSeq ترتیبِ خودِ دستگاه است؛ سرور یک بسته را با آن مرتب می‌کند.
@@ -55,6 +56,14 @@ object CourierFlow {
   val FAIL_REASONS: List<String> = listOf("no_answer", "wrong_address", "refused", "recalled", "other")
   val CASH_REASONS: List<String> = listOf("partial_payment", "refused_amount", "damaged_or_short", "other")
 
+  /**
+   *  «تماس با مشتری» (DLV-02): پس از «قبول» و تا پایان — همان `CALLABLE`ِ سرور
+   *  (`delivery.callCustomer`). پیش از قبول پیک فقط آن‌چه برای تصمیم لازم است را می‌بیند.
+   */
+  val CALLABLE: Set<String> = setOf("assigned", "picked_up", "moving", "arrived", "failed")
+
+  fun canCall(status: String): Boolean = status in CALLABLE
+
   fun isLive(status: String): Boolean = status in LIVE
   fun isTerminal(status: String): Boolean = status in STATUSES && status !in LIVE
 
@@ -103,6 +112,10 @@ data class CourierEvent(
   val cashCollectedMinor: Long? = null,
   val cashReason: String = "",
   val code: String = "",
+  /** DLV-07: برچسب‌های کیسه‌های اسکن‌شده هنگامِ گرفتن (`CourierChecks.bagsCheck`) */
+  val bags: List<String> = emptyList(),
+  /** DLV-17: موقعیتِ همان لحظهٔ «تحویل شد» — فقط برای همین رویداد؛ سرور فقط فاصلهٔ گرد را نگه می‌دارد */
+  val position: CourierChecks.Point? = null,
 )
 
 /** پاسخِ سرور برای یک رویداد */
@@ -127,6 +140,31 @@ data class QueueState(
   val rejected: List<RejectedEvent> = emptyList(),
 )
 
+/**
+ *  متنِ فارسیِ خطاهای ورودیِ صف (پیامِ [CourierInputError]). صفحهٔ پیک با همین ثابت‌ها نوشتهٔ همان زبان را از
+ *  جدولِ `StrCourierApp` می‌گیرد تا دری، انگلیسی و پشتو هم ببینند؛ فارسی همین است، بایت‌به‌بایت.
+ */
+object CourierInputText {
+  const val BAD_EVENT_ID = "شناسهٔ رویداد نامعتبر است"
+  const val NO_MISSION = "مأموریت پیدا نشد"
+  const val NOT_COURIER = "این کار با پیک نیست"
+  const val BAD_TRANSITION = "این تغییرِ وضعیت مجاز نیست"
+  const val QUEUE_FULL = "صفِ رویدادها پر است؛ اول به اینترنت وصل شوید"
+  const val REASON_REQUIRED = "دلیل لازم است"
+  const val BAD_REASON = "دلیل معتبر نیست"
+  const val NOTE_REQUIRED = "توضیح لازم است"
+  const val BAD_CASH = "مبلغِ گرفته‌شده معتبر نیست"
+  const val BAD_CASH_REASON = "دلیلِ اختلافِ نقد معتبر نیست"
+  const val BAD_BAGS = "برچسب‌های کیسه معتبر نیستند"
+  const val BAD_POSITION = "موقعیت معتبر نیست"
+  const val KEY_REUSED = "این شناسه در صف هست"
+
+  val ALL: List<String> = listOf(
+    BAD_EVENT_ID, NO_MISSION, NOT_COURIER, BAD_TRANSITION, QUEUE_FULL, REASON_REQUIRED, BAD_REASON, NOTE_REQUIRED,
+    BAD_CASH, BAD_CASH_REASON, BAD_BAGS, BAD_POSITION, KEY_REUSED,
+  )
+}
+
 /** ورودیِ نادرست — پیش از رفتن به صف رد می‌شود، نه بعد از رسیدن به سرور */
 class CourierInputError(val code: String, message: String) : IllegalArgumentException(message)
 
@@ -137,6 +175,9 @@ object CourierQueue {
   private val REASON = Regex("^[a-z_]{1,40}$")
   const val MAX_BATCH = 100
   const val MAX_NOTE = 300
+  /** همان `MAX_LABELS` و درازای برچسبِ `server/src/lib/courier-checks.js` */
+  const val MAX_BAGS = 100
+  const val MAX_LABEL = 40
   /** همان سقفِ سرور (یک میلیارد افغانی به واحدِ کوچک) */
   const val MAX_MONEY_MINOR = 100_000_000_000L
   /** صف بی‌پایان رشد نمی‌کند؛ پیکی که روزها آفلاین است هم بیش از این ندارد */
@@ -160,31 +201,39 @@ object CourierQueue {
     cashCollectedMinor: Long? = null,
     cashReason: String = "",
     code: String = "",
+    bags: List<String> = emptyList(),
+    position: CourierChecks.Point? = null,
   ): Pair<QueueState, CourierEvent> {
-    if (!EVENT_ID.matches(eventId)) throw CourierInputError("bad_event_id", "شناسهٔ رویداد نامعتبر است")
-    if (assignmentId.isBlank()) throw CourierInputError("assignment_not_found", "مأموریت پیدا نشد")
-    if (type !in CourierFlow.COURIER_TARGETS) throw CourierInputError("bad_event_type", "این کار با پیک نیست")
+    if (!EVENT_ID.matches(eventId)) throw CourierInputError("bad_event_id", CourierInputText.BAD_EVENT_ID)
+    if (assignmentId.isBlank()) throw CourierInputError("assignment_not_found", CourierInputText.NO_MISSION)
+    if (type !in CourierFlow.COURIER_TARGETS) throw CourierInputError("bad_event_type", CourierInputText.NOT_COURIER)
     if (from.isNotEmpty() && !CourierFlow.canSend(from, type)) {
-      throw CourierInputError("invalid_transition", "این تغییرِ وضعیت مجاز نیست")
+      throw CourierInputError("invalid_transition", CourierInputText.BAD_TRANSITION)
     }
-    if (state.pending.size >= MAX_PENDING) throw CourierInputError("queue_full", "صفِ رویدادها پر است؛ اول به اینترنت وصل شوید")
+    if (state.pending.size >= MAX_PENDING) throw CourierInputError("queue_full", CourierInputText.QUEUE_FULL)
     val cleanReason = reason.trim()
     val cleanNote = note.trim().take(MAX_NOTE)
     if (type in setOf("rejected", "failed")) {
-      if (cleanReason.isEmpty()) throw CourierInputError("reason_required", "دلیل لازم است")
-      if (cleanReason !in CourierFlow.reasonsFor(type)) throw CourierInputError("bad_reason", "دلیل معتبر نیست")
-      if (cleanReason == "other" && cleanNote.isEmpty()) throw CourierInputError("note_required", "توضیح لازم است")
+      if (cleanReason.isEmpty()) throw CourierInputError("reason_required", CourierInputText.REASON_REQUIRED)
+      if (cleanReason !in CourierFlow.reasonsFor(type)) throw CourierInputError("bad_reason", CourierInputText.BAD_REASON)
+      if (cleanReason == "other" && cleanNote.isEmpty()) throw CourierInputError("note_required", CourierInputText.NOTE_REQUIRED)
     } else if (cleanReason.isNotEmpty() && !REASON.matches(cleanReason)) {
-      throw CourierInputError("bad_reason", "دلیل معتبر نیست")
+      throw CourierInputError("bad_reason", CourierInputText.BAD_REASON)
     }
     if (cashCollectedMinor != null && (cashCollectedMinor < 0 || cashCollectedMinor > MAX_MONEY_MINOR)) {
-      throw CourierInputError("bad_cash", "مبلغِ گرفته‌شده معتبر نیست")
+      throw CourierInputError("bad_cash", CourierInputText.BAD_CASH)
     }
     val cleanCashReason = cashReason.trim()
     if (cleanCashReason.isNotEmpty() && cleanCashReason !in CourierFlow.CASH_REASONS) {
-      throw CourierInputError("bad_reason", "دلیلِ اختلافِ نقد معتبر نیست")
+      throw CourierInputError("bad_reason", CourierInputText.BAD_CASH_REASON)
     }
-    if (state.pending.any { it.eventId == eventId }) throw CourierInputError("event_key_reused", "این شناسه در صف هست")
+    val cleanBags = if (type == "picked_up") bags.map { it.trim() } else emptyList()
+    if (cleanBags.size > MAX_BAGS || cleanBags.any { it.length > MAX_LABEL }) throw CourierInputError("bad_bags", CourierInputText.BAD_BAGS)
+    val pos = if (type == "delivered") position else null
+    if (pos != null && !(pos.lat.isFinite() && pos.lng.isFinite() && pos.lat in -90.0..90.0 && pos.lng in -180.0..180.0)) {
+      throw CourierInputError("bad_position", CourierInputText.BAD_POSITION)
+    }
+    if (state.pending.any { it.eventId == eventId }) throw CourierInputError("event_key_reused", CourierInputText.KEY_REUSED)
     val ev = CourierEvent(
       eventId = eventId,
       assignmentId = assignmentId,
@@ -197,6 +246,8 @@ object CourierQueue {
       cashCollectedMinor = if (type == "delivered") cashCollectedMinor else null,
       cashReason = if (type == "delivered") cleanCashReason else "",
       code = if (type == "delivered") latinDigits(code).take(12) else "",
+      bags = cleanBags,
+      position = pos,
     )
     return state.copy(nextSeq = state.nextSeq + 1, pending = state.pending + ev) to ev
   }
@@ -270,6 +321,8 @@ data class MissionCard(
   val phoneMasked: String = "",
   val callBeforeArrival: Boolean = false,
   val leaveWith: String = "",
+  /** CHK-14: مشتری با این مبلغ می‌پردازد (یک‌صدم) — پول خرد از `expectedCollectMinor`؛ null ⇒ نگفته */
+  val cashTenderMinor: Long? = null,
   val itemsCount: Int = 0,
   val paymentMethod: String = "",
   val expectedCollectMinor: Long = 0,
@@ -279,6 +332,27 @@ data class MissionCard(
   val photoAllowed: Boolean = false,
   val recallRequested: Boolean = false,
   val updatedAt: Long = 0,
+  /** خطِ زمانی به زمانِ سرور (`CourierBoardModel.track`) — بی نشانی، پس پس از پایان هم می‌ماند */
+  val timeline: List<MissionStep> = emptyList(),
+  /** ناحیه (DLV-02، کارتِ «اول نشانه») */
+  val area: String = "",
+  /** رنگِ دروازه (DLV-02) */
+  val gateColor: String = "",
+  /** دکان پس از ناموفق نشانی را اصلاح کرد (DLV-09، زمانِ سرور) */
+  val addressCorrectedAt: Long? = null,
+  /** DLV-07: «گرفتم» برچسبِ این‌همه کیسه را می‌خواهد (`bagScan.bags` ِ سرور، فقط با پرچم)؛ null ⇒ بی اسکن */
+  val bagScanBags: Int? = null,
+  /** DLV-17: «تحویل شد» فقط در این فاصله از پین (`nearPin.maxM`، فقط با پرچم)؛ null ⇒ بی سنجش */
+  val nearPinMaxM: Int? = null,
+  /** DLV-05: پیوندهای مسیریابِ سرور (`navigation`، فقط با پرچمِ `shop.delivery_map` و فقط تا مأموریت زنده است) */
+  val navigation: MissionNav? = null,
+  /**
+   *  DLV-16: سرور موقعیتِ همین مأموریت را می‌خواهد (`tracking.location`، فقط با هر دو پرچمِ موقعیتِ دکان و فقط
+   *  «در راه»)؛ سرویسِ پیش‌زمینه فقط با همین روشن است (`LiveTrack.targets`)
+   */
+  val trackLocation: Boolean = false,
+  /** DLV-16: کمترین فاصلهٔ دو نقطه که سرور می‌پذیرد (`tracking.minIntervalMs`)؛ ۰ ⇒ نگفته */
+  val trackMinIntervalMs: Long = 0,
 )
 
 object MissionView {
@@ -297,8 +371,29 @@ object MissionView {
   /** نشانی و مشتری بیرون — برای نمایش و برای آن‌چه روی گوشی نگه داشته می‌شود */
   fun redact(card: MissionCard): MissionCard = card.copy(
     landmark = "", addressText = "", lat = null, lng = null,
-    customerName = "", phoneMasked = "", leaveWith = "", callBeforeArrival = false,
+    customerName = "", phoneMasked = "", leaveWith = "", callBeforeArrival = false, cashTenderMinor = null,
+    area = "", gateColor = "", addressCorrectedAt = null, navigation = null,
   )
+
+  /**
+   *  کارتِ «اول نشانه» (DLV-02، §۶.۱۸): خطِ اول نشانه (بی نشانه، نشانیِ متنی)،
+   *  خطِ دوم «ناحیه · دروازهٔ رنگ»، خطِ سوم نشانیِ متنی وقتی نشانه هم هست.
+   *  خطِ خالی نمی‌آید؛ پیک پیش از هر چیز چیزی را می‌بیند که از سرِ کوچه پیداست.
+   *  [areaLabel]/[gateLabel]: برچسبِ ناحیه و دروازه به زبانِ صفحه (`StrCourierApp.areaLine`/`gateLine`)؛ پیش‌فرض فارسی.
+   */
+  fun landmarkFirst(
+    card: MissionCard,
+    areaLabel: (String) -> String = { "ناحیه: $it" },
+    gateLabel: (String) -> String = { "دروازهٔ $it" },
+  ): List<String> {
+    val landmark = card.landmark.trim()
+    val text = card.addressText.trim()
+    val hint = listOf(
+      card.area.trim().takeIf { it.isNotEmpty() }?.let(areaLabel),
+      card.gateColor.trim().takeIf { it.isNotEmpty() }?.let(gateLabel),
+    ).filterNotNull().joinToString(" · ")
+    return listOf(landmark.ifEmpty { text }, hint, if (landmark.isNotEmpty()) text else "").filter { it.isNotEmpty() }
+  }
 
   /**
    *  سپرِ دوم: سرور شمارهٔ پوشیده می‌دهد (`orders.maskPhone`: چهار نویسهٔ اول،

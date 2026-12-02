@@ -27,9 +27,32 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import ir.vil3ntec.tohid.ShopDayChoice
+import ir.vil3ntec.tohid.core.calendar.ShopDay
+import ir.vil3ntec.tohid.core.cost.CostMethod
+import ir.vil3ntec.tohid.core.cost.CostPolicy
+import ir.vil3ntec.tohid.core.i18n.Str
+import ir.vil3ntec.tohid.core.i18n.StrBranches
+import ir.vil3ntec.tohid.core.i18n.StrHome
+import ir.vil3ntec.tohid.core.i18n.StrInvoices
+import ir.vil3ntec.tohid.core.i18n.StrMoney
+import ir.vil3ntec.tohid.core.i18n.StrOnline
+import ir.vil3ntec.tohid.core.i18n.StrReach
+import ir.vil3ntec.tohid.core.i18n.StrReportPages
+import ir.vil3ntec.tohid.core.i18n.StrReports
+import ir.vil3ntec.tohid.core.i18n.StrRisk
+import ir.vil3ntec.tohid.core.i18n.StrSale
+import ir.vil3ntec.tohid.core.i18n.StrSimpleAsk
+import ir.vil3ntec.tohid.core.i18n.StrStock
+import ir.vil3ntec.tohid.core.i18n.StrStockPages
 import ir.vil3ntec.tohid.core.keymap.KeyMap
 import ir.vil3ntec.tohid.core.report.ReportBoard
+import ir.vil3ntec.tohid.core.report.ReportCore
 import ir.vil3ntec.tohid.core.report.ReportTables
+import ir.vil3ntec.tohid.core.calendar.CivilDays
+import ir.vil3ntec.tohid.core.risk.Anomalies
+import ir.vil3ntec.tohid.core.risk.CashierAlerts
+import ir.vil3ntec.tohid.data.AnomalyBook
 import ir.vil3ntec.tohid.data.ReportBridge
 import ir.vil3ntec.tohid.data.ReportCsv
 import ir.vil3ntec.tohid.data.ShopData
@@ -42,6 +65,8 @@ import ir.vil3ntec.tohid.ui.components.common.ScreenKind
 import ir.vil3ntec.tohid.ui.components.common.SegmentTab
 import ir.vil3ntec.tohid.ui.components.common.SegmentedTabs
 import ir.vil3ntec.tohid.ui.components.common.StatCard
+import ir.vil3ntec.tohid.ui.components.common.Metric
+import ir.vil3ntec.tohid.ui.components.common.MetricRows
 import ir.vil3ntec.tohid.ui.components.common.StatDelta
 import ir.vil3ntec.tohid.ui.components.common.StatusPill
 import ir.vil3ntec.tohid.ui.components.common.Trend
@@ -51,21 +76,33 @@ import ir.vil3ntec.tohid.ui.components.common.rememberViewMode
 import ir.vil3ntec.tohid.ui.theme.Shape
 import ir.vil3ntec.tohid.ui.theme.Shop
 import kotlinx.coroutines.launch
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.InsertChart
+import ir.vil3ntec.tohid.ui.desk.rememberDeskLoad
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  *  «گزارشِ تازه» — صفحه‌های گزارش و کارت‌های خانه روی هستهٔ مشترکِ گزارش
  *  (`core/report`، همان منطقِ وب) — RPT-01/02/03/06/09/11، v3 §۱۹.۵ بند ۲.
  *
- *  پشتِ تنظیمِ «گزارشِ تازه»، **پیش‌فرض خاموش**: خاموش ⇒ همان صفحه‌های امروزِ
- *  `ReportEngine` و داشبوردِ امروز، بی هیچ تغییری. انتخابِ هر دستگاه است (مثلِ
- *  نمایشِ عکس) و همگام نمی‌شود؛ دفتر و فرمتِ داده دست نمی‌خورد.
+ *  پشتِ تنظیمِ «گزارشِ تازه» ِ هر دستگاه (همگام نمی‌شود؛ دفتر دست نمی‌خورد)؛ تصمیمِ ۳-۲۲: **پیش‌فرض روشن** ([stored])، خاموشِ
+ *  خودِ دستگاه می‌ماند. خاموش ⇒ همان صفحه‌های `ReportEngine` و داشبوردِ پیشین، بی هیچ تغییری.
  */
 object ReportFresh {
   private const val PREFS = "tohid-ui"
   private const val KEY = "report_fresh"
+  private const val COST_KEY = "report_cost"
 
-  val on = mutableStateOf(false)
+  val on = mutableStateOf(true)
+  fun stored(saved: Boolean?): Boolean = saved ?: true // تصمیمِ ۳-۲۲: هرگز ذخیره نشده (نصبِ تازه یا پیش از این نسخه) ⇒ روشن
+
+  /**
+   *  RPT-03: روشِ بهای سود و حاشیه (`CostPolicy` ِ core) — همین دستگاه، همگام نمی‌شود؛ پیش‌فرض
+   *  روشِ مصوبِ D-23 (میانگینِ موزون)؛ «قیمت خرید روی قلم» انتخابی و «تقریبی».
+   */
+  val cost = mutableStateOf(CostPolicy.DEFAULT)
+  private var saveCost: (CostMethod) -> Unit = {}
 
   /** مقصدِ کلیکِ کارت/نشانِ خانه — صفحهٔ گزارش آن را برمی‌دارد و پاک می‌کند */
   val preset = mutableStateOf<ReportBoard.Preset?>(null)
@@ -74,7 +111,15 @@ object ReportFresh {
   fun load(context: android.content.Context) {
     if (loaded) return
     loaded = true
-    on.value = runCatching { context.getSharedPreferences(PREFS, 0).getBoolean(KEY, false) }.getOrDefault(false)
+    on.value = runCatching { context.getSharedPreferences(PREFS, 0).let { stored(if (it.contains(KEY)) it.getBoolean(KEY, true) else null) } }.getOrDefault(true)
+    val app = context.applicationContext
+    cost.value = CostPolicy.parse(runCatching { app.getSharedPreferences(PREFS, 0).getString(COST_KEY, null) }.getOrNull())
+    saveCost = { m -> runCatching { app.getSharedPreferences(PREFS, 0).edit().putString(COST_KEY, m.id).apply() } }
+  }
+
+  fun setCost(m: CostMethod) {
+    cost.value = m
+    saveCost(m)
   }
 
   fun set(context: android.content.Context, value: Boolean) {
@@ -95,13 +140,13 @@ fun ReportFreshSwitch(modifier: Modifier = Modifier) {
   LaunchedEffect(Unit) { ReportFresh.load(context) }
   Row(modifier, verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.padding(end = 8.dp)) {
-      Text("گزارشِ تازه", style = MaterialTheme.typography.labelLarge, color = Shop.colors.text, fontWeight = FontWeight.SemiBold)
-      Text("آزمایشی · فقط روی همین دستگاه", style = MaterialTheme.typography.labelSmall, color = Shop.colors.muted)
+      Text(StrReach.freshOn, style = MaterialTheme.typography.labelLarge, color = Shop.colors.text, fontWeight = FontWeight.SemiBold)
+      Text(StrReportPages.trialThisDevice, style = MaterialTheme.typography.labelSmall, color = Shop.colors.muted)
     }
     Switch(
       checked = ReportFresh.on.value,
       onCheckedChange = { ReportFresh.set(context, it) },
-      modifier = Modifier.semantics { contentDescription = "گزارشِ تازه" },
+      modifier = Modifier.semantics { contentDescription = StrReach.freshOn },
     )
   }
 }
@@ -121,11 +166,17 @@ private fun kpiDelta(k: ReportBoard.Kpi): StatDelta? {
   return StatDelta(text, trend, good = k.good == true)
 }
 
+/** گوشی: چند عددِ اصلیِ امروز پیدا (فروشِ خالص، فاکتورها، سود، میانگین)؛ بقیه با «بیشتر» */
+private const val PHONE_KPIS = 4
+
 /** تابلوی امروز از همان هسته — یک بار به ازای هر دفتر و روز */
 @Composable
 private fun rememberHome(d: ShopData, showMoney: Boolean): ReportBoard.Home {
   val today = ir.vil3ntec.tohid.todayIso()
-  return remember(d, today, showMoney) { ReportBoard.build(ReportBridge.ledgerOf(d), today, ReportBridge.deviceClock(), money = showMoney) }
+  val cost = ReportFresh.cost.value
+  return remember(d, today, showMoney, cost) {
+    ReportBoard.build(ReportBridge.ledgerOf(d), today, ReportBridge.deviceClock(), ReportFreshModel.costingOf(cost), CostPolicy.approved(cost), money = showMoney)
+  }
 }
 
 /**
@@ -137,22 +188,16 @@ private fun rememberHome(d: ShopData, showMoney: Boolean): ReportBoard.Home {
 fun HomeKpis(d: ShopData, onOpen: (String) -> Unit, showMoney: Boolean, columns: Int, modifier: Modifier = Modifier) {
   val home = rememberHome(d, showMoney)
   Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-    home.kpis.chunked(columns).forEach { line ->
-      Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        line.forEach { k ->
-          StatCard(
-            title = k.title, value = kpiText(k), period = k.period, delta = kpiDelta(k), modifier = Modifier.weight(1f),
-            onClick = { ReportFresh.open(k.target, onOpen) },
-          )
-        }
-        repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
-      }
-    }
+    //  ۶۳w (صاحب‌کار: «کادرهای بزرگ نه»): فهرستِ فشرده — گوشی چهار عددِ اصلی و بقیه زیرِ «… عددِ دیگر»؛ پهن همه
+    MetricRows(
+      home.kpis.map { k -> Metric(k.title, kpiText(k), k.period, kpiDelta(k), onClick = { ReportFresh.open(k.target, onOpen) }) },
+      top = if (columns <= 2) PHONE_KPIS else Int.MAX_VALUE,
+    )
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       home.pills.forEach { p ->
         StatusPill(
           p.text, tone(p.tone),
-          Modifier.clip(Shape.badge).clickable(role = Role.Button, onClickLabel = "نمایشِ فهرست") { ReportFresh.open(p.target, onOpen) },
+          Modifier.clip(Shape.badge).clickable(role = Role.Button, onClickLabel = Str.showList) { ReportFresh.open(p.target, onOpen) },
         )
       }
     }
@@ -161,22 +206,47 @@ fun HomeKpis(d: ShopData, onOpen: (String) -> Unit, showMoney: Boolean, columns:
 
 /* ══════════════════════════ کامپیوتر ══════════════════════════ */
 
+/** نتیجهٔ یک بارِ «گزارشِ تازه» ِ کامپیوتر — همه بیرون از رشتهٔ صفحه ساخته می‌شوند (`claude/e-desk-d3b`) */
+private class FreshLoad(
+  val tab: String,
+  val ledger: ir.vil3ntec.tohid.core.report.ReportLedger,
+  val view: ReportFreshModel.View,
+  val dayEnd: DayEndModel.Built?,
+  val heat: ir.vil3ntec.tohid.core.report.SalesHeatmap?,
+  val gaps: List<ReportTables.Table>?,
+  val promo: PromoFresh.View?,
+  val stockCost: ReportCore.StockCost?,
+  /** روندِ فروشِ خالصِ بازه (برچسب، افغانی) — نمودارِ کنارِ جدول */
+  val trend: List<Pair<String, Double>>,
+)
+
 /**
- *  صفحهٔ گزارشِ تازه — کامپیوتر. زبانه‌ها: امروز، فروش (شش تفکیک)، سود و حاشیه (تقریبی)،
- *  سنِ بدهی، ضدتقلب. جدول (مرتب‌شدنی با کلیک روی سرستون) یا کارت، اکسل و چاپ با همان
- *  کلیدهای مرکزی (Ctrl+E / Ctrl+P).
+ *  صفحهٔ گزارشِ تازه — کامپیوتر. زبانه‌ها: امروز، فروش (شش تفکیک)، سود و حاشیه (تقریبی)، سنِ بدهی، ضدتقلب، …؛ جدول
+ *  (مرتب‌شدنی با کلیک روی سرستون) یا کارت، اکسل و چاپ با همان کلیدهای مرکزی (Ctrl+E / Ctrl+P).
+ *  «گزارش‌ها» ِ کامپیوتر (گزارشِ تازه، پیش‌فرض روشن) — صفحهٔ داشبوردی (`claude/e-desk-d3b`): یک نوارِ ابزار (گزارش، دوره،
+ *  تفکیک و روزِ «پایانِ روز» همه کادرِ کشویی؛ نما، چاپ، PDF و اکسل)، ردیفِ کارت‌های KPI ِ همان زبانه، و جدول با نمودارِ
+ *  روند و سهمِ روش‌های پرداخت در کنار (فروش و سود). دفتر، جدول‌ها و همهٔ زبانه‌های سنگین بیرون از رشتهٔ صفحه.
  */
 @Composable
 fun DeskFreshReports(d: ShopData, snackbar: SnackbarHostState) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val money = remember { ir.vil3ntec.tohid.data.ShopRole.canSeeMoney(context) }
-  val tabs = remember(money) { ReportFreshModel.tabs(money) }
+  //  RPT-17: «شماره‌های جاافتاده» با همان تنظیمِ زبانهٔ «گزارش‌ها» (`DocGapsPref`)
+  val gapsOn = remember { ir.vil3ntec.tohid.data.DocGapsPref.on(context) }
+  //  PRM-16: «اثرِ تخفیف» فقط وقتی دفتر قلمِ تخفیفِ خودکار دارد؛ PRD-15: «بهای میانگین» — هر دو فقط برای کسی که پول را می‌بیند
+  val promoHas = remember(d) { ir.vil3ntec.tohid.data.PromoEffectBook.has(d) }
+  val tabs = remember(money, gapsOn, promoHas) {
+    StockCostFresh.tabs(
+      PromoFresh.tabs(DocGapsFresh.tabs(HeatmapModel.tabs(DayEndModel.tabs(ReportFreshModel.tabs(money), money), money), gapsOn), money, promoHas),
+      money,
+    )
+  }
   val today = ir.vil3ntec.tohid.todayIso()
   val clock = remember { ReportBridge.deviceClock() }
-  val ledger = remember(d) { ReportBridge.ledgerOf(d) }
 
   var tab by remember { mutableStateOf(tabs.first().id) }
+  var day by remember { mutableStateOf(today) }
   var span by remember { mutableStateOf("month") }
   var dim by remember { mutableStateOf("product") }
   //  کلیکِ کارتِ خانه ⇒ همان زبانه، بازه و تفکیک
@@ -190,98 +260,210 @@ fun DeskFreshReports(d: ShopData, snackbar: SnackbarHostState) {
     }
   }
   val def = tabs.firstOrNull { it.id == tab } ?: tabs.first()
-  val view = remember(ledger, def.id, span, dim, today) { ReportFreshModel.view(ledger, def.id, span, dim, today, clock) }
+  val cost = ReportFresh.cost.value
+  val lineSeller = remember { ir.vil3ntec.tohid.data.LineSellerPref.on(context) } // POS-23: «کاربر» به فروشندهٔ هر ردیف
+  //  RPT-13: − / + دوره و Ctrl+Shift+C «مقایسه با دورهٔ قبل» — همان `ReportKeysPref` ِ «گزارش‌ها» (کلاسِ A، پیش‌فرض روشن)؛
+  //  فقط زبانه‌ای که بازه‌اش صریح ساخته می‌شود (`ReportFreshModel.SHIFTABLE`) و بازه‌ای که دورهٔ قبل دارد (نه سه‌ماهه و «همه»)
+  val keys = remember { ir.vil3ntec.tohid.data.ReportKeysPref.on(context) }
+  var shift by remember(span) { mutableStateOf(0) }
+  var compare by remember { mutableStateOf(false) }
+  val shifting = keys && def.ranged && def.id in ReportFreshModel.SHIFTABLE && ReportFreshModel.canShift(span, today, -1)
+  val rng = remember(span, today, shift, shifting) { ReportFreshModel.rangeOf(span, today, if (shifting) shift else 0) }
+  val comparing = keys && def.id in ReportFreshModel.COMPARABLE
+  fun step(by: Int) { if (ReportFreshModel.canShift(span, today, shift + by)) shift += by }
+  //  PERF (e-desk-d3b): دفتر و هر زبانه بیرون از رشتهٔ صفحه — ۱۵۰ هزار قلمِ فروش صفحه را نمی‌خواباند
+  val ledgerNow = rememberDeskLoad(d) { ReportBridge.ledgerOf(d) }
+  val weekStart = ShopDayChoice.weekStart
+  val load = rememberDeskLoad(ledgerNow, def.id, span, dim, today, cost, lineSeller, rng, day, weekStart) {
+    val ledger = ledgerNow ?: return@rememberDeskLoad null
+    val view = ReportFreshModel.view(ledger, def.id, span, dim, today, clock, ReportFreshModel.costingOf(cost), lineSeller, rng)
+    FreshLoad(
+      tab = def.id,
+      ledger = ledger,
+      view = view,
+      //  RPT-04: «پایانِ روز» از شیفت‌ها و دفتر (نه فقط `ReportLedger`)
+      dayEnd = if (def.id == DayEndModel.TAB_ID) DayEndModel.build(d, day, clock, ReportBridge.nowMs(), ReportBridge.offsetMinutes()) else null,
+      //  RPT-08: «ساعت و روز» از فروش‌ها و برگشت‌های دفتر در همان بازه
+      heat = if (def.id == HeatmapModel.TAB_ID) {
+        HeatmapModel.build(d, rng, ReportBridge.offsetMinutes(), ShopDay.dayStartMinutes(ShopDayChoice.hours), ShopDayChoice.weekStart)
+      } else null,
+      gaps = if (def.id == DocGapsFresh.TAB_ID) DocGapsFresh.tables(d, today) else null,
+      //  PRM-16: اثرِ هر تخفیف با همان روشِ بهای «سود و حاشیه» (`ReportFresh.cost`)
+      promo = if (def.id == PromoFresh.TAB_ID) PromoFresh.view(d, ledger, span, today, clock, cost) else null,
+      //  PRD-15: بهای میانگینِ هر کالا و ارزشِ موجودی از همان بازپخشِ میانگینِ موزون؛ فقط خواندنی
+      stockCost = if (def.id == StockCostFresh.TAB_ID) ir.vil3ntec.tohid.core.report.ReportCore.stockCost(ledger) else null,
+      trend = if (view.sales != null) DeskReportTrend.of(d, view.sales, rng.from, rng.to, today) else emptyList(),
+    )
+  }?.takeIf { it.tab == def.id }
+  //  RPT-04 / S48: ریزِ تراکنش‌های یک روش (کلیک یا Enter روی ردیفِ «نقد» ِ «پایانِ روز»)
+  var drill by remember(day) { mutableStateOf<String?>(null) }
+  //  RPT-13: ریزِ ردیفِ تفکیکِ فروش («فروش» و «سود و حاشیه»؛ کلیک یا Enter) ⇐ فاکتورهای همان ردیف
+  var salesDrill by remember(def.id, span, dim) { mutableStateOf<ReportTables.Table?>(null) }
+  //  RPT-13: ریزِ ردیفِ «امروز» (فاکتورهای همان روز)، «بدهی‌ها» (سندهای باز) و «تقلب» (رویدادهای همان کاربر)؛ جدول و یادداشت
+  var rowDrill by remember(def.id, span) { mutableStateOf<Pair<ReportTables.Table, String>?>(null) }
+  fun saleDoc(id: String) = DayEndModel.docLabel(d, "sale:$id")
+  fun debtDoc(id: String): String =
+    d.transactions.find { it.id == id }?.let { t -> t.refId?.let { r -> d.sales.find { it.id == r } }?.let { saleDoc(it.id) } ?: t.notes.trim().ifEmpty { StrReportPages.docDebt } }
+      ?: d.purchases.find { it.id == id }?.let { p -> StrReportPages.docPurchase + p.notes.trim().let { if (it.isEmpty()) "" else " — $it" } }
+      ?: ""
+  val tables = load?.let { l -> l.dayEnd?.tables ?: l.heat?.let { HeatmapModel.tables(it) } ?: l.gaps ?: l.promo?.let { PromoFresh.tables(it) } ?: l.stockCost?.let { StockCostFresh.tables(it) } ?: l.view.tables }.orEmpty()
   val viewMode = rememberViewMode("report-fresh", ScreenKind.MANAGEMENT)
-  val name = "گزارش-${def.label}-$today".replace(' ', '-')
+  val name = "گزارش-${def.label}-${if (def.id == DayEndModel.TAB_ID) day else today}".replace(' ', '-') // داده: نامِ پروندهٔ خروجی
 
-  fun sheet() = ReportCsv.Sheet(name, ReportFreshModel.exportRows(view.tables))
+  fun sheet() = ReportCsv.Sheet(name, ReportFreshModel.exportRows(tables))
   fun print() = ir.vil3ntec.tohid.print.ReportPrint.print(context, sheet(), name)
-  fun excel() { Platform.saveFile("$name.xlsx", Xlsx.of(sheet()))?.let { scope.launch { snackbar.showSnackbar("ذخیره شد: $it") } } }
+  fun excel() { Platform.saveFile("$name.xlsx", Xlsx.of(sheet()))?.let { scope.launch { snackbar.showSnackbar(StrSale.savedTo(it)) } } }
+  //  RPT-11: PDF ِ مستقیم — همان جدول‌های چاپ، بی پنجرهٔ چاپ (فقط در «گزارشِ تازه»، پشتِ `report_fresh`)
+  //  کامپیوتر: پنجرهٔ ذخیره؛ گوشی: «فرستادن» (همان راهِ PDF ِ فاکتور). ساختنِ صفحه‌ها بیرون از نخِ صفحه.
+  fun pdf() {
+    val s = sheet()
+    scope.launch {
+      val msg = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ir.vil3ntec.tohid.print.ReportPrint.savePdf(context, s, name) }
+      snackbar.showSnackbar(msg)
+    }
+  }
 
-  Column(
+  ir.vil3ntec.tohid.ui.desk.DeskPage(
     Modifier
-      .fillMaxSize()
       .onPreviewKeyEvent { e ->
         when {
           e.matches(KeyMap.GLOBAL_PRINT) -> { print(); true }
           e.matches(KeyMap.GLOBAL_EXPORT) -> { excel(); true }
+          shifting && e.matches(KeyMap.REPORTS_PREV_PERIOD) -> { step(-1); true }
+          shifting && e.matches(KeyMap.REPORTS_NEXT_PERIOD) -> { step(1); true }
+          comparing && e.matches(KeyMap.REPORTS_COMPARE) -> { compare = !compare; true }
           else -> false
         }
-      }
-      .padding(16.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+      },
   ) {
-    /* ۱ ─ عنوان، توضیح، خروجی و عملِ اصلی */
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      Column(Modifier.weight(1f)) {
-        Text("گزارش‌ها", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Shop.colors.text)
-        Text(
-          "از هستهٔ مشترکِ گزارش (همان عددهای وب). سود تا تعیینِ روشِ بهای تمام‌شده تقریبی است.",
-          style = MaterialTheme.typography.bodySmall, color = Shop.colors.muted,
-        )
-      }
+    /* ۱ ─ نوارِ ابزار: گزارش، روز، دوره، تفکیک | گزارشِ تازه، نما، چاپ، PDF، اکسل — همه کادرِ کشویی، می‌پیچد */
+    DeskReportToolbar(
+      tabs = tabs.map { it.id to it.label }, tab = def.id, onTab = { tab = it },
+      days = if (def.id == DayEndModel.TAB_ID) DayEndModel.days(today).map { it to DayEndModel.dayLabel(it, today, ::formatDate) } else null, day = day, onDay = { day = it },
+      spans = if (def.ranged) ReportBoard.SPANS.map { it to ReportBoard.SPAN_LABELS.getValue(it) } else null, span = span, onSpan = { span = it },
+      dims = if (def.id == "sales" || def.id == "profit") ReportBoard.DIMS.map { it to ReportBoard.DIM_LABELS.getValue(it) } else null, dim = dim, onDim = { dim = it },
+      view = viewMode, onPrint = ::print, onPdf = ::pdf, onExcel = ::excel,
+      freshSwitch = !(shifting || comparing),
+    )
+    //  RPT-13: دورهٔ قبل/بعد با برچسبِ کلید، «از … تا …» ِ بازهٔ جابه‌جاشده، «مقایسه» و خطِ «نسبت به دورهٔ قبل» (`ReportKeys.kt`)؛
+    //  کلیدِ «گزارشِ تازه» در پایانِ همین ردیف تا نوارِ ابزار در ۱۳۶۶ یک خط بماند
+    if (shifting || comparing) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+      Box(Modifier.weight(1f)) { FreshPeriodBar(shifting, comparing, compare, rng, onStep = ::step, onCompare = { compare = !compare }) }
       ReportFreshSwitch()
-      Spacer(Modifier.width(12.dp))
-      OutlinedButton(onClick = ::print) { Text("چاپ  ${KeyMap.GLOBAL_PRINT.hint}") }
-      Spacer(Modifier.width(6.dp))
-      Button(onClick = ::excel) { Text("اکسل  ${KeyMap.GLOBAL_EXPORT.hint}") }
     }
+    if (comparing && compare) ReportCompareLine(d, def.id, ReportFreshModel.keysSpan(span), rng.from, rng.to, today)
 
-    /* ۲ ─ نوارِ ابزار: زبانه، بازه، تفکیک، نما */
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      SegmentedTabs(tabs.map { SegmentTab(it.id, it.label) }, def.id, { tab = it })
-      if (def.ranged) SegmentedTabs(ReportBoard.SPANS.map { SegmentTab(it, ReportBoard.SPAN_LABELS.getValue(it)) }, span, { span = it })
-      Spacer(Modifier.weight(1f))
-      ViewModeToggle(viewMode)
-    }
-    if (def.id == "sales" || def.id == "profit") {
-      SegmentedTabs(ReportBoard.DIMS.map { SegmentTab(it, ReportBoard.DIM_LABELS.getValue(it)) }, dim, { dim = it })
-    }
+    val l = load
+    if (l == null) {
+      ir.vil3ntec.tohid.ui.desk.DeskSkeleton(Modifier.fillMaxWidth().weight(1f))
+    } else {
+      val ledger = l.ledger
+      val view = l.view
+      val dayEnd = l.dayEnd
+      /* ۲ ─ کارت‌های KPI ِ همین زبانه */
+      when {
+        dayEnd != null -> DayEndSummary(dayEnd)
+        l.heat != null -> HeatmapSummary(l.heat)
+        l.gaps != null -> Unit   // RPT-17: شمارها در خودِ جدول‌اند
+        l.promo != null -> PromoSummary(l.promo)
+        l.stockCost != null -> StockCostSummary(l.stockCost)
+        else -> Summary(view, def.id, d, money)
+      }
 
-    /* ۳ ─ کارت‌های آماریِ همین زبانه */
-    Summary(view, def.id, d, money)
-
-    /* ۴ ─ جدول‌ها */
-    if (view.tables.isEmpty()) Text("گزارشی برای نمایش نیست.", color = Shop.colors.muted)
-    view.tables.forEach { t ->
-      if (view.tables.size > 1) Text(t.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Shop.colors.text)
-      if (viewMode.mode == ViewMode.TABLE) FreshTable(t, Modifier.weight(1f).fillMaxWidth())
-      else FreshCards(t, Modifier.weight(1f).fillMaxWidth())
+      /* ۳ ─ جدول‌ها؛ فروش و سود: نمودارِ روند و سهمِ روش‌ها در کنار */
+      val charts = view.sales != null && (def.id == "sales" || def.id == "profit") && money
+      Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(ir.vil3ntec.tohid.ui.desk.DeskSpace.gap)) {
+        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(ir.vil3ntec.tohid.ui.desk.DeskSpace.x3)) {
+          if (tables.isEmpty()) ir.vil3ntec.tohid.ui.desk.DeskNote(StrReportPages.noReport)
+          tables.forEach { t ->
+            if (tables.size > 1) ir.vil3ntec.tohid.ui.desk.DeskSubhead(t.title)
+            val sales = view.sales
+            val onRow: ((List<JsonPrimitive>) -> Unit)? = when {
+              dayEnd != null && t.id == DayEndModel.METHODS_ID -> { row -> DayEndModel.methodOf(dayEnd.report, row.first().content)?.let { drill = it } }
+              sales != null && (t.id.startsWith("sales.") || t.id == "profit") -> { row ->
+                val dimNow = if (dim in ReportBoard.DIMS) dim else "product"
+                //  POS-23: «فروشندهٔ هر ردیف» ⇒ ریزِ «کاربر» به فروشندهٔ ردیف؛ خاموش ⇒ همان فراخوانِ امروز
+                salesDrill = if (lineSeller) ReportFreshModel.drill(ledger, sales, dimNow, t.rows.indexOf(row), row.first().content, clock, lineSeller = true, doc = ::saleDoc)
+                else ReportFreshModel.drill(ledger, sales, dimNow, t.rows.indexOf(row), row.first().content, clock, ::saleDoc)
+              }
+              t.id == "today" -> { row ->
+                ReportFreshModel.dayDrill(ledger, row, clock, ::saleDoc)?.let { rowDrill = it to StrReportPages.dayDrillNote }
+              }
+              view.debts != null && t.id.startsWith("debts.") -> { row ->
+                ReportFreshModel.debtDrill(ledger, view.debts, t.id == "debts.suppliers", t.rows.indexOf(row), row.first().content, clock, ::debtDoc)
+                  ?.let { rowDrill = it to StrReportPages.debtDrillNote }
+              }
+              view.fraud != null && t.id == "fraud" -> { row ->
+                ReportFreshModel.fraudDrill(ledger, view.fraud, t.rows.indexOf(row), clock, ::saleDoc)
+                  ?.let { rowDrill = it to StrReportPages.fraudDrillNote }
+              }
+              else -> null
+            }
+            if (viewMode.mode == ViewMode.TABLE) FreshTable(t, Modifier.weight(1f).fillMaxWidth(), onRow)
+            else FreshCards(t, Modifier.weight(1f).fillMaxWidth())
+          }
+          ir.vil3ntec.tohid.ui.desk.DeskNote(StrReportPages.sourceNote)
+        }
+        if (charts) DeskReportCharts(l.trend, view.sales!!, Modifier.width(380.dp).fillMaxHeight())
+      }
     }
   }
+  drill?.let { m ->
+    val detail = remember(d, day, m) { DayEndModel.details(d, day, m, clock, ReportBridge.offsetMinutes()) }
+    DayEndDetailDialog(detail) { drill = null }
+  }
+  salesDrill?.let { t ->
+    DayEndDetailDialog(t, note = StrReportPages.salesDrillNote) { salesDrill = null }
+  }
+  rowDrill?.let { (t, note) -> DayEndDetailDialog(t, note = note) { rowDrill = null } }
 }
 
 @Composable
 private fun Summary(view: ReportFreshModel.View, tab: String, d: ShopData, showMoney: Boolean) {
-  @Composable fun card(title: String, value: String, period: String, m: Modifier) = StatCard(title, value, period, m)
+  //  کامپیوتر (`claude/e-desk-d3b`): کارتِ KPI ِ کامپیوتر با رنگ‌های آرامِ همان نقشه (بی صورتی)، به ترتیبِ ثابت
+  val hues = listOf(ir.vil3ntec.tohid.ui.v3.V3Hue.BRAND, ir.vil3ntec.tohid.ui.v3.V3Hue.SKY, ir.vil3ntec.tohid.ui.v3.V3Hue.MINT, ir.vil3ntec.tohid.ui.v3.V3Hue.AMBER, ir.vil3ntec.tohid.ui.v3.V3Hue.VIOLET)
+  val order = intArrayOf(0)
+  @Composable fun card(title: String, value: String, period: String, m: Modifier) =
+    ir.vil3ntec.tohid.ui.desk.DeskKpiCard(
+      //  بازه یک بار در ردیفِ دوره نوشته شده؛ زیرِ هر کارت تکرار نمی‌شود — جز وقتی معنای دیگری دارد («تا امروز»، «مشتری»)
+      ir.vil3ntec.tohid.ui.desk.DeskKpi(title, value, Icons.Outlined.InsertChart, ir.vil3ntec.tohid.ui.desk.DeskHues.tone(hues[order[0]++ % hues.size]), fallback = period.takeIf { it.isNotBlank() && it.none { ch -> ch.isDigit() } }),
+      m.fillMaxHeight(),
+    )
   fun af(v: Long) = "${money(v / 100.0)} ؋"
   when (tab) {
-    "today" -> HomeKpis(d, {}, showMoney, columns = 5)
+    //  کامپیوتر (`claude/e-desk-d3b`): همان تابلوی «امروز» با کارتِ KPI ِ کامپیوتر، بیرون از رشتهٔ صفحه
+    "today" -> DeskTodayKpis(d, showMoney)
     "sales" -> view.sales?.let { s ->
-      val p = if (s.from == s.to) formatDate(s.from) else if (s.from == "0000-01-01") "همهٔ تاریخ‌ها" else "${formatDate(s.from)} تا ${formatDate(s.to)}"
-      Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        card("فروش خالص", af(s.totals.netSales), p, Modifier.weight(1f))
-        card("فاکتور", s.totals.invoices.toString(), p, Modifier.weight(1f))
-        card("تخفیف", af(s.totals.discount), p, Modifier.weight(1f))
-        card("برگشتی", af(s.totals.returns), p, Modifier.weight(1f))
-        card("میانگین فاکتور", af(s.totals.avgTicket), p, Modifier.weight(1f))
+      val p = if (s.from == s.to) formatDate(s.from) else if (s.from == "0000-01-01") StrReports.allDates else StrSimpleAsk.range(formatDate(s.from), formatDate(s.to))
+      ir.vil3ntec.tohid.ui.desk.DeskKpiRow {
+        card(StrReports.netSales, af(s.totals.netSales), p, Modifier.weight(1f))
+        card(StrInvoices.colInvoice, s.totals.invoices.toString(), p, Modifier.weight(1f))
+        card(Str.discount, af(s.totals.discount), p, Modifier.weight(1f))
+        card(StrBranches.returns, af(s.totals.returns), p, Modifier.weight(1f))
+        card(StrReportPages.avgTicket, af(s.totals.avgTicket), p, Modifier.weight(1f))
       }
     }
     "profit" -> view.sales?.let { s ->
-      val p = if (s.from == s.to) formatDate(s.from) else if (s.from == "0000-01-01") "همهٔ تاریخ‌ها" else "${formatDate(s.from)} تا ${formatDate(s.to)}"
+      val p = if (s.from == s.to) formatDate(s.from) else if (s.from == "0000-01-01") StrReports.allDates else StrSimpleAsk.range(formatDate(s.from), formatDate(s.to))
+      //  RPT-03: روشِ بها همان که هسته با آن حساب کرد (`s.costing`)، نه حدسِ صفحه
+      val m = CostPolicy.parse(s.costing)
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-          card("فروش خالص", af(s.totals.netSales), p, Modifier.weight(1f))
-          card("بهای تمام‌شده (تقریبی)", af(s.totals.cogs), p, Modifier.weight(1f))
-          card("سود ناخالص (تقریبی)", af(s.totals.grossProfit), p, Modifier.weight(1f))
-          card("حاشیه (تقریبی)", s.totals.marginBp?.let(ReportFreshModel::percent) ?: "—", p, Modifier.weight(1f))
+        ir.vil3ntec.tohid.ui.desk.DeskKpiRow {
+          card(StrReports.netSales, af(s.totals.netSales), p, Modifier.weight(1f))
+          card(CostPolicy.label(StrReportPages.cogs, m), af(s.totals.cogs), p, Modifier.weight(1f))
+          card(CostPolicy.label(StrReports.grossProfit, m), af(s.totals.grossProfit), p, Modifier.weight(1f))
+          card(CostPolicy.label(StrReportPages.margin, m), s.totals.marginBp?.let(ReportFreshModel::percent) ?: "—", p, Modifier.weight(1f))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(StrReportPages.costMethod, style = MaterialTheme.typography.labelLarge, color = Shop.colors.text)
+          SegmentedTabs(CostMethod.entries.map { SegmentTab(it, it.label) }, m, { ReportFresh.setCost(it) })
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-          StatusPill("سود تقریبی", PillTone.WARNING)
+          if (s.totals.profitApproximate) StatusPill(StrReportPages.profitApprox, PillTone.WARNING) else StatusPill(StrReportPages.profitFinal, PillTone.SUCCESS)
           Spacer(Modifier.width(8.dp))
           Text(
-            "بهای فروش از قیمتِ خریدِ ثبت‌شده روی هر قلم است، نه روشِ مصوب (تصمیمِ D-23). " +
-              (if (s.totals.costEstimatedLines > 0) "${s.totals.costEstimatedLines} قلم بی بهای خرید است." else ""),
+            CostPolicy.explain(m) + " " +
+              (if (s.totals.costEstimatedLines > 0) StrReportPages.noCostLines(s.totals.costEstimatedLines) else ""),
             style = MaterialTheme.typography.bodySmall, color = Shop.colors.muted,
           )
         }
@@ -289,23 +471,93 @@ private fun Summary(view: ReportFreshModel.View, tab: String, d: ShopData, showM
     }
     "debts" -> view.debts?.let { x ->
       val late = x.customers.rows.count { (it.buckets.lastOrNull() ?: 0L) > 0 }
-      Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        card("طلب از مشتریان", af(x.customers.totals.balance), "تا امروز", Modifier.weight(1f))
-        card("مشتریانِ بدهکار", x.customers.rows.count { it.balance > 0 }.toString(), "تا امروز", Modifier.weight(1f))
-        card("قرضِ بیش از ${x.buckets.lastOrNull() ?: 0} روز", late.toString(), "مشتری", Modifier.weight(1f))
-        card("بدهی به تأمین‌کنندگان", af(x.suppliers.totals.balance), "تا امروز", Modifier.weight(1f))
+      ir.vil3ntec.tohid.ui.desk.DeskKpiRow {
+        card(StrHome.receivablesCustomers, af(x.customers.totals.balance), StrReportPages.untilToday, Modifier.weight(1f))
+        card(StrReportPages.owingCustomers, x.customers.rows.count { it.balance > 0 }.toString(), StrReportPages.untilToday, Modifier.weight(1f))
+        card(StrReportPages.creditOver(x.buckets.lastOrNull() ?: 0), late.toString(), StrOnline.customer, Modifier.weight(1f))
+        card(StrReportPages.owedToSuppliers, af(x.suppliers.totals.balance), StrReportPages.untilToday, Modifier.weight(1f))
       }
     }
     "fraud" -> view.fraud?.let { f ->
-      val p = if (f.from == f.to) formatDate(f.from) else if (f.from == "0000-01-01") "همهٔ تاریخ‌ها" else "${formatDate(f.from)} تا ${formatDate(f.to)}"
-      Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        card("لغوِ فاکتور", f.totals.voidCount.toString(), p, Modifier.weight(1f))
-        card("برگشتی", f.totals.returnCount.toString(), p, Modifier.weight(1f))
-        card("حذفِ ردیف", f.totals.lineDeleteCount.toString(), p, Modifier.weight(1f))
-        card("کشو بی فروش", f.totals.noSaleCount.toString(), p, Modifier.weight(1f))
-        card("نیازمندِ تأیید", f.totals.overrideCount.toString(), p, Modifier.weight(1f))
+      val p = if (f.from == f.to) formatDate(f.from) else if (f.from == "0000-01-01") StrReports.allDates else StrSimpleAsk.range(formatDate(f.from), formatDate(f.to))
+      val alerts = remember(f) { ReportBoard.alertsOf(f) }
+      //  AI-08: تنظیمِ خاموشِ «تشخیصِ ناهنجاری» (`AnomalyPref`) ⇒ `null` و همان کادرِ RSK-10
+      val anomalyOn = rememberAnomalyOn()
+      val findings = remember(d, f, alerts, anomalyOn) {
+        AnomalyBook.view(anomalyOn, d, f.from, f.to, alerts, ReportBridge.offsetMinutes(), ir.vil3ntec.tohid.todayIso())
+      }
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ir.vil3ntec.tohid.ui.desk.DeskKpiRow {
+          card(StrReportPages.invoiceVoids, f.totals.voidCount.toString(), p, Modifier.weight(1f))
+          card(StrBranches.returns, f.totals.returnCount.toString(), p, Modifier.weight(1f))
+          card(StrStock.removeRow, f.totals.lineDeleteCount.toString(), p, Modifier.weight(1f))
+          card(StrSale.noSaleOpens, f.totals.noSaleCount.toString(), p, Modifier.weight(1f))
+          card(StrReportPages.needApproval, f.totals.overrideCount.toString(), p, Modifier.weight(1f))
+        }
+        if (findings != null) AnomalyBox(findings) else if (alerts.isNotEmpty()) CashierAlertBox(alerts)
       }
     }
+  }
+}
+
+/** RSK-10 — هشدارِ رفتارِ غیرعادیِ صندوقدار: فقط نشان می‌دهد، چیزی را نمی‌بندد */
+@Composable
+private fun CashierAlertBox(alerts: List<CashierAlerts.Alert>) {
+  fun kind(k: CashierAlerts.Kind) = when (k) {
+    CashierAlerts.Kind.VOID -> StrRisk.voids
+    CashierAlerts.Kind.DISCOUNT -> StrRisk.discounts
+    CashierAlerts.Kind.NO_SALE -> StrRisk.noSales
+  }
+  Column(
+    Modifier.fillMaxWidth().clip(Shape.card).border(1.dp, Shop.colors.danger, Shape.card).padding(12.dp),
+    verticalArrangement = Arrangement.spacedBy(6.dp),
+  ) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      StatusPill(StrRisk.title(alerts.size), PillTone.DANGER)
+      Spacer(Modifier.width(8.dp))
+      Text(StrRisk.rule, style = MaterialTheme.typography.bodySmall, color = Shop.colors.muted)
+    }
+    alerts.forEach { a ->
+      Text(
+        StrRisk.line(a.key, kind(a.kind), a.count, a.invoices, a.peerCount, a.peerInvoices),
+        style = MaterialTheme.typography.bodyMedium,
+      )
+    }
+  }
+}
+
+/** AI-08 — یافته‌های تشخیصِ ناهنجاری (`core/risk/Anomalies`، هشدارهای RSK-10 هم در همین فهرست): فقط «نیازمندِ بررسی» */
+@Composable
+private fun AnomalyBox(findings: List<Anomalies.Finding>) {
+  val shown = 40
+  fun tone(s: Anomalies.Severity) = when (s) {
+    Anomalies.Severity.HIGH -> PillTone.DANGER
+    Anomalies.Severity.MEDIUM -> PillTone.WARNING
+    Anomalies.Severity.LOW -> PillTone.INFO
+  }
+  Column(
+    Modifier.fillMaxWidth().clip(Shape.card).border(1.dp, if (findings.isEmpty()) Shop.colors.border else Shop.colors.warning, Shape.card).padding(12.dp),
+    verticalArrangement = Arrangement.spacedBy(6.dp),
+  ) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      StatusPill(if (findings.isEmpty()) StrReportPages.nothingToReview else StrReportPages.needReview(findings.size), if (findings.isEmpty()) PillTone.SUCCESS else PillTone.WARNING)
+      Spacer(Modifier.width(8.dp))
+      Text(
+        StrReportPages.anomalyNote,
+        style = MaterialTheme.typography.bodySmall, color = Shop.colors.muted,
+      )
+    }
+    findings.take(shown).forEach { x ->
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        StatusPill(Anomalies.severityText(x.severity), tone(x.severity))
+        Spacer(Modifier.width(8.dp))
+        Text(
+          (x.dayJdn?.let { formatDate(CivilDays.isoOf(it)) + " · " } ?: "") + x.reason,
+          style = MaterialTheme.typography.bodyMedium,
+        )
+      }
+    }
+    if (findings.size > shown) Text(StrReportPages.andMore(findings.size - shown), style = MaterialTheme.typography.bodySmall, color = Shop.colors.muted)
   }
 }
 
@@ -316,9 +568,14 @@ private fun colWidth(kind: String): Dp = when (kind) {
   else -> 120.dp
 }
 
-/** جدولِ خط‌دار با سرستونِ مرتب‌کننده (کلیکِ دوم نزولی/صعودی) و ردیفِ جمعِ ثابت */
+/**
+ *  جدولِ خط‌دار با سرستونِ مرتب‌کننده (کلیکِ دوم نزولی/صعودی) و ردیفِ جمعِ ثابت. [onRow] ⇒ هر ردیف دکمه است:
+ *  کلیک، یا Tab تا ردیف و Enter (`KeyMap.REPORTS_DRILL`)، «ریز» ِ همان ردیف را باز می‌کند (RPT-04/RPT-13).
+ */
 @Composable
-private fun FreshTable(t: ReportTables.Table, modifier: Modifier) {
+internal fun FreshTable(t: ReportTables.Table, modifier: Modifier, onRow: ((List<JsonPrimitive>) -> Unit)? = null) {
+  //  کامپیوتر (`claude/e-desk-d3b`): جدولِ آرامِ کامپیوتر — بی خطِ دورِ هر خانه؛ همان مرتب‌سازی، «ریز» و ردیفِ جمع
+  if (ir.vil3ntec.tohid.ui.Platform.DESKTOP) { DeskFreshTable(t, modifier, onRow); return }
   var sort by remember(t.id) { mutableStateOf<Pair<Int, Boolean>?>(null) }
   val rows = remember(t, sort) { sort?.let { (c, desc) -> ReportBoard.sortRows(t.rows, c, desc) } ?: t.rows }
   val line = Shop.colors.border
@@ -327,7 +584,7 @@ private fun FreshTable(t: ReportTables.Table, modifier: Modifier) {
     val c = t.columns[i]
     Box(
       Modifier.width(colWidth(c.kind)).fillMaxHeight().border(0.5.dp, line)
-        .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = "مرتب‌سازی با ${c.label}", onClick = onClick) else Modifier)
+        .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = StrReportPages.sortBy(c.label), onClick = onClick) else Modifier)
         .padding(horizontal = 8.dp, vertical = 6.dp),
       contentAlignment = if (c.kind == "text" || c.kind == "date") Alignment.CenterStart else Alignment.CenterEnd,
     ) { content() }
@@ -344,16 +601,21 @@ private fun FreshTable(t: ReportTables.Table, modifier: Modifier) {
       }
       LazyColumn(Modifier.weight(1f, fill = false)) {
         if (rows.isEmpty()) item {
-          Text("در این بازه چیزی نیست.", Modifier.width(width).padding(24.dp), color = Shop.colors.muted, textAlign = TextAlign.Center)
+          Text(StrReports.tableEmpty, Modifier.width(width).padding(24.dp), color = Shop.colors.muted, textAlign = TextAlign.Center)
         }
         items(rows.size) { r ->
-          Row(Modifier.height(IntrinsicSize.Min).background(if (r % 2 == 1) Shop.colors.surface2.copy(alpha = 0.4f) else Shop.colors.surface)) {
+          val drill = onRow?.let { open ->
+            Modifier
+              .onPreviewKeyEvent { e -> if (e.matches(KeyMap.REPORTS_DRILL)) { open(rows[r]); true } else false }
+              .clickable(role = Role.Button, onClickLabel = StrReportPages.detailOf(ReportFreshModel.display(rows[r].first(), t.columns[0].kind, ::formatDate))) { open(rows[r]) }
+          } ?: Modifier
+          Row(Modifier.height(IntrinsicSize.Min).background(if (r % 2 == 1) Shop.colors.surface2.copy(alpha = 0.4f) else Shop.colors.surface).then(drill)) {
             rows[r].forEachIndexed { i, v ->
               cell(i, null) {
-                Text(
-                  ReportFreshModel.display(v, t.columns[i].kind, ::formatDate), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                  style = MaterialTheme.typography.bodyMedium, color = Shop.colors.text,
-                )
+                val shown = ReportFreshModel.display(v, t.columns[i].kind, ::formatDate)
+                //  «فاکتور #۱۲» ِ ستونِ سند («پایانِ روز»، فاکتورهای روز) زدنی ⇒ همان فاکتور (`InvoiceRef`، `claude/e-rows-63q`)
+                if (t.columns[i].kind == "text") ir.vil3ntec.tohid.ui.v3.InvoiceRefText(ir.vil3ntec.tohid.ui.v3.InvoiceRefs.split(shown), style = MaterialTheme.typography.bodyMedium, color = Shop.colors.text, maxLines = 1)
+                else Text(shown, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = Shop.colors.text)
               }
             }
           }
@@ -375,7 +637,7 @@ private fun FreshTable(t: ReportTables.Table, modifier: Modifier) {
 private fun FreshCards(t: ReportTables.Table, modifier: Modifier) {
   val keys = remember(t.id) { ReportFreshModel.cardKeys(t.id).mapNotNull { k -> t.columns.indexOfFirst { it.key == k }.takeIf { it >= 0 } } }
   if (t.rows.isEmpty()) {
-    Text("در این بازه چیزی نیست.", modifier.padding(24.dp), color = Shop.colors.muted, textAlign = TextAlign.Center)
+    Text(StrReports.tableEmpty, modifier.padding(24.dp), color = Shop.colors.muted, textAlign = TextAlign.Center)
     return
   }
   LazyVerticalGrid(GridCells.Adaptive(220.dp), modifier, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -416,63 +678,115 @@ fun PhoneFreshReports(d: ShopData) {
   val clock = remember { ReportBridge.deviceClock() }
   val ledger = remember(d) { ReportBridge.ledgerOf(d) }
   val debts = remember(ledger, today) { ReportFreshModel.view(ledger, "debts", "all", "", today, clock) }
-  val todayTables = remember(ledger, today, money) { if (money) ReportFreshModel.view(ledger, "today", "today", "", today, clock).tables else emptyList() }
+  val cost = ReportFresh.cost.value
+  val todayTables = remember(ledger, today, money, cost) {
+    if (money) ReportFreshModel.view(ledger, "today", "today", "", today, clock, ReportFreshModel.costingOf(cost)).tables else emptyList()
+  }
+  //  RPT-04: پایانِ امروز فقط برای کسی که پول را می‌بیند
+  val dayEnd = remember(d, today, money) {
+    if (money) DayEndModel.build(d, today, clock, ReportBridge.nowMs(), ReportBridge.offsetMinutes()) else null
+  }
+  //  RPT-08: «ساعت و روز» روی گوشی هم — همان نقشهٔ کامپیوتر، فقط برای کسی که پول را می‌بیند
+  var heatSpan by remember { mutableStateOf(HeatmapModel.PHONE_SPANS.first()) }
+  val heat = remember(d, heatSpan, today, money, ShopDayChoice.weekStart) {
+    if (money) HeatmapModel.build(d, ReportBoard.range(heatSpan, today), ReportBridge.offsetMinutes(), ShopDay.dayStartMinutes(ShopDayChoice.hours), ShopDayChoice.weekStart) else null
+  }
+  //  PRD-15: ارزشِ موجودی به بهای میانگینِ موزون (فقط خواندنی)؛ PRM-16: اثرِ تخفیف‌های این ماه با همان روشِ بها —
+  //  هر دو فقط برای کسی که پول را می‌بیند (همان کامپیوتر: «بهای میانگین» و «اثرِ تخفیف»)
+  val stockCost = remember(ledger, money) { if (money) ReportCore.stockCost(ledger) else null }
+  val promo = remember(d, ledger, today, money, cost) {
+    if (money && ir.vil3ntec.tohid.data.PromoEffectBook.has(d)) PromoFresh.view(d, ledger, "month", today, clock, cost) else null
+  }
   //  کلیکِ کارتِ خانه روی گوشی همین صفحه را باز می‌کند؛ مقصد این‌جا یکی است
   LaunchedEffect(ReportFresh.preset.value) { ReportFresh.preset.value = null }
 
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     item {
       Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("امروز و سنِ بدهی", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Shop.colors.text)
+        Text(StrReportPages.todayAging, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Shop.colors.text)
         ReportFreshSwitch()
       }
       Spacer(Modifier.height(8.dp))
       OutlinedButton(
         onClick = {
-          val name = "گزارش-امروز-و-بدهی-$today"
-          ir.vil3ntec.tohid.print.ReportPrint.print(context, ReportCsv.Sheet(name, ReportFreshModel.exportRows(todayTables + debts.tables)), name)
+          val name = "گزارش-امروز-و-بدهی-$today" // داده: نامِ پروندهٔ خروجی
+          ir.vil3ntec.tohid.print.ReportPrint.print(context, ReportCsv.Sheet(name, ReportFreshModel.exportRows(todayTables + debts.tables + dayEnd?.tables.orEmpty())), name)
         },
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-      ) { Text("چاپ / PDF") }
+      ) { Text(StrMoney.printPdf) }
     }
     item { HomeKpis(d, {}, money, columns = 2) }
+    dayEnd?.let { b -> item { DayEndPhone(b) } }
+    heat?.let { h -> item { HeatmapPhone(h, heatSpan) { heatSpan = it } } }
+    stockCost?.let { c -> item { StockCostPhone(c) } }
+    promo?.let { v -> item { PromoPhone(v) } }
     phoneDebts(this, debts)
+  }
+}
+
+/** PRD-15 روی گوشی: ارزشِ موجودی به بهای میانگین و قاعده؛ ریزِ هر کالا در صفحهٔ همان کالا */
+@Composable
+private fun StockCostPhone(c: ReportCore.StockCost) {
+  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    MetricRows(listOf(Metric(StrStockPages.stockValueAvg, "${money(c.totals.valueMinor / 100.0)} ؋", if (c.totals.approximate) StrReportPages.colApprox else StrReportPages.untilToday)))
+    Text(StockCostFresh.note(c), style = MaterialTheme.typography.bodySmall, color = Shop.colors.muted)
+  }
+}
+
+/** PRM-16 روی گوشی: هر تخفیفِ این ماه یک کارت (جدولِ عریض فقط کامپیوتر) */
+@Composable
+private fun PromoPhone(v: PromoFresh.View) {
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(StrReportPages.promoTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Shop.colors.text)
+    v.report?.rows?.forEach { x ->
+      Column(
+        Modifier.fillMaxWidth().clip(Shape.card).background(Shop.colors.surfaceSolid).border(1.dp, Shop.colors.border, Shape.card).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text(x.name.ifEmpty { x.id }, Modifier.weight(1f), fontWeight = FontWeight.Bold, color = Shop.colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          Text("${money(x.revenueMinor / 100.0)} ؋", fontWeight = FontWeight.Bold, color = Shop.colors.text)
+        }
+        Text(
+          "${StrReportPages.colPromoDiscount}: ${money(x.discountMinor / 100.0)} ؋ · " +
+            "${CostPolicy.label(StrReportPages.colProfit, v.method)}: ${x.profitMinor?.let { "${money(it / 100.0)} ؋" } ?: "—"}",
+          style = MaterialTheme.typography.bodySmall, color = Shop.colors.muted,
+        )
+        if (x.profitApproximate) StatusPill(StrReportPages.profitApprox, PillTone.WARNING)
+      }
+    }
+    Text(PromoFresh.note(v), style = MaterialTheme.typography.bodySmall, color = Shop.colors.muted)
   }
 }
 
 private fun phoneDebts(scope: LazyListScope, v: ReportFreshModel.View) {
   val x = v.debts ?: return
-  val labels = x.buckets.let { b -> var lo = 0L; b.map { hi -> "$lo–$hi روز".also { lo = hi + 1 } } + "$lo+ روز" }
+  val labels = x.buckets.let { b -> var lo = 0L; b.map { hi -> StrReportPages.dayRange(lo, hi).also { lo = hi + 1 } } + StrReportPages.daysPlus(lo) }
   scope.item {
-    Text("سنِ بدهیِ مشتری‌ها", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Shop.colors.text)
+    Text(StrReportPages.customerAging, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Shop.colors.text)
     Spacer(Modifier.height(8.dp))
-    labels.indices.chunked(2).forEach { line ->
-      Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        line.forEach { i -> StatCard(labels[i], "${money(x.customers.totals.buckets[i] / 100.0)} ؋", "مانده", Modifier.weight(1f)) }
-        if (line.size == 1) Spacer(Modifier.weight(1f))
-      }
-      Spacer(Modifier.height(10.dp))
-    }
+    MetricRows(labels.indices.map { i -> Metric(labels[i], "${money(x.customers.totals.buckets[i] / 100.0)} ؋", StrSimpleAsk.vDebtRemaining) }, top = Int.MAX_VALUE)
+    Spacer(Modifier.height(10.dp))
   }
-  if (x.customers.rows.isEmpty()) scope.item { Text("هیچ مشتری‌ای قرض ندارد.", color = Shop.colors.muted) }
+  if (x.customers.rows.isEmpty()) scope.item { Text(StrReportPages.noCustomerOwes, color = Shop.colors.muted) }
   scope.items(x.customers.rows, key = { it.id }) { r ->
     val lastBucket = r.buckets.lastOrNull() ?: 0L
     Column(
       Modifier.fillMaxWidth().clip(Shape.card).background(Shop.colors.surfaceSolid).border(1.dp, Shop.colors.border, Shape.card).padding(14.dp),
     ) {
       Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(r.name.ifBlank { "نامعلوم" }, Modifier.weight(1f), fontWeight = FontWeight.Bold, color = Shop.colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(r.name.ifBlank { StrOnline.presShortUnknown }, Modifier.weight(1f), fontWeight = FontWeight.Bold, color = Shop.colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text("${money(r.balance / 100.0)} ؋", fontWeight = FontWeight.Bold, color = Shop.colors.text)
       }
       Spacer(Modifier.height(6.dp))
       Row(verticalAlignment = Alignment.CenterVertically) {
         when {
-          r.balance <= 0 -> StatusPill("پیش‌پرداخت", PillTone.SUCCESS)
-          lastBucket > 0 -> StatusPill("بیش از ${x.buckets.lastOrNull() ?: 0} روز", PillTone.DANGER)
-          else -> StatusPill("در مهلت", PillTone.NEUTRAL)
+          r.balance <= 0 -> StatusPill(StrMoney.prepaid, PillTone.SUCCESS)
+          lastBucket > 0 -> StatusPill(StrReports.laterThan(x.buckets.lastOrNull() ?: 0), PillTone.DANGER)
+          else -> StatusPill(StrReportPages.onTime, PillTone.NEUTRAL)
         }
         Spacer(Modifier.width(8.dp))
-        if ((r.oldestDays ?: -1) >= 0) Text("قدیمی‌ترین: ${r.oldestDays} روز", style = MaterialTheme.typography.bodySmall, color = Shop.colors.muted)
+        if ((r.oldestDays ?: -1) >= 0) Text(StrReportPages.oldestDays(r.oldestDays), style = MaterialTheme.typography.bodySmall, color = Shop.colors.muted)
       }
     }
   }

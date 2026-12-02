@@ -1,6 +1,11 @@
 'use strict';
 /**
- * کد یک‌بارمصرف ورود با شماره.
+ * کد یک‌بارمصرف — فقط به ایمیل.
+ *
+ * ⛔ «فقط ایمیل» (تصمیمِ صاحب‌کار ۱۴۰۵/۰۸/۲۳): `request` مقصدِ غیرِ ایمیل را پیش از هر ردیف و هر ارسال رد
+ * می‌کند (۴۰۰ ِ `email_only`). کدِ پیامکی، سقف‌های SEC-06 ِ «SMS pumping» و دفترِ پیامکِ کدها با آن رفتند ⇐ به‌جایش
+ * همان راهِ ایمیل با همان سقف‌ها. `senders.sms` فقط برای پیامکِ کدِ VIP ِ پمپ می‌ماند (`vip-codes.sms` ⇐ `admin-pump`؛
+ * کدِ پمپ دست نمی‌خورد) و `senders.*` برای «آزمایشِ ارسال» ِ تنظیمِ همان سرویس در پنل.
  *
  * کد هرگز به شکل متن ساده ذخیره نمی‌شود — فقط HMAC آن با راز سرور.
  * هر کد: مهلت دارد، تعداد تلاش محدود دارد، بعد از یک بار استفاده باطل
@@ -169,7 +174,7 @@ const senders = {
    *  ──────────────────────────────────────────────────────────────────
    */
   async log(to, code) {
-    if (config.env === 'production') {
+    if (config.env === 'production' || !config.devCodes) {
       console.warn(
         `[otp] کدی برای ${redact(to)} صادر شد ولی راهِ ارسالی تنظیم نیست، ` +
         'پس به دستِ کسی نمی‌رسد. EMAIL_API_URL یا SMS_API_URL را تنظیم کنید. ' +
@@ -298,7 +303,7 @@ const senders = {
      */
     const custom = String(cfg.otpSubject || '').replace(/[:：\-–—]?\s*\{code\}\s*/g, ' ').replace(/\s+/g, ' ').trim();
     const subject = (purpose === 'reset' ? 'کد بازیابیِ رمز' : '')
-      || custom || templates.titleOf(app) || 'کد ورود فروشگاه من';
+      || custom || templates.titleOf(app) || 'کد ورود Daily Shop';
     const text = cfg.otpTemplate
       ? cfg.otpTemplate.replace(/\{code\}/g, code)
       : `کد ورود شما در ادامه است.\n\n${code}\n\nاین کد تا ده دقیقه‌ی دیگر کار می‌کند. اگر شما درخواستش نکرده‌اید، همین ایمیل را نادیده بگیرید.`;
@@ -329,143 +334,20 @@ function isEmail(destination) {
 }
 
 /**
- * راه ارسال از روی خود مقصد انتخاب می‌شود: ایمیل با سرویس ایمیل، شماره
- * با پیامک یا واتساپ. هر کدام متغیر خودش را دارد.
+ * راهِ ارسالِ کد: فقط ایمیل («فقط ایمیل»، ۱۴۰۵/۰۸/۲۳). راهِ ایمیل از پنل می‌آید، نه فقط از .env؛ تا وقتی چیزی
+ * تنظیم نشده `log` است و کد فقط در لاگِ سرور می‌نشیند. مقصدِ غیرِ ایمیل ⇒ `log` (هرگز پیامک).
  */
-async function sender(destination, smsCfg = null) {
-  if (isEmail(destination)) {
-    //  راهِ ایمیل هم مثل پیامک از پنل می‌آید، نه فقط از .env. تا وقتی
-    //  چیزی تنظیم نشده باشد `log` است و کد فقط در لاگِ سرور می‌نشیند.
-    const mailer = require('./mailer');
-    const cfg = await mailer.current();
-    return cfg.provider === 'log' ? senders.log : senders.email;
-  }
-  //  راه ارسالِ شماره هم از پنل مدیریت عوض می‌شود، نه فقط از .env
-  const { provider } = smsCfg || await settings.current();
-  return senders[provider] || senders.log;
-}
-
-/*
- *  ── SEC-06: سقفِ هزینه و ضدِ «SMS pumping» ─────────────────────────────
- *  فقط وقتی پیامکِ واقعی می‌رود (شماره، و راهِ ارسال `log` نیست). عددها از
- *  `config.otp.smsGuard` (متغیرهای OTP_SMS_*) می‌آیند.
- *
- *  ⛔ شمارهٔ «آشنا» (شماره‌ای که پیش‌تر کدی را درست زده، `otp_codes.consumed_at`،
- *  یا مشتریِ ویترین است، `store_customers`) از سقفِ IP و بلوک معاف است. پس پشتِ
- *  NAT ِ اپراتور، کافی‌نت یا وای‌فای ِ دکان، کاربرِ آشنا هرگز پشتِ سقفِ IP
- *  نمی‌ماند (همان قاعدهٔ «بی قفلِ اینترنتِ مشترک» ِ routes/auth.js)، و بستنِ
- *  عمدیِ یک بلوک یا همهٔ شماره‌های خارجی فقط شماره‌های تازه را چند دقیقه نگه می‌دارد.
- *  ⚠️ ولی آشنا شدن ارزان است (یک کدِ درست)، پس آشنا **مرزِ خودش** را دارد:
- *  سقفِ خارجیِ جدا (knownForeignPhones، کلِ سرور) و فقط knownExtra پیامک بیش از
- *  dailyMax در روز.
- *  ⚠️ `users.phone` آشنا شمرده نمی‌شود: تا AUTH-08 شماره بی کد روی حساب می‌نشیند.
- *
- *  سه سنجهٔ ساعتی از `otp_codes` (`log` شمرده نمی‌شود):
- *    - یک IP، فقط ناآشنا: ipPhones شمارهٔ جدا ⇒ ۴۲۹ sms_ip_limit
- *    - یک بلوکِ هزارتایی (شماره بی سه رقمِ آخر)، فقط ناآشنا: blockPhones ⇒ sms_prefix_limit
- *      (این دو تلاشِ ناموفق، `via = 'failed'`، را هم می‌شمارند)
- *    - شماره‌های بیرون از پیش‌شمارهٔ کشور، کلِ سرور: ناآشنا foreignPhones، آشنا
- *      knownForeignPhones ⇒ sms_foreign_limit. تلاشِ ناموفق این‌جا شمرده **نمی‌شود**
- *      تا قطعیِ سرویسِ پیامک خودش سقفِ خارجی را پر نکند.
- *  سقفِ روزانهٔ سراسری از دفترِ یگانهٔ `sms_usage` (فقط پیامکِ واقعیِ رفته،
- *  همهٔ هدف‌ها): ناآشنا dailyMax، آشنا dailyMax + knownExtra ⇒ sms_daily_ceiling.
- *  پر شدنش روزی یک بار در سابقه (`sms.daily_ceiling`) و پنل می‌نشیند.
- *  ⛔ مسیرهای پمپ (`senders.sms` ِ مستقیم در vip-codes) این‌جا نمی‌آیند.
- */
-const HOUR_MS = 60 * 60 * 1000;
-const BLOCK_DIGITS = 3;
-const HOME_CC = process.env.DEFAULT_COUNTRY_CODE || '+93';   // همان پیش‌فرضِ validate.phone
-const smsLimits = () => config.otp.smsGuard;
-const ceilingAlerted = new Set();
-
-/** شمارهٔ آشنا: پیش‌تر کدی را درست زده، یا مشتریِ ویترین است. */
-async function isKnown(destination) {
-  const r = await one(
-    `SELECT (EXISTS (SELECT 1 FROM otp_codes WHERE destination = $1 AND consumed_at IS NOT NULL)
-          OR EXISTS (SELECT 1 FROM store_customers WHERE phone = $1)) AS known`,
-    [destination]
-  );
-  return Boolean(r && r.known);
-}
-
-async function distinctPhones(where, params, { failed = true } = {}) {
-  const r = await one(
-    `SELECT COUNT(DISTINCT destination)::int AS n FROM otp_codes
-      WHERE created_at > $1 AND destination NOT LIKE '%@%' AND via <> 'log' ${failed ? '' : "AND via <> 'failed'"}
-        AND destination <> $2 AND ${where}`,
-    params
-  );
-  return r.n;
-}
-
-/**
- * سقفِ روزانهٔ سراسری — یا null اگر جا هست، وگرنه خطای ۴۲۹.
- * ⛔ خطای خواندنِ دفتر ⇒ **باز** (فقط لاگ): این سقف پشتوانهٔ هزینه است و سه
- * سنجهٔ ساعتی و سقفِ روزانهٔ هر شماره همچنان کار می‌کنند؛ بستنِ همهٔ ورودهای
- * پیامکی به‌خاطرِ یک خطای خواندن بدتر است. اگر خودِ دیتابیس رفته باشد، ساختنِ
- * ردیفِ کد هم همان‌جا می‌شکند.
- */
-async function dailyCeiling(known, at) {
-  const lim = smsLimits();
-  let sent;
-  try {
-    sent = (await require('./sms-usage').totals({ since: at - 24 * HOUR_MS })).sent;
-  } catch (err) {
-    console.error('[otp] دفترِ پیامک خوانده نشد؛ سقفِ روزانه این بار سنجیده نشد:', err.message);
-    return null;
-  }
-  const cap = lim.dailyMax + (known ? lim.knownExtra : 0);
-  if (sent < cap) return null;
-  const tag = `${new Date(at).toISOString().slice(0, 10)}|${known ? 'known' : 'new'}`;
-  if (!ceilingAlerted.has(tag)) {
-    ceilingAlerted.add(tag);
-    console.error(`[otp] ⛔ سقفِ روزانهٔ پیامک (${cap}) پر شد`);
-    await require('./audit').log({
-      actorType: 'system', action: 'sms.daily_ceiling', detail: { cap, sent, scope: known ? 'known' : 'new' },
-    }).catch(() => {});
-    //  خبرِ پنل هرگز نباید ۴۲۹ را ۵۰۰ کند
-    try { require('./panel-live').notifyPanel('codes'); } catch (err) { console.error('[otp] پنل', err.message); }
-  }
-  return tooMany('سقفِ روزانهٔ پیامکِ سرور پر شده است؛ فعلاً با ایمیل وارد شوید یا بعداً امتحان کنید', 'sms_daily_ceiling');
-}
-
-async function smsGuard(destination, { ip = '', at = now() } = {}) {
-  const lim = smsLimits();
-  const known = await isKnown(destination);
-  const since = at - HOUR_MS;
-  const fresh = !known && !(await one(
-    `SELECT 1 AS x FROM otp_codes WHERE destination = $1 AND created_at > $2 LIMIT 1`, [destination, since]
-  ));
-  if (fresh) {
-    const block = destination.slice(0, -BLOCK_DIGITS);
-    if (ip && await distinctPhones('ip = $3', [since, destination, ip]) >= lim.ipPhones) {
-      throw tooMany('از این شبکه در این ساعت برای شماره‌های تازهٔ زیادی کد خواسته شده است؛ کمی بعد دوباره امتحان کنید', 'sms_ip_limit');
-    }
-    if (await distinctPhones('destination LIKE $3', [since, destination, `${block}%`]) >= lim.blockPhones) {
-      throw tooMany('فرستادنِ کد به این دسته از شماره‌ها فعلاً بسته است؛ کمی بعد دوباره امتحان کنید', 'sms_prefix_limit');
-    }
-  }
-  //  خارجی: ناآشنا (تازه) سقفِ کوچک، آشنا سقفِ جدا و بزرگ‌تر؛ تلاشِ ناموفق شمرده نمی‌شود
-  const foreignCap = known ? lim.knownForeignPhones : (fresh ? lim.foreignPhones : null);
-  if (foreignCap !== null && !destination.startsWith(HOME_CC)
-      && await distinctPhones('destination NOT LIKE $3', [since, destination, `${HOME_CC}%`], { failed: false }) >= foreignCap) {
-    throw tooMany('فرستادنِ کد به شماره‌های خارجی فعلاً بسته است؛ کمی بعد دوباره امتحان کنید', 'sms_foreign_limit');
-  }
-  const full = await dailyCeiling(known, at);
-  if (full) throw full;
-}
-
-/** SEC-06: هر تلاشِ پیامک (نه ایمیل) در دفترِ یگانهٔ sms_usage — شکستش ورود را نمی‌شکند. */
-function recordSms(destination, { shopId = '', app = '', purpose = '', via = '', ok = true } = {}) {
-  if (isEmail(destination)) return Promise.resolve();
-  return require('./sms-usage').record({ shopId, app, purpose, via, ok })
-    .catch((err) => console.error('[otp] دفترِ پیامک ثبت نشد:', err.message));
+async function sender(destination) {
+  if (!isEmail(destination)) return senders.log;
+  const cfg = await require('./mailer').current();
+  return cfg.provider === 'log' ? senders.log : senders.email;
 }
 
 /** سقفِ روزانهٔ هر نشانی (ردیف‌های ناموفق شمرده نمی‌شوند). */
 async function overDailyMax(destination, at) {
   const { n } = await one(
-    `SELECT COUNT(*)::int AS n FROM otp_codes WHERE destination=$1 AND created_at > $2 AND via <> 'failed'`,
+    `SELECT COUNT(*)::int AS n FROM otp_codes
+      WHERE destination = $1 AND created_at > $2 AND via <> 'failed'`,
     [destination, at - 24 * 3600 * 1000]
   );
   return n >= config.otp.dailyMax;
@@ -473,14 +355,16 @@ async function overDailyMax(destination, at) {
 
 /**
  * ساخت و فرستادن کد.
- * @param {string} destination شماره یا ایمیل\n * @returns {{sent:boolean, expiresAt:number, resendAfter:number, devCode?:string}}
+ * @param {string} destination ایمیل (هر چیزِ دیگر ⇒ ۴۰۰ ِ `email_only`)\n * @returns {{sent:boolean, expiresAt:number, resendAfter:number, devCode?:string}}
  */
-async function request(destination, { purpose = 'login', ip = '', app = '', shopId = '' } = {}) {
+async function request(destination, { purpose = 'login', ip = '', app = '' } = {}) {
+  //  ⛔ «فقط ایمیل»: شماره هرگز مقصدِ کد نیست — پیش از هر پرس‌وجو، ردیف یا ارسال
+  if (!isEmail(destination)) throw badRequest('کد فقط به ایمیل فرستاده می‌شود', 'email_only');
   const t = now();
 
   // فاصله‌ی ارسال دوباره
   const last = await one(
-    `SELECT created_at FROM otp_codes WHERE destination=$1 AND purpose=$2 AND via <> 'failed'
+    `SELECT created_at FROM otp_codes WHERE destination = $1 AND purpose=$2 AND via <> 'failed'
       ORDER BY created_at DESC LIMIT 1`,
     [destination, purpose]
   );
@@ -489,18 +373,12 @@ async function request(destination, { purpose = 'login', ip = '', app = '', shop
     throw tooMany(`${wait} ثانیه دیگر می‌توانید کد تازه بخواهید`, 'otp_resend_wait');
   }
 
-  // سقف روزانه برای یک شماره
+  // سقف روزانه برای یک نشانی
   if (await overDailyMax(destination, t)) {
     throw tooMany('امروز درخواست کد برای این نشانی زیاد بوده است', 'otp_daily_limit');
   }
 
-  //  یک بار خوانده می‌شوند و همین‌ها تا پایان به کار می‌روند
-  const smsCfg = await settings.current();
-  const send = await sender(destination, smsCfg);
-  //  SEC-06: فقط پیامکِ واقعی (نه ایمیل، نه log)
-  if (!isEmail(destination) && send !== senders.log) {
-    await smsGuard(destination, { ip, at: t });
-  }
+  const send = await sender(destination);
 
   const code = randomCode(config.otp.digits);
   const expiresAt = t + config.otp.ttlMs;
@@ -513,11 +391,8 @@ async function request(destination, { purpose = 'login', ip = '', app = '', shop
      sectionOf(app) || '', config.otp.maxAttempts, expiresAt, t, ip]
   );
 
-  //  متن پیام: اگر سرویس شما قالب تأییدشده می‌خواهد، همان را در
-  //  SMS_TEMPLATE بگذارید با {code} داخلش.
-  const message = smsCfg.template
-    ? smsCfg.template.replace(/\{code\}/g, code)
-    : `کد ورود شما: ${code}`;
+  //  متنِ ساده؛ قالبِ ایمیل از `mail-templates` (همان `senders.email`)
+  const message = `کد ورود شما: ${code}`;
 
   /*
    *  ── چرا این try اینجاست ──────────────────────────────────────────
@@ -541,27 +416,15 @@ async function request(destination, { purpose = 'login', ip = '', app = '', shop
        *  جیمیل یا یک قطعیِ کوتاهِ اینترنت یعنی «کد فرستاده نشد» — همان «بعضی
        *  وقت نه». ۵xx («این گیرنده هرگز») دوباره امتحان نمی‌شود.
        */
-      if (!isEmail(destination) || (first && first.smtpCode >= 500)) throw first;
+      if (first && first.smtpCode >= 500) throw first;
       await new Promise((r) => setTimeout(r, Number(process.env.OTP_RETRY_DELAY_MS) || 1500));
       await send(...args);
     }
   } catch (err) {
-    if (isEmail(destination)) {
-      await query('DELETE FROM otp_codes WHERE id=$1', [codeRow]);
-    } else {
-      //  SEC-06: تلاشِ ناموفقِ پیامک هم در سنجه‌های IP/بلوک/خارجی بماند — ولی
-      //  بی کد، منقضی، و بیرون از «فاصلهٔ ارسالِ دوباره»، سقفِ هر شماره و verify
-      await query(
-        `UPDATE otp_codes SET via='failed', expires_at=$2, code_hash='', code_sealed=NULL WHERE id=$1`,
-        [codeRow, now()]
-      );
-      await recordSms(destination, { shopId, app: sectionOf(app) || '', purpose, via: smsCfg.provider, ok: false });
-    }
+    await query('DELETE FROM otp_codes WHERE id=$1', [codeRow]);
     console.error('[otp] فرستادن کد نشد:', err.message);
     throw upstream(
-      isEmail(destination)
-        ? 'کد به ایمیل شما فرستاده نشد. کمی بعد دوباره تلاش کنید؛ اگر باز هم نشد، سرویس ایمیل سرور تنظیم نیست.'
-        : 'کد فرستاده نشد. کمی بعد دوباره تلاش کنید؛ اگر باز هم نشد، سرویس پیامک سرور تنظیم نیست.',
+      'کد به ایمیل شما فرستاده نشد. کمی بعد دوباره تلاش کنید؛ اگر باز هم نشد، سرویس ایمیل سرور تنظیم نیست.',
       'delivery_failed'
     );
   }
@@ -575,12 +438,9 @@ async function request(destination, { purpose = 'login', ip = '', app = '', shop
    *  ⚠️ و نشستنش اجباری نیست: اگر این `UPDATE` هم نشود، کد از قبل رفته
    *  و ثبت‌نامِ کاربر نباید به‌خاطرِ یک ستونِ گزارشی بشکند.
    */
-  const via = isEmail(destination)
-    ? (await require('./mailer').current()).provider
-    : smsCfg.provider;
+  const via = (await require('./mailer').current()).provider;
   await query('UPDATE otp_codes SET via=$2, sent_at=$3 WHERE id=$1', [codeRow, String(via || ''), now()])
     .catch(() => {});
-  await recordSms(destination, { shopId, app: sectionOf(app) || '', purpose, via: String(via || '') });
 
   //  `resendSeconds` هم می‌رود چون ساعتِ گوشی ممکن است با سرور جور نباشد.
   //  با ثانیه، برنامه لازم نیست ساعتش را با سرور تنظیم کند.
@@ -590,10 +450,10 @@ async function request(destination, { purpose = 'login', ip = '', app = '', shop
     resendAfter: t + config.otp.resendMs,
     resendSeconds: Math.ceil(config.otp.resendMs / 1000),
   };
-  // فقط بیرون از حالت production و فقط وقتی راه ارسالی تنظیم نشده
   //  فقط بیرون از production و فقط وقتی هیچ راه ارسالی تنظیم نشده — وگرنه
   //  کد در پاسخ HTTP برمی‌گشت و کسی که شماره‌ی دیگری را می‌زد کدش را می‌دید.
-  if (config.env !== 'production' && via === 'log') out.devCode = code;
+  //  SEC-AUTH-06: فقط با `NODE_ENV`ِ صریحِ development/test — نبودنش production حساب می‌شود
+  if (config.env !== 'production' && config.devCodes && via === 'log') out.devCode = code;
   return out;
 }
 
@@ -659,158 +519,10 @@ async function verify(destination, code, { purpose = 'login' } = {}) {
   return true;
 }
 
-/* ========================================================================= */
-/*  میزِ مدیر — «کدهای شش‌رقمی»                                              */
-/* ========================================================================= */
-
-/**
- * چند ده کدِ آخرِ همین دفتر، با حالشان.
- *
- * ⛔ **خودِ کد در فهرست نمی‌آید** — همان قاعدهٔ `login_requests`. نمایش یک
- * کارِ جدا و ثبت‌شده است (`reveal`)، وگرنه هر تازه شدنِ صفحه یک ردیفِ
- * «کد دیده شد» برای هر مشتری می‌ساخت و آن دفتر بی‌معنا می‌شد.
- */
-async function listRequests({ destination = '', app = '', purpose = '', limit = 50 } = {}) {
-  const args = [];
-  const where = [];
-  if (destination) { args.push(String(destination).trim().toLowerCase()); where.push(`lower(destination) = $${args.length}`); }
-  //  نصبِ کهنه `app` ندارد، پس ردیفِ بی‌برنامه با فیلترِ برنامه هم می‌آید —
-  //  وگرنه کدهای پیش از این مهاجرت برای همیشه ناپدید می‌شدند
-  if (app) { args.push(String(app)); where.push(`(app = $${args.length} OR app = '')`); }
-  if (purpose) { args.push(String(purpose)); where.push(`purpose = $${args.length}`); }
-  args.push(Math.min(200, Number(limit) || 50));
-
-  const rows = await many(
-    `SELECT id, purpose, destination, app, attempts, max_attempts, expires_at, consumed_at,
-            created_at, ip, via, sent_at, (code_sealed IS NOT NULL) AS has_code
-       FROM otp_codes
-       ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-      ORDER BY created_at DESC
-      LIMIT $${args.length}`,
-    args
-  );
-  return rows.map(shapeRow);
-}
-
-/** یک ردیفِ دفتر به شکلی که میزِ مدیر می‌خواند — **بی خودِ کد**. */
-function shapeRow(r) {
-  const t = now();
-  const hasCode = 'has_code' in r ? Boolean(r.has_code) : r.code_sealed != null;
-  return {
-    id: r.id,
-    purpose: r.purpose,
-    app: r.app || '',
-    destination: r.destination,
-    masked_destination: mask(r.destination),
-    attempts: Number(r.attempts || 0),
-    max_attempts: Number(r.max_attempts || 0),
-    created_at: Number(r.created_at),
-    expires_at: Number(r.expires_at),
-    consumed_at: r.consumed_at ? Number(r.consumed_at) : null,
-    sent_at: r.sent_at ? Number(r.sent_at) : null,
-    via: r.via || '',
-    //  ⛔ `log` یعنی هیچ ایمیلی بیرون نرفته و کد فقط در لاگ چاپ شده
-    log_only: (r.via || '') === 'log',
-    active: !r.consumed_at && Number(r.expires_at) > t && Number(r.attempts || 0) < Number(r.max_attempts || 0),
-    can_reveal: hasCode && !r.consumed_at && Number(r.expires_at) > t,
-  };
-}
-
-/**
- * فرستادنِ **دوبارهٔ همان کد** — نه کدِ تازه.
- *
- * ⛔ **همان کد، و این عمدی است.** اگر کدِ تازه می‌ساختیم، کدی که همین
- * حالا دستِ مشتری است باطل می‌شد — یعنی مدیر برای کمک کردن، کارِ او را
- * خراب می‌کرد. مهرومومِ روی همان ردیف برای همین دو کار نگه داشته می‌شود.
- *
- * ⛔ **و با رباتِ `log` اصلاً تلاش نمی‌کند.** فرستادنِ دوباره به رباتِ
- * تنظیم‌نشده یعنی یک ردیفِ «فرستادم» و صفر ایمیل — همان «کلکِ دروغ»ی که
- * یک بار کاربر را ساعت‌ها دنبالِ ایمیلی فرستاد که هیچ‌وقت نرفته بود.
- *
- * ⛔ **مهلتِ «ارسالِ دوباره» را هم دست نمی‌زند**: آن مهلت برای جلوگیری از
- * کوبیدنِ دکمه توسطِ **کاربر** است، نه برای خودِ مدیر. و چون کدِ تازه‌ای
- * ساخته نمی‌شود، سقفِ روزانه هم تکان نمی‌خورد.
- *
- * @returns {{ok:true, via:string} | {ok:false, error:string, message:string}}
- */
-async function resend(id) {
-  const row = await one('SELECT * FROM otp_codes WHERE id=$1', [String(id || '').slice(0, 80)]);
-  if (!row) return null;
-
-  const t = now();
-  if (row.consumed_at || Number(row.expires_at) <= t) {
-    return { ok: false, error: 'code_unavailable', message: 'این کد دیگر زنده نیست — کدِ تازه بفرستید' };
-  }
-  const code = unseal(row.code_sealed);
-  if (!code) {
-    return { ok: false, error: 'code_unavailable', message: 'خودِ کد دیگر نگه داشته نشده — کدِ تازه بفرستید' };
-  }
-
-  const smsCfg = await settings.current();
-  const send = await sender(row.destination, smsCfg);
-  if (send === senders.log) {
-    return {
-      ok: false,
-      error: 'delivery_not_configured',
-      message: 'رباتِ ارسال تنظیم نیست، پس این کد به دستِ کسی نمی‌رسد. SMTP را تنظیم کنید.',
-    };
-  }
-
-  //  SEC-06: فرستادنِ دوباره هم پیامک است — سقفِ روزانهٔ همین شماره و سقفِ سراسری
-  if (!isEmail(row.destination)) {
-    if (await overDailyMax(row.destination, t)) {
-      return { ok: false, error: 'otp_daily_limit', message: 'امروز درخواست کد برای این نشانی زیاد بوده است' };
-    }
-    const full = await dailyCeiling(await isKnown(row.destination), t);
-    if (full) return { ok: false, error: full.code, message: full.message };
-  }
-
-  const message = smsCfg.template
-    ? smsCfg.template.replace(/\{code\}/g, code)
-    : `کد ورود شما: ${code}`;
-  try {
-    await send(row.destination, code, message, { app: row.app || '', purpose: row.purpose || 'login' });
-  } catch (err) {
-    await recordSms(row.destination, { app: row.app || '', purpose: row.purpose || 'login', via: smsCfg.provider, ok: false });
-    return { ok: false, error: 'delivery_failed', message: String(err?.message || err).slice(0, 200) };
-  }
-
-  const via = isEmail(row.destination)
-    ? (await require('./mailer').current()).provider
-    : smsCfg.provider;
-  //  ⚠️ `sent_at` جلو می‌رود تا میزِ مدیر بداند آخرین تلاش کِی بود
-  await query('UPDATE otp_codes SET via=$2, sent_at=$3 WHERE id=$1', [row.id, String(via || ''), now()])
-    .catch(() => {});
-  await recordSms(row.destination, { app: row.app || '', purpose: row.purpose || 'login', via: String(via || '') });
-  return { ok: true, via: String(via || '') };
-}
-
-/** یک ردیف با شناسه — بی خودِ کد. */
-async function requestById(id) {
-  const r = await one('SELECT * FROM otp_codes WHERE id=$1', [String(id || '').slice(0, 80)]);
-  return r ? shapeRow(r) : null;
-}
-
-/**
- * کد را به مدیر نشان بده — برای وقتی ایمیلِ مشتری واقعاً خراب است و باید
- * تلفنی گفته شود.
- *
- * ⛔ فقط کدِ **زنده**، و ثبتِ رخداد کارِ خودِ مسیر است (همان‌جا که
- * `requireSuperAdmin` هم هست) — این تابع هیچ HTTPی نمی‌داند.
- */
-async function reveal(id) {
-  const row = await one('SELECT * FROM otp_codes WHERE id=$1', [String(id || '').slice(0, 80)]);
-  if (!row) return null;
-  const t = now();
-  const expired = Boolean(row.consumed_at) || Number(row.expires_at) <= t;
-  const code = expired ? '' : unseal(row.code_sealed);
-  return {
-    expired,
-    code,
-    expires_in: expired ? 0 : Math.max(0, Math.round((Number(row.expires_at) - t) / 1000)),
-    request: shapeRow(row),
-  };
-}
+//  میزِ مدیر — «کدهای شش‌رقمی» (فهرست، ارسالِ دوبارهٔ همان کد، نمایش) — `lib/otp-desk.js`
+const { listRequests, requestById, reveal, resend } = require('./otp-desk')({
+  mask, unseal, senders, sender, isEmail, overDailyMax,
+});
 
 module.exports = {
   request, verify, hashCode, senders, isEmail,

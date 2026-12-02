@@ -18,9 +18,9 @@
  *   پیگیری ─ با توکنِ حدس‌نزدنی: `<شناسهٔ سفارش>.<HMAC>` — چیزی ذخیره
  *           نمی‌شود و تکرارِ همان درخواست همان توکن را برمی‌گرداند.
  *
- *   مشتری ─ ۲۳: دیدن و سبد آزاد؛ **ثبتِ سفارش فقط با شمارهٔ تأییدشده**
- *           (کدِ یک‌بارمصرفِ همان `lib/otp.js`). بی سرویسِ پیامک در تولید
- *           ⇒ ۵۰۳ ِ صریح، نه «فرستاده شد» ِ دروغ (BLOCKED-EXTERNAL).
+ *   مشتری ─ ۲۳: دیدن و سبد آزاد؛ **ثبتِ سفارش فقط با ایمیلِ تأییدشده**
+ *           (کدِ یک‌بارمصرفِ همان `lib/otp.js`؛ «فقط ایمیل»، ۱۴۰۵/۰۸/۲۳). شمارهٔ فرم
+ *           فقط تماسِ پیک است (بی کد). بی سرویسِ ایمیل در تولید ⇒ ۵۰۳ ِ صریح.
  *   وضعیت ─ ۳۱.۱: «باز/بسته» از ساعتِ کاری و اعلامِ مالک، «اتصال» از آخرین
  *           تماسِ واقعیِ دستگاه‌های دکان (`sync_devices.last_seen_at`)، و
  *           «پذیرشِ سفارش» جدا — هیچ زمانِ ساختگی نشان داده نمی‌شود.
@@ -34,12 +34,15 @@
  */
 const crypto = require('crypto');
 const db = require('../db');
-const { one, many, now, tx } = db;
+const { one, many, now } = db, rr = require('./read-replica');   //  نسخهٔ خواندنی (پیش‌فرض خاموش): فقط کاتالوگ و دسته‌های عمومی
 const config = require('../config');
 const orders = require('./orders');
 const S = require('./order-states');
 const sfd = require('./storefront-delivery');
+const sfs = require('./storefront-seen');
+const subst = require('./order-substitution');
 const shelf = require('./storefront-shelf');
+const views = require('./public-views');
 const { stripControl } = require('./validate');
 const { badRequest, notFound, conflict, ApiError } = require('../middleware/errors');
 
@@ -70,6 +73,8 @@ const LIVE_PRODUCT = "r.deleted_at IS NULL AND COALESCE(r.data->>'active', 'true
 
 const str = (v) => (typeof v === 'string' ? v.trim() : '');
 const text = (v, max) => stripControl(str(v)).slice(0, max);
+/** S117 — یادداشتِ آزادِ مشتری (سفارش و قلم) بی شمارهٔ کاملِ کارت ذخیره می‌شود. */
+const maskCards = (t) => require('./ops-errors').maskCards(t);
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 
 function int(v, field, { min = 0, max = Number.MAX_SAFE_INTEGER } = {}) {
@@ -96,6 +101,8 @@ function normalize(s) {
 /** همان نرمال‌سازی، در SQL، روی نامِ کالا. */
 const SQL_NAME = "translate(lower(r.data->>'name'), 'يىكۀةأإآ' || chr(1600) || chr(8204), 'ییکههااا  ')";
 
+const { SEARCH_FLAG, SEARCH_KEY, searchWhere, plan: searchPlan, finish: searchFinish } = require('./storefront-search');   //  SRCH-01 و WEB-05/06 (شرح همان‌جا)
+const spid = require('./storefront-public-id')({ open, str, SLUG_RE });   //  S3: شناسهٔ عمومی و نشانیِ پیشین (شرح همان‌جا)
 function slugOf(v) {
   const s = str(v).toLowerCase();
   if (!SLUG_RE.test(s) || s.includes('--')) {
@@ -115,7 +122,7 @@ async function stateOf(shopId) {
   ]);
   const flag = ordersFlag && storefrontFlag;
   const entitled = ent.features.includes(FEATURE_KEY) && ent.features.includes(orders.FEATURE_KEY);
-  return { flag, ordersFlag, storefrontFlag, entitled, enabled: flag && entitled, ent };
+  return { flag, ordersFlag, storefrontFlag, entitled, enabled: flag && entitled, ...(await require('./storefront-intake').stateOf(shopId, ent, flag && entitled, FEATURE_KEY)), ent };   //  SUB-10 همین `enabled`؛ #467: accepting و…
 }
 
 /** ویترینِ عمومی — یا ۴۰۴؛ «نیست»، «خاموش» و «پرچم نیست» یک جواب‌اند. */
@@ -132,7 +139,7 @@ async function open(slug) {
     [s]
   );
   if (!row || row.enabled !== true || row.shop_status !== 'active' || row.trust_suspended === true) throw gone();
-  if (!(await stateOf(row.shop_id)).enabled) throw gone();
+  if (!require('./storefront-intake').onRow(row, await stateOf(row.shop_id)).enabled) throw gone();   //  SUB-10: بسته ⇒ ۴۰۴؛ #467: accepting روی ردیف
   return row;
 }
 
@@ -147,77 +154,8 @@ const asJson = (x, def) => {
   try { return JSON.parse(x); } catch { return def; }
 };
 
-/** روز، دقیقه و تاریخِ محلیِ دکان — ساعتِ گوشیِ مشتری مرجع نیست. */
-function localParts(at, timezone) {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
-    timeZone: timezone, hourCycle: 'h23', weekday: 'short', year: 'numeric', month: '2-digit',
-    day: '2-digit', hour: '2-digit', minute: '2-digit',
-  }).formatToParts(new Date(at)).map((p) => [p.type, p.value]));
-  const dow = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(parts.weekday);
-  const hour = Number(parts.hour) % 24;
-  return {
-    dow, minutes: hour * 60 + Number(parts.minute),
-    date: `${parts.year}-${parts.month}-${parts.day}`,
-    time: `${String(hour).padStart(2, '0')}:${parts.minute}`,
-  };
-}
-
-function scheduleOf(sf, at) {
-  const hours = asJson(sf.weekly_hours, {});
-  const closed = asJson(sf.closed_dates, []);
-  const local = localParts(at, sf.timezone || 'Asia/Kabul');
-  const today = Array.isArray(hours[String(local.dow)]) ? hours[String(local.dow)] : [];
-  const set = Object.keys(hours).length > 0;
-  const holiday = closed.includes(local.date);
-  let open = null;   // null = ساعتِ کاری تنظیم نشده
-  if (holiday) open = false;
-  else if (set) open = today.some(([o, c]) => local.minutes >= o && local.minutes < c);
-  return { set, open, holiday, today, local };
-}
-
-/**
- * سه چیزِ جدا (۳۱.۱؛ ۳۱.۲ بندِ ۷):
- *   badge            — open_online | open_unconfirmed | declared_until | closed | offline
- *   lastConfirmedAt  — آخرین تماسِ واقعیِ یکی از دستگاه‌های دکان با سرور، یا null
- *   orderAcceptance  — accepting | delayed | later. سرور سفارش را در هر سه
- *                      پایدار ثبت می‌کند (۳۱.۲ بندِ ۶)؛ این فقط به مشتری راست
- *                      می‌گوید کی بررسی می‌شود (WEB-03/25).
- */
-function presenceOf(sf, at, lastSeenAt) {
-  let mode = sf.presence_mode || 'auto';
-  const until = sf.declared_until === null || sf.declared_until === undefined ? null : Number(sf.declared_until);
-  if (mode === 'online_until' && !(until > at)) mode = 'auto';   // پایانِ اعلام ⇒ خودکار منقضی (۳۱.۲ بندِ ۵)
-  const sched = scheduleOf(sf, at);
-  const seen = Number(lastSeenAt) > 0 ? Number(lastSeenAt) : null;
-  const age = seen === null ? Infinity : at - seen;
-  const { staleMs, offlineMs } = config.storefront;
-  const declaredOpen = mode === 'online' || mode === 'online_until';
-
-  let badge;
-  if (mode === 'closed' || (!declaredOpen && sched.open === false)) badge = 'closed';
-  else if (mode === 'offline' || age > offlineMs) badge = 'offline';
-  else if (mode === 'online_until') badge = 'declared_until';
-  else badge = age <= staleMs ? 'open_online' : 'open_unconfirmed';
-
-  const connection = age <= staleMs ? 'confirmed' : (age > offlineMs ? 'lost' : 'unconfirmed');
-  let orderAcceptance = 'delayed';
-  if (badge === 'closed' || mode === 'offline') orderAcceptance = 'later';
-  else if (connection === 'confirmed') orderAcceptance = 'accepting';
-  return {
-    badge,
-    mode,
-    declaredUntil: mode === 'online_until' ? until : null,
-    connection,
-    lastConfirmedAt: seen,
-    orderAcceptance,
-    timezone: sf.timezone || 'Asia/Kabul',
-    localTime: sched.local.time,
-    hoursSet: sched.set,
-    holiday: sched.holiday,
-    today: sched.today,
-    notice: sf.notice || '',
-  };
-}
+//  ساعتِ کار و وضعیت (`localParts`، `scheduleOf`، `presenceOf`): `lib/storefront-hours.js`
+const { localParts, presenceOf } = require('./storefront-hours');
 
 /** آخرین تماسِ واقعیِ دستگاه‌های دکان با سرور (همگام‌سازی) — یا ۰. */
 async function lastSeenOf(shopId) {
@@ -233,7 +171,7 @@ async function statusOf(sf, at = now()) {
 }
 
 function profile(sf, categories = [], status = null) {
-  return {
+  return views.pub('shop', {
     slug: sf.slug,
     title: sf.title,
     tagline: sf.tagline,
@@ -247,7 +185,9 @@ function profile(sf, categories = [], status = null) {
     //  پرداختِ آنلاین منتظرِ D-08 است (🔌) — تا آن روز هیچ دکمه‌ای نیست
     payment: { methods: ['cod'], online: { available: false, decision: 'D-08' } },
     categories,
-  };
+    //  مهاجرتِ ۲۱۵: نشانی و پیوندِ نقشهٔ دکان برای «دریافت از دکان» (ممیزیِ ۱۴۰۵/۰۸/۱۷، `storefront-sort.placeOf`) — نبود ⇒ کلید نیست
+    ...browse.placeOf(sf),
+  });
 }
 
 /** قیمتِ واحد به یک‌صدمِ افغانی — قیمتِ آنلاین، وگرنه قیمتِ فروشِ دفتر؛ نبود ⇒ null. */
@@ -260,9 +200,16 @@ function priceOf(row) {
   return Number.isSafeInteger(minor) && minor <= MAX_PRICE_MINOR ? minor : null;
 }
 
+/** MKT-06: `consumptionDays` ِ کالا — همان `Product.CYCLE_MAX` ِ برنامه */
+const CYCLE_MAX = 365;
+function cycleOf(d) {
+  const n = d && d.consumptionDays;
+  return Number.isSafeInteger(n) && n >= 1 && n <= CYCLE_MAX ? { consumptionDays: n } : {};
+}
+
 function productView(row) {
   const d = typeof row.data === 'string' ? JSON.parse(row.data) : row.data || {};
-  return {
+  return views.pub('product', {
     id: row.id,
     name: text(d.name, 200),
     unit: text(d.unit, 30),
@@ -270,92 +217,100 @@ function productView(row) {
     priceMinor: priceOf(row),
     maxQtyMilli: row.max_qty_milli === null || row.max_qty_milli === undefined ? null : Number(row.max_qty_milli),
     photo: row.has_photo === true,
+    //  IMG-12: نسخهٔ عکسِ همگام‌شده برای `?v=` ِ نشانیِ عکس (بانک در `withBank` جایش را می‌گیرد)؛ بی عکس ⇒ بی کلید.
+    //  WEB-15: `photo_hash` = «اصل» یا «اصل:کارت» (مهاجرتِ ۳۵۰) — همان `version` ِ `product-photos.forStore`
+    ...(row.has_photo === true && row.photo_hash && { photoVersion: shelf.photoTag(`l:${row.photo_hash}`) }),
+    //  MKT-06: چرخهٔ مصرف (روزِ صحیحِ ۱ تا ۳۶۵) — نبود یا نادرست ⇒ بی کلید (پاسخِ پیشین بی‌کم‌وکاست)
+    ...cycleOf(d),
     //  ۳۲.۱/۳۲.۳: سرور هنوز دفترِ موجودی ندارد ⇒ «در حال بررسی»، هرگز «موجود»
     stock: { status: 'unverified', checkedAt: null },
-  };
+  });
 }
 
 const PRODUCT_COLS = `r.row_id AS id, r.data, sp.online_price_minor, sp.max_qty_milli,
   EXISTS (SELECT 1 FROM product_photos ph WHERE ph.app = 'shop' AND ph.account_id = sp.shop_id
-            AND ph.product_id = r.row_id AND ph.data IS NOT NULL) AS has_photo`;
+            AND ph.product_id = r.row_id AND (ph.data IS NOT NULL OR ph.store_key <> '')) AS has_photo,
+  (SELECT ph.hash || COALESCE(':' || th.hash, '') FROM product_photos ph
+     LEFT JOIN product_photo_thumbs th ON th.app = ph.app AND th.account_id = ph.account_id
+                                      AND th.product_id = ph.product_id AND th.of_hash = ph.hash
+    WHERE ph.app = 'shop' AND ph.account_id = sp.shop_id
+            AND ph.product_id = r.row_id AND (ph.data IS NOT NULL OR ph.store_key <> '')) AS photo_hash`;
 //  جریمهٔ «پنهان کردنِ کالا» (v3 §۳۸.۶، `trust_sanctions`) کالا را از کاتالوگ، عکس
 //  و ثبتِ سفارش کنار می‌گذارد؛ `published` ِ خودِ دکان دست نمی‌خورد. بی جریمه ⇒ همان قبلی.
-const PRODUCT_FROM = `storefront_products sp
-  JOIN sync_rows r ON ${SHOP_ROWS} AND r.account_id = sp.shop_id AND r.row_id = sp.product_id
-   AND NOT EXISTS (SELECT 1 FROM trust_sanctions ts WHERE ts.shop_id = sp.shop_id AND ts.product_id = sp.product_id
+const NOT_HIDDEN = `NOT EXISTS (SELECT 1 FROM trust_sanctions ts WHERE ts.shop_id = sp.shop_id AND ts.product_id = sp.product_id
                      AND ts.kind = 'hide_listing' AND ts.lifted_at IS NULL)`;
+const PRODUCT_FROM = `storefront_products sp
+  JOIN sync_rows r ON ${SHOP_ROWS} AND r.account_id = sp.shop_id AND r.row_id = sp.product_id AND ${NOT_HIDDEN}`;
+const sfc = require('./storefront-catalog')({ SHOP_ROWS, PRODUCT_FROM, NOT_HIDDEN, PRODUCT_ID_RE, MAX_PRICE_MINOR, MAX_QTY_MILLI, obj, int, bool, text, isActive, priceOf });   //  S1 و M2 (شرح همان‌جا)
 
-async function categories(shopId) {
-  const rows = await many(
-    `SELECT DISTINCT r.data->>'category' AS c FROM ${PRODUCT_FROM}
-      WHERE sp.shop_id = $1 AND sp.published AND ${LIVE_PRODUCT} AND COALESCE(r.data->>'category', '') <> ''
+async function categories(shopId, { hide = false } = {}) {
+  const params = [shopId];
+  const hidden = hide ? await require('./storefront-filters').hideWhere(shopId, params) : '';   //  WEB-09: دستهٔ همه‌ناموجود نه
+  const rows = await rr.many(
+    `SELECT DISTINCT r.data->>'category' AS c FROM ${await sfc.productFrom(shopId)}
+      WHERE sp.shop_id = $1 AND sp.published AND ${LIVE_PRODUCT} AND COALESCE(r.data->>'category', '') <> ''${hidden}
       ORDER BY 1 LIMIT 60`,
-    [shopId]
+    params
   );
   return rows.map((r) => text(r.c, 80)).filter(Boolean);
 }
 
-function encodeCursor(name, id) {
-  return Buffer.from(JSON.stringify([name, id])).toString('base64url');
-}
-function decodeCursor(raw) {
-  try {
-    const [name, id] = JSON.parse(Buffer.from(String(raw), 'base64url').toString('utf8'));
-    if (typeof name !== 'string' || typeof id !== 'string' || !PRODUCT_ID_RE.test(id)) throw new Error('x');
-    return { name, id };
-  } catch {
-    throw badRequest('نشانگرِ صفحه معتبر نیست', 'bad_cursor');
-  }
-}
+//  نشانگرِ صفحه، «مرتب‌سازی»، شمار و «قیمتِ پیشینِ خط‌خورده» (WEB-02/07، ممیزیِ ۱۴۰۵/۰۸/۱۷) — `storefront-sort.js`
+const browse = require('./storefront-sort')({ PRODUCT_ID_RE, MAX_PRICE_MINOR });
 
-/** کاتالوگِ عمومی: فقط منتشرشده، زنده و قیمت‌دار؛ به ترتیبِ نام، صفحه‌بندیِ کلیدی. */
-async function catalog(shopId, { q, category, cursor, limit } = {}) {
+/** کاتالوگِ عمومی: فقط منتشرشده، زنده و قیمت‌دار؛ به ترتیبِ نام، صفحه‌بندیِ کلیدی؛ با `shop.storefront.search` (WEB-05/06) پرش به دسته، غلطِ تایپی و «پیدا نشد» ِ مفید. */
+async function catalog(shopId, { q, category, cursor, limit, sort, contactPhone = '', filters = null } = {}) {
   const lim = Math.min(MAX_PAGE, Math.max(1, Number.parseInt(limit, 10) || PAGE));
   const params = [shopId];
   let where = `sp.shop_id = $1 AND sp.published AND ${LIVE_PRODUCT}`;
-  const needle = normalize(text(q, 60));
-  if (needle) {
-    params.push(`%${needle.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
-    where += ` AND ${SQL_NAME} LIKE $${params.length}`;
+  const raw = text(q, 60);
+  const p = await searchPlan(shopId, raw, text(category, 80), { categories, normalize, SQL_NAME });   //  خاموش ⇒ همان قبلی
+  if (raw && !p.jump && await orders.flagOf(shopId, SEARCH_FLAG)) where += searchWhere(raw, params, await require('./search-synonyms').forShop(shopId));
+  else if (p.needle) {
+    params.push(`%${p.needle.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+    where += ` AND ${p.name} LIKE $${params.length}`;
   }
-  const cat = text(category, 80);
-  if (cat) {
-    params.push(cat);
-    where += ` AND r.data->>'category' = $${params.length}`;
-  }
-  if (cursor) {
-    const c = decodeCursor(cursor);
-    params.push(c.name, c.id);
-    where += ` AND (COALESCE(r.data->>'name', ''), r.row_id) > ($${params.length - 1}, $${params.length})`;
-  }
-  params.push(lim + 1);
-  const rows = await many(
-    `SELECT ${PRODUCT_COLS} FROM ${PRODUCT_FROM} WHERE ${where}
-      ORDER BY COALESCE(r.data->>'name', ''), r.row_id LIMIT $${params.length}`,
+  const cat = p.jump || text(category, 80);
+  if (cat) where += ` AND r.data->>'category' = $${params.push(cat)}`;
+  //  WEB-07 (`storefront-filters.js`، پرچمِ `shop.storefront.filters`): خاموش ⇒ `filters` تهی و همان پرس‌وجو
+  if (filters) where += await filters.where(shopId, params);
+  const from = await sfc.productFrom(shopId);
+  const count = ((w, a) => () => one(`SELECT count(*) AS n FROM ${from} WHERE ${w}`, a))(where, [...params]);
+  const pg = browse.pageOf(sort, cursor, params, lim);
+  const limAt = params.push(lim + 1);
+  const tail = pg.offset ? ` OFFSET $${params.push(pg.offset)}` : '';
+  const rows = await rr.many(
+    `SELECT ${PRODUCT_COLS} FROM ${from} WHERE ${where}${pg.where}
+      ORDER BY ${pg.order}COALESCE(r.data->>'name', ''), r.row_id LIMIT $${limAt}${tail}`,
     params
   );
   const more = rows.length > lim;
   const page = more ? rows.slice(0, lim) : rows;
-  const last = page[page.length - 1];
-  return {
-    //  کالای بی‌قیمت فروختنی نیست — نشان داده نمی‌شود
-    items: await decorate(shopId, page.map(productView).filter((p) => p.priceMinor !== null && p.name)),
-    nextCursor: more ? encodeCursor(String((last.data && last.data.name) || ''), last.id) : null,
-  };
+  //  کالای بی‌قیمت فروختنی نیست — نشان داده نمی‌شود
+  const items = (filters ? filters.keep : (x) => x)(browse.withWas(page, await decorate(shopId, page.map(productView).filter((x) => x.priceMinor !== null && x.name))));
+  const total = await browse.totalOf({ cursor, q: raw, more, items, filters, count });
+  return searchFinish({ items, nextCursor: more ? pg.next(page[page.length - 1]) : null, ...(total !== undefined && { total }) },
+    p, { cursor, shopId, raw, cat, lim, contactPhone, decorate });
 }
 
-/** عکسِ بانک (اگر هست) و وضعیتِ موجودیِ کاتالوگ (اگر روشن است) روی نماها. */
+/** عکسِ بانک (پرچمِ دکان) پیش از عکسِ همگام‌شده — همان ترتیبِ `photo()` ⇒ «عکس دارد» و نسخهٔ عکس (IMG-12) از بانک. */
+async function withBank(shopId, items) {
+  const bank = await shelf.bankIds(shopId, items.map((p) => p.id));
+  for (const p of items) if (bank.has(p.id)) Object.assign(p, { photo: true, photoVersion: bank.get(p.id) });
+  return items;
+}
+
+/** عکسِ بانک (اگر هست)، جزئیاتِ M4 (برند، بارکد، واحد، variant، `bankProductId`؛ فقط با `market.product_details`) و موجودیِ کاتالوگ (اگر روشن است) روی نماها. */
 async function decorate(shopId, items) {
   if (!items.length) return items;
-  const bank = await shelf.bankIds(shopId, items.map((p) => p.id));
-  for (const p of items) if (bank.has(p.id)) p.photo = true;
-  return shelf.applyStock(shopId, items);
+  await withBank(shopId, items);
+  return shelf.applyStock(shopId, await require('./product-details').attach(shopId, items));
 }
 
 /** کالاهای منتشرشده، زنده و قیمت‌دار با همین شناسه‌ها — به همان ترتیب. */
 async function liveByIds(shopId, ids, run) {
   if (!ids.length) return [];
-  const sql = `SELECT ${PRODUCT_COLS}, sp.description, sp.specs FROM ${PRODUCT_FROM}
+  const sql = `SELECT ${PRODUCT_COLS}, sp.description, sp.specs FROM ${await sfc.productFrom(shopId)}
     WHERE sp.shop_id = $1 AND sp.product_id = ANY($2::text[]) AND sp.published AND ${LIVE_PRODUCT}`;
   const rows = run ? (await run(sql, [shopId, ids])).rows : await many(sql, [shopId, ids]);
   const byId = new Map(rows.map((r) => [r.id, r]));
@@ -375,7 +330,7 @@ const K_ANON = 3;
 /**
  * WEB-02 — «پرفروش‌ها»: بیشترین سفارشِ واقعیِ ویترینِ همین دکان در ۳۰ روزِ
  * گذشته (بی آزمایشی و بی ردشده/لغوشده)؛ «تازه‌ها»: تازه‌ترین انتشارها در
- * ۳۰ روز. هیچ‌کدام عددِ ساختگی ندارد؛ نبودِ داده ⇒ فهرستِ خالی.
+ * ۳۰ روز؛ «پیشنهادها» (`deals`) در `storefront-deals.js`. بی عددِ ساختگی؛ نبودِ داده ⇒ خالی.
  */
 async function highlights(shopId, at = now()) {
   const since = at - RECENT_MS;
@@ -401,10 +356,10 @@ async function highlights(shopId, at = now()) {
     const items = (await liveByIds(shopId, ids)).map(productView).filter((p) => p.priceMinor !== null && p.name);
     return (await decorate(shopId, items)).filter(shelf.suggestable).slice(0, SHELF);
   };
-  const [bestsellers, newArrivals] = await Promise.all([
-    shelfOf(best.map((r) => r.product_id)), shelfOf(fresh.map((r) => r.product_id)),
+  const [bestsellers, newArrivals, deals] = await Promise.all([
+    shelfOf(best.map((r) => r.product_id)), shelfOf(fresh.map((r) => r.product_id)), require('./storefront-deals').deals(many, { PRODUCT_FROM, LIVE_PRODUCT }, shopId, shelfOf),
   ]);
-  return { bestsellers, newArrivals, windowDays: 30 };
+  return { bestsellers: views.pubList('product', bestsellers), newArrivals: views.pubList('product', newArrivals), deals: views.pubList('product', deals), windowDays: 30 };
 }
 
 function specsOf(v) {
@@ -429,7 +384,7 @@ async function productDetail(shopId, productId) {
 
   const [sameCat, together] = await Promise.all([
     p.category ? many(
-      `SELECT sp.product_id FROM ${PRODUCT_FROM}
+      `SELECT sp.product_id FROM ${await sfc.productFrom(shopId)}
         WHERE sp.shop_id = $1 AND sp.published AND ${LIVE_PRODUCT} AND r.data->>'category' = $2 AND sp.product_id <> $3
         ORDER BY COALESCE(r.data->>'name', ''), r.row_id LIMIT 24`,
       [shopId, p.category, p.id]
@@ -454,7 +409,7 @@ async function productDetail(shopId, productId) {
   const [similar, complementary] = await Promise.all([
     shelfOf(sameCat.map((r) => r.product_id)), shelfOf(together.map((r) => r.product_id)),
   ]);
-  return { product, similar, complementary };
+  return { product: views.pub('product', product), similar: views.pubList('product', similar), complementary: views.pubList('product', complementary) };
 }
 
 /**
@@ -465,35 +420,40 @@ async function catalogByIds(shopId, raw) {
   const ids = [...new Set(String(raw || '').split(',').map((s) => s.trim()).filter((s) => PRODUCT_ID_RE.test(s)))].slice(0, MAX_PAGE);
   if (!ids.length) return { items: [], nextCursor: null };
   const rows = await many(
-    `SELECT ${PRODUCT_COLS} FROM ${PRODUCT_FROM}
+    `SELECT ${PRODUCT_COLS} FROM ${await sfc.productFrom(shopId)}
       WHERE sp.shop_id = $1 AND sp.product_id = ANY($2::text[]) AND sp.published AND ${LIVE_PRODUCT}`,
     [shopId, ids]
   );
-  return { items: rows.map(productView).filter((p) => p.priceMinor !== null && p.name), nextCursor: null };
+  //  عکسِ بانک همان کاتالوگ ⇒ عکس و نسخهٔ عکسِ سبد پس از تازه شدن نمی‌پرند (IMG-12)
+  return { items: await withBank(shopId, rows.map(productView).filter((p) => p.priceMinor !== null && p.name)), nextCursor: null };
 }
 
 /**
- * عکسِ کالای منتشرشده — یا null. `size` = `display` (صفحهٔ کالا) یا `thumb`
- * (کارت): اول نسخهٔ همان اندازه از بانکِ تصاویر (پرچمِ دکان)، وگرنه عکسِ
- * همگام‌شدهٔ امروز.
+ * عکسِ کالای منتشرشده — یا null. `size` = `display` (صفحهٔ کالا)، `thumb`
+ * (کارت) یا `zoom` (بزرگ‌نمایی، IMG-11؛ فقط بانک): اول نسخهٔ همان اندازه از بانکِ تصاویر (پرچمِ دکان)، وگرنه عکسِ
+ * همگام‌شدهٔ امروز — برای کارت نسخهٔ کارتِ همان عکس (۳۲۰px ِ ساختهٔ برنامه، مهاجرتِ ۳۵۰) و
+ * اگر نیست همان عکسِ کامل (هرگز عکسِ شکسته یا کارتِ عکسِ پیشین).
  */
 async function photo(shopId, productId, size = 'display') {
   if (!PRODUCT_ID_RE.test(String(productId || ''))) return null;
   const live = await one(
-    `SELECT 1 FROM ${PRODUCT_FROM} WHERE sp.shop_id = $1 AND sp.product_id = $2 AND sp.published AND ${LIVE_PRODUCT}`,
+    `SELECT 1 FROM ${await sfc.productFrom(shopId)} WHERE sp.shop_id = $1 AND sp.product_id = $2 AND sp.published AND ${LIVE_PRODUCT}`,
     [shopId, productId]
   );
   if (!live) return null;
+  //  IMG-11: نسخهٔ بزرگ فقط از بانک (عکسِ همگام‌شدهٔ برنامه خودش تا ۶۰۰KB است و بزرگ‌تر از display ندارد)
+  if (size === 'zoom') return shelf.bankZoom(shopId, productId);
   const banked = await shelf.bankImage(shopId, productId, size === 'thumb' ? 'thumb' : 'display');
   if (banked) return banked;
-  return require('./product-photos').get({ app: 'shop', accountId: shopId }, productId);
+  const legacy = await require('./product-photos').forStore({ app: 'shop', accountId: shopId }, productId, size);
+  return legacy && { data: legacy.data, hash: legacy.hash, mime: legacy.mime, tag: shelf.photoTag(`l:${legacy.version}`) };
 }
 
 // ════════════════════════════════════════════════════════════════════
 //  ثبتِ سفارش
 // ════════════════════════════════════════════════════════════════════
 
-function parseCheckout(body, sf) {
+function parseCheckout(body, sf, { substitution: subOn = false } = {}) {
   const b = obj(body);
   const fulfillment = str(b.fulfillment);
   if (!['delivery', 'pickup'].includes(fulfillment)) throw badRequest('ارسال یا دریافت از دکان؟', 'bad_fulfillment');
@@ -517,7 +477,7 @@ function parseCheckout(body, sf) {
     return {
       productId,
       qtyMilli: int(x.qtyMilli, `مقدارِ قلمِ ${i + 1}`, { min: 1, max: MAX_QTY_MILLI }),
-      note: text(x.note, 200),
+      note: maskCards(text(x.note, 200)), ...sfs.expectedOf(x, i), ...subst.storeLine(x, productId, subOn, i),   // CHK-17 فیِ دیده‌شده، CHK-15 جایگزینی
     };
   });
 
@@ -532,7 +492,8 @@ function parseCheckout(body, sf) {
   const slotStartsAt = b.slotStartsAt === undefined || b.slotStartsAt === null || b.slotStartsAt === ''
     ? null : int(b.slotStartsAt, 'بازهٔ زمانی', { min: 1, max: 4102444800000 });
   return {
-    fulfillment, paymentMethod, ...contact, note: text(b.note, 500), lines, expectedTotalMinor, zoneId, slotStartsAt,
+    fulfillment, paymentMethod, ...contact, note: maskCards(text(b.note, 500)), lines, expectedTotalMinor, zoneId, slotStartsAt,
+    substitution: subst.orderOf(b, subOn), secondOrder: b.secondOrder === true,   //  S41: پاسخِ «سفارشِ دوم» به پرسشِ تکراری
   };
 }
 
@@ -544,7 +505,7 @@ function quoteOf(lines, fees) {
       unitPriceMinor: l.unitPriceMinor, lineTotalMinor: l.lineTotalMinor,
     })),
     subtotalMinor: fees.subtotalMinor,
-    deliveryFeeMinor: fees.deliveryFeeMinor,
+    deliveryFeeMinor: fees.deliveryFeeMinor, ...sfd.feeParts(fees),
     totalMinor: fees.totalMinor,
     ...(fees.minOrderMinor !== undefined ? { minOrderMinor: fees.minOrderMinor } : {}),
   };
@@ -559,16 +520,16 @@ function withData(err, data) {
  * قیمت‌گذاریِ سرور درونِ تراکنشِ `orders.create` — قیمت و «هنوز در ویترین»
  * همان لحظه از دفتر خوانده می‌شود.
  */
-function pricer(shopId, sf, input, { zonesOn = false } = {}) {
+function pricer(shopId, sf, input, { zonesOn = false, from = PRODUCT_FROM } = {}) {
   return async (run, at) => {
     const ids = input.lines.map((l) => l.productId);
     const rows = (await run(
-      `SELECT ${PRODUCT_COLS} FROM ${PRODUCT_FROM}
+      `SELECT ${PRODUCT_COLS} FROM ${from}
         WHERE sp.shop_id = $1 AND sp.product_id = ANY($2::text[]) AND sp.published AND ${LIVE_PRODUCT}`,
-      [shopId, ids]
+      [shopId, subst.withSubstitutes(ids, input.lines)]
     )).rows;
     const byId = new Map(rows.map((r) => [r.id, productView(r)]));
-    const unavailable = ids.filter((id) => !byId.has(id) || byId.get(id).priceMinor === null || !byId.get(id).name);
+    const unavailable = await require('./order-picking').unorderable(run, shopId, ids, (id) => !byId.has(id) || byId.get(id).priceMinor === null || !byId.get(id).name);
     if (unavailable.length) {
       throw withData(conflict('برخی کالاها دیگر در ویترین نیستند', 'product_unavailable'), { unavailable });
     }
@@ -581,7 +542,7 @@ function pricer(shopId, sf, input, { zonesOn = false } = {}) {
       return {
         lineNo: i + 1, productId: p.id, name: p.name, unit: p.unit, qtyMilli: l.qtyMilli,
         unitPriceMinor: p.priceMinor, lineTotalMinor: S.lineTotalMinor(l.qtyMilli, p.priceMinor),
-        note: l.note, substitution: '',
+        note: l.note, ...subst.storeResolved(l, byId, input.substitution),
       };
     });
     const subtotalMinor = lines.reduce((s, l) => s + l.lineTotalMinor, 0);
@@ -590,21 +551,19 @@ function pricer(shopId, sf, input, { zonesOn = false } = {}) {
     const { deliveryFeeMinor } = d;
     const totalMinor = subtotalMinor + deliveryFeeMinor;
     if (!Number.isSafeInteger(totalMinor)) throw badRequest('جمعِ سفارش بیش از حد بزرگ است', 'bad_lines');
-    const fees = { subtotalMinor, deliveryFeeMinor, totalMinor, minOrderMinor: d.minOrderMinor };
-    if (subtotalMinor < d.minOrderMinor) {
+    const fees = { subtotalMinor, deliveryFeeMinor, totalMinor, minOrderMinor: d.minOrderMinor, ...sfd.feeParts(d) };
+    if (sfd.belowMin(subtotalMinor, d)) {
       throw withData(badRequest('سبد از حداقلِ سفارش کمتر است', 'below_min_order'),
         { minOrderMinor: d.minOrderMinor, quote: quoteOf(lines, fees) });
     }
-    //  CHK-17: جمعِ امروز با آن‌چه مشتری دید فرق دارد ⇒ ثبت نمی‌شود، تغییر نشان داده می‌شود
-    if (input.expectedTotalMinor !== null && input.expectedTotalMinor !== totalMinor) {
-      throw withData(conflict('قیمت‌ها عوض شده است؛ سبد را دوباره ببینید', 'price_changed'), { quote: quoteOf(lines, fees) });
-    }
+    //  CHK-17/S32: جمع یا فیِ هر قلم با آن‌چه مشتری دید فرق دارد ⇒ ثبت نمی‌شود؛ برگهٔ تازه و «X از … به …»
+    sfs.assertSeen(input, lines, totalMinor, () => quoteOf(lines, fees));
     return {
       source: 'storefront', fulfillment: input.fulfillment, paymentMethod: input.paymentMethod,
       customerName: input.customerName, customerPhone: input.customerPhone,
       address: d.address, delivery: d.delivery, note: input.note, isTest: false,
       lines, subtotalMinor, discountMinor: 0, deliveryFeeMinor, totalMinor,
-      scheduledFor: d.scheduledFor, itemsCount: lines.length,
+      scheduledFor: d.scheduledFor, itemsCount: lines.length, substitution: input.substitution,
     };
   };
 }
@@ -621,44 +580,35 @@ function macOf(shopId, orderId) {
   return crypto.createHmac('sha256', tokenKey()).update(`${shopId}\n${orderId}`).digest('base64url').slice(0, 32);
 }
 
-function tokenOf(shopId, orderId) {
-  return `${orderId}.${macOf(shopId, orderId)}`;
-}
+//  TEN-03: لینکِ پیگیریِ زمان‌دار و باطل‌شدنی — `lib/storefront-links.js` (شرح همان‌جا)
+const { LINK_FLAG, tokenOf, linkPolicyOn, listTokenOf, currentTokenOf, parseToken, orderIdOf, orderIdOfLink, revokeLink } = require('./storefront-links')({ tokenKey, macOf, orders, one, now, config, ApiError, notFound });
 
-/** شناسهٔ سفارش از توکن — یا null (زمان‌ثابت). */
-function orderIdOf(shopId, token) {
-  const m = /^([0-9A-Z]{26})\.([A-Za-z0-9_-]{32})$/.exec(String(token || ''));
-  if (!m) return null;
-  const a = Buffer.from(m[2]);
-  const b = Buffer.from(macOf(shopId, m[1]));
-  return a.length === b.length && crypto.timingSafeEqual(a, b) ? m[1] : null;
-}
-
-/** نمای مشتری — نه شناسهٔ کارمند، نه یادداشتِ داخلی، نه شماره و نشانی. */
-function publicOrder(o, token) {
-  return {
+/**
+ * نمای مشتری — نه شناسهٔ کارمند، نه یادداشتِ داخلی، نه شماره و نشانی.
+ * `delivery` (S5) فقط وقتی پرچمِ نمای پیک روشن است می‌آید (`delivery.customerView`).
+ */
+function publicOrder(o, token, delivery) {
+  return views.pub('order', {
     token,
-    orderNo: o.orderNo,
-    status: o.status,
-    statusReason: o.statusReason,
+    orderNo: o.orderNo, status: o.status, statusReason: o.statusReason,
+    substitution: o.substitution || '',   // CHK-15: ترجیحِ کلی
     fulfillment: o.fulfillment,
-    paymentMethod: o.paymentMethod,
-    paymentStatus: o.paymentStatus,
+    paymentMethod: o.paymentMethod, paymentStatus: o.paymentStatus,
     currency: o.currency,
     itemsCount: o.itemsCount,
     lines: o.lines.map((l) => ({
       productId: l.productId, name: l.name, unit: l.unit, qtyMilli: l.qtyMilli,
-      unitPriceMinor: l.unitPriceMinor, lineTotalMinor: l.lineTotalMinor, note: l.note,
+      unitPriceMinor: l.unitPriceMinor, lineTotalMinor: l.lineTotalMinor, note: l.note, ...subst.publicLine(l),
     })),
     subtotalMinor: o.subtotalMinor,
     discountMinor: o.discountMinor,
     deliveryFeeMinor: o.deliveryFeeMinor,
     totalMinor: o.totalMinor,
     readyAt: o.readyAt,
-    //  CHK-12: بازهٔ برگزیده (null = هرچه زودتر) · CHK-07: ناحیهٔ ارسال
+    //  CHK-12: بازهٔ برگزیده (null = هرچه زودتر) · CHK-07: ناحیهٔ ارسال · CHK-06/07: ریزِ هزینهٔ ارسال
     scheduledFor: o.scheduledFor,
     slotEndsAt: o.delivery && o.delivery.slot ? Number(o.delivery.slot.endsAt) : null,
-    zoneName: o.address && o.address.zone ? o.address.zone.name : '',
+    zoneName: o.address && o.address.zone ? o.address.zone.name : '', ...sfd.orderFeeParts(o),
     createdAt: o.createdAt,
     updatedAt: o.updatedAt,
     //  CHK-22: لغوِ رایگان تا پیش از قبول
@@ -666,50 +616,52 @@ function publicOrder(o, token) {
     timeline: o.events
       .filter((e) => e.kind === 'created' || e.kind === 'status')
       .map((e) => ({ status: e.toStatus, at: e.at })),
-  };
+    ...(delivery !== undefined ? { delivery } : {}),
+  });
 }
 
 const CUSTOMER = Object.freeze({ type: 'customer', id: '' });
 
-/** شمارهٔ تأییدشده: از بلیتِ تازه، وگرنه از نشستِ حسابِ مشتری — یا null. */
-async function verifiedPhone(ticket, session) {
-  const fromTicket = await verifiedPhoneOfTicket(ticket);
-  if (fromTicket) return fromTicket;
-  const a = session ? await require('./store-customers').auth(session) : null;
-  return a ? a.customer.phone : null;
+/** ایمیلِ تأییدشده: از بلیتِ تازه، وگرنه از نشستِ حسابِ مشتری — یا null (`storefront-ticket.verification`). */
+async function verifiedEmail(ticket, session) {
+  const v = await verification(ticket, session);
+  return v ? v.email : null;
 }
 
-async function checkout(sf, { key, body, ticket, session }) {
-  //  ۲۳.۲: نهایی‌کردنِ سفارش ⇒ شمارهٔ تأییدشده (S133) — بلیت یا نشستِ حساب (S134)
-  const verified = await verifiedPhone(ticket, session);
-  if (!verified) throw new ApiError(401, 'verification_required', 'برای ثبتِ سفارش، شمارهٔ خود را تأیید کنید');
-  const input = parseCheckout(body, sf);
-  if (input.customerPhone !== verified) {
-    throw new ApiError(403, 'phone_not_verified', 'این شماره تأیید نشده است؛ همان شمارهٔ تأییدشده را بنویسید');
-  }
+async function checkout(sf, { key, body, ticket, session, ip = '' }) {
+  //  ۲۳.۲: نهایی‌کردنِ سفارش ⇒ ایمیلِ تأییدشده (S133) — بلیت یا نشستِ حساب (S134). شمارهٔ فرم فقط تماسِ پیک (بی کد).
+  const who = await verification(ticket, session);
+  if (!who) throw new ApiError(401, 'verification_required', 'برای ثبتِ سفارش، ایمیلِ خود را تأیید کنید');
+  const input = parseCheckout(body, sf, { substitution: await subst.flagOn(sf.shop_id) });
   tokenKey();   // سرورِ بی رمز سفارش نمی‌گیرد که بعد پیگیری‌اش ممکن نباشد
-  //  پرچمِ ناحیه/بازه پیش از تراکنش خوانده می‌شود (قفلِ سفارش کوتاه بماند)
-  const zonesOn = await sfd.flagOn(sf.shop_id);
-  //  RSK-07: سقفِ شماره درونِ همان تراکنش و پس از قفلِ دکان (lib/order-rate)
-  const price = require('./order-rate').guard(pricer(sf.shop_id, sf, input, { zonesOn }), { shopId: sf.shop_id, phone: verified });
-  const out = await orders.create(sf.shop_id, { key, body, actor: CUSTOMER, price });
+  //  پرچمِ ناحیه/بازه و کاتالوگِ S1 (اگر منبع است: بی مهلت تازه؛ قیمت درونِ تراکنش از همان جدول) پیش از تراکنش (قفلِ سفارش کوتاه بماند)
+  const [zonesOn, from] = await Promise.all([sfd.flagOn(sf.shop_id), sfc.productFrom(sf.shop_id, { strict: true })]);
+  //  هویت روی سفارش: ایمیلِ تأییدشده و حسابِ همان ایمیل (درونِ همان تراکنش؛ «سفارش‌های من» با این دو)
+  const priced = pricer(sf.shop_id, sf, input, { zonesOn, from });
+  const withWho = async (run, at) => {
+    const acct = (await run('SELECT id FROM store_customers WHERE email = $1', [who.email])).rows[0];
+    return { ...(await priced(run, at)), customerEmail: who.email, storeCustomerId: acct ? acct.id : null };
+  };
+  //  RSK-07: سقفِ هر مشتری (ایمیلِ تأییدشده) درونِ همان تراکنش و پس از قفلِ دکان (lib/order-rate)
+  const price = require('./order-rate').guard(await require('./storefront-promos').wrap(withWho, sf, { key, body, input, phone: who.email, ip }), { shopId: sf.shop_id, email: who.email, secondOrder: input.secondOrder, deviceId: obj(body).deviceId, key });   //  MKT-01/02، RSK-09: تخفیفِ ویترین پشتِ پرچم‌های خاموش؛ RSK-04: دستگاه
+  const out = await orders.create(sf.shop_id, { key, body, actor: CUSTOMER, price, intakeKeys: [FEATURE_KEY] });   //  #467: دروازهٔ اشتراک با کلیدِ ویترین هم
+  //  TEN-03: با پرچمِ لینکِ زمان‌دار، توکنِ v2 از همین لحظه (تکرارِ همان درخواست هم توکنِ تازه)
+  const link = (await linkPolicyOn(sf.shop_id)) ? { gen: 0, at: now() } : null;
   return {
-    order: publicOrder(out.order, tokenOf(sf.shop_id, out.order.id)), replayed: out.replayed,
+    order: publicOrder(out.order, tokenOf(sf.shop_id, out.order.id, link)), replayed: out.replayed,
     orderId: out.order.id,
   };
 }
 
 async function track(sf, token) {
-  const id = orderIdOf(sf.shop_id, token);
-  if (!id) throw notFound('سفارش پیدا نشد', 'order_not_found');
+  const id = await orderIdOfLink(sf, token);
   const o = await orders.get(sf.shop_id, id, CUSTOMER);
   if (o.source !== 'storefront') throw notFound('سفارش پیدا نشد', 'order_not_found');
-  return publicOrder(o, token);
+  return require('./order-late-apology').withApology(sf.shop_id, id, await require('./order-add-items').withAddItems(sf.shop_id, o, await require('./order-amend').withAmendment(sf.shop_id, id, publicOrder(o, token, await require('./delivery').customerView(sf.shop_id, id)))));   //  ORD-14 `amendment`، CHK-21 `addItems`، NTF-10 `apology` — هر کدام فقط با پرچمِ خودش
 }
 
 async function cancel(sf, token) {
-  const id = orderIdOf(sf.shop_id, token);
-  if (!id) throw notFound('سفارش پیدا نشد', 'order_not_found');
+  const id = await orderIdOfLink(sf, token);
   const o = await orders.get(sf.shop_id, id, CUSTOMER);
   if (o.source !== 'storefront') throw notFound('سفارش پیدا نشد', 'order_not_found');
   try {
@@ -723,166 +675,11 @@ async function cancel(sf, token) {
   }
 }
 
-// ── ۲۳: تأییدِ شمارهٔ مشتری ─────────────────────────────────────────
-//  بلیتِ امضاشده: `v2.<شماره>.<صدور>.<انقضا>.<نسل>.<HMAC>` — می‌گوید «این
-//  شماره در لحظهٔ صدور با کدِ یک‌بارمصرف تأیید شد». خودِ بلیت در سرور ذخیره
-//  نمی‌شود؛ فقط «نسلِ» هر شماره (HMAC ِ شماره ⇒ عدد، store_phone_revocations):
-//  «خروج از همه‌جا» و پاک کردنِ حساب نسل را یکی بالا می‌برند و هر بلیتِ کهنه‌تر
-//  همان دم بی‌اعتبار است. بلیتِ v1 (پیش از نسل) همان نسلِ صفر است.
-//  ⛔ ساختن/ورود به حساب (نشستِ ۱۸۰ روزه) فقط با بلیتِ صادرشده در چند دقیقهٔ
-//  اخیر (`accountTicketMaxMs`)؛ ثبت و «سفارش‌های من» با مهلتِ کاملِ بلیت.
+//  ۲۳: تأییدِ ایمیلِ مشتری (بلیتِ امضاشده و کدِ یک‌بارمصرف) — `lib/storefront-ticket.js` (شرح همان‌جا)
+const { ticketOf, parseTicket, verifiedEmailOfTicket, verification, verificationAvailable, startVerification, checkVerification } = require('./storefront-ticket')({ tokenKey, obj });
 
-const OTP_PURPOSE = 'store_order';
-const TICKET_V1 = /^v1\.([A-Za-z0-9_-]{4,40})\.([0-9a-z]{1,12})\.([A-Za-z0-9_-]{32})$/;
-const TICKET_V2 = /^v2\.([A-Za-z0-9_-]{4,40})\.([0-9a-z]{1,12})\.([0-9a-z]{1,12})\.([0-9a-z]{1,7})\.([A-Za-z0-9_-]{32})$/;
-
-function ticketMacV1(phone, exp) {
-  return crypto.createHmac('sha256', tokenKey()).update(`customer-phone\n${phone}\n${exp}`)
-    .digest('base64url').slice(0, 32);
-}
-
-function ticketMac(phone, iat, exp, gen) {
-  return crypto.createHmac('sha256', tokenKey()).update(`customer-phone-v2\n${phone}\n${iat}\n${exp}\n${gen}`)
-    .digest('base64url').slice(0, 32);
-}
-
-function ticketOf(phone, at = now(), gen = 0) {
-  const exp = at + config.storefront.ticketTtlMs;
-  const b64 = Buffer.from(phone).toString('base64url');
-  const g = Math.max(0, Math.trunc(Number(gen) || 0));
-  return {
-    ticket: `v2.${b64}.${at.toString(36)}.${exp.toString(36)}.${g.toString(36)}.${ticketMac(phone, at, exp, g)}`,
-    expiresAt: exp,
-  };
-}
-
-const sameMac = (given, want) => {
-  const a = Buffer.from(given);
-  const b = Buffer.from(want);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
-};
-
-/** بلیتِ سالم و نامنقضی ⇒ `{ phone, issuedAt, expiresAt, gen }` — یا null. نسل این‌جا سنجیده نمی‌شود. */
-function parseTicket(ticket, at = now()) {
-  const t = String(ticket || '');
-  let m = TICKET_V2.exec(t);
-  if (m) {
-    const phone = Buffer.from(m[1], 'base64url').toString('utf8');
-    const [iat, exp, gen] = [m[2], m[3], m[4]].map((x) => Number.parseInt(x, 36));
-    if (!/^\+[1-9]\d{7,14}$/.test(phone) || !(exp > at)) return null;
-    return sameMac(m[5], ticketMac(phone, iat, exp, gen)) ? { phone, issuedAt: iat, expiresAt: exp, gen } : null;
-  }
-  m = TICKET_V1.exec(t);
-  if (!m) return null;
-  const phone = Buffer.from(m[1], 'base64url').toString('utf8');
-  const exp = Number.parseInt(m[2], 36);
-  if (!/^\+[1-9]\d{7,14}$/.test(phone) || !(exp > at)) return null;
-  return sameMac(m[3], ticketMacV1(phone, exp))
-    ? { phone, issuedAt: exp - config.storefront.ticketTtlMs, expiresAt: exp, gen: 0 } : null;
-}
-
-/**
- * شمارهٔ تأییدشده از بلیت — یا null (منقضی، دست‌خورده، بی‌شکل، نسلِ لغوشده،
- * یا کهنه‌تر از `maxAgeMs`). ناهم‌گام است چون نسلِ شماره را از پایگاه می‌خواند.
- * ⛔ جای `phoneOfTicket` ِ هم‌گامِ پیشین: نامِ تازه تا فراخوانِ کهنه‌ای که
- * await ندارد، به‌جای Promise ِ «راست» با خطای آشکار بشکند.
- */
-async function verifiedPhoneOfTicket(ticket, { maxAgeMs = null, at = now() } = {}) {
-  const t = parseTicket(ticket, at);
-  if (!t) return null;
-  if (maxAgeMs !== null && !(t.issuedAt >= at - maxAgeMs)) return null;
-  const gen = await require('./store-customers').ticketGen(t.phone);
-  return gen === t.gen ? t.phone : null;
-}
-
-/**
- * آیا کد واقعاً به مشتری می‌رسد؟ در تولید، راهِ `log` یعنی کد فقط در لاگِ
- * سرور می‌نشیند ⇒ تأیید در دسترس نیست و همین را صریح می‌گوییم (۲۳.۳ بندِ ۳).
- */
-async function verificationAvailable() {
-  if (config.env !== 'production') return true;
-  const { provider } = await require('./sms-settings').current();
-  return Boolean(provider) && provider !== 'log';
-}
-
-async function startVerification(body, { ip = '', shopId = '' } = {}) {
-  const phone = require('./validate').phone(obj(body).phone, { required: true });
-  if (!(await verificationAvailable())) {
-    throw new ApiError(503, 'verification_unavailable',
-      'تأییدِ شماره هنوز روی این سرور راه‌اندازی نشده است؛ فعلاً برای سفارش با شمارهٔ دکان تماس بگیرید');
-  }
-  tokenKey();
-  const out = await require('./otp').request(phone, { purpose: OTP_PURPOSE, ip, app: 'shop', shopId });
-  return {
-    sent: out.sent === true, expiresAt: out.expiresAt, resendSeconds: out.resendSeconds,
-    ...(out.devCode ? { devCode: out.devCode } : {}),
-  };
-}
-
-async function checkVerification(body) {
-  const b = obj(body);
-  const phone = require('./validate').phone(b.phone, { required: true });
-  tokenKey();
-  await require('./otp').verify(phone, b.code, { purpose: OTP_PURPOSE });
-  const gen = await require('./store-customers').ticketGen(phone);
-  return { phone, ...ticketOf(phone, now(), gen) };
-}
-
-/** S138: سفارش‌های همین شمارهٔ تأییدشده در همین ویترین — از هر دستگاهی. */
-async function myOrders(sf, ticket, session = '') {
-  const phone = await verifiedPhone(ticket, session);
-  if (!phone) throw new ApiError(401, 'verification_required', 'برای دیدنِ سفارش‌ها، شمارهٔ خود را تأیید کنید');
-  const rows = await many(
-    `SELECT id, order_no, status, total_minor, items_count, created_at FROM online_orders
-      WHERE shop_id = $1 AND source = 'storefront' AND customer_phone = $2
-      ORDER BY created_at DESC, id DESC LIMIT 20`,
-    [sf.shop_id, phone]
-  );
-  return rows.map((r) => ({
-    orderNo: Number(r.order_no), status: r.status, totalMinor: Number(r.total_minor),
-    itemsCount: Number(r.items_count), createdAt: Number(r.created_at), token: tokenOf(sf.shop_id, r.id),
-  }));
-}
-
-/**
- * تاریخچهٔ حسابِ مشتری در همین ویترین — صفحه‌بندیِ کلیدی (تازه‌ترین اول)،
- * با نامِ چند قلمِ اول. فقط همین شماره و همین دکان (S138).
- */
-async function ordersOfPhone(sf, phone, { cursor, limit } = {}) {
-  const lim = Math.min(50, Math.max(1, Number.parseInt(limit, 10) || 20));
-  const params = [sf.shop_id, phone];
-  let where = `shop_id = $1 AND source = 'storefront' AND customer_phone = $2`;
-  if (cursor) {
-    const m = /^(\d{1,15})\.([0-9A-Z]{26})$/.exec(String(cursor));
-    if (!m) throw badRequest('نشانگرِ صفحه معتبر نیست', 'bad_cursor');
-    params.push(Number(m[1]), m[2]);
-    where += ` AND (created_at, id) < ($3, $4)`;
-  }
-  params.push(lim + 1);
-  const rows = await many(
-    `SELECT id, order_no, status, fulfillment, total_minor, items_count, scheduled_for, created_at FROM online_orders
-      WHERE ${where} ORDER BY created_at DESC, id DESC LIMIT $${params.length}`,
-    params
-  );
-  const more = rows.length > lim;
-  const page = more ? rows.slice(0, lim) : rows;
-  const names = page.length ? await many(
-    `SELECT order_id, name FROM online_order_lines WHERE shop_id = $1 AND order_id = ANY($2::text[]) AND line_no <= 3
-      ORDER BY order_id, line_no`,
-    [sf.shop_id, page.map((r) => r.id)]
-  ) : [];
-  const last = page[page.length - 1];
-  return {
-    orders: page.map((r) => ({
-      orderNo: Number(r.order_no), status: r.status, fulfillment: r.fulfillment, totalMinor: Number(r.total_minor),
-      itemsCount: Number(r.items_count), createdAt: Number(r.created_at),
-      scheduledFor: r.scheduled_for === null ? null : Number(r.scheduled_for),
-      preview: names.filter((n) => n.order_id === r.id).map((n) => n.name),
-      token: tokenOf(sf.shop_id, r.id),
-    })),
-    nextCursor: more ? `${Number(last.created_at)}.${last.id}` : null,
-  };
-}
+//  «سفارش‌های من»: مالکیتِ سفارش (ایمیلِ تأییدشده یا حساب) و فهرست/تاریخچهٔ همین مشتری — `lib/storefront-my-orders.js`
+const { ownsOrder, OWNED_SQL, myOrders, ordersOfCustomer } = require('./storefront-my-orders')({ verification, linkPolicyOn, listTokenOf });
 
 /**
  * WEB-12 — «خریدِ دوباره» با قیمت و موجودیِ امروز: هر قلمِ سفارشِ قبلی با
@@ -896,7 +693,7 @@ async function reorder(sf, token) {
   const byId = new Map(live.map((p) => [p.id, p]));
   return {
     orderNo: o.orderNo,
-    lines: o.lines.map((l) => {
+    lines: views.pubList('reorderLine', o.lines.map((l) => {
       const p = byId.get(l.productId);
       const ok = Boolean(p && p.priceMinor !== null && p.name) && shelf.suggestable(p);
       const qtyMilli = ok && p.maxQtyMilli !== null ? Math.min(l.qtyMilli, p.maxQtyMilli) : l.qtyMilli;
@@ -909,7 +706,7 @@ async function reorder(sf, token) {
         reason: ok ? '' : (p && p.priceMinor !== null ? 'out_of_stock' : 'not_in_store'),
         stock: ok ? p.stock : null,
       };
-    }),
+    })),
   };
 }
 
@@ -917,277 +714,15 @@ async function reorder(sf, token) {
 //  سمتِ دکان
 // ════════════════════════════════════════════════════════════════════
 
-function settingsView(sf, status = null) {
-  if (!sf) return null;
-  const { categories: _c, ...pub } = profile(sf, [], status);
-  return {
-    ...pub,
-    enabled: sf.enabled === true,
-    notice: sf.notice || '',
-    timezone: sf.timezone || 'Asia/Kabul',
-    weeklyHours: asJson(sf.weekly_hours, {}),
-    closedDates: asJson(sf.closed_dates, []),
-    presenceMode: sf.presence_mode || 'auto',
-    declaredUntil: sf.declared_until === null || sf.declared_until === undefined ? null : Number(sf.declared_until),
-    updatedAt: Number(sf.updated_at),
-  };
-}
-
-async function settingsOf(shopId) {
-  const sf = await one('SELECT * FROM storefronts WHERE shop_id = $1', [shopId]);
-  return sf ? settingsView(sf, await statusOf(sf)) : null;
-}
-
-function timezoneOf(v) {
-  const tz = str(v);
-  try {
-    if (!tz || tz.length > 64) throw new Error('x');
-    new Intl.DateTimeFormat('en-US', { timeZone: tz });
-    return tz;
-  } catch {
-    throw badRequest('منطقهٔ زمانی معتبر نیست', 'bad_timezone');
-  }
-}
-
-/** {"0":[[480,1200]], …} — بازه‌ها به دقیقه از نیمه‌شب، بی هم‌پوشانی؛ شبِ پس از ۲۴ در روزِ بعد. */
-function weeklyHoursOf(v) {
-  const h = obj(v);
-  const out = {};
-  for (const [day, list] of Object.entries(h)) {
-    if (!/^[0-6]$/.test(day) || !Array.isArray(list) || list.length > 4) throw badRequest('ساعتِ کاری معتبر نیست', 'bad_hours');
-    const ranges = list.map((r) => {
-      if (!Array.isArray(r) || r.length !== 2) throw badRequest('ساعتِ کاری معتبر نیست', 'bad_hours');
-      const o = int(r[0], 'آغاز', { min: 0, max: 1439 });
-      const c = int(r[1], 'پایان', { min: 1, max: 1440 });
-      if (c <= o) throw badRequest('پایانِ بازه باید پس از آغاز باشد', 'bad_hours');
-      return [o, c];
-    }).sort((a, b) => a[0] - b[0]);
-    for (let i = 1; i < ranges.length; i++) {
-      if (ranges[i][0] < ranges[i - 1][1]) throw badRequest('بازه‌های یک روز روی هم افتاده‌اند', 'bad_hours');
-    }
-    out[day] = ranges;
-  }
-  return out;
-}
-
-function closedDatesOf(v) {
-  if (!Array.isArray(v) || v.length > 60) throw badRequest('فهرستِ تعطیلی معتبر نیست', 'bad_closed_dates');
-  const out = [...new Set(v.map((d) => {
-    const s = str(d);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(`${s}T00:00:00Z`))) {
-      throw badRequest('تاریخِ تعطیلی باید به شکلِ YYYY-MM-DD باشد', 'bad_closed_dates');
-    }
-    return s;
-  }))].sort();
-  return out;
-}
-
-async function recordEvent(c, shopId, e) {
-  const r = await c.query(
-    `INSERT INTO storefront_presence_events (id, shop_id, event_id, actor_id, kind, status, declared_until,
-       store_timezone, detail, source_device_id, client_event_at, server_received_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12)
-     ON CONFLICT (shop_id, event_id) DO NOTHING RETURNING id`,
-    [require('./ulid').ulid(e.at), shopId, e.eventId, e.actorId || '', e.kind, e.status || '', e.declaredUntil ?? null,
-      e.timezone || '', JSON.stringify(e.detail || {}), e.deviceId || '', e.clientEventAt ?? null, e.at]
-  );
-  return r.rows.length > 0;
-}
-
-/** تنظیمِ ویترین — فقط فیلدهای آمده عوض می‌شوند. */
-async function saveSettings(shopId, body, userId) {
-  const b = obj(body);
-  const has = (k) => Object.prototype.hasOwnProperty.call(b, k);
-  const saved = await tx(async (c) => {
-    await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['storefront-slugs']);
-    const cur = (await c.query('SELECT * FROM storefronts WHERE shop_id = $1 FOR UPDATE', [shopId])).rows[0];
-    const v = {
-      slug: cur?.slug || '', enabled: cur?.enabled === true, title: cur?.title || '', tagline: cur?.tagline || '',
-      contact_phone: cur?.contact_phone || '', accent: cur?.accent || '', notice: cur?.notice || '',
-      timezone: cur?.timezone || 'Asia/Kabul',
-      weekly_hours: cur ? asJson(cur.weekly_hours, {}) : {},
-      closed_dates: cur ? asJson(cur.closed_dates, []) : [],
-      accept_delivery: cur ? cur.accept_delivery === true : true,
-      accept_pickup: cur ? cur.accept_pickup === true : true,
-      delivery_fee_minor: cur ? Number(cur.delivery_fee_minor) : 0,
-      min_order_minor: cur ? Number(cur.min_order_minor) : 0,
-    };
-    if (has('slug') || !cur) v.slug = slugOf(b.slug);
-    if (has('enabled')) v.enabled = bool(b.enabled, 'روشن بودن');
-    if (has('title')) v.title = text(b.title, 60);
-    if (has('tagline')) v.tagline = text(b.tagline, 120);
-    if (has('contactPhone')) v.contact_phone = require('./validate').phone(b.contactPhone) || '';
-    if (has('notice')) v.notice = text(b.notice, 120);
-    if (has('accent')) {
-      const a = str(b.accent).toLowerCase();
-      if (a && !/^#[0-9a-f]{6}$/.test(a)) throw badRequest('رنگ باید به شکلِ ‎#rrggbb‎ باشد', 'bad_accent');
-      v.accent = a;
-    }
-    if (has('timezone')) v.timezone = timezoneOf(b.timezone);
-    if (has('weeklyHours')) v.weekly_hours = weeklyHoursOf(b.weeklyHours);
-    if (has('closedDates')) v.closed_dates = closedDatesOf(b.closedDates);
-    if (has('acceptDelivery')) v.accept_delivery = bool(b.acceptDelivery, 'ارسال');
-    if (has('acceptPickup')) v.accept_pickup = bool(b.acceptPickup, 'دریافت از دکان');
-    if (has('deliveryFeeMinor')) v.delivery_fee_minor = int(b.deliveryFeeMinor, 'هزینهٔ ارسال', { max: MAX_FEE_MINOR });
-    if (has('minOrderMinor')) v.min_order_minor = int(b.minOrderMinor, 'حداقلِ سفارش', { max: MAX_PRICE_MINOR });
-    if (!v.accept_delivery && !v.accept_pickup) throw badRequest('دست‌کم یکی از ارسال یا دریافت از دکان', 'bad_fulfillment');
-    if (v.enabled && !v.title) throw badRequest('برای روشن کردن، نامِ ویترین لازم است', 'title_required');
-
-    const taken = (await c.query('SELECT 1 FROM storefronts WHERE slug = $1 AND shop_id <> $2', [v.slug, shopId])).rows[0];
-    if (taken) throw conflict('این نشانی را دکانِ دیگری گرفته است', 'slug_taken');
-
-    const at = now();
-    await c.query(
-      `INSERT INTO storefronts (shop_id, slug, enabled, title, tagline, contact_phone, accent, notice, timezone,
-         weekly_hours, closed_dates, accept_delivery, accept_pickup, delivery_fee_minor, min_order_minor,
-         updated_by, created_at, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12,$13,$14,$15,$16,$17,$17)
-       ON CONFLICT (shop_id) DO UPDATE SET slug = EXCLUDED.slug, enabled = EXCLUDED.enabled, title = EXCLUDED.title,
-         tagline = EXCLUDED.tagline, contact_phone = EXCLUDED.contact_phone, accent = EXCLUDED.accent,
-         notice = EXCLUDED.notice, timezone = EXCLUDED.timezone, weekly_hours = EXCLUDED.weekly_hours,
-         closed_dates = EXCLUDED.closed_dates, accept_delivery = EXCLUDED.accept_delivery,
-         accept_pickup = EXCLUDED.accept_pickup, delivery_fee_minor = EXCLUDED.delivery_fee_minor,
-         min_order_minor = EXCLUDED.min_order_minor, updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at`,
-      [shopId, v.slug, v.enabled, v.title, v.tagline, v.contact_phone, v.accent, v.notice, v.timezone,
-        JSON.stringify(v.weekly_hours), JSON.stringify(v.closed_dates), v.accept_delivery, v.accept_pickup,
-        v.delivery_fee_minor, v.min_order_minor, userId || '', at]
-    );
-    //  ۳۱.۲ بندِ ۱: تغییرِ ساعتِ کاری هم رویداد دارد
-    if (has('timezone') || has('weeklyHours') || has('closedDates')) {
-      await recordEvent(c, shopId, {
-        eventId: `hours-${require('./ulid').ulid(at)}`, actorId: userId, kind: 'hours', timezone: v.timezone,
-        detail: { weeklyHours: v.weekly_hours, closedDates: v.closed_dates }, at,
-      });
-    }
-    return (await c.query('SELECT * FROM storefronts WHERE shop_id = $1', [shopId])).rows[0];
-  });
-  return settingsView(saved, await statusOf(saved));
-}
-
-/**
- * ۳۱.۱/۳۱.۲ — اعلامِ مالک: «آنلاین تا ساعتِ…»، «آنلاین»، «آفلاین»، «بسته»
- * یا «طبقِ ساعتِ کاری». `eventId` از برنامه می‌آید تا صفِ آفلاین دوباره‌فرستادن
- * را بی‌اثر کند؛ رویدادِ کهنه‌تر (زمانِ دستگاه) در تاریخچه می‌نشیند ولی
- * وضعیتِ تازه‌تر را برنمی‌گرداند. «ثبت شد» فقط پس از همین پاسخ.
- */
-async function declarePresence(shopId, body, { userId = '', deviceId = '' } = {}) {
-  const b = obj(body);
-  const eventId = str(b.eventId);
-  if (!/^[A-Za-z0-9_.:-]{8,80}$/.test(eventId)) throw badRequest('شناسهٔ رویداد لازم است', 'bad_event_id');
-  const mode = str(b.mode);
-  if (!['auto', 'online', 'online_until', 'offline', 'closed'].includes(mode)) throw badRequest('وضعیت معتبر نیست', 'bad_mode');
-  const at = now();
-  let declaredUntil = null;
-  if (mode === 'online_until') {
-    declaredUntil = int(b.declaredUntil, 'زمانِ پایان', { min: at + 60_000, max: at + MAX_DECLARE_MS });
-  }
-  const clientEventAt = b.clientEventAt === undefined || b.clientEventAt === null
-    ? null : int(b.clientEventAt, 'زمانِ دستگاه', { min: 0, max: 4102444800000 });
-
-  const row = await tx(async (c) => {
-    const sf = (await c.query('SELECT * FROM storefronts WHERE shop_id = $1 FOR UPDATE', [shopId])).rows[0];
-    if (!sf) throw notFound('هنوز ویترینی ساخته نشده است', 'storefront_missing');
-    const newer = clientEventAt === null ? null : (await c.query(
-      `SELECT 1 FROM storefront_presence_events WHERE shop_id = $1 AND kind = 'presence'
-          AND (detail->>'applied') = 'true' AND COALESCE(client_event_at, server_received_at) > $2 LIMIT 1`,
-      [shopId, clientEventAt]
-    )).rows[0];
-    const applied = !newer;
-    const inserted = await recordEvent(c, shopId, {
-      eventId, actorId: userId, kind: 'presence', status: mode, declaredUntil, timezone: sf.timezone,
-      detail: { applied }, deviceId: text(b.deviceId, 80) || deviceId, clientEventAt, at,
-    });
-    if (inserted && applied) {
-      await c.query(
-        'UPDATE storefronts SET presence_mode = $2, declared_until = $3, updated_by = $4, updated_at = $5 WHERE shop_id = $1',
-        [shopId, mode, declaredUntil, userId || '', at]
-      );
-    }
-    const sfNow = (await c.query('SELECT * FROM storefronts WHERE shop_id = $1', [shopId])).rows[0];
-    return { sf: sfNow, replayed: !inserted, applied: inserted ? applied : null };
-  });
-  return { status: await statusOf(row.sf), replayed: row.replayed, applied: row.applied, serverReceivedAt: at };
-}
-
-/** همهٔ کالاهای دفتر با نشانِ ویترین — برای صفحهٔ «در ویترین» ِ برنامه. */
-async function staffProducts(shopId, { cursor, limit } = {}) {
-  const lim = Math.min(MAX_PAGE, Math.max(1, Number.parseInt(limit, 10) || PAGE));
-  const params = [shopId];
-  let where = `${SHOP_ROWS} AND r.account_id = $1 AND r.deleted_at IS NULL`;
-  if (cursor) {
-    if (!PRODUCT_ID_RE.test(String(cursor))) throw badRequest('نشانگرِ صفحه معتبر نیست', 'bad_cursor');
-    params.push(String(cursor));
-    where += ` AND r.row_id > $${params.length}`;
-  }
-  params.push(lim + 1);
-  const rows = await many(
-    `SELECT r.row_id AS id, r.data, sp.published, sp.online_price_minor, sp.max_qty_milli, sp.description, sp.specs
-       FROM sync_rows r
-       LEFT JOIN storefront_products sp ON sp.shop_id = r.account_id AND sp.product_id = r.row_id
-      WHERE ${where} ORDER BY r.row_id LIMIT $${params.length}`,
-    params
-  );
-  const more = rows.length > lim;
-  const page = more ? rows.slice(0, lim) : rows;
-  return {
-    items: page.map((r) => ({
-      ...productView({ ...r, online_price_minor: null }),
-      published: r.published === true,
-      onlinePriceMinor: r.online_price_minor === null || r.online_price_minor === undefined ? null : Number(r.online_price_minor),
-      active: isActive(r.data),
-      description: text(r.description, 2000),
-      specs: specsOf(r.specs),
-    })),
-    nextCursor: more ? page[page.length - 1].id : null,
-  };
-}
+//  تنظیمِ ویترین، اعلامِ حضور (۳۱.۱/۳۱.۲) و کالاهای «در ویترین» — `lib/storefront-owner.js` (شرح همان‌جا)
+const { settingsOf, saveSettings, declarePresence, staffProducts, staffProduct, setProduct } = require('./storefront-owner')({
+  profile, statusOf, slugOf, productView, isActive, specsOf, asJson, str, obj, int, bool, text, spid, sfc,
+  PRODUCT_ID_RE, PAGE, MAX_PAGE, MAX_PRICE_MINOR, MAX_QTY_MILLI, MAX_FEE_MINOR, MAX_DECLARE_MS,
+});
 
 function isActive(data) {
   const d = typeof data === 'string' ? JSON.parse(data) : data || {};
   return String(d.active ?? 'true') !== 'false';
-}
-
-/** گذاشتن یا برداشتنِ یک کالا از ویترین. */
-async function setProduct(shopId, productId, body, userId) {
-  const id = String(productId || '');
-  if (!PRODUCT_ID_RE.test(id)) throw badRequest('شناسهٔ کالا معتبر نیست', 'bad_product');
-  const b = obj(body);
-  const published = bool(b.published, 'در ویترین');
-  const nullable = (k, field, opts) => (b[k] === null || b[k] === undefined ? null : int(b[k], field, opts));
-  const onlinePriceMinor = nullable('onlinePriceMinor', 'قیمتِ آنلاین', { min: 0, max: MAX_PRICE_MINOR });
-  const maxQtyMilli = nullable('maxQtyMilli', 'حداکثرِ هر سفارش', { min: 1, max: MAX_QTY_MILLI });
-  //  WEB-08: توضیح و مشخصاتِ عمومی — فقط اگر آمده باشند (برنامه‌های قدیمی‌تر نمی‌فرستند)
-  const has = (k) => Object.prototype.hasOwnProperty.call(b, k);
-  const description = has('description') ? text(b.description, 2000) : null;
-  let specs = null;
-  if (has('specs')) {
-    if (!Array.isArray(b.specs) || b.specs.length > 20) throw badRequest('حداکثر ۲۰ مشخصه', 'bad_specs');
-    specs = specsOf(b.specs);
-  }
-  const exists = await one(
-    `SELECT 1 FROM sync_rows r WHERE ${SHOP_ROWS} AND r.account_id = $1 AND r.row_id = $2 AND r.deleted_at IS NULL`,
-    [shopId, id]
-  );
-  if (!exists) throw notFound('این کالا در دفترِ دکان نیست', 'product_not_found');
-  const at = now();
-  const row = await one(
-    `INSERT INTO storefront_products (shop_id, product_id, published, online_price_minor, max_qty_milli, updated_by, updated_at,
-       description, specs, published_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,COALESCE($8,''),COALESCE($9::jsonb,'[]'::jsonb),CASE WHEN $3 THEN $7::bigint END)
-     ON CONFLICT (shop_id, product_id) DO UPDATE SET published = EXCLUDED.published,
-       online_price_minor = EXCLUDED.online_price_minor, max_qty_milli = EXCLUDED.max_qty_milli,
-       updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at,
-       description = COALESCE($8, storefront_products.description),
-       specs = COALESCE($9::jsonb, storefront_products.specs),
-       published_at = COALESCE(storefront_products.published_at, EXCLUDED.published_at)
-     RETURNING product_id, description, specs`,
-    [shopId, id, published, onlinePriceMinor, maxQtyMilli, userId || '', at, description,
-      specs === null ? null : JSON.stringify(specs)]
-  );
-  return {
-    productId: id, published, onlinePriceMinor, maxQtyMilli,
-    description: text(row.description, 2000), specs: specsOf(row.specs),
-  };
 }
 
 /** میزبانِ `<slug>.<دامنه>` ⇒ slug؛ وگرنه ''. */
@@ -1202,13 +737,13 @@ function slugFromHost(host) {
 }
 
 module.exports = {
-  FLAG_KEY, FEATURE_KEY, SLUG_RE, RESERVED,
+  FLAG_KEY, FEATURE_KEY, SLUG_RE, RESERVED, SEARCH_FLAG, SEARCH_KEY, PRODUCT_ID_RE, MAX_CHECKOUT_LINES, MAX_QTY_MILLI, ...spid,
   normalize, slugOf, slugFromHost, stateOf, open, profile, categories, catalog, catalogByIds, photo,
-  highlights, productDetail, reorder, ordersOfPhone, verifiedPhone,
+  highlights, productDetail, reorder, ordersOfCustomer, verifiedEmail, ownsOrder, OWNED_SQL,
   localParts, presenceOf, statusOf,
-  parseCheckout, checkout, track, cancel, tokenOf, orderIdOf,
-  K_ANON, ticketOf, parseTicket, verifiedPhoneOfTicket, verificationAvailable, startVerification, checkVerification, myOrders,
-  settingsOf, saveSettings, declarePresence, staffProducts, setProduct,
+  parseCheckout, checkout, track, cancel, tokenOf, parseToken, orderIdOf, orderIdOfLink, listTokenOf, currentTokenOf, linkPolicyOn, revokeLink, LINK_FLAG, publicOrder,
+  K_ANON, ticketOf, parseTicket, verifiedEmailOfTicket, verification, verificationAvailable, startVerification, checkVerification, myOrders,
+  settingsOf, saveSettings, declarePresence, staffProducts, staffProduct, setProduct, ...sfc,   //  S1 و M2: storefront-catalog.js
   //  بازارچه (`lib/market.js`) همان دروازهٔ کالا را می‌خواند، نه نسخهٔ دومی از آن
   PRODUCT_FROM, PRODUCT_COLS, LIVE_PRODUCT, SQL_NAME, productView,
 };

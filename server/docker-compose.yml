@@ -37,7 +37,11 @@ services:
       NODE_ENV: production
       PORT: 3000
       DATABASE_URL: postgres://${POSTGRES_USER:-shop}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-shop}
+      # یک کانتینرِ سرور ⇒ قفلِ گاوصندوق فقط در همین فرآیند، بی اتصالِ اضافه (همان پیش‌فرض؛ چند نمونه: db)
+      SAFE_LOCK_SCOPE: ${SAFE_LOCK_SCOPE:-local}
+      SAFE_LOCK_POOL_MAX: ${SAFE_LOCK_POOL_MAX:-10}
       SERVER_URL: ${SERVER_URL:-}
+      SERVER_NAME: ${SERVER_NAME:-}
       API_SECRET: ${API_SECRET:?API_SECRET را در .env بگذارید}
       JWT_SECRET: ${JWT_SECRET:-}
       OTP_SECRET: ${OTP_SECRET:?OTP_SECRET را در .env بگذارید}
@@ -50,10 +54,18 @@ services:
       BACKUP_ENABLED: ${BACKUP_ENABLED:-true}
       BACKUP_PATH: /app/data/backups
       BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:-}
-      # F0-28 / SUB-04: کلیدِ امضای مجوز بیرون از app_config (OWNER-ACTIONS-fa.md بخشِ ۳)
+      # F0-28: plain (پیش‌فرض) | seal — رازهای app_config در پشتیبان با این کلید مهر می‌شوند؛ کلید هرگز در دیتابیس یا پشتیبان نیست
+      BACKUP_SECRETS: ${BACKUP_SECRETS:-plain}
+      BACKUP_SECRETS_KEY: ${BACKUP_SECRETS_KEY:-}
+      BACKUP_SECRETS_KEY_FILE: ${BACKUP_SECRETS_KEY_FILE:-}
+      # O-18: کلیدِ امضای مجوز (همان کلیدِ امروز؛ scripts/license-key.js). خالی ⇒ ردیفِ پایگاه‌داده؛ هیچ‌کدام ⇒ ۵۰۳، نه کلیدِ تازه
       LICENSE_PRIVATE_KEY: ${LICENSE_PRIVATE_KEY:-}
       LICENSE_ALLOW_NEW_KEY: ${LICENSE_ALLOW_NEW_KEY:-}
+      LICENSE_PRIVATE_KEY_FILE: ${LICENSE_PRIVATE_KEY_FILE:-}
       DEFAULT_COUNTRY_CODE: ${DEFAULT_COUNTRY_CODE:-+93}
+      #  پوشِ گوشی (Firebase، O-01؛ docs/FIREBASE-SETUP-fa.md): مسیرِ کلیدِ حسابِ سرویس **درونِ** container —
+      #  فایل در ./secrets ِ کنارِ همین پرونده (هرگز در مخزن). خالی ⇒ پوشِ اندروید خاموش، بی هیچ خطا.
+      FCM_SERVICE_ACCOUNT_FILE: ${FCM_SERVICE_ACCOUNT_FILE:-}
     ports:
       #  فقط روی خودِ سرور باز می‌شود، نه روی اینترنت.
       #
@@ -66,6 +78,8 @@ services:
     volumes:
       # پشتیبان‌ها بیرون از container می‌مانند تا با پاک شدن آن از بین نروند
       - ${BACKUP_PATH:-./data/backups}:/app/data/backups
+      # کلیدهای بیرون از مخزن (مثلِ کلیدِ Firebase) — فقط خواندنی
+      - ${SECRETS_PATH:-./secrets}:/app/secrets:ro
 
   #  HTTPS خودکار روی دامنه‌ی خودتان.
   #

@@ -22,8 +22,13 @@ class SyncStore(context: Context) {
 
   val deviceUid: String
     get() = prefs.getString(DEVICE, null) ?: newDeviceUid().also {
-      prefs.edit().putString(DEVICE, it).apply()
+      //  DATA-06: شناسهٔ تازه روی ردِ کارِ پیشین (دفترِ صاحب‌دار، صف) = پشتیبانِ دستگاهِ دیگر — با همان `commit` (`RestoredDevice`)
+      prefs.edit().putString(DEVICE, it).putLong(RESTORED_AT, ir.vil3ntec.tohid.sync.v1.V1Replica.mintedOver(app)).commit()
     }
+
+  /** DATA-06: زمانی که [deviceUid] روی ردِ کارِ پیشین ساخته شد (بازیابی روی دستگاهِ دیگر)؛ ۰ ⇒ نه */
+  val restoredAt: Long
+    get() = prefs.getLong(RESTORED_AT, 0L)
 
   /**
    *  توکن‌ها — رمزشده در `TokenStore`، نه اینجا.
@@ -119,6 +124,14 @@ class SyncStore(context: Context) {
     set(v) = prefs.edit().putString(ACCOUNT_ID, v).apply()
 
   /**
+   *  حسابی که شناسهٔ خامِ همین دستگاه ([deviceUid]) را در همگام‌سازی گرفته است (`core/sync/SyncReplica.kt`).
+   *  مالِ دستگاه است، نه حساب: خروج پاکش نمی‌کند و با پشتیبانِ اندروید جابه‌جا نمی‌شود (`tohid-sync.xml`).
+   */
+  var replicaOwner: String
+    get() = prefs.getString(REPLICA_OWNER, "") ?: ""
+    set(v) = prefs.edit().putString(REPLICA_OWNER, v).apply()
+
+  /**
    *  کدِ اشتراکِ آفلاینِ زده‌شده (‎OfflineCode‎) — بی اینترنت اشتراک را باز
    *  می‌کند؛ با اینترنت یک بار به سرور می‌رود (`offlineRedeemed`).
    */
@@ -153,6 +166,14 @@ class SyncStore(context: Context) {
   var serverDenied: String?
     get() = prefs.getString(DENIED, null)
     set(v) = prefs.edit().putString(DENIED, v).apply()
+
+  /**
+   *  O-09: دکان بیرون از سقفِ دستگاه است ولی این دستگاهِ صاحب مجوز گرفت — «دستگاه/سقف»
+   *  (`DeviceCap.encode`)؛ نوارِ هشدارِ پوسته (`DeviceCapNotice`) از همین می‌خواند. هر پاسخِ مجوز بازنویسی‌اش می‌کند.
+   */
+  var deviceCapOver: String?
+    get() = prefs.getString(DEVICE_CAP, null)
+    set(v) = prefs.edit().putString(DEVICE_CAP, v).apply()
 
   /**
    *  کلیدِ عمومیِ مجوز.
@@ -308,12 +329,15 @@ class SyncStore(context: Context) {
     const val PHONE = "account_phone"
     const val CREATED = "account_created"
     const val ACCOUNT_ID = "account_id"
+    const val REPLICA_OWNER = "replica_owner"
+    const val RESTORED_AT = "restored_at"
     const val LOCK_ASKED = "lock_asked"
     const val LICENSE = "license"
     const val OFFLINE_CODE = "offline_code"
     const val OFFLINE_REDEEMED = "offline_redeemed"
     const val OFFLINE_USED = "offline_used"
     const val DENIED = "license_denied"
+    const val DEVICE_CAP = "device_cap_over"
     const val PUBLIC_KEY = "public_key"
     const val SHADOW = "shadow"
     const val REV = "rev"

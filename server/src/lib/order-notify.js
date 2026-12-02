@@ -23,9 +23,11 @@
  *     هنگامِ «گرفتن» بالا می‌روند، پس حتی کارگری که وسطِ کار بمیرد هم
  *     نمی‌تواند حلقهٔ بی‌پایان بسازد.
  *   • کانالِ پشتیبان (§۳۰.۴) حداکثر یک بار برای هر اعلان (`fallback_at`
- *     اتمی گرفته می‌شود). امروز هیچ سرویس‌دهندهٔ پیامکی وصل نیست ⇒ حالِ
- *     صادقانهٔ `not_configured`؛ **هیچ پیامِ واقعی‌ای نمی‌رود**. پیامکِ
- *     OTP جداست و این‌جا به کار نمی‌رود (گیرنده، قالب و هزینهٔ دیگری دارد).
+ *     اتمی گرفته می‌شود). «فقط ایمیل» (۱۴۰۵/۰۸/۲۳): پیامک دیگر کانالِ
+ *     پشتیبان نیست؛ کانال `email` است: با پرچمِ خاموشِ `shop.order_notify_email`
+ *     ایمیلِ سرور به ایمیلِ تأییدشدهٔ صاحب با سقفِ روزانه (`lib/order-notify-email.js`،
+ *     NOTIF-11)؛ بی پرچم یا بی ایمیلِ پیکربندی‌شده ⇒ حالِ صادقانهٔ `not_configured`
+ *     و **هیچ پیامِ واقعی‌ای نمی‌رود**.
  *   • متنِ اعلان هیچ دادهٔ مشتری ندارد (§۳۰.۱ بندِ ۴): فقط شمارهٔ سفارش.
  *     لمسِ اعلان باید `/api/shop/orders/:id` را بخواند (دسترسی دوباره
  *     سنجیده می‌شود)؛ payload منبعِ داده نیست (بندِ ۵).
@@ -43,7 +45,23 @@ const { badRequest, notFound } = require('../middleware/errors');
 
 const FLAG_KEY = 'shop.order_notify';
 const EVENT = 'order_created';
+/**
+ * O-06 = ب (مهاجرتِ ۵۲۰، طرحِ #429): «سفارش به بررسی رفت» — فروشِ حضوری موجودیِ نگه‌داشتهٔ سفارش را برد
+ * (`stock-reserve.recheckShort`). همان رفتارِ یک‌باره؛ فقط با هر دو پرچمِ `shop.stock_reserve` و `shop.order_notify`
+ * ([enqueueReviewIn])، و اگر پیش از فرستادن بررسی تمام شد (پوشش، رد، لغو، گذشت) دیگر نمی‌رود.
+ */
+const REVIEW_EVENT = 'order_review';
+const RESERVE_FLAG_KEY = 'shop.stock_reserve';
+/**
+ * رویدادهای یک‌بارهٔ همان صف (مهاجرتِ ۲۱۳، O-01): «پرداختِ آنلاین رسید» و «مشتری سفارشِ تازه را لغو کرد» (و از ۵۲۰
+ * «به بررسی رفت»). یک پوش (با همان سقفِ تلاش)، بی یادآوری و بی کانالِ پشتیبان؛ پذیرفته ⇒ `delivered`. لغو همان اعلانِ
+ * «سفارشِ تازه» را در گوشی جایگزین می‌کند (همان `tag`)، تا کسی سفارشِ لغوشده را آماده نکند.
+ */
+const ONCE_EVENTS = Object.freeze(['order_paid', 'order_cancelled', REVIEW_EVENT]);
+const EVENTS = Object.freeze([EVENT, ...ONCE_EVENTS]);
 const CHANNEL = 'orders';
+/** پوشِ سفارش پس از این دیگر به گوشیِ خاموش نمی‌رسد — خبرِ «سفارشِ تازه» ِ دیروز کمکی نمی‌کند (یادآوری هست) */
+const TTL_SECONDS = 2 * 3600;
 
 const num = (k, d) => { const v = Number(process.env[k]); return Number.isFinite(v) && v > 0 ? v : d; };
 
@@ -66,19 +84,23 @@ const ACK_KINDS = ['received', 'opened'];
 // ════════════════════════════════════════════════════════════════════
 
 function decode(text) { try { return JSON.parse(text); } catch { return null; } }
+const { DEFAULT_ON } = require('./flag-defaults');
 
 /**
  * همان قاعدهٔ `orders.flagOf` (مقدارِ دکان بر `all` جلو می‌افتد؛ فقط `true`
  * روشن است) — ولی با `run` تا درونِ تراکنشِ ساختِ سفارش هم خوانده شود.
+ * کلیدِ پیش‌فرض‌روشنِ `lib/flag-defaults.js` (`shop.order_notify` از ۱۴۰۵/۰۸/۲۴): بی ردیف روشن، فقط `false` ِ صریح خاموش؛
+ * `shop.stock_reserve` بیرون از آن فهرست است و همان «فقط `true`» می‌ماند.
  */
-async function flagIn(run, shopId) {
+async function flagIn(run, shopId, key = FLAG_KEY) {
   const rows = (await run(
     'SELECT scope, value FROM live_config WHERE key=$1 AND scope IN ($2,$3)',
-    [FLAG_KEY, 'all', String(shopId)]
+    [key, 'all', String(shopId)]
   )).rows;
   let v;
   for (const r of rows) if (r.scope === 'all') v = decode(r.value);
   for (const r of rows) if (r.scope !== 'all') v = decode(r.value);
+  if (DEFAULT_ON.has(key)) return v !== false;
   return v === true;
 }
 const flagOf = (shopId) => flagIn((t, p) => query(t, p), shopId);
@@ -92,30 +114,58 @@ const flagOf = (shopId) => flagIn((t, p) => query(t, p), shopId);
  * سفارش ⇒ ردیفِ دوم ساخته نمی‌شود (یکتاییِ order_id + event).
  * @returns {Promise<string|null>} شناسهٔ اعلان
  */
-async function enqueueIn(run, { shopId, orderId, orderNo, at = now() }) {
+async function enqueueIn(run, { shopId, orderId, orderNo, at = now(), event = EVENT }) {
+  if (!EVENTS.includes(event)) throw new Error(`order-notify: رویدادِ ناشناخته ${event}`);
+  //  «به بررسی رفت» پرچمِ دوم و شرطِ دکان دارد ⇒ فقط از [enqueueReviewIn]
+  if (event === REVIEW_EVENT) throw new Error('order-notify: order_review فقط از enqueueReviewIn');
   if (!(await flagIn(run, shopId))) return null;
   const r = await run(
     `INSERT INTO order_notify_outbox (id, shop_id, order_id, order_no, event, status,
                                       next_attempt_at, created_at, updated_at)
      VALUES ($1,$2,$3,$4,$5,'pending',$6,$6,$6)
      ON CONFLICT (order_id, event) DO NOTHING RETURNING id`,
-    [ulid(at), shopId, orderId, orderNo, EVENT, at]
+    [ulid(at), shopId, orderId, orderNo, event, at]
   );
   soon();
   return r.rows[0] ? r.rows[0].id : null;
 }
 
+/**
+ * «سفارش به بررسی رفت» — درونِ همان تراکنشی که نگه‌داشتهٔ سفارش `short_at` گرفت (`stock-reserve.recheckShort`، زیرِ
+ * قفلِ موجودیِ دکان). هر دو پرچم (خوانده با همان اتصال، بی حافظه) ⇒ یک ردیف؛ وگرنه null. سفارش فقط از **همین** دکان
+ * (`shop_id` در شرط) و نه آزمایشی؛ شماره از خودِ سفارش. هر سفارش یک بار (یکتاییِ order_id + event).
+ * @returns {Promise<string|null>} شناسهٔ اعلان
+ */
+async function enqueueReviewIn(run, { shopId, orderId, at = now() }) {
+  if (!(await flagIn(run, shopId, RESERVE_FLAG_KEY)) || !(await flagIn(run, shopId))) return null;
+  const r = await run(
+    `INSERT INTO order_notify_outbox (id, shop_id, order_id, order_no, event, status,
+                                      next_attempt_at, created_at, updated_at)
+     SELECT $1, o.shop_id, o.id, o.order_no, $4, 'pending', $5, $5, $5
+       FROM online_orders o WHERE o.id=$3 AND o.shop_id=$2 AND o.is_test = false
+     ON CONFLICT (order_id, event) DO NOTHING RETURNING id`,
+    [ulid(at), String(shopId), String(orderId || ''), REVIEW_EVENT, at]
+  );
+  soon();
+  return r.rows[0] ? r.rows[0].id : null;
+}
+
+/** بررسیِ سفارش هنوز باز است؟ (همان شرطِ نشانِ «در بررسی» ِ `stock-reserve.reviewIdsOf`) */
+async function reviewOpen(row, at) {
+  const ids = await require('./stock-reserve').reviewIdsOf((t, p) => query(t, p), row.shop_id, [row.order_id], at);
+  return ids.has(row.order_id);
+}
+
 // ════════════════════════════════════════════════════════════════════
-//  کانالِ پشتیبان (§۳۰.۴) — امروز «تنظیم نشده»
+//  کانالِ پشتیبان (§۳۰.۴) — ایمیلِ سرور به صاحب پشتِ پرچمِ خاموش (NOTIF-11)
 // ════════════════════════════════════════════════════════════════════
 
 /**
- * `{ channel: 'sms', send: async ({shopId, orderId, orderNo, notifId, reason}) => ({ok, error}) }`
+ * `{ channel: 'email', send: async ({shopId, orderId, orderNo, notifId, reason}) => ({ok, error}) }`
  *
- * ⛔ در کارِ عادی هیچ‌وقت مقدار نمی‌گیرد: سرویس‌دهندهٔ پیامکِ هشدار به مالک
- * (با قالب، رضایت و سقفِ هزینهٔ خودش) بیرونی است و هنوز تصویب نشده
- * (BLOCKED-EXTERNAL). فقط `test/*.test.js` آن را می‌نشاند تا «حداکثر یک
- * بار» سنجیده شود — همان الگوی `push.setDeliver`.
+ * ⛔ در کارِ عادی هیچ‌وقت مقدار نمی‌گیرد: فقط `test/*.test.js` آن را می‌نشاند تا «حداکثر یک بار» سنجیده شود — همان
+ * الگوی `push.setDeliver`. کانالِ واقعیِ بی حسابِ بیرونی (NOTIF-11، «فقط ایمیل»): `lib/order-notify-email.js` — ایمیلِ
+ * سرور به ایمیلِ تأییدشدهٔ صاحب، با سقفِ روزانهٔ هر دکان، پشتِ پرچمِ خاموشِ `shop.order_notify_email`.
  */
 let fallback = null;
 function setFallback(fb) { fallback = fb && typeof fb.send === 'function' ? fb : null; }
@@ -128,8 +178,9 @@ async function escalate(row, lock, at, reason) {
     [row.id, at, lock]
   );
   if (!won.rows[0]) return {};
-  if (!fallback) return { fallback_channel: 'sms', fallback_state: 'not_configured' };
-  const channel = String(fallback.channel || 'sms').slice(0, 20);
+  //  NOTIF-11: بی سرویس‌دهندهٔ آزمون ⇒ ایمیلِ سرور به صاحب (`order-notify-email`، پرچمِ خاموشِ `shop.order_notify_email`؛ خاموش ⇒ null ⇒ همان پیشین)
+  if (!fallback) return (await require('./order-notify-email').escalate(row, at, reason)) || { fallback_channel: 'email', fallback_state: 'not_configured' };
+  const channel = String(fallback.channel || 'email').slice(0, 20);
   try {
     const out = await fallback.send({
       shopId: row.shop_id, orderId: row.order_id, orderNo: Number(row.order_no), notifId: row.id, reason,
@@ -149,24 +200,51 @@ async function escalate(row, lock, at, reason) {
 const FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
 const faNum = (n) => String(n).replace(/[0-9]/g, (d) => FA_DIGITS[Number(d)]);
 
-/** بی نام، تلفن، نشانی یا مبلغ — صفحهٔ قفل جای دادهٔ مشتری نیست. */
-function messageFor(row, reminder) {
+/**
+ * بی نام، تلفن، نشانی، کالا یا مبلغ — صفحهٔ قفل جای دادهٔ مشتری نیست (O-01): فقط شمارهٔ سفارش و شمارِ سفارش‌های
+ * تازهٔ منتظر. شناسه‌ها (`notifId`، `orderId`) مات‌اند و فقط برای «باز کن و از سرور بخوان».
+ * @param {number} [waiting] شمارِ سفارش‌های «تازه» ِ همین دکان (فقط سفارشِ تازه)
+ */
+function messageFor(row, reminder, waiting = 0) {
   const no = Number(row.order_no);
+  const event = row.event || EVENT;
+  const count = Math.max(0, Number(waiting) || 0);
+  const open = 'برای دیدنِ جزئیات باز کنید.';
+  const title = event === 'order_paid' ? `سفارشِ شمارهٔ ${faNum(no)} پرداخت شد`
+    : event === 'order_cancelled' ? `مشتری سفارشِ شمارهٔ ${faNum(no)} را لغو کرد`
+      : event === REVIEW_EVENT ? `سفارشِ شمارهٔ ${faNum(no)} به بررسی رفت`
+        : `سفارشِ تازه — شمارهٔ ${faNum(no)}`;
+  const body = event === REVIEW_EVENT ? 'موجودیِ نگه‌داشتهٔ این سفارش کم آمد (فروشِ حضوری)؛ برای تصمیم باز کنید.'
+    : event !== EVENT ? open
+    : reminder ? 'این سفارش هنوز باز نشده است.'
+      : count > 1 ? `${faNum(count)} سفارشِ تازه منتظرِ شماست. ${open}` : open;
   return {
-    title: `سفارشِ تازه — شمارهٔ ${faNum(no)}`,
-    body: reminder ? 'این سفارش هنوز باز نشده است.' : 'برای دیدنِ جزئیات باز کنید.',
+    title,
+    body,
     channel: CHANNEL,
+    //  «پرداخت شد» و «به بررسی رفت» کنارِ اعلانِ سفارش می‌مانند؛ «لغو» همان اعلانِ «سفارشِ تازه» را جایگزین می‌کند
+    tag: event === 'order_paid' ? `order-${row.order_id}-paid`
+      : event === REVIEW_EVENT ? `order-${row.order_id}-review` : `order-${row.order_id}`,
+    ttlSeconds: TTL_SECONDS,
     data: {
-      type: 'order_notify', notifId: row.id, orderId: row.order_id, orderNo: String(no),
-      shopId: row.shop_id, reminder: reminder ? '1' : '0',
+      type: 'order_notify', event, notifId: row.id, orderId: row.order_id, orderNo: String(no),
+      shopId: row.shop_id, reminder: reminder ? '1' : '0', count: String(count),
     },
   };
 }
 
-const RECIPIENT_PERMISSION = 'orders.view';
+/** شمارِ سفارش‌های «تازه» ِ دکان — فقط عدد، برای متنِ اعلان */
+async function waitingCount(shopId) {
+  const r = await one(`SELECT COUNT(*)::int AS n FROM online_orders WHERE shop_id=$1 AND status='new'`, [shopId]);
+  return r ? Number(r.n) : 0;
+}
+
+//  A16: `orders.manage` نه `orders.view` — حسابدار سفارش را می‌بیند ولی رسیدگی نمی‌کند،
+//  پس اعلانِ «سفارشِ تازه» و یادآوری‌اش برای او نیست. صاحب، مدیر و شاگرد هر دو را دارند.
+const RECIPIENT_PERMISSION = 'orders.manage';
 
 /**
- * کاربرانی که اعلانِ سفارش می‌گیرند: عضوِ فعالِ دکان که `orders.view` دارد
+ * کاربرانی که اعلانِ سفارش می‌گیرند: عضوِ فعالِ دکان که `orders.manage` دارد
  * (همان سنجشِ `requirePermission`: سقفِ نقش، سپس لایه‌ها اگر کلید لایه‌پذیر
  * باشد) + صاحبِ دکان همیشه. پیک (`courier`) و عضوِ بسته‌شده بیرون‌اند.
  */
@@ -192,7 +270,8 @@ async function recipientIds(shopId) {
 async function send(row, reminder) {
   try {
     const onlyUserIds = await recipientIds(row.shop_id);
-    const out = (await push.sendTo({ shopId: row.shop_id, app: 'shop', onlyUserIds }, messageFor(row, reminder))) || {};
+    const waiting = (row.event || EVENT) === EVENT && !reminder ? await waitingCount(row.shop_id) : 0;
+    const out = (await push.sendTo({ shopId: row.shop_id, app: 'shop', onlyUserIds }, messageFor(row, reminder, waiting))) || {};
     const sent = Number(out.sent || 0);
     const total = Number(out.total || 0);
     if (sent > 0) return { sent, total, result: 'ok', error: '' };
@@ -238,10 +317,30 @@ async function settle(row, lock, set) {
   return r.rows[0] || null;
 }
 
+/** رویدادِ یک‌باره: یک پوش با همان سقفِ تلاش؛ پذیرفته ⇒ `delivered`؛ بی یادآوری و بی کانالِ پشتیبان */
+async function processOnce(row, lock, at) {
+  const review = row.event === REVIEW_EVENT;
+  if (!(await flagOf(row.shop_id)) || (review && !(await flagIn((t, p) => query(t, p), row.shop_id, RESERVE_FLAG_KEY)))) {
+    return settle(row, lock, { status: 'cancelled', last_result: 'flag_off', updated_at: at });
+  }
+  //  بررسی پیش از فرستادن تمام شد (موجودی رسید، رد/لغو/تحویل، گذشت) ⇒ کسی رسیدگی کرده؛ خبرِ کهنه نمی‌رود
+  if (review && !(await reviewOpen(row, at))) {
+    return settle(row, lock, { status: 'acked', acked_at: at, ack_source: 'order_status', updated_at: at });
+  }
+  const attempts = Number(row.attempts);
+  if (attempts > MAX_ATTEMPTS) return settle(row, lock, { status: 'failed', attempts: MAX_ATTEMPTS, updated_at: at });
+  const out = await send(row, false);
+  const base = { devices_total: out.total, devices_sent: out.sent, last_result: out.result, last_error: out.error, updated_at: at };
+  if (out.sent > 0) return settle(row, lock, { ...base, status: 'delivered', provider_accepted_at: at });
+  if (attempts >= MAX_ATTEMPTS) return settle(row, lock, { ...base, status: 'failed' });
+  return settle(row, lock, { ...base, status: 'pending', next_attempt_at: at + backoffMs(attempts) });
+}
+
 async function processRow(row, at) {
   const lock = Number(row.locked_at);
   const order = await one('SELECT status FROM online_orders WHERE id=$1 AND shop_id=$2', [row.order_id, row.shop_id]);
   if (!order) return settle(row, lock, { status: 'cancelled', last_result: 'order_missing', updated_at: at });
+  if ((row.event || EVENT) !== EVENT) return processOnce(row, lock, at);
   //  کسی سفارش را قبول/رد کرده (از هر دستگاهی) ⇒ دیگر زنگ لازم نیست
   if (order.status !== 'new') {
     return settle(row, lock, { status: 'acked', acked_at: at, ack_source: 'order_status', updated_at: at });
@@ -310,7 +409,9 @@ async function tick(at = now()) {
 let timer = null;
 function start() {
   if (timer) return;
-  timer = setInterval(() => tick().catch((err) => console.error('[order-notify]', err.message)), TICK_MS);
+  //  پنلِ مرکزی ۴.۹: هر دور ثبت می‌شود (`lib/job-beat.js`) — «اجرا شد یا نه» از حدس نیست
+  const run = require('./job-beat').wrap('order-notify', TICK_MS, tick);
+  timer = setInterval(() => run().catch((err) => console.error('[order-notify]', err.message)), TICK_MS);
   if (timer.unref) timer.unref();
 }
 function stop() {
@@ -377,7 +478,8 @@ async function config(shopId, { userId = '', deviceUid = '' } = {}) {
       shopDevices: devices.n,
       thisDeviceRegistered: mine.n > 0,
     },
-    fallback: { sms: fallback ? 'configured' : 'not_configured' },
+    //  NOTIF-11: پرچمِ `shop.order_notify_email` خاموش ⇒ همان `not_configured` ِ پیشین
+    fallback: { email: fallback ? 'configured' : ((await require('./order-notify-email').status(shopId)) || 'not_configured') },
     policy: { maxAttempts: MAX_ATTEMPTS, backoffMs: BACKOFF_MS, ackWindowMs: ACK_WINDOW_MS, maxReminders: MAX_REMINDERS },
   };
 }
@@ -387,7 +489,7 @@ async function pending(shopId, { limit } = {}) {
   const cap = Math.min(Math.max(1, Number(limit) || MAX_LIST), MAX_LIST);
   const rows = await many(
     `SELECT x.* FROM order_notify_outbox x JOIN online_orders o ON o.id = x.order_id
-      WHERE x.shop_id=$1 AND x.status IN (${OPEN.map((s) => `'${s}'`).join(',')}) AND o.status='new'
+      WHERE x.shop_id=$1 AND x.event='${EVENT}' AND x.status IN (${OPEN.map((s) => `'${s}'`).join(',')}) AND o.status='new'
       ORDER BY x.created_at DESC LIMIT $2`,
     [shopId, cap]
   );
@@ -431,6 +533,6 @@ async function ack(shopId, notifId, { kind, userId = '', deviceUid = '' } = {}) 
 }
 
 module.exports = {
-  FLAG_KEY, EVENT, CHANNEL, MAX_ATTEMPTS, MAX_REMINDERS, BACKOFF_MS, ACK_WINDOW_MS, STALE_MS,
-  flagOf, enqueueIn, messageFor, tick, start, stop, setFallback, config, pending, ack, shape, recipientIds,
+  FLAG_KEY, EVENT, REVIEW_EVENT, EVENTS, ONCE_EVENTS, CHANNEL, TTL_SECONDS, MAX_ATTEMPTS, MAX_REMINDERS, BACKOFF_MS, ACK_WINDOW_MS, STALE_MS,
+  flagOf, flagIn, enqueueIn, enqueueReviewIn, messageFor, tick, start, stop, setFallback, config, pending, ack, shape, recipientIds,
 };

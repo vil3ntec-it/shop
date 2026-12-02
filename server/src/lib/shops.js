@@ -6,19 +6,45 @@
  * سرور خودش از روی کاربرِ توکن، عضویت او را پیدا می‌کند. به همین دلیل
  * کسی نمی‌تواند با فرستادن shop_id دیگری به اطلاعات دکان دیگر برسد.
  */
-const { query, one, many, tx, newId, now } = require('../db');
+const { one, many, tx, newId, now } = require('../db');
 const { forbidden, notFound, conflict, badRequest } = require('../middleware/errors');
 const { can } = require('./permissions');
 
-/** عضویت فعال کاربر — کاربر فقط در یک دکان فعال است. */
-async function membershipOf(userId) {
+/**
+ * عضویتِ فعالِ کاربر.
+ *
+ * ── دکانِ فعالِ نشست (بندِ ۲۹.۲ قاعدهٔ ۱، مهاجرتِ ۰۹۷) ────────────────
+ * بی `shopId`: همان قاعدهٔ همیشگی — اول دکانی که صاحبش است، بعد قدیمی‌ترین.
+ * با `shopId` (از `tokens.shop_id`ِ نشست، **هرگز** از بدنه/سرآیندِ
+ * درخواست): فقط عضویتِ فعال در **همان** دکان، وگرنه null — هیچ‌وقت
+ * بی‌صدا به دکانِ دیگر نمی‌افتد.
+ */
+async function membershipOf(userId, { shopId = null } = {}) {
   return one(
     `SELECT m.*, s.name AS shop_name, s.status AS shop_status, s.owner_user_id
        FROM shop_members m
        JOIN shops s ON s.id = m.shop_id
       WHERE m.user_id = $1 AND m.status = 'active' AND s.status = 'active'
+        AND ($2::text IS NULL OR m.shop_id = $2::text)
       ORDER BY (m.role = 'owner') DESC, m.created_at ASC
       LIMIT 1`,
+    [userId, shopId || null]
+  );
+}
+
+/** دکانی که این نشست برگزیده — فقط از ردیفِ خودِ توکن. */
+function sessionShopOf(tokenRow) {
+  return (tokenRow && tokenRow.shop_id) || null;
+}
+
+/** همهٔ دکان‌هایی که کاربر عضوِ فعالشان است — برای «انتخابِ دکان». */
+async function membershipsOf(userId) {
+  return many(
+    `SELECT m.shop_id, m.role, s.name AS shop_name
+       FROM shop_members m
+       JOIN shops s ON s.id = m.shop_id
+      WHERE m.user_id = $1 AND m.status = 'active' AND s.status = 'active'
+      ORDER BY (m.role = 'owner') DESC, m.created_at ASC`,
     [userId]
   );
 }
@@ -40,8 +66,21 @@ function assertCan(member, permission) {
 async function createShop(userId, name) {
   const existing = await membershipOf(userId);
   if (existing) throw conflict('این حساب از قبل عضو یک دکان است', 'already_member');
+  //  فاز ۳: عضوِ دکانی که مدیر بسته (تعلیق، بایگانی، درخواستِ حذف) با ساختنِ دکانِ تازه دورش نمی‌زند
+  //  (دورهٔ آزمایشیِ تازه). همان قاعدهٔ «هر کاربر یک دکان».
+  const holds = require('./shop-holds');
+  const block = await holds.blockFor(userId);
+  if (block) throw holds.blockError(block);
 
   return tx(async (c) => {
+    //  ⛔ ممیزیِ ۳۵ (B8): «هر کاربر یک دکان» بشمار-بعد-بنویس بود — هشت POST ِ هم‌زمان هشت دکان (و هشت دورهٔ
+    //  آزمایشیِ تازه) می‌ساخت (PostgreSQL). همان قفلِ حسابِ پیوستن با کد (`staff-codes.js`) ⇒ ساختن و پیوستن هم پشتِ هم.
+    await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`staff-join-user:${userId}`]);
+    const taken = (await c.query(
+      `SELECT 1 FROM shop_members m JOIN shops s ON s.id = m.shop_id
+        WHERE m.user_id = $1 AND m.status = 'active' AND s.status = 'active' LIMIT 1`, [userId]
+    )).rows[0];
+    if (taken) throw conflict('این حساب از قبل عضو یک دکان است', 'already_member');
     const t = now();
     const shopId = newId('shp');
     await c.query(
@@ -115,29 +154,50 @@ async function findMember(shopId, idOrUserId) {
   );
 }
 
-async function updateMember(shopId, memberId, patch) {
+/**
+ * @param {{by?: string, ip?: string}} [actor] چه کسی (برای سابقهٔ باطل شدنِ رازِ دستگاه)
+ */
+async function updateMember(shopId, memberId, patch, { by = '', ip = '' } = {}) {
   const m = await findMember(shopId, memberId);
   if (!m) throw notFound('این عضو در دکان شما نیست', 'member_not_found');
   memberId = m.id;
   if (m.role === 'owner') throw badRequest('صاحب دکان را نمی‌توان تغییر داد', 'owner_immutable');
 
-  const role = patch.role && ['manager', 'staff'].includes(patch.role) ? patch.role : m.role;
+  const role = patch.role && require('./permissions').STAFF_ROLES.includes(patch.role) ? patch.role : m.role;
   const status = patch.status && ['active', 'suspended', 'removed'].includes(patch.status)
     ? patch.status : m.status;
 
-  const row = await one(
-    'UPDATE shop_members SET role=$3, status=$4, updated_at=$5 WHERE id=$1 AND shop_id=$2 RETURNING *',
-    [memberId, shopId, role, status, now()]
-  );
-  // با حذف یا تعلیق، نشست‌های آن شخص همان لحظه باطل می‌شوند
+  const deviceKeys = require('./staff-device-keys');
+  //  ⛔ با حذف یا تعلیق، نشست‌های آن شخص و رازهای دستگاهش در همین دکان در **همان تراکنش** باطل می‌شوند: پس از
+  //  برگشتن (یا دوباره فعال شدن) دستگاهش فقط با کدِ تازهٔ صاحب برمی‌گردد. فروش و سابقه‌اش دست نمی‌خورد.
+  const { row, keys } = await tx(async (c) => {
+    const updated = (await c.query(
+      'UPDATE shop_members SET role=$3, status=$4, updated_at=$5 WHERE id=$1 AND shop_id=$2 RETURNING *',
+      [memberId, shopId, role, status, now()]
+    )).rows[0];
+    if (status === 'active') return { row: updated, keys: deviceKeys.NONE };
+    await c.query('UPDATE tokens SET revoked_at=$1 WHERE subject_id=$2 AND revoked_at IS NULL', [now(), m.user_id]);
+    //  SR45-3: PIN ِ صندوقِ او هم و نوبتِ بازش (STF-04) — «پشتِ دستگاه» پس از رفتن او نیست
+    await require('./till-pin').memberGone(c, shopId, memberId);
+    return {
+      row: updated,
+      keys: await deviceKeys.revokeIn(c, {
+        shopId, userIds: [m.user_id], reason: status === 'suspended' ? 'member_suspended' : 'member_removed', by, ip,
+      }),
+    };
+  });
+  await keys.afterCommit();
   if (status !== 'active') {
-    await query('UPDATE tokens SET revoked_at=$1 WHERE subject_id=$2 AND revoked_at IS NULL',
-      [now(), m.user_id]);
+    //  O-01: گوشیِ او دیگر هیچ پوشی از این دکان نمی‌گیرد (کالا تمام شد، سفارشِ تازه…) — توکن کهنه با دلیل
+    await require('./push').revokeMember(shopId, m.user_id, status === 'suspended' ? 'member_suspended' : 'member_removed');
   }
+  //  ⛔ S78: سوکتِ زندهٔ او هم در همین درخواست — برداشتن/تعلیق (نشست رفت) و
+  //  تغییرِ نقش (دسترسی عوض شد) هر دو؛ دکان‌های دیگرش با همان نقش دست نمی‌خورند
+  await require('./sync-v1-live').accessChanged({ userId: m.user_id });
   return row;
 }
 
 module.exports = {
-  membershipOf, requireMembership, assertCan, createShop, getShop, updateShop,
+  membershipOf, membershipsOf, sessionShopOf, requireMembership, assertCan, createShop, getShop, updateShop,
   members, memberCount, updateMember, findMember,
 };

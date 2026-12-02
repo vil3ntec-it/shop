@@ -42,7 +42,7 @@ const FIELDS = {
   //  SMTPِ آماده همچنان فقط در لاگ چاپ می‌شد. مقدارِ ذخیره‌شده در پنل جلوتر است.
   provider:  () => (config.email.url ? 'api' : process.env.SMTP_HOST ? 'smtp' : 'log'),
   from:      () => config.email.from,
-  fromName:  () => process.env.EMAIL_FROM_NAME || 'فروشگاه من',
+  fromName:  () => process.env.EMAIL_FROM_NAME || 'Daily Shop',
   //  SMTP
   host:      () => process.env.SMTP_HOST || '',
   port:      () => process.env.SMTP_PORT || '587',
@@ -152,6 +152,7 @@ function readiness(s) {
  * پیام عمومیِ ما گویاتر است.
  */
 function smtpSend(cfg, mail) {
+  mail.signal?.throwIfAborted();
   const port = Number(cfg.port) || 587;
   const useTls = String(cfg.secure).toLowerCase() === 'ssl' || port === 465;
 
@@ -165,13 +166,19 @@ function smtpSend(cfg, mail) {
     let waiting = null;      // { expect, resolve, reject }
     const log = [];
 
+    const onAbort = () => fail(mail.signal.reason || new DOMException('Email send cancelled', 'AbortError'));
     const timer = setTimeout(() => fail(new Error('سرور ایمیل پاسخ نداد (۳۰ ثانیه)')), 30000);
+    mail.signal?.addEventListener('abort', onAbort, { once: true });
 
     function fail(err) {
       if (done) return;
       done = true;
       clearTimeout(timer);
+      mail.signal?.removeEventListener('abort', onAbort);
       try { socket.destroy(); } catch { /* بسته بوده */ }
+      const waiter = waiting;
+      waiting = null;
+      if (waiter) waiter.rej(err);
       reject(err);
     }
 
@@ -179,6 +186,7 @@ function smtpSend(cfg, mail) {
       if (done) return;
       done = true;
       clearTimeout(timer);
+      mail.signal?.removeEventListener('abort', onAbort);
       try { socket.end(); } catch { /* بسته بوده */ }
       resolve(value);
     }
@@ -406,9 +414,11 @@ async function apiSend(cfg, mail) {
       //  تصویرِ `cid:`ِ نرسیده نشانِ «تصویرِ شکسته» می‌شود، پس برداشته می‌شود.
       html: String(mail.html || mail.text || '').replace(/<img[^>]*src="cid:[^"]*"[^>]*>/g, ''),
     }),
-    signal: AbortSignal.timeout(20000),
+    signal: mail.signal
+      ? AbortSignal.any([mail.signal, AbortSignal.timeout(20000)])
+      : AbortSignal.timeout(20000),
   });
-  const body = await res.text().catch(() => '');
+  const body = await res.text();
   if (!res.ok) throw new Error(`سرویس ایمیل پاسخ ${res.status} داد: ${body.slice(0, 200)}`);
   return { delivered: true, via: 'api', response: body.slice(0, 200) };
 }
@@ -417,17 +427,35 @@ async function apiSend(cfg, mail) {
    در دسترسِ بقیه‌ی سرور
    ========================================================== */
 
+/** نشانی برای لاگ: «a***@example.com» — همان شکلِ `otp.redact` */
+function maskAddress(to) {
+  const [name, host] = String(to || '').split('@');
+  return `${String(name || '').slice(0, 1)}***@${host || ''}`;
+}
+
 /**
  * فرستادن یک ایمیل.
  * @param {{to:string, subject:string, text:string, html?:string}} mail
  */
 async function send(mail) {
+  mail.signal?.throwIfAborted();
   const cfg = await current();
   const to = String(mail.to || '').trim();
   if (!to || !to.includes('@')) throw new Error('نشانی ایمیل درست نیست');
 
   if (cfg.provider === 'log') {
-    console.log(`[email] به ${to} — ${mail.subject}\n${mail.text}`);
+    /*
+     *  ⛔ AUTH-10 — در production متنِ نامه در لاگ نمی‌نشیند. «log» پیش‌فرضِ سرورِ تازه است و
+     *  همین‌جا کدِ ورودِ برنامه (صفِ `login-outbox`)، کدِ اشتراکِ VIP و هر نامهٔ دیگر را کامل
+     *  چاپ می‌کرد — همان قاعدهٔ `otp.senders.log` («لاگ جای راز نیست»). کدِ زنده را مدیرِ
+     *  ارشد از میزِ «ورودها» با ثبتِ رخداد می‌بیند. بیرون از production همان متنِ کامل
+     *  (سرورِ توسعه و سنجه‌ها بی آن کار نمی‌کنند). `log-secrets.test.js`.
+     */
+    if (config.env === 'production') {
+      console.log(`[email] به ${maskAddress(to)} — ${mail.subject} (راهِ ارسال «log» است: نامه بیرون نرفت و متنش عمداً نوشته نمی‌شود)`);
+    } else {
+      console.log(`[email] به ${to} — ${mail.subject}\n${mail.text}`);
+    }
     return { delivered: true, via: 'log' };
   }
   const ready = readiness(cfg);
