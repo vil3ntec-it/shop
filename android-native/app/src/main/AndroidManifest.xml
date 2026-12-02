@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools">
 
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -50,9 +51,30 @@
   <uses-feature android:name="android.hardware.camera" android:required="false" />
 
   <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+  <!--
+    HW-12: «پیدا کردنِ خودکارِ چاپگر» ِ بلوتوثِ نزدیک (فقط با تنظیمِ «راه‌اندازیِ آسان» و زدنِ دکمه خواسته می‌شود).
+    neverForLocation: از نتیجهٔ جست‌وجو مکان برداشته نمی‌شود. اندروید ۱۱ و پایین‌تر همان ACCESS_FINE_LOCATION ِ بالا.
+  -->
+  <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" tools:targetApi="s" />
   <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
   <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
   <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+
+  <!--
+    «دستگاه‌ها»: اسکن وقتی برنامه بسته است. سرویسِ پیش‌رو از نوعِ connectedDevice بارکدخوانِ بلوتوثِ SPP را وصل نگه
+    می‌دارد (اندروید ۱۴+ برای این نوع اجازهٔ BLUETOOTH_CONNECT ِ بالا را هم می‌خواهد). فقط وقتی بارکدخوانی در «دستگاه‌ها»
+    ثبت است روشن می‌شود و اعلانِ همیشگی‌اش یک خطِ ساده می‌گوید چه می‌کند. RECEIVE_BOOT_COMPLETED: پس از روشن شدنِ
+    گوشی دوباره بالا بیاید. هیچ مکانی خوانده نمی‌شود.
+  -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+  <!--
+    DLV-16 (§۳.۱۱): سرویسِ پیش‌روی نوعِ location ِ پیک (`ui/courier/CourierTrackAndroid.kt`) — فقط وقتی مأموریتی «در راه»
+    است و دکان هر دو پرچمِ موقعیت را روشن کرده؛ از صفحهٔ بازِ برنامه شروع می‌شود (مکانِ «هنگامِ استفاده»، همان دو اجازهٔ
+    مکانِ بالا) و با «رسیدم» بسته می‌شود. اجازهٔ مکانِ پس‌زمینه خواسته نمی‌شود.
+  -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
   <!--
     چاپگرِ حرارتیِ وصل با کابل (OTG).
@@ -65,9 +87,24 @@
   <uses-feature android:name="android.hardware.usb.host" android:required="false" />
 
   <!--
+    حساب‌پی در صندوق (PAY-21): دستگاهِ دکان تا برگهٔ QR باز است خودش را برچسبِ NFC ِ نوعِ ۴ نشان
+    می‌دهد و گوشیِ مشتری با لمس همان صفحهٔ پرداخت را باز می‌کند (HCE، `HesabPayHceService`).
+    هیچ کارتِ بانکی خوانده نمی‌شود. `NFC` اجازهٔ عادی است (بی پرسش) و فقط برای «سرویسِ پیش‌رو»
+    است؛ `required=false` چون دستگاهِ بی NFC (و کارت‌خوانِ بی Play) هم باید نصب و فروش کند.
+  -->
+  <uses-permission android:name="android.permission.NFC" />
+  <uses-feature android:name="android.hardware.nfc" android:required="false" />
+  <uses-feature android:name="android.hardware.nfc.hce" android:required="false" />
+
+  <!--
     SEC-01: عاملِ پشتیبان فقط وقتی رمزِ دفتر در کار است چیزی کم می‌کند (دفترِ رمزدار،
     کلیددان و حالِ همگام‌سازی با هم بیرون)؛ خاموش ⇒ همان دو فایلِ قاعده (`TohidBackupAgent`).
     `fullBackupOnly` یعنی همان پشتیبانِ خودکارِ کامل، نه کلید/مقدارِ قدیمی.
+  -->
+  <!--
+    برگشتِ پیش‌نما (`android:enableOnBackInvokedCallback`) فقط در نسخهٔ پیش‌نمایش روشن است
+    (`src/preview/AndroidManifest.xml`). بستهٔ اصلی هنوز بی آن است؛ رابطِ نسخهٔ ۳ در بستهٔ اصلی هم برمی‌گردد، فقط
+    بی جابه‌جاییِ پا‌به‌پای انگشت (`PredictiveBackHandler` در `V3RouteHost`).
   -->
   <application
       android:allowBackup="true"
@@ -92,7 +129,95 @@
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
+      <!-- پیوندِ ویترین و QRِ دکان (https://<slug>.vill3n.top/، …/store/<slug>) این‌جا نیست: خریدِ مشتری
+           برنامهٔ جدای خودش را دارد (تصمیمِ ۱۴۰۵/۰۸/۰۸) و برنامهٔ مدیریت آن‌ها را به مرورگر می‌سپارد -->
     </activity>
+
+    <!--
+      پیوندِ درونیِ برنامه: vill3n://app/<مسیر> (`DeepLinks`). پیش‌فرض خاموش (`enabled="false"`)؛
+      `MainActivity.syncLinkAlias` در هر اجرا روشنش می‌کند. اعلان‌های خودِ برنامه صریح به
+      `MainActivity` می‌روند (`getLaunchIntentForPackage`) و به این بند بسته نیستند.
+    -->
+    <activity-alias
+        android:name=".AppLinkAlias"
+        android:targetActivity=".MainActivity"
+        android:enabled="false"
+        android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="vill3n" android:host="app" />
+      </intent-filter>
+    </activity-alias>
+
+    <!--
+      برچسبِ NFC ِ پرداختِ حساب‌پی. `exported=true` لازمِ خودِ اندروید است؛ فقط سرویسِ NFC ِ سیستم
+      (`BIND_NFC_SERVICE`) می‌تواند به آن وصل شود. بی پرداختِ باز به هر دستوری «پرونده نیست» می‌گوید.
+    -->
+    <!-- «حساب‌پیِ دکان» (حالتِ ساده): فقط پیشنهاد از اعلانِ برنامهٔ حساب‌پی؛ اجازه را صاحب خودش در تنظیماتِ اندروید
+         می‌دهد و کلیدِ همین دستگاه پیش‌فرض خاموش است. هیچ اجازهٔ خواندنِ پیامک گرفته نمی‌شود. -->
+    <service
+        android:name=".pay.platform.HesabPayNoticeService"
+        android:exported="true"
+        android:label="@string/app_name"
+        android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+      <intent-filter>
+        <action android:name="android.service.notification.NotificationListenerService" />
+      </intent-filter>
+    </service>
+    <service
+        android:name=".pay.platform.HesabPayHceService"
+        android:exported="true"
+        android:permission="android.permission.BIND_NFC_SERVICE">
+      <intent-filter>
+        <action android:name="android.nfc.cardemulation.action.HOST_APDU_SERVICE" />
+      </intent-filter>
+      <meta-data
+          android:name="android.nfc.cardemulation.host_apdu_service"
+          android:resource="@xml/apduservice" />
+    </service>
+
+    <!--
+      پوشِ گوشی با Firebase (FCM، تصمیمِ O-01؛ `data/push/FcmPushAndroid.kt`، `docs/FIREBASE-SETUP-fa.md`).
+      ساختِ خودکارِ توکن خاموش است: تا پرچمِ دکان (`shop.device_push`) روشن نشود Firebase هیچ توکنی نمی‌سازد و هیچ
+      داده‌ای به گوگل نمی‌فرستد؛ بی `google-services.json` هنگامِ ساخت اصلاً راه نمی‌افتد. اعلانی که با برنامهٔ بسته
+      می‌رسد را خودِ اندروید با همین کانال و نشان نشان می‌دهد.
+    -->
+    <service
+        android:name=".data.push.TohidMessagingService"
+        android:exported="false">
+      <intent-filter>
+        <action android:name="com.google.firebase.MESSAGING_EVENT" />
+      </intent-filter>
+    </service>
+    <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+    <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
+    <meta-data
+        android:name="com.google.firebase.messaging.default_notification_channel_id"
+        android:value="orders" />
+    <meta-data
+        android:name="com.google.firebase.messaging.default_notification_icon"
+        android:resource="@drawable/ic_launcher_monochrome" />
+
+    <!-- DLV-16: موقعیتِ پیک فقط در زمانِ مأموریت (`ui/courier/CourierTrackAndroid.kt`) -->
+    <service
+        android:name=".ui.courier.CourierTrackService"
+        android:exported="false"
+        android:foregroundServiceType="location" />
+    <!-- «دستگاه‌ها»: اسکن در پس‌زمینه (`scan/ScanServiceAndroid.kt`) -->
+    <service
+        android:name=".scan.ScanCaptureService"
+        android:exported="false"
+        android:foregroundServiceType="connectedDevice" />
+    <receiver
+        android:name=".scan.ScanBootReceiver"
+        android:exported="false">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+      </intent-filter>
+    </receiver>
 
     <provider
         android:name="androidx.core.content.FileProvider"

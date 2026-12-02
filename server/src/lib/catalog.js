@@ -21,16 +21,21 @@
  *
  * ⛔ پرچمِ `shop.catalog` پیش‌فرض خاموش؛ خاموش ⇒ هیچ ردیفی، همان رفتارِ پیشین.
  */
-const crypto = require('crypto');
 const { query, one, now, tx } = require('../db');
 const core = require('./stock-core');
 const stock = require('./stock');
+const absorbLedger = require('./count-absorb-ledger');
 const { toMinor, toMilli } = require('./sync-v3-convert');
-const { stable } = require('./idempotency');
 const { badRequest, notFound, conflict, forbidden } = require('../middleware/errors');
+//  O-06 = ب (ORD-20/CHK-18): نگه‌داشتنِ نرم — آزاد = دفتر − نگه‌داشتهٔ فعال (پرچمِ خاموشِ `shop.stock_reserve`)
+const reserve = () => require('./stock-reserve');
+const cb = require('./catalog-branch');   //  شعبه (فازِ ۳): کلیدِ موجودی = دکان یا `<دکان>#<شعبه>` — اصلی همان امروز
 
 const TABLES = Object.freeze({ v1: 'sync_rows', v3: 'sync_v3_rows' });
-const DEVICE_TABLES = ['products', 'warehouseEntries', 'sales', 'saleItems'];
+//  `stockMovements` فقط برای INV-10 (`count-absorb-ledger.collect`): موجودی همچنان از ورود و فروش است
+const DEVICE_TABLES = ['products', 'warehouseEntries', 'sales', 'saleItems', 'auditLog', 'stockMovements'];
+//  از `auditLog` فقط گام‌های انتقال (INV-11، `stock-transfers.ingestDevice`)؛ بقیهٔ سابقه هرگز خوانده نمی‌شود
+const DEVICE_ROWS = "(table_name <> 'auditLog' OR data->>'type' = 'stock_transfer')";
 const PAGE = 5000;
 const KEY_RE = /^[A-Za-z0-9_.:-]{8,128}$/;
 const MAX_LIST = 100;
@@ -71,7 +76,7 @@ function barcodesOf(d) {
   return [...new Set(list.filter((b) => typeof b === 'string' && b.trim()).map((b) => b.trim().slice(0, 64)))].slice(0, 20);
 }
 
-async function upsertProduct(c, shopId, row, fmt, at) {
+async function upsertProduct(c, shopId, row, fmt, at, track = false) {
   const d = decode(row.data) || {};
   const rd = reader(fmt);
   const price = rd.money(d, 'salePrice');
@@ -94,9 +99,9 @@ async function upsertProduct(c, shopId, row, fmt, at) {
       JSON.stringify(barcodesOf(d)), text(d.unit, 30), text(d.saleUnit, 30),
       Number.isSafeInteger(factor) && factor > 0 ? factor : 1000,
       price !== null && price > 0 ? price : null, Math.max(0, rd.qty(d, 'minStock')),
-      d.active !== false, row.deleted_at !== null && row.deleted_at !== undefined,
+      d.active !== false && d.active !== 'false', row.deleted_at !== null && row.deleted_at !== undefined,
       fmt, num(row.updated_seq), at]
-  );
+  ).then(() => track && require('./market-changes').catalogProduct(c, shopId, row, text(d.name, 200), price, d.active !== false, at));   //  S6
 }
 
 const isDeleted = (row) => row.deleted_at !== null && row.deleted_at !== undefined;
@@ -118,27 +123,30 @@ async function ingestTx(c, shopId, at, settings, { full = false } = {}) {
   //  کنار گذاشتنِ موجودیِ سفارش‌محورِ پیشین — فقط دکانی که ردیفِ آن را دارد؛ پس از COMMIT در
   //  `refresh` در دفترِ ممیزی نوشته و «انجام‌شده» علامت می‌خورد
   let retiredNow = null;
-  if (!retired.has(shopId)) {
+  if (!cb.isBranch(shopId) && !retired.has(shopId)) {
     retiredNow = await retireOrderStock(c, shopId, at);
     if (retiredNow.touched.length) await stock.checkProducts(c, shopId, retiredNow.touched.sort(), settings, at);
   }
-  const fmt = settings.syncSource === 'v3' ? 'v3' : 'v1';
+  const fmt = cb.fmtOf(shopId, settings);
   const T = TABLES[fmt];
   const rd = reader(fmt);
-  const st = (await c.query('SELECT source, watermark FROM catalog_sync_state WHERE shop_id=$1', [shopId])).rows[0];
+  const st = await cb.stateOf(c, shopId);
   //  منبع عوض شد ⇒ از اول خوانده می‌شود؛ سهم‌ها کلیدِ مستقل از قالب دارند، پس دوباره کم نمی‌شود
   let wm = !st || st.source !== fmt || full ? 0 : num(st.watermark);
   const ACC = "app='shop' AND account_kind='shop' AND account_id=$1";
-
+  const track = !cb.isBranch(shopId) && await require('./market-changes').enabled(shopId, c);   //  S6: پرچمِ `market.changes` یک بار برای کلِ همین خواندن
+  const repackRef = require('./catalog-repack').deviceRefs(shopId, c);   //  INV-21: ردیفِ تولیدِ برنامه ⇒ `production` ِ پیوسته
   let products = 0;
   let moves = 0;
+  const transfers = { applied: 0, refused: 0 };
   const touched = new Set();
+  const counted = new Set();   //  INV-10: کالاهایی که ردیفِ شمارش یا حرکتِ دستگاهشان در این خواندن عوض شد
   for (;;) {
     const page = (await c.query(
-      `SELECT table_name, row_id, data, deleted_at, updated_seq FROM ${T}
-        WHERE ${ACC} AND table_name = ANY($2::text[]) AND updated_seq > $3
+      `SELECT table_name, row_id, data, deleted_at, updated_seq, created_at FROM ${T}
+        WHERE ${ACC} AND table_name = ANY($2::text[]) AND ${DEVICE_ROWS} AND updated_seq > $3
         ORDER BY updated_seq, table_name, row_id LIMIT $4`,
-      [shopId, DEVICE_TABLES, wm, PAGE]
+      [shopId, cb.tablesOf(shopId, DEVICE_TABLES), wm, PAGE]
     )).rows;
     if (!page.length) break;
     let rows = page;
@@ -152,8 +160,10 @@ async function ingestTx(c, shopId, at, settings, { full = false } = {}) {
     const entries = [];
     const items = new Map();
     const cancelledSales = [];
+    const steps = [];
     for (const r of rows) {
-      if (r.table_name === 'products') { await upsertProduct(c, shopId, r, fmt, at); products += 1; }
+      if (r.table_name === 'auditLog') { steps.push(r); continue; }
+      if (r.table_name === 'products') { await upsertProduct(c, shopId, r, fmt, at, track); products += 1; }
       else if (r.table_name === 'warehouseEntries') entries.push(r);
       else if (r.table_name === 'saleItems') items.set(r.row_id, r);
       else if (r.table_name === 'sales' && cancelled(r, decode(r.data) || {})) cancelledSales.push(r.row_id);
@@ -178,6 +188,8 @@ async function ingestTx(c, shopId, at, settings, { full = false } = {}) {
       }
     }
 
+    //  INV-11: آینهٔ انتقالِ میانِ شعبه در دفترِ دستگاه سهمی ندارد (حرکت‌های `bxfer:` ِ سرور نشسته‌اند؛ `lib/branch-transfer-mirror.js`)
+    const mirrored = await require('./branch-transfer-mirror').mirroredIn(c, shopId, entries, decode);
     //  سهمِ مطلوبِ هر سند: { key ⇒ { want: Map<pid, milli>, kind, refType, refId, at, cancel } }
     const contrib = new Map();
     for (const r of entries) {
@@ -185,8 +197,8 @@ async function ingestTx(c, shopId, at, settings, { full = false } = {}) {
       const want = new Map();
       const pid = str(d.productId);
       const q = rd.qty(d, 'units');
-      if (pid && q !== 0 && !cancelled(r, d)) want.set(pid, q);
-      contrib.set(`we:${r.row_id}`, { want, kind: 'we', refType: 'warehouseEntries', refId: r.row_id, at: atOf(d, at) });
+      if (pid && q !== 0 && !cancelled(r, d) && !mirrored.has(r.row_id)) want.set(pid, q);
+      contrib.set(`we:${r.row_id}`, { want, kind: 'we', refType: 'warehouseEntries', refId: r.row_id, at: atOf(d, at), ...(await repackRef(d)) });
     }
     for (const r of items.values()) {
       const d = decode(r.data) || {};
@@ -202,13 +214,13 @@ async function ingestTx(c, shopId, at, settings, { full = false } = {}) {
       const posted = new Map();
       for (const p of (await c.query(
         'SELECT source_key, product_id, posted_milli, rev FROM stock_sources WHERE shop_id=$1 AND source_key = ANY($2::text[])',
-        [shopId, [...contrib.keys()]]
+        [cb.shopOf(shopId), [...contrib.keys()].map((k) => stock.keyIn(shopId, k))]
       )).rows) {
         if (!posted.has(p.source_key)) posted.set(p.source_key, new Map());
         posted.get(p.source_key).set(p.product_id, { milli: num(p.posted_milli), rev: num(p.rev) });
       }
       for (const [key, k] of contrib) {
-        const have = posted.get(key) || new Map();
+        const have = posted.get(stock.keyIn(shopId, key)) || new Map();
         for (const pid of new Set([...k.want.keys(), ...have.keys()])) {
           const want = k.want.get(pid) || 0;
           const prev = have.get(pid) || { milli: 0, rev: 0 };
@@ -216,7 +228,8 @@ async function ingestTx(c, shopId, at, settings, { full = false } = {}) {
           if (delta === 0) continue;
           let type;
           let reason;
-          if (k.kind === 'we') {
+          if (k.production) [type, reason] = ['production', 'device_repack'];
+          else if (k.kind === 'we') {
             type = delta > 0 ? 'purchase_receipt' : 'adjustment';
             reason = delta > 0 ? 'device_receipt' : 'device_correction';
           } else {
@@ -226,7 +239,7 @@ async function ingestTx(c, shopId, at, settings, { full = false } = {}) {
           const rev = prev.rev + 1;
           await stock.postMove(c, shopId, {
             productId: pid, location: settings.deviceLocation, type,
-            qtyMilli: type === 'adjustment' ? delta : Math.abs(delta),
+            qtyMilli: type === 'adjustment' || type === 'production' ? delta : Math.abs(delta),
             mode: 'recorded', source: 'device', sourceKey: `dev:${key}:${pid}:${rev}`,
             refType: k.refType, refId: k.refId, actorType: 'device', actorId: '', reason, at: k.at,
           }, at);
@@ -235,24 +248,29 @@ async function ingestTx(c, shopId, at, settings, { full = false } = {}) {
              VALUES ($1,$2,$3,$4,$5,$6)
              ON CONFLICT (shop_id, source_key, product_id) DO UPDATE
                SET posted_milli=excluded.posted_milli, rev=excluded.rev, updated_at=excluded.updated_at`,
-            [shopId, key, pid, want, rev, at]
+            [cb.shopOf(shopId), stock.keyIn(shopId, key), pid, want, rev, at]
           );
           touched.add(pid);
           moves += 1;
         }
       }
     }
+    if (!cb.isBranch(shopId)) for (const pid of await absorbLedger.collect(c, shopId, rows, rd, at)) counted.add(pid);   //  INV-10: فقط اصلی
+    //  INV-11: گام‌های انتقالِ بی‌اینترنت پس از ورود و فروشِ همین صفحه، به ترتیبِ رسیدن (یک بار برای هر ردیف)
+    if (steps.length && !cb.isBranch(shopId)) {   //  انتقالِ شعبه: فازِ ۴ (`docs/BRANCHES-fa.md`)
+      const x = await require('./stock-transfers').ingestDevice(c, shopId, steps, settings, at);
+      transfers.applied += x.applied;
+      transfers.refused += x.refused;
+    }
     wm = num(rows[rows.length - 1].updated_seq);
     if (page.length < PAGE) break;
   }
 
-  await c.query(
-    `INSERT INTO catalog_sync_state (shop_id, source, watermark, last_run_at) VALUES ($1,$2,$3,$4)
-     ON CONFLICT (shop_id) DO UPDATE SET source=excluded.source, watermark=excluded.watermark, last_run_at=excluded.last_run_at`,
-    [shopId, fmt, wm, at]
-  );
+  await cb.saveState(c, shopId, fmt, wm, at);
+  //  INV-10: فروشِ پیش از شمارش که پس از ثبتِ شمارش رسید دوباره کم نمی‌شود (پرچمِ `shop.count_absorb`)
+  if (!cb.isBranch(shopId)) for (const pid of await absorbLedger.settle(c, shopId, settings, at, counted)) { touched.add(pid); moves += 1; }
   if (touched.size) await stock.checkProducts(c, shopId, [...touched].sort(), settings, at);
-  return { products, moves, source: fmt, retired: retiredNow };
+  return { products, moves, source: fmt, retired: retiredNow, ...(transfers.applied || transfers.refused ? { transfers } : {}) };
 }
 
 /**
@@ -271,14 +289,14 @@ async function prepare(shopId, { at = now() } = {}) {
  * عوض‌شده یا هرگز‌نخوانده ⇒ «بله».)
  */
 async function hasNewer(shopId) {
-  const st = await one('SELECT source, watermark FROM catalog_sync_state WHERE shop_id=$1', [shopId]);
+  const st = await cb.stateOf(null, shopId);
   if (!st) return true;
-  const fmt = (await stock.settingsOf(shopId)).syncSource === 'v3' ? 'v3' : 'v1';
+  const fmt = cb.fmtOf(shopId, await stock.settingsOf(shopId));
   if (st.source !== fmt) return true;
   const r = await one(
     `SELECT 1 AS x FROM ${TABLES[fmt]} WHERE app='shop' AND account_kind='shop' AND account_id=$1
-        AND table_name = ANY($2::text[]) AND updated_seq > $3 LIMIT 1`,
-    [shopId, DEVICE_TABLES, num(st.watermark)]
+        AND table_name = ANY($2::text[]) AND ${DEVICE_ROWS} AND updated_seq > $3 LIMIT 1`,
+    [shopId, cb.tablesOf(shopId, DEVICE_TABLES), num(st.watermark)]
   );
   return !!r;
 }
@@ -289,21 +307,46 @@ const REFRESH_THROTTLE_MS = (() => {
   return Number.isSafeInteger(v) && v >= 0 ? v : 500;
 })();
 const lastCheck = new Map();
+/** خواندنِ ویترینی که همین حالا در همین فرایند برای هر دکان در جریان است (`refresh` با `maxAgeMs`) */
+const inflight = new Map();
 
 /**
  * همگام‌سازیِ کاتالوگ در تراکنشِ خودش. `maxAgeMs` (خواندنِ ویترین/بازار) ⇒ فقط وقتی
  * دفترِ دستگاه‌ها ردیفِ تازه دارد خوانده می‌شود، و برای هر دکان حداکثر هر
  * [REFRESH_THROTTLE_MS] یک بار پرسیده می‌شود؛ پس فروشِ رسیده حداکثر همین‌قدر بعد در
  * ویترین است و خواندنِ پیاپیِ بی‌تغییر بار ندارد.
+ *
+ * ⛔ خواندنِ هم‌زمان (ویترین از #1010 کالاها، دکان و برجسته‌ها را با هم می‌خواهد): درخواستی که در
+ * پنجرهٔ [REFRESH_THROTTLE_MS] می‌رسد و خواندنِ همان دکان هنوز تمام نشده، **منتظرِ همان** می‌ماند
+ * و نه بی‌صبر رد می‌شود — وگرنه کالایی که همین حالا رسیده پیش از کامیت خوانده می‌شود و «قابلِ سفارش
+ * نیست» (`unavailable`) می‌گیرد. خطای آن خواندن به این درخواست نمی‌رسد (همان رفتارِ «رد شد» ِ پیشین).
  */
 async function refresh(shopId, { full = false, maxAgeMs = 0, at = now(), throttle = true } = {}) {
   if (maxAgeMs > 0 && !full) {
     const t = Date.now();
-    if (throttle && t - (lastCheck.get(shopId) || 0) < REFRESH_THROTTLE_MS) return { skipped: true, throttled: true };
+    if (throttle && t - (lastCheck.get(shopId) || 0) < REFRESH_THROTTLE_MS) {
+      const running = inflight.get(shopId);
+      if (running) await running.catch(() => {});
+      return { skipped: true, throttled: true, ...(running ? { joined: true } : {}) };
+    }
     lastCheck.set(shopId, t);
     if (lastCheck.size > 10_000) lastCheck.clear();
-    if (!(await hasNewer(shopId))) return { skipped: true };
+    const run = (async () => {
+      if (!(await hasNewer(shopId))) return { skipped: true };
+      return ingest(shopId, at, full);
+    })();
+    inflight.set(shopId, run);
+    try {
+      return await run;
+    } finally {
+      if (inflight.get(shopId) === run) inflight.delete(shopId);
+    }
   }
+  return ingest(shopId, at, full);
+}
+
+async function ingest(shopId, at, full) {
+  if (cb.isBranch(shopId)) await refresh(cb.shopOf(shopId), { maxAgeMs: 1, at, throttle: false });   //  کاتالوگِ مشترک: تعریفِ کالا از اصلی
   const out = await tx(async (c) => ingestTx(c, shopId, at, await stock.settingsOf(shopId, c), { full }));
   await afterIngest(shopId, out);
   return out;
@@ -374,8 +417,8 @@ async function retireOrderStock(c, shopId, at) {
   const touched = new Set();
   const none = { changed: false, touched: [], audit: null };
   const legacy = (await c.query(
-    `SELECT EXISTS (SELECT 1 FROM stock_reservations WHERE shop_id=$1)
-         OR EXISTS (SELECT 1 FROM stock_moves WHERE shop_id=$1 AND source='order') AS any`, [shopId]
+    `SELECT EXISTS (SELECT 1 FROM stock_reservations WHERE shop_id=$1 AND kind='legacy')
+         OR EXISTS (SELECT 1 FROM stock_moves WHERE shop_id=$1 AND source='order' AND type='sale') AS any`, [shopId]
   )).rows[0];
   if (!legacy || !legacy.any) return none;
   let undoneMilli = 0;
@@ -398,7 +441,7 @@ async function retireOrderStock(c, shopId, at) {
   }
   const held = (await c.query(
     `UPDATE stock_reservations SET status='released', closed_at=$2, close_reason='reservations_retired'
-      WHERE shop_id=$1 AND status='held' RETURNING id, product_id, order_id, qty_milli`, [shopId, at]
+      WHERE shop_id=$1 AND status='held' AND kind='legacy' RETURNING id, product_id, order_id, qty_milli`, [shopId, at]
   )).rows;
   for (const r of held) {
     await stock.insertMove(c, shopId, {
@@ -411,7 +454,8 @@ async function retireOrderStock(c, shopId, at) {
   const tasks = await c.query(
     `UPDATE stock_tasks SET status='dismissed', resolved_by='system', resolved_at=$2, updated_at=$2,
             note=$3
-      WHERE shop_id=$1 AND status='open' AND kind IN ('reservation_short', 'transfer_needed')`, [shopId, at, RETIRED_NOTE]
+      WHERE shop_id=$1 AND status='open' AND kind IN ('reservation_short', 'transfer_needed')
+        AND dedupe NOT LIKE 'soft-short:%'`, [shopId, at, RETIRED_NOTE]
   );
   const undone = sold.length - keptWithW;
   const dismissed = tasks.rowCount || 0;
@@ -457,24 +501,26 @@ async function retireOrderStock(c, shopId, at) {
  * دستگاه‌های دکان در مهلتِ `staleAfterSec` دیده شده و هیچ دستگاهِ تازه‌دیده‌ای
  * صفِ نفرستاده ندارد.
  */
-async function freshness(shopId, settings, at) {
+async function freshness(shopId, settings, at, c = null) {
+  //  درونِ تراکنش (ساختِ سفارش، گذار) ⇒ همان اتصال: استخرِ PostgreSQL زیرِ قفل خالی نمی‌ماند
+  const row = c ? async (t, p) => (await c.query(t, p)).rows[0] : one;
   const since = at - settings.staleAfterSec * 1000;
   //  `queued` ِ Sync v1 اندازهٔ صف **پیش از** همان push است (دسته را هم می‌شمارد). برنامه پس از
   //  خالی کردنِ صف pull می‌کند ⇒ pull ِ پس از آخرین push یعنی صف خالی شد؛ وگرنه پس از هر فروش
   //  ویترین تا pushِ بعدی «در حال بررسی» می‌ماند و عددِ تازه را نشان نمی‌داد.
-  const v1 = await one(
+  const v1 = await row(
     `SELECT COALESCE(MAX(last_seen_at),0)::bigint AS seen,
             COALESCE(MAX(CASE WHEN last_seen_at >= $2
                                AND NOT (last_push_at IS NOT NULL AND last_pull_at IS NOT NULL AND last_pull_at >= last_push_at)
                               THEN queued_count ELSE 0 END),0)::int AS queued
        FROM sync_devices WHERE app='shop' AND account_kind='shop' AND account_id=$1`, [shopId, since]
   );
-  const v3 = await one(
+  const v3 = await row(
     `SELECT COALESCE(MAX(last_seen_at),0)::bigint AS seen,
             COALESCE(MAX(CASE WHEN last_seen_at >= $2 THEN queued ELSE 0 END),0)::int AS queued
        FROM sync_v3_devices WHERE app='shop' AND account_kind='shop' AND account_id=$1`, [shopId, since]
   );
-  const st = await one('SELECT last_run_at FROM catalog_sync_state WHERE shop_id=$1', [shopId]);
+  const st = await cb.stateOf(c, shopId);
   const seen = Math.max(num(v1 && v1.seen), num(v3 && v3.seen));
   const queued = Math.max(num(v1 && v1.queued), num(v3 && v3.queued));
   let reason = '';
@@ -505,8 +551,8 @@ async function productsOf(shopId, ids) {
   if (!ids.length) return new Map();
   const rows = (await query(
     `SELECT cp.*, EXISTS (SELECT 1 FROM product_photos ph WHERE ph.app='shop' AND ph.account_id=cp.shop_id
-                            AND ph.product_id=cp.product_id AND ph.data IS NOT NULL) AS has_photo
-       FROM catalog_products cp WHERE cp.shop_id=$1 AND cp.product_id = ANY($2::text[])`, [shopId, ids]
+                            AND ph.product_id=cp.product_id AND (ph.data IS NOT NULL OR ph.store_key <> '')) AS has_photo
+       FROM catalog_products cp WHERE cp.shop_id=$1 AND cp.product_id = ANY($2::text[])`, [cb.shopOf(shopId), ids]
   )).rows;
   return new Map(rows.map((r) => [r.product_id, r]));
 }
@@ -522,11 +568,11 @@ async function publicStock(shopId, productIds, { at = now() } = {}) {
   await refresh(shopId, { maxAgeMs: 5000, at });
   const settings = await stock.settingsOf(shopId);
   const fr = await freshness(shopId, settings, at);
-  const [ps, lvs] = await Promise.all([productsOf(shopId, ids), stock.levelsOf(null, shopId, ids)]);
+  const [ps, lvs, held] = await Promise.all([productsOf(shopId, ids), stock.levelsOf(null, shopId, ids), reserve().heldOf(null, shopId, ids, at)]);
   const out = new Map();
-  //  فقط دفترِ همگام‌شدهٔ دستگاه‌ها — سفارشِ آنلاین هیچ رزرو و کسری ندارد
+  //  دفترِ همگام‌شدهٔ دستگاه‌ها − نگه‌داشتهٔ فعالِ سفارش‌ها (O-06 = ب؛ بی پرچم همیشه ۰) — سرور هرگز کم نمی‌کند
   for (const id of ids) {
-    out.set(id, badgeOf(ps.get(id), lvs.get(id), 0, settings, fr, settings.showQty === 'exact'));
+    out.set(id, badgeOf(ps.get(id), lvs.get(id), held.get(id) || 0, settings, fr, settings.showQty === 'exact'));
   }
   return out;
 }
@@ -565,7 +611,7 @@ function decodeCursor(raw) {
 async function list(shopId, { q, cursor, limit } = {}) {
   await refresh(shopId);
   const lim = Math.min(Math.max(Number(limit) || 50, 1), MAX_LIST);
-  const params = [shopId];
+  const params = [cb.shopOf(shopId)];
   const where = ['cp.shop_id=$1', 'NOT cp.deleted'];
   const term = text(q, 80).toLowerCase();
   if (term) {
@@ -585,8 +631,8 @@ async function list(shopId, { q, cursor, limit } = {}) {
   const page = rows.slice(0, lim).map((r) => r.product_id);
   const settings = await stock.settingsOf(shopId);
   const fr = await freshness(shopId, settings, now());
-  const [ps, lvs] = await Promise.all([productsOf(shopId, page), stock.levelsOf(null, shopId, page)]);
-  const items = page.map((id) => productView(ps.get(id), lvs.get(id), 0, settings, fr));
+  const [ps, lvs, held] = await Promise.all([productsOf(shopId, page), stock.levelsOf(null, shopId, page), cb.heldOf(shopId, page)]);
+  const items = page.map((id) => productView(ps.get(id), lvs.get(id), held.get(id) || 0, settings, fr));
   const last = items[items.length - 1];
   return {
     items, freshness: fr,
@@ -605,7 +651,8 @@ async function detail(shopId, productId) {
   const lv = (await stock.levelsOf(null, shopId, [id])).get(id);
   const lows = {};
   for (const loc of stock.LOCATIONS) if (lv && lv[loc] && lv[loc].low !== null) lows[loc] = lv[loc].low;
-  return { product: productView(p, lv, 0, settings, fr), lowByLocation: lows, freshness: fr };
+  const held = (await cb.heldOf(shopId, [id])).get(id) || 0;
+  return { product: productView(p, lv, held, settings, fr), lowByLocation: lows, freshness: fr };
 }
 
 function moveView(r) {
@@ -619,10 +666,10 @@ function moveView(r) {
 }
 
 /** دفترِ گردش (INV-16) — تازه‌ترین اول، صفحه‌بندیِ کلیدی. */
-async function moves(shopId, { productId, cursor, limit } = {}) {
+async function moves(shopId, { productId, cursor, limit, places = null } = {}) {
   const lim = Math.min(Math.max(Number(limit) || 50, 1), MAX_LIST);
-  const params = [shopId];
-  const where = ['shop_id=$1'];
+  const params = [cb.shopOf(shopId), cb.branchOf(shopId)];
+  const where = places ? ['shop_id=$1 AND branch_id=$2', `location = ANY($${params.push(places)}::text[])`] : ['shop_id=$1 AND branch_id=$2'];   //  STF-06: فقط مکان‌های محدوده
   if (productId) { params.push(String(productId)); where.push(`product_id=$${params.length}`); }
   const cur = decodeCursor(cursor);
   if (cur) {
@@ -642,12 +689,12 @@ async function moves(shopId, { productId, cursor, limit } = {}) {
 //  وظیفه‌ها (INV-19)
 // ════════════════════════════════════════════════════════════════════
 
-async function tasks(shopId, { status = 'open', limit } = {}) {
+async function tasks(shopId, { status = 'open', limit, places = null } = {}) {   //  places: STF-06 (`staff-scope.taskPlaces`)
   if (!['open', 'resolved', 'dismissed'].includes(status)) throw badRequest('وضعیتِ وظیفه معتبر نیست', 'bad_status');
   const lim = Math.min(Math.max(Number(limit) || 50, 1), MAX_LIST);
   return (await query(
-    `SELECT * FROM stock_tasks WHERE shop_id=$1 AND status=$2 ORDER BY created_at DESC, id DESC LIMIT $3`,
-    [shopId, status, lim]
+    `SELECT * FROM stock_tasks WHERE shop_id=$1 AND branch_id=${places ? '$5' : '$4'} AND status=$2${places ? " AND (location = ANY($4::text[]) OR (kind = 'transfer_short' AND detail->>'to' = ANY($4::text[])))" : ''} ORDER BY created_at DESC, id DESC LIMIT $3`,
+    places ? [cb.shopOf(shopId), status, lim, places, cb.branchOf(shopId)] : [cb.shopOf(shopId), status, lim, cb.branchOf(shopId)]
   )).rows.map((r) => ({
     id: r.id, kind: r.kind, productId: r.product_id, location: r.location, status: r.status,
     detail: decode(r.detail) || {}, hits: num(r.hits), createdAt: num(r.created_at), updatedAt: num(r.updated_at),
@@ -663,185 +710,16 @@ async function resolveTask(shopId, id, body, userId) {
   const at = now();
   const r = await query(
     `UPDATE stock_tasks SET status=$3, resolved_by=$4, resolved_at=$5, note=$6, updated_at=$5
-      WHERE shop_id=$1 AND id=$2 AND status='open' RETURNING id`, [shopId, String(id || ''), action, userId, at, note]
+      WHERE shop_id=$1 AND branch_id=$7 AND id=$2 AND status='open' RETURNING id`, [cb.shopOf(shopId), String(id || ''), action, userId, at, note, cb.branchOf(shopId)]
   );
   if (!r.rows.length) throw notFound('وظیفهٔ باز پیدا نشد', 'task_not_found');
   return { id: r.rows[0].id, status: action };
 }
 
-// ════════════════════════════════════════════════════════════════════
-//  حرکتِ دستیِ کارمند (INV-08، INV-12، INV-15)
-// ════════════════════════════════════════════════════════════════════
-
-//  نوعِ درخواست ⇒ اجازه و مکان‌های مجاز
-const MANUAL = Object.freeze({
-  transfer: { permission: 'stock.move', reason: false },
-  damage: { permission: 'stock.adjust', reason: true },
-  writeoff: { permission: 'stock.adjust', reason: true },
-  return: { permission: 'stock.adjust', reason: true },
-  adjust: { permission: 'stock.adjust', reason: true },
-  count: { permission: 'stock.adjust', reason: true },
+//  حرکتِ دستیِ کارمند (INV-08، INV-12، INV-15) — `lib/catalog-manual.js`
+const { MANUAL, TRANSFER_LOCS, parseManual, manualMove, setLow } = require('./catalog-manual')({
+  str, text, KEY_RE, MAX_QTY_MILLI, moveView, ingestTx, afterIngest,
 });
-const TRANSFER_LOCS = ['shop_floor', 'warehouse', 'in_transit'];
-
-function qtyOf(v, field = 'مقدار') {
-  if (typeof v !== 'number' || !Number.isSafeInteger(v) || v <= 0 || v > MAX_QTY_MILLI) {
-    throw badRequest(`${field} باید عددِ صحیحِ مثبت (هزارم) باشد`, 'bad_qty');
-  }
-  return v;
-}
-
-function locOf(v, allowed, def) {
-  const l = str(v) || def;
-  if (!allowed.includes(l)) throw badRequest('مکانِ موجودی معتبر نیست', 'bad_location');
-  return l;
-}
-
-/** درخواست ⇒ حرکت‌ها (پیش از تراکنش؛ مقدارِ «شمارش» درون تراکنش حساب می‌شود). */
-function parseManual(body) {
-  const b = body && typeof body === 'object' ? body : {};
-  const kind = str(b.kind);
-  const spec = MANUAL[kind];
-  if (!spec) throw badRequest('نوعِ حرکت معتبر نیست', 'bad_kind');
-  const productId = str(b.productId);
-  if (!productId) throw badRequest('کالا لازم است', 'product_required');
-  const reason = text(b.reason, 80);
-  if (spec.reason && !reason) throw badRequest('دلیل لازم است', 'reason_required');
-  const note = text(b.note, 300);
-  const out = { kind, spec, productId, reason, note };
-  if (kind === 'transfer') {
-    out.from = locOf(b.from, TRANSFER_LOCS);
-    out.to = locOf(b.to, TRANSFER_LOCS);
-    if (out.from === out.to) throw badRequest('مبدأ و مقصد یکی است', 'bad_location');
-    out.qtyMilli = qtyOf(b.qtyMilli);
-  } else if (kind === 'damage') {
-    out.from = locOf(b.from, TRANSFER_LOCS, 'shop_floor');
-    out.qtyMilli = qtyOf(b.qtyMilli);
-  } else if (kind === 'writeoff') {
-    out.location = locOf(b.location, stock.LOCATIONS, 'damaged');
-    out.qtyMilli = qtyOf(b.qtyMilli);
-  } else if (kind === 'return') {
-    out.location = locOf(b.location, stock.LOCATIONS, 'shop_floor');
-    out.qtyMilli = qtyOf(b.qtyMilli);
-    out.orderId = text(b.orderId, 80);
-  } else if (kind === 'adjust') {
-    out.location = locOf(b.location, stock.LOCATIONS);
-    const q = b.qtyMilli;
-    if (typeof q !== 'number' || !Number.isSafeInteger(q) || q === 0 || Math.abs(q) > MAX_QTY_MILLI) {
-      throw badRequest('مقدارِ اصلاح باید عددِ صحیحِ غیرصفر (هزارم) باشد', 'bad_qty');
-    }
-    out.qtyMilli = q;
-  } else {
-    out.location = locOf(b.location, stock.LOCATIONS);
-    const q = b.countedMilli;
-    if (typeof q !== 'number' || !Number.isSafeInteger(q) || q < 0 || q > MAX_QTY_MILLI) {
-      throw badRequest('مقدارِ شمرده‌شده باید عددِ صحیحِ نامنفی (هزارم) باشد', 'bad_qty');
-    }
-    out.countedMilli = q;
-  }
-  return out;
-}
-
-function hashOf(body) {
-  return crypto.createHash('sha256').update(stable(body || {})).digest('hex').slice(0, 32);
-}
-
-//  هر درخواستِ دستی حداکثر دو حرکت دارد (انتقال = خروج + ورود) ⇒ کلیدهای دقیق، نه LIKE
-const MAX_PLAN = 2;
-const staffKeys = (k) => Array.from({ length: MAX_PLAN }, (_, i) => `staff:${k}:${i + 1}`);
-
-function keyOf(raw) {
-  const key = str(raw);
-  if (!key) throw badRequest('کلیدِ یکتاییِ حرکت لازم است', 'idempotency_key_required');
-  if (!KEY_RE.test(key)) throw badRequest('کلیدِ یکتایی نامعتبر است', 'bad_idempotency_key');
-  return key;
-}
-
-/**
- * حرکتِ دستی با کلیدِ یکتایی؛ تکرار ⇒ همان نتیجه، بی اثرِ دوم.
- * اجازه را فراخواننده با `can(role, MANUAL[kind].permission)` می‌سنجد.
- * ⇒ { moves, replayed, unchanged }
- */
-async function manualMove(shopId, { key, body, actor }) {
-  const k = keyOf(key);
-  const m = parseManual(body);
-  const hash = hashOf(body);
-  const at = now();
-  let ingested = null;
-  const out = await tx(async (c) => {
-    await stock.lock(c, shopId);
-    const prev = (await c.query(
-      `SELECT * FROM stock_moves WHERE shop_id=$1 AND source_key = ANY($2::text[]) ORDER BY source_key`, [shopId, staffKeys(k)]
-    )).rows;
-    if (prev.length) {
-      if (prev[0].ref_id !== hash) throw conflict('این کلیدِ یکتایی پیش‌تر برای حرکتِ دیگری به کار رفته است', 'idempotency_key_reused');
-      return { moves: prev.map(moveView), replayed: true, unchanged: false };
-    }
-    const settings = await stock.settingsOf(shopId, c);
-    //  دفترِ دستگاه پیش از اصلاح: شمارش و انتقال روی موجودیِ امروز حساب شوند
-    ingested = await ingestTx(c, shopId, at, settings);
-    const p = (await c.query('SELECT product_id FROM catalog_products WHERE shop_id=$1 AND product_id=$2', [shopId, m.productId])).rows[0];
-    if (!p) throw notFound('کالا پیدا نشد', 'product_not_found');
-
-    const base = {
-      productId: m.productId, mode: 'local', source: 'staff', refType: 'staff', refId: hash,
-      actorType: 'user', actorId: actor.id, note: m.note, at,
-    };
-    const plan = [];
-    if (m.kind === 'transfer' || m.kind === 'damage') {
-      const to = m.kind === 'damage' ? 'damaged' : m.to;
-      const reason = m.reason || (m.kind === 'damage' ? 'damage' : 'transfer');
-      plan.push({ ...base, location: m.from, type: 'transfer_out', qtyMilli: m.qtyMilli, reason });
-      plan.push({ ...base, location: to, type: 'transfer_in', qtyMilli: m.qtyMilli, reason });
-    } else if (m.kind === 'writeoff') {
-      plan.push({ ...base, location: m.location, type: 'damage', qtyMilli: m.qtyMilli, reason: m.reason });
-    } else if (m.kind === 'return') {
-      plan.push({ ...base, location: m.location, type: 'customer_return', qtyMilli: m.qtyMilli, reason: m.reason,
-        note: m.orderId ? `order:${m.orderId}${m.note ? ` ${m.note}` : ''}` : m.note });
-    } else if (m.kind === 'adjust') {
-      plan.push({ ...base, location: m.location, type: 'adjustment', qtyMilli: m.qtyMilli, reason: m.reason });
-    } else {
-      const lv = (await stock.levelsOf(c, shopId, [m.productId])).get(m.productId);
-      const diff = m.countedMilli - stock.onHandAt(lv, m.location);
-      if (diff === 0) return { moves: [], replayed: false, unchanged: true };
-      plan.push({ ...base, location: m.location, type: 'count_adjust', qtyMilli: diff, reason: m.reason });
-    }
-    for (let i = 0; i < plan.length; i++) {
-      await stock.postMove(c, shopId, { ...plan[i], sourceKey: `staff:${k}:${i + 1}` }, at);
-    }
-    await stock.checkProducts(c, shopId, [m.productId], settings, at);
-    const rows = (await c.query(
-      `SELECT * FROM stock_moves WHERE shop_id=$1 AND source_key = ANY($2::text[]) ORDER BY source_key`, [shopId, staffKeys(k)]
-    )).rows;
-    return { moves: rows.map(moveView), replayed: false, unchanged: false };
-  });
-  //  کنار گذاشتنِ کسرِ سفارشیِ پیشین در همین تراکنش ⇒ همان سطرِ ممیزیِ خواندنِ کاتالوگ
-  await afterIngest(shopId, ingested);
-  return out;
-}
-
-/** آستانهٔ «موجودیِ کم» برای یک مکان (§۳۲.۲ بندِ ۷)؛ null ⇒ برداشتنِ آستانه. */
-async function setLow(shopId, productId, body) {
-  const b = body && typeof body === 'object' ? body : {};
-  const location = locOf(b.location, stock.LOCATIONS);
-  let low = null;
-  if (b.lowMilli !== null && b.lowMilli !== undefined) {
-    if (typeof b.lowMilli !== 'number' || !Number.isSafeInteger(b.lowMilli) || b.lowMilli < 0 || b.lowMilli > MAX_QTY_MILLI) {
-      throw badRequest('آستانه باید عددِ صحیحِ نامنفی (هزارم) باشد', 'bad_qty');
-    }
-    low = b.lowMilli;
-  }
-  const id = String(productId || '');
-  const p = await one('SELECT 1 FROM catalog_products WHERE shop_id=$1 AND product_id=$2', [shopId, id]);
-  if (!p) throw notFound('کالا پیدا نشد', 'product_not_found');
-  await query(
-    `INSERT INTO stock_levels (shop_id, product_id, branch_id, location, on_hand_milli, low_milli, updated_at)
-     VALUES ($1,$2,'',$3,0,$4,$5)
-     ON CONFLICT (shop_id, product_id, branch_id, location) DO UPDATE SET low_milli=excluded.low_milli`,
-    [shopId, id, location, low, now()]
-  );
-  return { productId: id, location, lowMilli: low };
-}
 
 // ════════════════════════════════════════════════════════════════════
 //  سفارش (CHK-18، INV-03..05، INV-09، INV-10، INV-13)
@@ -891,17 +769,19 @@ async function toStockLines(c, shopId, lines) {
  * درونِ تراکنشِ `orders.create`، پس از بررسیِ کلیدِ یکتایی: پرچم روشن ⇒ قلم‌های کالادار
  * **فقط سنجیده** می‌شوند — کالای ناموجود/غیرفعال/حذف‌شده (`product_unavailable`)، واحدِ
  * ناشناس (`bad_unit`) و مقدارِ بیش از موجودیِ قابل‌فروشِ همین لحظه (`out_of_stock`).
- * ⛔ هیچ رزرو، هیچ حرکت و هیچ نوشتنی (تصمیمِ صاحبِ مخزن): کالا را دکان از برنامه تحویل
- * می‌دهد و فروش همان‌جا ثبت می‌شود. سفارشِ آزمایشی و پرچمِ خاموش ⇒ null.
+ * ⛔ هیچ حرکتِ مکان‌دار و هیچ کسری (تصمیمِ صاحبِ مخزن): کالا را دکان از برنامه تحویل می‌دهد و فروش
+ * همان‌جا ثبت می‌شود. سفارشِ آزمایشی و پرچمِ خاموش ⇒ null. استثنای O-06 = ب (`shop.stock_reserve` +
+ * موجودیِ تازه): سنجش با نگه‌داشتهٔ دیگران و زیرِ قفلِ موجودی ⇒ `hold` برای `orders.create`؛ [orderId] (افزودنِ
+ * قلم، CHK-21) ⇒ نگه‌داشتهٔ همان سفارش «دیگران» نیست.
  */
-async function checkOrder(c, shopId, { lines, isTest = false }) {
+async function checkOrder(c, shopId, { lines, isTest = false, at = now(), orderId = '' }) {
   if (isTest) return null;
   const withProduct = (lines || []).filter((l) => str(l.productId));
   if (!withProduct.length) return null;
   if (!(await stock.flagOf(shopId, c))) return null;
   const settings = await stock.settingsOf(shopId, c);
   const { lines: sl, names } = await toStockLines(c, shopId, withProduct);
-  return stock.check(c, shopId, { lines: sl, settings, names });
+  return reserve().checkOrderIn(c, shopId, { lines: sl, settings, names, at, orderId });
 }
 
 /** برای مسیرهای HTTP: پرچم لازم است. */
@@ -910,8 +790,8 @@ async function requireEnabled(shopId) {
 }
 
 module.exports = {
-  MANUAL, TRANSFER_LOCS,
-  ingestTx, refresh, hasNewer, retireOrderStock, afterIngest, REFRESH_THROTTLE_MS, prepare, freshness, badgeOf, publicStock,
+  MANUAL, TRANSFER_LOCS, TABLES, PAGE, upsertProduct,   //  آخری‌ها برای catalog-products.js (S1)
+  barcodesOf, ingestTx, refresh, hasNewer, retireOrderStock, afterIngest, REFRESH_THROTTLE_MS, prepare, freshness, badgeOf, publicStock,
   list, detail, moves, tasks, resolveTask,
   parseManual, manualMove, setLow,
   toStockLines, checkOrder, requireEnabled,

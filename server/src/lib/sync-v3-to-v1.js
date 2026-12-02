@@ -64,6 +64,8 @@ function isPlainObject(v) { return v !== null && typeof v === 'object' && !Array
 /** پرچمِ دکان: مقدارِ خودِ دکان بر `all` جلو می‌افتد؛ فقط `true` روشن است. */
 async function enabled(ctx) {
   if (!ctx || ctx.app !== 'shop' || ctx.accountKind !== 'shop') return false;
+  //  شعبهٔ غیرِ اصلی (`docs/BRANCHES-fa.md`): v1 فقط شعبهٔ اصلی را دارد ⇒ پل هرگز
+  if (require('./branch-key').isBranch(ctx)) return false;
   const rows = await many(
     'SELECT scope, value FROM live_config WHERE key=$1 AND scope IN ($2,$3)',
     [FLAG_KEY, 'all', String(ctx.accountId || '')]
@@ -148,7 +150,7 @@ function aboveFloor(stamp, floor, node) {
  * @returns {Promise<number|null>} server_seq، یا null اگر op_id گرفته بود
  */
 async function writeV1(c, ctx, op, { deviceId, t }) {
-  const current = v1migrations.currentVersion(ctx.app);
+  const current = v1migrations.currentVersion(ctx.app, ctx);
   const ins = await c.query(
     `INSERT INTO oplog (id, app, account_kind, account_id, device_id, op_id, client_ts, table_name, row_id,
                         op_type, fields, hash, schema_version, received_at)

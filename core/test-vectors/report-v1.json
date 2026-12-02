@@ -1,6 +1,6 @@
 {
  "version": 1,
- "about": "آزمون‌های مرجعِ هستهٔ گزارش (RPT-01/02/03/06/09/11). همین فایل را license/report-core.js (server/test/report-core.test.js) و core/report/ReportCore.kt (ReportCoreVectorsTest) می‌دوانند. پول = واحدِ کوچک (۱ افغانی = ۱۰۰)، مقدار = هزارم، درصد = بیسیس‌پوینت. clock = {offsetMinutes, dayStartMinute}؛ null یعنی date ذخیره‌شده. ورودی همان شکلِ دفترِ وب است. expect را با دست عوض نکن: هر تفاوت «تغییرِ رفتار» است.",
+ "about": "آزمون‌های مرجعِ هستهٔ گزارش (RPT-01/02/03/06/09/11). همین فایل را license/report-core.js (server/test/report-core.test.js) و core/report/ReportCore.kt (ReportCoreVectorsTest) می‌دوانند. پول = واحدِ کوچک (۱ افغانی = ۱۰۰)، مقدار = هزارم، درصد = بیسیس‌پوینت. clock = {offsetMinutes, dayStartMinute}؛ null یعنی date ذخیره‌شده. ورودی همان شکلِ دفترِ وب است. expect را با دست عوض نکن: هر تفاوت «تغییرِ رفتار» است. webOnly: دفترهایی که فقط شکلِ وب نگه می‌دارد (عدد به‌صورتِ متن)؛ ReportBridgeParityTest آن‌ها را نمی‌خواند.",
  "ledgers": {
   "kabul": {
    "products": [
@@ -744,6 +744,732 @@
      "unitPrice": 10,
      "purchasePrice": 10,
      "totalPrice": 90
+    }
+   ]
+  },
+  "trail": {
+   "products": [
+    {
+     "id": "p1",
+     "name": "چای",
+     "category": "نوشیدنی",
+     "purchasePrice": 10,
+     "salePrice": 15
+    }
+   ],
+   "sales": [
+    {
+     "id": "s1",
+     "invoiceNumber": 1,
+     "total": 300,
+     "discount": 0,
+     "finalTotal": 300,
+     "paymentMethod": "cash",
+     "paidAmount": 300,
+     "remaining": 0,
+     "status": "completed",
+     "seller": "سارا",
+     "date": "2026-10-20",
+     "createdAt": 1792471800000
+    },
+    {
+     "id": "s2",
+     "invoiceNumber": 2,
+     "total": 200,
+     "discount": 0,
+     "finalTotal": 200,
+     "paymentMethod": "cash",
+     "paidAmount": 200,
+     "remaining": 0,
+     "status": "cancelled",
+     "cancelReason": "اشتباه",
+     "seller": "سارا",
+     "date": "2026-10-20",
+     "createdAt": 1792471860000
+    },
+    {
+     "id": "s3",
+     "invoiceNumber": 3,
+     "total": 150,
+     "discount": 0,
+     "finalTotal": 150,
+     "paymentMethod": "cash",
+     "paidAmount": 150,
+     "remaining": 0,
+     "status": "completed",
+     "seller": "نادر",
+     "date": "2026-10-20",
+     "createdAt": 1792471920000
+    }
+   ],
+   "saleItems": [
+    {
+     "id": "i1",
+     "saleId": "s1",
+     "productId": "p1",
+     "name": "چای",
+     "quantity": 20,
+     "unitPrice": 15,
+     "totalPrice": 300,
+     "purchasePrice": 10,
+     "returnedQty": 2
+    },
+    {
+     "id": "i2",
+     "saleId": "s2",
+     "productId": "p1",
+     "name": "چای",
+     "quantity": 10,
+     "unitPrice": 20,
+     "totalPrice": 200,
+     "purchasePrice": 10
+    },
+    {
+     "id": "i3",
+     "saleId": "s3",
+     "productId": "p1",
+     "name": "چای",
+     "quantity": 10,
+     "unitPrice": 15,
+     "totalPrice": 150,
+     "purchasePrice": 10,
+     "returnedQty": 1
+    }
+   ],
+   "returns": [
+    {
+     "id": "r1",
+     "saleId": "s1",
+     "saleItemId": "i1",
+     "productId": "p1",
+     "quantity": 1,
+     "amount": 15,
+     "reason": "خراب",
+     "date": "2026-10-20",
+     "createdAt": 1792471980000,
+     "by": "نادر",
+     "approvedBy": "مریم"
+    },
+    {
+     "id": "r2",
+     "saleId": "s3",
+     "saleItemId": "i3",
+     "productId": "p1",
+     "quantity": 1,
+     "amount": 15,
+     "reason": "خراب",
+     "date": "2026-10-20",
+     "createdAt": 1792472040000,
+     "by": "سارا",
+     "user": "کهنه"
+    },
+    {
+     "id": "r3",
+     "saleId": "s1",
+     "saleItemId": "i1",
+     "productId": "p1",
+     "quantity": 1,
+     "amount": 15,
+     "reason": "خراب",
+     "date": "2026-10-20",
+     "createdAt": 1792472100000
+    }
+   ],
+   "auditLog": [
+    {
+     "id": "a1",
+     "type": "cancel_sale",
+     "date": "2026-10-20",
+     "refId": "s2",
+     "notes": "لغو فروش فاکتور #2",
+     "createdAt": 1792472160000,
+     "by": "نادر"
+    },
+    {
+     "id": "a2",
+     "type": "line_delete",
+     "date": "2026-10-20",
+     "refId": "k1",
+     "notes": "حذفِ ردیف از فاکتورِ باز — چای × 3",
+     "createdAt": 1792472220000,
+     "amount": 45,
+     "by": "سارا"
+    },
+    {
+     "id": "a3",
+     "type": "line_delete",
+     "date": "2026-10-20",
+     "refId": "k2",
+     "notes": "حذفِ ردیف از فاکتورِ باز — چای × 1",
+     "createdAt": 1792472280000,
+     "amount": 15,
+     "by": "  "
+    },
+    {
+     "id": "a4",
+     "type": "line_delete",
+     "date": "2026-10-19",
+     "refId": "k3",
+     "notes": "حذفِ ردیف از فاکتورِ باز — چای × 2",
+     "createdAt": 1792385400000,
+     "amount": 30,
+     "by": "نادر"
+    }
+   ]
+  },
+  "lineSeller": {
+   "products": [
+    {
+     "id": "p1",
+     "name": "برنج",
+     "category": "خوراکی",
+     "purchasePrice": 60,
+     "salePrice": 100
+    },
+    {
+     "id": "p2",
+     "name": "روغن",
+     "category": "خوراکی",
+     "purchasePrice": 150,
+     "salePrice": 200
+    }
+   ],
+   "sales": [
+    {
+     "id": "s1",
+     "invoiceNumber": 1,
+     "total": 300,
+     "discount": 30,
+     "finalTotal": 270,
+     "paymentMethod": "cash",
+     "paidAmount": 270,
+     "status": "completed",
+     "seller": "احمد",
+     "date": "2026-10-10",
+     "createdAt": 1791610260000
+    },
+    {
+     "id": "s2",
+     "invoiceNumber": 2,
+     "total": 100.01,
+     "discount": 0,
+     "finalTotal": 100.01,
+     "paymentMethod": "cash",
+     "paidAmount": 100.01,
+     "status": "completed",
+     "seller": "زهرا",
+     "date": "2026-10-10",
+     "createdAt": 1791610320000
+    },
+    {
+     "id": "s3",
+     "invoiceNumber": 3,
+     "total": 999,
+     "discount": 0,
+     "finalTotal": 999,
+     "paymentMethod": "cash",
+     "paidAmount": 999,
+     "status": "cancelled",
+     "seller": "احمد",
+     "date": "2026-10-10",
+     "createdAt": 1791610380000
+    }
+   ],
+   "saleItems": [
+    {
+     "id": "i1",
+     "saleId": "s1",
+     "productId": "p1",
+     "quantity": 1,
+     "unitPrice": 100,
+     "purchasePrice": 60,
+     "totalPrice": 100
+    },
+    {
+     "id": "i2",
+     "saleId": "s1",
+     "productId": "p2",
+     "quantity": 1,
+     "unitPrice": 200,
+     "purchasePrice": 150,
+     "totalPrice": 200,
+     "seller": " زهرا "
+    },
+    {
+     "id": "i3",
+     "saleId": "s2",
+     "productId": "p1",
+     "quantity": 0.5,
+     "unitPrice": 100,
+     "purchasePrice": 60,
+     "totalPrice": 50,
+     "seller": "احمد"
+    },
+    {
+     "id": "i4",
+     "saleId": "s2",
+     "productId": "p1",
+     "quantity": 0.5,
+     "unitPrice": 100.02,
+     "purchasePrice": 60,
+     "totalPrice": 50.01
+    },
+    {
+     "id": "i5",
+     "saleId": "s3",
+     "productId": "p2",
+     "quantity": 1,
+     "unitPrice": 999,
+     "purchasePrice": 150,
+     "totalPrice": 999,
+     "seller": "زهرا"
+    }
+   ],
+   "returns": [
+    {
+     "id": "r1",
+     "saleId": "s1",
+     "saleItemId": "i2",
+     "productId": "p2",
+     "quantity": 0.5,
+     "amount": 90,
+     "by": "احمد",
+     "date": "2026-10-11",
+     "createdAt": 1791700000000
+    },
+    {
+     "id": "r2",
+     "saleId": "s3",
+     "saleItemId": "i5",
+     "productId": "p2",
+     "quantity": 1,
+     "amount": 999,
+     "by": "احمد",
+     "date": "2026-10-11",
+     "createdAt": 1791700060000
+    }
+   ]
+  },
+  "returnFirst": {
+   "products": [
+    {
+     "id": "p1",
+     "name": "چای",
+     "category": ""
+    }
+   ],
+   "warehouseEntries": [
+    {
+     "id": "w1",
+     "productId": "p1",
+     "units": 10,
+     "price": 100,
+     "date": "2026-10-01"
+    }
+   ],
+   "sales": [
+    {
+     "id": "s1",
+     "invoiceNumber": 1,
+     "total": 300,
+     "discount": 0,
+     "finalTotal": 300,
+     "paymentMethod": "cash",
+     "status": "completed",
+     "date": "2026-10-05"
+    }
+   ],
+   "saleItems": [
+    {
+     "id": "i1",
+     "saleId": "s1",
+     "productId": "p1",
+     "quantity": 2,
+     "unitPrice": 150,
+     "purchasePrice": 100,
+     "totalPrice": 300,
+     "returnedQty": 1
+    }
+   ],
+   "returns": [
+    {
+     "id": "r1",
+     "saleId": "s1",
+     "saleItemId": "i1",
+     "productId": "p1",
+     "quantity": 1,
+     "amount": 150,
+     "date": "2026-10-04"
+    }
+   ]
+  },
+  "messy": {
+   "products": [
+    {
+     "id": "p1",
+     "name": "چای",
+     "category": "﻿نوشیدنی"
+    },
+    {
+     "id": "p2",
+     "name": "نان",
+     "category": "خوراکی\u001f"
+    }
+   ],
+   "sales": [
+    {
+     "id": "s1",
+     "invoiceNumber": 1,
+     "total": " 300",
+     "discount": "1d",
+     "finalTotal": " 300",
+     "paymentMethod": "cash",
+     "status": "completed",
+     "seller": "﻿احمد",
+     "date": "2026-10-05"
+    },
+    {
+     "id": "s2",
+     "invoiceNumber": 2,
+     "total": 200,
+     "discount": 0,
+     "finalTotal": "0xC8",
+     "paymentMethod": "cash",
+     "status": "completed",
+     "seller": "احمد",
+     "date": "2026-10-06"
+    }
+   ],
+   "saleItems": [
+    {
+     "id": "i1",
+     "saleId": "s1",
+     "productId": "p1",
+     "quantity": 2,
+     "unitPrice": 150,
+     "purchasePrice": 100,
+     "totalPrice": " 300"
+    },
+    {
+     "id": "i2",
+     "saleId": "s2",
+     "productId": "p2",
+     "quantity": 1,
+     "unitPrice": 200,
+     "purchasePrice": "0x32",
+     "totalPrice": 200
+    }
+   ],
+   "debtors": [
+    {
+     "id": "d1",
+     "name": "رحیم"
+    }
+   ],
+   "transactions": [
+    {
+     "id": "t1",
+     "debtorId": "d1",
+     "type": "give",
+     "amount": " 3215",
+     "date": "2026-09-01"
+    }
+   ],
+   "auditLog": [
+    {
+     "id": "a1",
+     "type": "line_delete",
+     "refId": "s1",
+     "by": "\u001fکریم",
+     "amount": 10,
+     "date": "2026-10-05"
+    }
+   ]
+  },
+  "approvalSlip": {
+   "sales": [
+    {
+     "id": "s1",
+     "invoiceNumber": 1,
+     "total": 10000,
+     "discount": 1000,
+     "finalTotal": 9000,
+     "paymentMethod": "cash",
+     "paidAmount": 9000,
+     "status": "completed",
+     "seller": "کریم",
+     "date": "2026-10-10",
+     "createdAt": 1791600001000,
+     "approval": {
+      "v": 1,
+      "shop": "sh1",
+      "doc": "sales/x",
+      "perm": "sales.discount",
+      "pct_bp": 1000,
+      "amount": null,
+      "by": "مدیر",
+      "key": "k1",
+      "iat": 1,
+      "exp": 2,
+      "nonce": "n",
+      "reason": "مشتریِ همیشگی",
+      "sig": "AA"
+     }
+    },
+    {
+     "id": "s2",
+     "invoiceNumber": 2,
+     "total": 8000,
+     "discount": 500,
+     "finalTotal": 7500,
+     "paymentMethod": "cash",
+     "paidAmount": 7500,
+     "status": "completed",
+     "seller": "کریم",
+     "date": "2026-10-10",
+     "createdAt": 1791600002000,
+     "approvedBy": "صاحب",
+     "approval": {
+      "v": 1,
+      "shop": "sh1",
+      "doc": "sales/x",
+      "perm": "sales.discount",
+      "pct_bp": 1000,
+      "amount": null,
+      "by": "مدیر",
+      "key": "k1",
+      "iat": 1,
+      "exp": 2,
+      "nonce": "n",
+      "reason": "مشتریِ همیشگی",
+      "sig": "AA"
+     }
+    },
+    {
+     "id": "s3",
+     "invoiceNumber": 3,
+     "total": 6000,
+     "discount": 600,
+     "finalTotal": 5400,
+     "paymentMethod": "cash",
+     "paidAmount": 5400,
+     "status": "completed",
+     "seller": "احمد",
+     "date": "2026-10-10",
+     "createdAt": 1791600003000,
+     "approval": {
+      "v": 1,
+      "request": "n9"
+     }
+    },
+    {
+     "id": "s4",
+     "invoiceNumber": 4,
+     "total": 4000,
+     "discount": 0,
+     "finalTotal": 4000,
+     "paymentMethod": "cash",
+     "paidAmount": 4000,
+     "status": "completed",
+     "seller": "احمد",
+     "date": "2026-10-10",
+     "createdAt": 1791600004000,
+     "approval": "مدیر"
+    },
+    {
+     "id": "s5",
+     "invoiceNumber": 5,
+     "total": 5000,
+     "discount": 250,
+     "finalTotal": 4750,
+     "paymentMethod": "cash",
+     "paidAmount": 4750,
+     "status": "completed",
+     "seller": "احمد",
+     "date": "2026-10-10",
+     "createdAt": 1791600005000,
+     "approval": {
+      "v": 1,
+      "shop": "sh1",
+      "doc": "sales/x",
+      "perm": "sales.discount",
+      "pct_bp": 1000,
+      "amount": null,
+      "by": "  ",
+      "key": "k1",
+      "iat": 1,
+      "exp": 2,
+      "nonce": "n",
+      "reason": "مشتریِ همیشگی",
+      "sig": "AA"
+     }
+    },
+    {
+     "id": "s6",
+     "invoiceNumber": 6,
+     "total": 3000,
+     "discount": 300,
+     "finalTotal": 2700,
+     "paymentMethod": "cash",
+     "paidAmount": 2700,
+     "status": "completed",
+     "seller": "احمد",
+     "date": "2026-10-10",
+     "createdAt": 1791600006000,
+     "approval": {
+      "v": 1,
+      "shop": "sh1",
+      "doc": "sales/x",
+      "perm": "sales.discount",
+      "pct_bp": 1000,
+      "amount": null,
+      "by": {
+       "name": "مدیر"
+      },
+      "key": "k1",
+      "iat": 1,
+      "exp": 2,
+      "nonce": "n",
+      "reason": "مشتریِ همیشگی",
+      "sig": "AA"
+     }
+    }
+   ]
+  },
+  "reversal": {
+   "debtors": [
+    {
+     "id": "d1",
+     "name": "احمد"
+    }
+   ],
+   "transactions": [
+    {
+     "id": "g1",
+     "debtorId": "d1",
+     "type": "give",
+     "amount": 400,
+     "date": "2026-10-01"
+    },
+    {
+     "id": "r1-rv",
+     "debtorId": "d1",
+     "type": "give",
+     "amount": 400,
+     "date": "2026-10-12",
+     "refId": "r1",
+     "kind": "reversal"
+    },
+    {
+     "id": "g2",
+     "debtorId": "d1",
+     "type": "give",
+     "amount": 600,
+     "date": "2026-10-05"
+    },
+    {
+     "id": "r1",
+     "debtorId": "d1",
+     "type": "receive",
+     "amount": 400,
+     "date": "2026-10-08"
+    },
+    {
+     "id": "x1",
+     "debtorId": "d1",
+     "type": "give",
+     "amount": 100,
+     "date": "2026-10-13",
+     "refId": "g2",
+     "kind": "reversal"
+    }
+   ]
+  },
+  "merged": {
+   "debtors": [
+    {
+     "id": "k1",
+     "name": "احمد"
+    },
+    {
+     "id": "m1",
+     "name": "احمد کابلی",
+     "mergedInto": "k1"
+    },
+    {
+     "id": "m2",
+     "name": "احمد ک",
+     "mergedInto": "m1"
+    },
+    {
+     "id": "c1",
+     "name": "کریم",
+     "mergedInto": "c2"
+    },
+    {
+     "id": "c2",
+     "name": "کریم خان",
+     "mergedInto": "c1"
+    },
+    {
+     "id": "x1",
+     "name": "ولی",
+     "mergedInto": "zz"
+    },
+    {
+     "id": "b1",
+     "name": "بی ادغام",
+     "mergedInto": "  "
+    }
+   ],
+   "transactions": [
+    {
+     "id": "t1",
+     "debtorId": "k1",
+     "type": "give",
+     "amount": 1000,
+     "date": "2026-10-04",
+     "createdAt": 1790000000000
+    },
+    {
+     "id": "t2",
+     "debtorId": "m1",
+     "type": "give",
+     "amount": 500,
+     "date": "2026-08-15",
+     "createdAt": 1786000000000
+    },
+    {
+     "id": "t3",
+     "debtorId": "m2",
+     "type": "receive",
+     "amount": 300,
+     "date": "2026-10-01",
+     "createdAt": 1789800000000
+    },
+    {
+     "id": "t4",
+     "debtorId": "c2",
+     "type": "give",
+     "amount": 200,
+     "date": "2026-10-10",
+     "createdAt": 1790500000000
+    },
+    {
+     "id": "t5",
+     "debtorId": "x1",
+     "type": "give",
+     "amount": 100,
+     "date": "2026-06-01",
+     "createdAt": 1780000000000
+    },
+    {
+     "id": "t6",
+     "debtorId": "b1",
+     "type": "give",
+     "amount": 50,
+     "date": "2026-10-14",
+     "createdAt": 1790800000000
     }
    ]
   }
@@ -4303,6 +5029,1092 @@
      ]
     }
    ]
+  },
+  {
+   "name": "ضدتقلب با فیلدهای برنامه — by ِ برگشتی (جلوتر از user)، لغو و حذفِ ردیف با by؛ by ِ خالی نامعلوم",
+   "id": "RPT-09",
+   "fn": "fraud",
+   "opts": {
+    "from": "2026-10-20",
+    "to": "2026-10-20"
+   },
+   "ledger": "trail",
+   "expect": {
+    "from": "2026-10-20",
+    "to": "2026-10-20",
+    "rows": [
+     {
+      "key": "",
+      "invoices": 0,
+      "gross": 0,
+      "discountCount": 0,
+      "discount": 0,
+      "discountBp": null,
+      "returnCount": 1,
+      "returns": 1500,
+      "voidCount": 0,
+      "voids": 0,
+      "lineDeleteCount": 1,
+      "lineDeletes": 1500,
+      "noSaleCount": 0,
+      "overrideCount": 0,
+      "approvalCount": 0
+     },
+     {
+      "key": "سارا",
+      "invoices": 1,
+      "gross": 30000,
+      "discountCount": 0,
+      "discount": 0,
+      "discountBp": 0,
+      "returnCount": 1,
+      "returns": 1500,
+      "voidCount": 0,
+      "voids": 0,
+      "lineDeleteCount": 1,
+      "lineDeletes": 4500,
+      "noSaleCount": 0,
+      "overrideCount": 0,
+      "approvalCount": 0
+     },
+     {
+      "key": "مریم",
+      "invoices": 0,
+      "gross": 0,
+      "discountCount": 0,
+      "discount": 0,
+      "discountBp": null,
+      "returnCount": 0,
+      "returns": 0,
+      "voidCount": 0,
+      "voids": 0,
+      "lineDeleteCount": 0,
+      "lineDeletes": 0,
+      "noSaleCount": 0,
+      "overrideCount": 0,
+      "approvalCount": 1
+     },
+     {
+      "key": "نادر",
+      "invoices": 1,
+      "gross": 15000,
+      "discountCount": 0,
+      "discount": 0,
+      "discountBp": 0,
+      "returnCount": 1,
+      "returns": 1500,
+      "voidCount": 1,
+      "voids": 20000,
+      "lineDeleteCount": 0,
+      "lineDeletes": 0,
+      "noSaleCount": 0,
+      "overrideCount": 1,
+      "approvalCount": 0
+     }
+    ],
+    "totals": {
+     "key": "",
+     "invoices": 2,
+     "gross": 45000,
+     "discountCount": 0,
+     "discount": 0,
+     "discountBp": 0,
+     "returnCount": 3,
+     "returns": 4500,
+     "voidCount": 1,
+     "voids": 20000,
+     "lineDeleteCount": 2,
+     "lineDeletes": 6000,
+     "noSaleCount": 0,
+     "overrideCount": 1,
+     "approvalCount": 1
+    }
+   }
+  },
+  {
+   "name": "S08: تأییدکنندهٔ تخفیف از برگهٔ امضاشدهٔ فاکتورِ برنامه (approval.by) — approvedBy ِ صریح مقدم؛ درخواستِ از راهِ دور، برگهٔ رشته‌ای، نامِ تهی و by ِ شیء هیچ",
+   "id": "RPT-09",
+   "fn": "fraud",
+   "opts": {
+    "from": "2026-10-01",
+    "to": "2026-10-31"
+   },
+   "ledger": "approvalSlip",
+   "expect": {
+    "from": "2026-10-01",
+    "to": "2026-10-31",
+    "rows": [
+     {
+      "key": "احمد",
+      "invoices": 4,
+      "gross": 1800000,
+      "discountCount": 3,
+      "discount": 115000,
+      "discountBp": 639,
+      "returnCount": 0,
+      "returns": 0,
+      "voidCount": 0,
+      "voids": 0,
+      "lineDeleteCount": 0,
+      "lineDeletes": 0,
+      "noSaleCount": 0,
+      "overrideCount": 0,
+      "approvalCount": 0
+     },
+     {
+      "key": "صاحب",
+      "invoices": 0,
+      "gross": 0,
+      "discountCount": 0,
+      "discount": 0,
+      "discountBp": null,
+      "returnCount": 0,
+      "returns": 0,
+      "voidCount": 0,
+      "voids": 0,
+      "lineDeleteCount": 0,
+      "lineDeletes": 0,
+      "noSaleCount": 0,
+      "overrideCount": 0,
+      "approvalCount": 1
+     },
+     {
+      "key": "مدیر",
+      "invoices": 0,
+      "gross": 0,
+      "discountCount": 0,
+      "discount": 0,
+      "discountBp": null,
+      "returnCount": 0,
+      "returns": 0,
+      "voidCount": 0,
+      "voids": 0,
+      "lineDeleteCount": 0,
+      "lineDeletes": 0,
+      "noSaleCount": 0,
+      "overrideCount": 0,
+      "approvalCount": 1
+     },
+     {
+      "key": "کریم",
+      "invoices": 2,
+      "gross": 1800000,
+      "discountCount": 2,
+      "discount": 150000,
+      "discountBp": 833,
+      "returnCount": 0,
+      "returns": 0,
+      "voidCount": 0,
+      "voids": 0,
+      "lineDeleteCount": 0,
+      "lineDeletes": 0,
+      "noSaleCount": 0,
+      "overrideCount": 2,
+      "approvalCount": 0
+     }
+    ],
+    "totals": {
+     "key": "",
+     "invoices": 6,
+     "gross": 3600000,
+     "discountCount": 5,
+     "discount": 265000,
+     "discountBp": 736,
+     "returnCount": 0,
+     "returns": 0,
+     "voidCount": 0,
+     "voids": 0,
+     "lineDeleteCount": 0,
+     "lineDeletes": 0,
+     "noSaleCount": 0,
+     "overrideCount": 2,
+     "approvalCount": 2
+    }
+   }
+  },
+  {
+   "name": "فروشندهٔ ردیف خاموش (پیش‌فرض): «کاربر» همان فروشندهٔ فاکتور است، حتی با saleItems[].seller",
+   "id": "POS-23",
+   "fn": "sales",
+   "opts": {
+    "from": "2026-10-01",
+    "to": "2026-10-14",
+    "clock": null,
+    "costing": "line"
+   },
+   "ledger": "lineSeller",
+   "expect": {
+    "totals": {
+     "invoices": 2,
+     "returnCount": 1,
+     "gross": 40001,
+     "discount": 3000,
+     "sales": 37001,
+     "returns": 9000,
+     "netSales": 28001,
+     "cogs": 19500,
+     "grossProfit": 8501,
+     "marginBp": 3036,
+     "avgTicket": 18501,
+     "costEstimatedLines": 0,
+     "profitApproximate": true
+    },
+    "product": [
+     {
+      "key": "p1",
+      "name": "برنج",
+      "invoices": 2,
+      "qty": 2000,
+      "gross": 20001,
+      "discount": 1000,
+      "sales": 19001,
+      "returns": 0,
+      "netSales": 19001,
+      "cogs": 12000,
+      "grossProfit": 7001,
+      "marginBp": 3685
+     },
+     {
+      "key": "p2",
+      "name": "روغن",
+      "invoices": 1,
+      "qty": 500,
+      "gross": 20000,
+      "discount": 2000,
+      "sales": 18000,
+      "returns": 9000,
+      "netSales": 9000,
+      "cogs": 7500,
+      "grossProfit": 1500,
+      "marginBp": 1667
+     }
+    ],
+    "category": [
+     {
+      "key": "خوراکی",
+      "name": "خوراکی",
+      "invoices": 2,
+      "qty": 2500,
+      "gross": 40001,
+      "discount": 3000,
+      "sales": 37001,
+      "returns": 9000,
+      "netSales": 28001,
+      "cogs": 19500,
+      "grossProfit": 8501,
+      "marginBp": 3036
+     }
+    ],
+    "user": [
+     {
+      "key": "احمد",
+      "name": "احمد",
+      "invoices": 1,
+      "qty": 1500,
+      "gross": 30000,
+      "discount": 3000,
+      "sales": 27000,
+      "returns": 9000,
+      "netSales": 18000,
+      "cogs": 13500,
+      "grossProfit": 4500,
+      "marginBp": 2500
+     },
+     {
+      "key": "زهرا",
+      "name": "زهرا",
+      "invoices": 1,
+      "qty": 1000,
+      "gross": 10001,
+      "discount": 0,
+      "sales": 10001,
+      "returns": 0,
+      "netSales": 10001,
+      "cogs": 6000,
+      "grossProfit": 4001,
+      "marginBp": 4001
+     }
+    ],
+    "hour": [
+     {
+      "key": "",
+      "name": "",
+      "invoices": 2,
+      "qty": 2500,
+      "gross": 40001,
+      "discount": 3000,
+      "sales": 37001,
+      "returns": 9000,
+      "netSales": 28001,
+      "cogs": 19500,
+      "grossProfit": 8501,
+      "marginBp": 3036
+     }
+    ],
+    "payment": [
+     {
+      "key": "cash",
+      "name": "cash",
+      "invoices": 2,
+      "qty": 2500,
+      "gross": 40001,
+      "discount": 3000,
+      "sales": 37001,
+      "returns": 9000,
+      "netSales": 28001,
+      "cogs": 19500,
+      "grossProfit": 8501,
+      "marginBp": 3036
+     }
+    ],
+    "channel": [
+     {
+      "key": "pos",
+      "name": "pos",
+      "invoices": 2,
+      "qty": 2500,
+      "gross": 40001,
+      "discount": 3000,
+      "sales": 37001,
+      "returns": 9000,
+      "netSales": 28001,
+      "cogs": 19500,
+      "grossProfit": 8501,
+      "marginBp": 3036
+     }
+    ],
+    "from": "2026-10-01",
+    "to": "2026-10-14",
+    "costing": "line"
+   }
+  },
+  {
+   "name": "فروشندهٔ ردیف روشن: «کاربر» به فروشندهٔ هر ردیف، برگشت از فروشندهٔ ردیفِ اصل، لغوشده بیرون",
+   "id": "POS-23",
+   "fn": "sales",
+   "opts": {
+    "from": "2026-10-01",
+    "to": "2026-10-14",
+    "clock": null,
+    "costing": "line",
+    "lineSeller": true
+   },
+   "ledger": "lineSeller",
+   "expect": {
+    "totals": {
+     "invoices": 2,
+     "returnCount": 1,
+     "gross": 40001,
+     "discount": 3000,
+     "sales": 37001,
+     "returns": 9000,
+     "netSales": 28001,
+     "cogs": 19500,
+     "grossProfit": 8501,
+     "marginBp": 3036,
+     "avgTicket": 18501,
+     "costEstimatedLines": 0,
+     "profitApproximate": true
+    },
+    "product": [
+     {
+      "key": "p1",
+      "name": "برنج",
+      "invoices": 2,
+      "qty": 2000,
+      "gross": 20001,
+      "discount": 1000,
+      "sales": 19001,
+      "returns": 0,
+      "netSales": 19001,
+      "cogs": 12000,
+      "grossProfit": 7001,
+      "marginBp": 3685
+     },
+     {
+      "key": "p2",
+      "name": "روغن",
+      "invoices": 1,
+      "qty": 500,
+      "gross": 20000,
+      "discount": 2000,
+      "sales": 18000,
+      "returns": 9000,
+      "netSales": 9000,
+      "cogs": 7500,
+      "grossProfit": 1500,
+      "marginBp": 1667
+     }
+    ],
+    "category": [
+     {
+      "key": "خوراکی",
+      "name": "خوراکی",
+      "invoices": 2,
+      "qty": 2500,
+      "gross": 40001,
+      "discount": 3000,
+      "sales": 37001,
+      "returns": 9000,
+      "netSales": 28001,
+      "cogs": 19500,
+      "grossProfit": 8501,
+      "marginBp": 3036
+     }
+    ],
+    "user": [
+     {
+      "key": "زهرا",
+      "name": "زهرا",
+      "invoices": 2,
+      "qty": 1000,
+      "gross": 25001,
+      "discount": 2000,
+      "sales": 23001,
+      "returns": 9000,
+      "netSales": 14001,
+      "cogs": 10500,
+      "grossProfit": 3501,
+      "marginBp": 2501
+     },
+     {
+      "key": "احمد",
+      "name": "احمد",
+      "invoices": 2,
+      "qty": 1500,
+      "gross": 15000,
+      "discount": 1000,
+      "sales": 14000,
+      "returns": 0,
+      "netSales": 14000,
+      "cogs": 9000,
+      "grossProfit": 5000,
+      "marginBp": 3571
+     }
+    ],
+    "hour": [
+     {
+      "key": "",
+      "name": "",
+      "invoices": 2,
+      "qty": 2500,
+      "gross": 40001,
+      "discount": 3000,
+      "sales": 37001,
+      "returns": 9000,
+      "netSales": 28001,
+      "cogs": 19500,
+      "grossProfit": 8501,
+      "marginBp": 3036
+     }
+    ],
+    "payment": [
+     {
+      "key": "cash",
+      "name": "cash",
+      "invoices": 2,
+      "qty": 2500,
+      "gross": 40001,
+      "discount": 3000,
+      "sales": 37001,
+      "returns": 9000,
+      "netSales": 28001,
+      "cogs": 19500,
+      "grossProfit": 8501,
+      "marginBp": 3036
+     }
+    ],
+    "channel": [
+     {
+      "key": "pos",
+      "name": "pos",
+      "invoices": 2,
+      "qty": 2500,
+      "gross": 40001,
+      "discount": 3000,
+      "sales": 37001,
+      "returns": 9000,
+      "netSales": 28001,
+      "cogs": 19500,
+      "grossProfit": 8501,
+      "marginBp": 3036
+     }
+    ],
+    "from": "2026-10-01",
+    "to": "2026-10-14",
+    "costing": "line"
+   }
+  },
+  {
+   "name": "برگشتیِ پیش از فروشش با میانگینِ موزون — بهای ثبت‌شده، نه NaN/خطا (فازِ تفاضلی)",
+   "fn": "sales",
+   "ledger": "returnFirst",
+   "opts": {
+    "from": "2026-10-01",
+    "to": "2026-10-09",
+    "clock": null,
+    "costing": "mavg"
+   },
+   "expect": {
+    "totals": {
+     "invoices": 1,
+     "returnCount": 1,
+     "gross": 30000,
+     "discount": 0,
+     "sales": 30000,
+     "returns": 15000,
+     "netSales": 15000,
+     "cogs": 10000,
+     "grossProfit": 5000,
+     "marginBp": 3333,
+     "avgTicket": 30000,
+     "costEstimatedLines": 0,
+     "profitApproximate": true
+    },
+    "product": [
+     {
+      "key": "p1",
+      "name": "چای",
+      "invoices": 1,
+      "qty": 1000,
+      "gross": 30000,
+      "discount": 0,
+      "sales": 30000,
+      "returns": 15000,
+      "netSales": 15000,
+      "cogs": 10000,
+      "grossProfit": 5000,
+      "marginBp": 3333
+     }
+    ],
+    "category": [
+     {
+      "key": "",
+      "name": "",
+      "invoices": 1,
+      "qty": 1000,
+      "gross": 30000,
+      "discount": 0,
+      "sales": 30000,
+      "returns": 15000,
+      "netSales": 15000,
+      "cogs": 10000,
+      "grossProfit": 5000,
+      "marginBp": 3333
+     }
+    ],
+    "user": [
+     {
+      "key": "",
+      "name": "",
+      "invoices": 1,
+      "qty": 1000,
+      "gross": 30000,
+      "discount": 0,
+      "sales": 30000,
+      "returns": 15000,
+      "netSales": 15000,
+      "cogs": 10000,
+      "grossProfit": 5000,
+      "marginBp": 3333
+     }
+    ],
+    "hour": [
+     {
+      "key": "",
+      "name": "",
+      "invoices": 1,
+      "qty": 1000,
+      "gross": 30000,
+      "discount": 0,
+      "sales": 30000,
+      "returns": 15000,
+      "netSales": 15000,
+      "cogs": 10000,
+      "grossProfit": 5000,
+      "marginBp": 3333
+     }
+    ],
+    "payment": [
+     {
+      "key": "cash",
+      "name": "cash",
+      "invoices": 1,
+      "qty": 1000,
+      "gross": 30000,
+      "discount": 0,
+      "sales": 30000,
+      "returns": 15000,
+      "netSales": 15000,
+      "cogs": 10000,
+      "grossProfit": 5000,
+      "marginBp": 3333
+     }
+    ],
+    "channel": [
+     {
+      "key": "pos",
+      "name": "pos",
+      "invoices": 1,
+      "qty": 1000,
+      "gross": 30000,
+      "discount": 0,
+      "sales": 30000,
+      "returns": 15000,
+      "netSales": 15000,
+      "cogs": 10000,
+      "grossProfit": 5000,
+      "marginBp": 3333
+     }
+    ],
+    "from": "2026-10-01",
+    "to": "2026-10-09",
+    "costing": "mavg"
+   }
+  },
+  {
+   "name": "S89 — سنِ بدهی با سندِ معکوس: جفتِ «اصل + معکوس» بیرون (همان حذفِ امروز)؛ معکوسِ ناجور ردیفِ عادی",
+   "id": "RPT-06",
+   "fn": "debts",
+   "ledger": "reversal",
+   "opts": {
+    "asOf": "2026-10-14"
+   },
+   "expect": {
+    "asOf": "2026-10-14",
+    "buckets": [
+     30,
+     60,
+     90
+    ],
+    "customers": {
+     "rows": [
+      {
+       "id": "d1",
+       "name": "احمد",
+       "balance": 110000,
+       "open": 110000,
+       "credit": 0,
+       "buckets": [
+        110000,
+        0,
+        0,
+        0
+       ],
+       "oldestDays": 13
+      }
+     ],
+     "totals": {
+      "balance": 110000,
+      "open": 110000,
+      "credit": 0,
+      "buckets": [
+       110000,
+       0,
+       0,
+       0
+      ]
+     }
+    },
+    "suppliers": {
+     "rows": [],
+     "totals": {
+      "balance": 0,
+      "open": 0,
+      "credit": 0,
+      "buckets": [
+       0,
+       0,
+       0,
+       0
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "CRM-10: سنِ بدهی زیرِ مشتریِ ماندگار (ادغامِ بی ویرایشِ سند — زنجیره، حلقه، مقصدِ ناپیدا، فاصلهٔ خالی)",
+   "id": "CRM-10",
+   "fn": "debts",
+   "opts": {
+    "asOf": "2026-10-14"
+   },
+   "ledger": "merged",
+   "expect": {
+    "asOf": "2026-10-14",
+    "buckets": [
+     30,
+     60,
+     90
+    ],
+    "customers": {
+     "rows": [
+      {
+       "id": "k1",
+       "name": "احمد",
+       "balance": 120000,
+       "open": 120000,
+       "credit": 0,
+       "buckets": [
+        100000,
+        20000,
+        0,
+        0
+       ],
+       "oldestDays": 60
+      },
+      {
+       "id": "c1",
+       "name": "کریم",
+       "balance": 20000,
+       "open": 20000,
+       "credit": 0,
+       "buckets": [
+        20000,
+        0,
+        0,
+        0
+       ],
+       "oldestDays": 4
+      },
+      {
+       "id": "x1",
+       "name": "ولی",
+       "balance": 10000,
+       "open": 10000,
+       "credit": 0,
+       "buckets": [
+        0,
+        0,
+        0,
+        10000
+       ],
+       "oldestDays": 135
+      },
+      {
+       "id": "b1",
+       "name": "بی ادغام",
+       "balance": 5000,
+       "open": 5000,
+       "credit": 0,
+       "buckets": [
+        5000,
+        0,
+        0,
+        0
+       ],
+       "oldestDays": 0
+      }
+     ],
+     "totals": {
+      "balance": 155000,
+      "open": 155000,
+      "credit": 0,
+      "buckets": [
+       125000,
+       20000,
+       0,
+       10000
+      ]
+     }
+    },
+    "suppliers": {
+     "rows": [],
+     "totals": {
+      "balance": 0,
+      "open": 0,
+      "credit": 0,
+      "buckets": [
+       0,
+       0,
+       0,
+       0
+      ]
+     }
+    }
+   }
+  }
+ ],
+ "webOnly": [
+  {
+   "name": "نامِ فروشنده و دسته با BOM و U+001F، مبلغِ رشته‌ای (فاصلهٔ نشکن، 0x، 1d) — همان trim و Number ِ JS (فازِ تفاضلی)",
+   "fn": "sales",
+   "ledger": "messy",
+   "opts": {
+    "from": "2026-10-01",
+    "to": "2026-10-31",
+    "clock": null,
+    "costing": "line"
+   },
+   "expect": {
+    "totals": {
+     "invoices": 2,
+     "returnCount": 0,
+     "gross": 50000,
+     "discount": 0,
+     "sales": 50000,
+     "returns": 0,
+     "netSales": 50000,
+     "cogs": 25000,
+     "grossProfit": 25000,
+     "marginBp": 5000,
+     "avgTicket": 25000,
+     "costEstimatedLines": 0,
+     "profitApproximate": true
+    },
+    "product": [
+     {
+      "key": "p1",
+      "name": "چای",
+      "invoices": 1,
+      "qty": 2000,
+      "gross": 30000,
+      "discount": 0,
+      "sales": 30000,
+      "returns": 0,
+      "netSales": 30000,
+      "cogs": 20000,
+      "grossProfit": 10000,
+      "marginBp": 3333
+     },
+     {
+      "key": "p2",
+      "name": "نان",
+      "invoices": 1,
+      "qty": 1000,
+      "gross": 20000,
+      "discount": 0,
+      "sales": 20000,
+      "returns": 0,
+      "netSales": 20000,
+      "cogs": 5000,
+      "grossProfit": 15000,
+      "marginBp": 7500
+     }
+    ],
+    "category": [
+     {
+      "key": "نوشیدنی",
+      "name": "نوشیدنی",
+      "invoices": 1,
+      "qty": 2000,
+      "gross": 30000,
+      "discount": 0,
+      "sales": 30000,
+      "returns": 0,
+      "netSales": 30000,
+      "cogs": 20000,
+      "grossProfit": 10000,
+      "marginBp": 3333
+     },
+     {
+      "key": "خوراکی\u001f",
+      "name": "خوراکی\u001f",
+      "invoices": 1,
+      "qty": 1000,
+      "gross": 20000,
+      "discount": 0,
+      "sales": 20000,
+      "returns": 0,
+      "netSales": 20000,
+      "cogs": 5000,
+      "grossProfit": 15000,
+      "marginBp": 7500
+     }
+    ],
+    "user": [
+     {
+      "key": "احمد",
+      "name": "احمد",
+      "invoices": 2,
+      "qty": 3000,
+      "gross": 50000,
+      "discount": 0,
+      "sales": 50000,
+      "returns": 0,
+      "netSales": 50000,
+      "cogs": 25000,
+      "grossProfit": 25000,
+      "marginBp": 5000
+     }
+    ],
+    "hour": [
+     {
+      "key": "",
+      "name": "",
+      "invoices": 2,
+      "qty": 3000,
+      "gross": 50000,
+      "discount": 0,
+      "sales": 50000,
+      "returns": 0,
+      "netSales": 50000,
+      "cogs": 25000,
+      "grossProfit": 25000,
+      "marginBp": 5000
+     }
+    ],
+    "payment": [
+     {
+      "key": "cash",
+      "name": "cash",
+      "invoices": 2,
+      "qty": 3000,
+      "gross": 50000,
+      "discount": 0,
+      "sales": 50000,
+      "returns": 0,
+      "netSales": 50000,
+      "cogs": 25000,
+      "grossProfit": 25000,
+      "marginBp": 5000
+     }
+    ],
+    "channel": [
+     {
+      "key": "pos",
+      "name": "pos",
+      "invoices": 2,
+      "qty": 3000,
+      "gross": 50000,
+      "discount": 0,
+      "sales": 50000,
+      "returns": 0,
+      "netSales": 50000,
+      "cogs": 25000,
+      "grossProfit": 25000,
+      "marginBp": 5000
+     }
+    ],
+    "from": "2026-10-01",
+    "to": "2026-10-31",
+    "costing": "line"
+   }
+  },
+  {
+   "name": "ماندهٔ رشته‌ای با فاصلهٔ نشکن (فازِ تفاضلی)",
+   "fn": "debts",
+   "ledger": "messy",
+   "opts": {
+    "asOf": "2026-10-20"
+   },
+   "expect": {
+    "asOf": "2026-10-20",
+    "buckets": [
+     30,
+     60,
+     90
+    ],
+    "customers": {
+     "rows": [
+      {
+       "id": "d1",
+       "name": "رحیم",
+       "balance": 321500,
+       "open": 321500,
+       "credit": 0,
+       "buckets": [
+        0,
+        321500,
+        0,
+        0
+       ],
+       "oldestDays": 49
+      }
+     ],
+     "totals": {
+      "balance": 321500,
+      "open": 321500,
+      "credit": 0,
+      "buckets": [
+       0,
+       321500,
+       0,
+       0
+      ]
+     }
+    },
+    "suppliers": {
+     "rows": [],
+     "totals": {
+      "balance": 0,
+      "open": 0,
+      "credit": 0,
+      "buckets": [
+       0,
+       0,
+       0,
+       0
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "کاربرِ رویداد با U+001F جداست (فازِ تفاضلی)",
+   "fn": "fraud",
+   "ledger": "messy",
+   "opts": {
+    "from": "2026-10-01",
+    "to": "2026-10-31"
+   },
+   "expect": {
+    "from": "2026-10-01",
+    "to": "2026-10-31",
+    "rows": [
+     {
+      "key": "\u001fکریم",
+      "invoices": 0,
+      "gross": 0,
+      "discountCount": 0,
+      "discount": 0,
+      "discountBp": null,
+      "returnCount": 0,
+      "returns": 0,
+      "voidCount": 0,
+      "voids": 0,
+      "lineDeleteCount": 1,
+      "lineDeletes": 1000,
+      "noSaleCount": 0,
+      "overrideCount": 0,
+      "approvalCount": 0
+     },
+     {
+      "key": "احمد",
+      "invoices": 2,
+      "gross": 50000,
+      "discountCount": 0,
+      "discount": 0,
+      "discountBp": 0,
+      "returnCount": 0,
+      "returns": 0,
+      "voidCount": 0,
+      "voids": 0,
+      "lineDeleteCount": 0,
+      "lineDeletes": 0,
+      "noSaleCount": 0,
+      "overrideCount": 0,
+      "approvalCount": 0
+     }
+    ],
+    "totals": {
+     "key": "",
+     "invoices": 2,
+     "gross": 50000,
+     "discountCount": 0,
+     "discount": 0,
+     "discountBp": 0,
+     "returnCount": 0,
+     "returns": 0,
+     "voidCount": 0,
+     "voids": 0,
+     "lineDeleteCount": 1,
+     "lineDeletes": 1000,
+     "noSaleCount": 0,
+     "overrideCount": 0,
+     "approvalCount": 0
+    }
+   }
   }
  ]
 }

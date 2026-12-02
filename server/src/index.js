@@ -10,9 +10,8 @@
 const config = require('./config');
 const { createApp } = require('./app');
 const { closeDb, healthy, isPglite, pgliteDir, driverName } = require('./db');
-const backup = require('./lib/backup');
-const outbox = require('./lib/login-outbox');
 const live = require('./lib/sync-v1-live');
+const cluster = require('./lib/cluster');
 
 async function main() {
   const problems = config.validate();
@@ -23,6 +22,15 @@ async function main() {
   }
   //  هشدار — نه توقف: پشتیبانِ کلِ دیتابیس بی رمز روی همان دیسکی می‌نشیند
   //  که خودِ دیتابیس هست؛ هر کس به پوشهٔ پشتیبان برسد، همه‌چیز را دارد.
+  //  SEC-AUTH-06/15: سرورِ بی NODE_ENV رفتارِ production دارد (کد در پاسخ نیست) ولی سنجشِ رازهای
+  //  `validate()` را نمی‌گذراند؛ بی API_SECRET/OTP_SECRET کدِ ثابتِ شاگرد و کدهای دیگر با رشتهٔ ثابتِ
+  //  سورس مهر می‌شوند و از روی شناسهٔ دکان ساختنی‌اند. نمی‌ایستیم (سرورِ نصب‌شده بیرون نیفتد)، می‌گوییم.
+  if (config.env !== 'production' && !config.devCodes) {
+    console.warn('⚠️ NODE_ENV تنظیم نشده است؛ روی سرورِ واقعی NODE_ENV=production بگذارید تا سنجشِ رازها اجرا شود.');
+  }
+  if (!config.devCodes && (!config.secrets.api || !config.secrets.otp)) {
+    console.warn('⚠️ API_SECRET یا OTP_SECRET خالی است؛ کدهای شاگرد و یک‌بارمصرف با رازِ ثابتِ سورس مهر می‌شوند. هر دو را (۲۴+ نویسه) بگذارید.');
+  }
   if (config.env === 'production' && config.backup.enabled && !config.backup.passphrase) {
     console.warn('⚠️ BACKUP_PASSPHRASE خالی است؛ پشتیبان‌های دیتابیس رمز نمی‌شوند.');
   }
@@ -46,57 +54,49 @@ async function main() {
   }
 
   const app = await createApp();
-  const server = app.listen(config.port, config.host, () => {
-    const where = config.serverUrl || `http://${config.host}:${config.port}`;
+  //  F0-28: پاکت‌های رازِ پشتیبانِ مهرشده — پس از migrate، پیش از کلیدِ مجوز و نخستین درخواست؛ بی کلید پیامِ بلند، هرگز توقف
+  await require('./lib/backup-secrets').startup();
+  //  O-18: کلیدِ امضای مجوز — یک خطِ روشن؛ نبودنش در production فقط صدورِ مجوز را ۵۰۳ می‌کند، نه کلِ سرور را
+  await require('./lib/license').startupCheck();
+  //  HTTPS ِ مستقیم فقط با `TLS_*` (سرورِ شبکهٔ دکان)؛ بی آن همان http ِ امروز (پشتِ تونل/Caddy)
+  const tlsListener = require('./lib/tls-listener');
+  const tlsOpts = tlsListener.options(config.tls);
+  const onListen = () => {
+    const where = config.serverUrl || `${tlsOpts ? 'https' : 'http'}://${config.host}:${config.port}`;
     console.log(`سرور فروشگاه روی ${where} بالا آمد (${config.env}، دیتابیس: ${driverName()})`);
     console.log(`بررسی سلامت: ${where.replace(/\/$/, '')}/api/health`);
-  });
+    if (tlsOpts) tlsListener.announce(tlsOpts, config.port, config.host);
+  };
+  const server = tlsOpts
+    ? require('node:https').createServer(tlsOpts, app).listen(config.port, config.host, onListen)
+    : app.listen(config.port, config.host, onListen);
   server.keepAliveTimeout = 65_000;
   server.headersTimeout = 70_000;
 
   /*
-   *  Workerِ ایمیلِ کدِ ورود — درخواستِ کد همان لحظه ۲۰۰ می‌گیرد و ارسال
-   *  این‌جا با تلاشِ دوباره و مدارشکن انجام می‌شود. بی این، کاربر پشتِ
-   *  سرویسِ ایمیل منتظر می‌ماند و هر کندیِ ایمیل، کندیِ ورود می‌شد.
+   *  کارگرهای پس‌زمینه (`src/workers.js`) — `cluster.jobs`: تک‌نمونه (پیش‌فرض) ⇒ همه همین حالا و به همین
+   *  ترتیب، مثلِ پیش؛ چند نمونه (`CLUSTER_ENABLED=1`) ⇒ فقط روی رهبر (قفلِ advisory ِ `lib/cluster.js`).
    */
-  outbox.start();
-  //  کارگرِ اعلانِ سفارش (v3 §۳۰) — روی خودِ سرور، بی‌نیاز به کامپیوترِ دکان؛
-  //  بی پرچمِ `shop.order_notify` صفش خالی است و کاری نمی‌کند
-  const orderNotify = require('./lib/order-notify');
-  orderNotify.start();
-  //  ORD-05: زمان‌سنجِ قبولِ سفارشِ ویترین (۱۵ دقیقه؛ فقط سفارشِ مُهرخورده)
-  require('./lib/order-timeout').start();
+  cluster.jobs(require('./workers').backgroundJobs());
   //  نسخهٔ schemaی هر بخش از کد به دفتر می‌رود — پنل و مدیر از همان‌جا می‌خوانند
   require('./lib/sync-v1').syncSchemaTable().catch((e) => console.error('[sync] app_schema', e.message));
   //  «چیزی عوض شد» ⇒ دستگاه‌های دیگرِ همان حساب Pull می‌کنند
   live.attach(server);
-
-  const backupTimer = backup.schedule();
-  //  PGlite autovacuum ندارد ⇒ آمارِ planner را خودمان تازه می‌کنیم (PERF-03)؛ روی PostgreSQL هیچ
-  const pgliteStats = require('./lib/pglite-stats').schedule();
-  //  زمان‌بندِ مرکزِ اعلان: هر دقیقه اعلان‌های وقت‌رسیده، و روزی یک بار
-  //  «رو به پایان / منقضی»
-  const notices = require('./lib/notices');
-  notices.startRunner();
-  //  (جاروی رزروهای سفارش برداشته شد: سفارشِ آنلاین دیگر موجودی رزرو نمی‌کند — lib/stock.js)
-  //  باتِ تلگرامِ پمپ — کدش در ریپوی پمپ است (bots/pump، lib/bots.js)؛ نبود ⇒ بی بات.
-  //  تا رمزش از پنل داده نشده، فقط هر چند ثانیه نگاه می‌کند.
-  const telegram = require('./lib/bots').pump();
-  if (!telegram.available) console.log('[bots] باتِ پمپ نصب نیست (bots/pump) — سرور بی بات بالا می‌آید');
-  if (config.telegram.autoStart) telegram.start();
+  //  چند نمونه: گذرگاهِ LISTEN/NOTIFY و رقابت برای رهبری (تک‌نمونه ⇒ هیچ)
+  if (await cluster.start()) {
+    console.log(`[cluster] نمونهٔ ${cluster.instanceId} — سقفِ نرخ: ${config.rateLimit.store}، قفلِ گاوصندوق: ${config.accountLock.scope}`);
+  }
 
   let closing = false;
   async function shutdown(signal) {
     if (closing) return;
     closing = true;
     console.log(`[${signal}] در حال خاموش شدن…`);
-    if (backupTimer) clearInterval(backupTimer);
-    if (pgliteStats) pgliteStats.stop();
-    outbox.stop();
-    orderNotify.stop();
-    notices.stopRunner();
-    telegram.stop();
+    //  همهٔ کارگرهای راه‌افتادهٔ همین نمونه (و رها کردنِ رهبری و گذرگاه، اگر خوشه است)
+    cluster.stopJobs();
+    await cluster.stop().catch(() => {});
     server.close(async () => {
+      await require('./lib/read-replica').stop();
       await closeDb();
       console.log('خاموش شد.');
       process.exit(0);

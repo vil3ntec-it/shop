@@ -141,6 +141,86 @@ test('stamp = پرچمِ shop.promo_stamp ِ live_config — پیش‌فرض خ�
   assert.equal((await h.get('/api/shop/promos', { token: b.staff })).body.stamp, false);
 });
 
+test('POS-19: پلهٔ قیمتِ ثابت فقط با پرچمِ shop.promo_tier_price، مالِ همان دکان؛ پلهٔ درصدی بی پرچم', async () => {
+  const a = await shopWithTeam('پله');
+  const b = await shopWithTeam('پلهٔ دوم');
+  const rule = { name: 'عمده', kind: 'tiers', tiers: [{ min: 3000, unitMinor: 9000 }, { min: 6000, unitMinor: 8000 }] };
+  assert.equal((await h.get('/api/shop/promos', { token: a.staff })).body.tierPrice, false);
+  const off = await h.put('/api/shop/promos/rules/tp', { rule }, { token: a.owner });
+  assert.equal(off.status, 403, JSON.stringify(off.body));
+  assert.equal(off.body.error.code, 'tier_price_disabled');
+  assert.deepEqual((await h.get('/api/shop/promos', { token: a.owner })).body.rules, []);
+  //  پلهٔ درصدی همان امروز است و `unitMinor` در دادهٔ ذخیره‌شده‌اش نمی‌نشیند
+  const pct = await h.put('/api/shop/promos/rules/tb', { rule: { name: 'درصدی', kind: 'tiers', tiers: [{ min: 3000, bp: 500 }] } }, { token: a.owner });
+  assert.equal(pct.status, 200, JSON.stringify(pct.body));
+  assert.deepEqual(pct.body.rule.tiers, [{ min: 3000, bp: 500, amountMinor: 0 }]);
+
+  await query("INSERT INTO live_config (scope, key, value, updated_at) VALUES ($1,'shop.promo_tier_price','true',1)", [a.shopId]);
+  assert.equal((await h.get('/api/shop/promos', { token: a.staff })).body.tierPrice, true);
+  const on = await h.put('/api/shop/promos/rules/tp', { rule }, { token: a.owner });
+  assert.equal(on.status, 200, JSON.stringify(on.body));
+  assert.deepEqual(on.body.rule.tiers, [{ min: 3000, bp: 0, amountMinor: 0, unitMinor: 9000 }, { min: 6000, bp: 0, amountMinor: 0, unitMinor: 8000 }]);
+  //  قیمتِ پلهٔ بالاتر باید کمتر باشد — همان اعتبارسنجیِ هسته
+  const up = await h.put('/api/shop/promos/rules/tq', { rule: { ...rule, tiers: [{ min: 3000, unitMinor: 9000 }, { min: 6000, unitMinor: 9500 }] } }, { token: a.owner });
+  assert.equal(up.status, 400);
+  assert.deepEqual(up.body.error.fields, ['tiers']);
+  //  دکانِ دیگر پرچم ندارد
+  assert.equal((await h.put('/api/shop/promos/rules/tp', { rule }, { token: b.owner })).status, 403);
+  assert.equal((await h.get('/api/shop/promos', { token: b.staff })).body.tierPrice, false);
+});
+
+test('PRM-10: «نزدیکِ انقضا» فقط با پرچمِ shop.promo_expiry، مالِ همان دکان؛ خاموش ⇒ پاسخ بی کلیدِ expiry', async () => {
+  const a = await shopWithTeam('انقضا');
+  const b = await shopWithTeam('انقضای دوم');
+  const rule = { name: 'نزدیکِ انقضا', kind: 'expiry', bp: 3000, nearDays: 7 };
+  const before = await h.get('/api/shop/promos', { token: a.staff });
+  assert.equal('expiry' in before.body, false, JSON.stringify(before.body));
+  const off = await h.put('/api/shop/promos/rules/ex', { rule }, { token: a.owner });
+  assert.equal(off.status, 403, JSON.stringify(off.body));
+  assert.equal(off.body.error.code, 'expiry_promo_disabled');
+  assert.deepEqual((await h.get('/api/shop/promos', { token: a.owner })).body.rules, []);
+  //  قاعدهٔ دیگر `nearDays` نمی‌گیرد — دادهٔ ذخیره‌شده همان شکلِ پیشین
+  const pct = await h.put('/api/shop/promos/rules/p', { rule: P10 }, { token: a.owner });
+  assert.equal(pct.status, 200, JSON.stringify(pct.body));
+  assert.equal('nearDays' in pct.body.rule, false);
+
+  await query("INSERT INTO live_config (scope, key, value, updated_at) VALUES ($1,'shop.promo_expiry','true',1)", [a.shopId]);
+  assert.equal((await h.get('/api/shop/promos', { token: a.staff })).body.expiry, true);
+  const on = await h.put('/api/shop/promos/rules/ex', { rule }, { token: a.manager });
+  assert.equal(on.status, 200, JSON.stringify(on.body));
+  assert.equal(on.body.rule.kind, 'expiry');
+  assert.equal(on.body.rule.nearDays, 7);
+  assert.equal(on.body.rule.bp, 3000);
+  //  همان اعتبارسنجیِ هسته: ۱ تا ۳۶۵ روز
+  for (const nearDays of [0, 366, '7', undefined]) {
+    const bad = await h.put('/api/shop/promos/rules/ey', { rule: { ...rule, nearDays } }, { token: a.owner });
+    assert.equal(bad.status, 400, `${nearDays} ${JSON.stringify(bad.body)}`);
+    assert.deepEqual(bad.body.error.fields, ['expiry']);
+  }
+  //  دکانِ دیگر پرچم ندارد
+  assert.equal((await h.put('/api/shop/promos/rules/ex', { rule }, { token: b.owner })).status, 403);
+  assert.equal('expiry' in (await h.get('/api/shop/promos', { token: b.staff })).body, false);
+});
+
+test('PRM-11: online = پرچمِ shop.storefront.promos، مالِ همان دکان؛ خاموش ⇒ پاسخ بی کلیدِ online؛ کانال همان که آمد', async () => {
+  const a = await shopWithTeam('کانال');
+  const b = await shopWithTeam('کانالِ دوم');
+  const before = await h.get('/api/shop/promos', { token: a.staff });
+  assert.equal('online' in before.body, false, JSON.stringify(before.body));
+  await query("INSERT INTO live_config (scope, key, value, updated_at) VALUES ($1,'shop.storefront.promos','true',1)", [a.shopId]);
+  assert.equal((await h.get('/api/shop/promos', { token: a.staff })).body.online, true);
+  assert.equal('online' in (await h.get('/api/shop/promos', { token: b.staff })).body, false);
+  //  «فقط ویترین»، «هر دو» و کانالِ ناشناخته — همان اعتبارسنجیِ هسته؛ کانال همان که برنامه فرستاد
+  for (const [id, channels] of [['web', ['online']], ['both', ['pos', 'online']]]) {
+    const r = await h.put(`/api/shop/promos/rules/${id}`, { rule: { ...P10, channels } }, { token: a.manager });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(r.body.rule.channels, channels);
+  }
+  const bad = await h.put('/api/shop/promos/rules/x', { rule: { ...P10, channels: ['phone'] } }, { token: a.owner });
+  assert.equal(bad.status, 400);
+  assert.deepEqual(bad.body.error.fields, ['channel']);
+});
+
 test('«زیرِ بهای خرید» فقط با صاحب', async () => {
   const t = await shopWithTeam('پ');
   const rule = { ...P10, allowBelowCost: true };

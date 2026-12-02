@@ -73,6 +73,9 @@ test('WEB-23: GET /api/store/:slug نام، ایمیل، تلفن، شهر و م
     const r = await h.put('/api/admin/pump/live-config', { scope: made.body.shop.id, key, value: true }, { token: admin });
     assert.equal(r.status, 200, JSON.stringify(r.body));
   }
+  //  پیش‌فرض‌روشن‌ها (`lib/flag-defaults.js`، ۱۴۰۵/۰۸/۲۲) `false` ِ صریح ⇒ همان پاسخِ پایه (مثلاً `features.addressExtra` ِ بولی
+  //  نامش به PERSONAL_KEY می‌خورد ولی داده نیست)
+  await h.defaultOnOff(made.body.shop.id);
   const slug = `privacy-${Date.now().toString(36)}`;
   const put = await h.put('/api/shop/storefront', {
     slug, enabled: true, title: 'ویترینِ عمومی', tagline: 'خوش آمدید', contactPhone: '0700000001',
@@ -83,7 +86,11 @@ test('WEB-23: GET /api/store/:slug نام، ایمیل، تلفن، شهر و م
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.store.title, 'ویترینِ عمومی');
   assert.equal(r.body.store.contactPhone, '+93700000001', 'تلفنِ تماسِ خودِ ویترین (نه حساب) دیده می‌شود');
-  const { delivery: _d, ...store } = r.body.store;
+  //  M3: لوگو/تصویرِ سرِ خودِ دکان (نه عکسِ شخص) — بی پرچمِ `shop.storefront.media` تهی
+  const { delivery: _d, media, ...store } = r.body.store;
+  assert.deepEqual(media, { logo: null, header: null });
+  //  پرچمِ خاموشِ `shop.orders.subscribers_only` ⇒ بی `ordering` (همان پاسخِ main)
+  assert.equal('ordering' in r.body.store, false);
   assert.deepEqual(Object.keys(store).sort(), PROFILE_KEYS);
   const json = JSON.stringify(r.body);
   for (const v of [ownerName, u.email, '0788123456', 'شهرِ-خصوصی-WEB23', '34.5553', '69.2075', u.user.id]) {

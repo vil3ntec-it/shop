@@ -67,11 +67,11 @@
   /** نامِ این دستگاه، برای میزِ «دستگاه‌های من» — بی هیچ چیزِ شناسایی‌کننده. */
   function deviceName() {
     var ua = String(navigator.userAgent || '');
-    if (/iPhone|iPad|iPod/i.test(ua)) return 'آیفون — مرورگر';
-    if (/Android/i.test(ua)) return 'اندروید — مرورگر';
-    if (/Windows/i.test(ua)) return 'ویندوز — مرورگر';
-    if (/Mac OS/i.test(ua)) return 'مک — مرورگر';
-    return 'نسخهٔ وب';
+    if (/iPhone|iPad|iPod/i.test(ua)) return 'آیفون — مرورگر';  // داده: نامِ دستگاه که به سرور می‌رود و در فهرستِ دستگاه‌ها ذخیره می‌شود
+    if (/Android/i.test(ua)) return 'اندروید — مرورگر';  // داده: نامِ دستگاه که به سرور می‌رود و در فهرستِ دستگاه‌ها ذخیره می‌شود
+    if (/Windows/i.test(ua)) return 'ویندوز — مرورگر';  // داده: نامِ دستگاه که به سرور می‌رود و در فهرستِ دستگاه‌ها ذخیره می‌شود
+    if (/Mac OS/i.test(ua)) return 'مک — مرورگر';  // داده: نامِ دستگاه که به سرور می‌رود و در فهرستِ دستگاه‌ها ذخیره می‌شود
+    return 'نسخهٔ وب';  // داده: نامِ دستگاه که به سرور می‌رود و در فهرستِ دستگاه‌ها ذخیره می‌شود
   }
 
   /* ---------- خطای آدمیزاد ---------- */
@@ -91,6 +91,20 @@
    *  بخشِ پیش‌فرض مهر می‌زند — همان باگی که یک بار اپِ کارمندانِ پمپ
    *  را کاملاً مرده کرد.
    */
+  /*
+   *  SYN-04: بدنهٔ فشرده (`opts.gzip === true`) — فقط بالای GZIP_MIN نویسه و فقط با `CompressionStream` ِ مرورگر؛
+   *  نبودش یا شکستِ فشرده‌سازی ⇒ همان متنِ ساده. زیرِ فشرده همان `JSON.stringify` است (عدد با متنِ جاوااسکریپت)،
+   *  پس اثرِ انگشتِ op همان می‌ماند.
+   */
+  var GZIP_MIN = 1024;
+  async function gzipped(text) {
+    if (typeof CompressionStream !== 'function' || typeof Blob !== 'function' || typeof Response !== 'function') return null;
+    try {
+      var stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
+      return new Uint8Array(await new Response(stream).arrayBuffer());
+    } catch (e) { return null; }
+  }
+
   async function call(path, opts) {
     var o = opts || {};
     if (!configured()) throw ApiError('نشانی سرور تنظیم نشده است', 'no_server');
@@ -104,6 +118,11 @@
     if (o.body !== undefined) headers['Content-Type'] = 'application/json';
     if (o.token) headers.Authorization = 'Bearer ' + o.token;
     if (o.headers) Object.assign(headers, o.headers);
+    var payload = o.body === undefined ? undefined : JSON.stringify(o.body);
+    if (o.gzip === true && payload !== undefined && payload.length >= GZIP_MIN) {
+      var packed = await gzipped(payload);
+      if (packed) { payload = packed; headers['Content-Encoding'] = 'gzip'; }
+    }
 
     var ctrl = new AbortController();
     var timer = setTimeout(function () { ctrl.abort(); }, o.timeout || TIMEOUT_MS);
@@ -113,7 +132,7 @@
         method: o.method || 'GET',
         headers: headers,
         signal: ctrl.signal,
-        body: o.body === undefined ? undefined : JSON.stringify(o.body),
+        body: payload,
       });
     } catch (e) {
       throw ApiError(e && e.name === 'AbortError' ? 'سرور پاسخ نداد' : 'به سرور نرسیدیم', 'network');
@@ -151,8 +170,8 @@
      صفحه‌کلیدِ گوشیِ کاربر فارسی است و کدِ ایمیل انگلیسی. بی این، کدِ
      درست هم «کد اشتباه است» می‌گرفت.
      ========================================================== */
-  var FA = '۰۱۲۳۴۵۶۷۸۹';
-  var AR = '٠١٢٣٤٥٦٧٨٩';
+  var FA = '۰۱۲۳۴۵۶۷۸۹';  // داده: رقم برای خواندنِ کد
+  var AR = '٠١٢٣٤٥٦٧٨٩';  // داده: رقم برای خواندنِ کد
   function toEnglishDigits(s) {
     var out = '';
     var str = String(s == null ? '' : s);
@@ -227,12 +246,19 @@
      بگیرند، هر کدام یک بار زنجیره را می‌چرخانند و آخری‌ها به توکنِ
      باطل می‌رسند. سرور پنجرهٔ ارفاقِ سی‌ثانیه‌ای دارد ولی تکیه به آن
      پوشاندنِ باگ است.
+     ⚠️ و ۴۰۱ ِ **دیررس** هم همان است: `stale` = توکنی که آن درخواست با آن
+     رفت. جوابی که پس از پایانِ تازه‌سازیِ دیگری می‌رسد (توکنِ ذخیره دیگر
+     آن نیست) همان توکنِ تازه را می‌گیرد و زنجیره را دوباره نمی‌چرخاند —
+     تا دیروز تک‌پرواز بسته بود و چرخشِ دوم توکنِ همان لحظه ذخیره را در
+     سرور باطل می‌کرد (`web-session.mjs`، «۴۰۱ ِ دیررس»).
      ========================================================== */
   var refreshing = null;
 
-  async function refresh() {
+  async function refresh(stale) {
     if (refreshing) return refreshing;
-    var rt = acct().refreshToken;
+    var now = acct();
+    if (stale && now.accessToken && now.accessToken !== stale) return now.accessToken;
+    var rt = now.refreshToken;
     if (!rt) throw ApiError('نشست شما منقضی شده است، دوباره وارد شوید', 'no_refresh', 401);
     refreshing = (async function () {
       try {
@@ -284,7 +310,7 @@
        *  ۲۳.۴ سندِ v3). خطای **خودِ تازه‌سازی** بالا می‌رود تا «اینترنت
        *  نیست» به‌جای «نشست تمام شد» دیده شود.
        */
-      try { fresh = await refresh(); } catch (e2) {
+      try { fresh = await refresh(token); } catch (e2) {
         if (e2 && e2.status === 401) { signOutLocal(); throw e; }
         throw e2;
       }

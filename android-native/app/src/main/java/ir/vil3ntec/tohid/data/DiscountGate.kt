@@ -73,8 +73,10 @@ object DiscountGate {
       val unit = line.unitPrice ?: continue
       if (line.free || !(line.quantity > 0)) continue
       if (promo?.tags?.get(line.productId)?.promo?.isNotEmpty() == true) continue
-      val p = d.products.find { it.id == line.productId } ?: continue
-      sum += LinePricing.reductionMinor(minor(p.salePrice), minor(unit), (line.quantity * 1000).roundToLong())
+      val p = ShopStore.product(d, line.productId) ?: continue
+      //  S05: قیمتِ لیستِ بسته برای مضربِ درستِ همان بسته کاهش نیست (`PackScan.packListed`)
+      if (PackScan.packListed(p, unit, line.quantity)) continue
+      sum += LinePricing.reductionMinor(minor(ProductPlansMap.price(p)), minor(unit), (line.quantity * 1000).roundToLong())
     }
     return sum
   }
@@ -96,9 +98,12 @@ object DiscountGate {
     return Basis(b.discountMinor / 100.0, b.baseMinor / 100.0)
   }
 
-  /** برگه ⇐ JSONِ `Sale.approval` (همان کلیدهای سرور) */
+  /**
+   *  برگه ⇐ JSONِ `Sale.approval` (همان کلیدهای سرور). تأییدِ از راهِ دور («پرسیدن از مدیر»، `RemoteApproval.isRef`)
+   *  ارجاعِ `{v:1, request:<id>}` است، نه برگهٔ امضاشده — سرور همان را در `acceptSlip` می‌شناسد و یک بار مصرف می‌کند.
+   */
   fun json(s: ApprovalSlip.Slip): JsonObject = buildJsonObject {
-    ApprovalSlip.toMap(s).forEach { (k, v) ->
+    (if (ir.vil3ntec.tohid.core.perm.RemoteApproval.isRef(s)) ir.vil3ntec.tohid.core.perm.RemoteApproval.ref(s) else ApprovalSlip.toMap(s)).forEach { (k, v) ->
       put(
         k,
         when (v) {

@@ -7,6 +7,7 @@
  *   sales.discount   درجِ فاکتور با تخفیف (درصد و مبلغ)
  *   sales.cancel     لغوِ فاکتور
  *   returns.create   درجِ برگشت/بازپرداخت (مبلغ)
+ *   sales.credit     قرضِ فاکتور (`debtGiven`؛ فقط با پرچمِ `shop.credit_cap` — ‎lib/credit-cap.js‎)
  * تصمیم با همان هستهٔ مشترک (`perm-core.js`) و دو لایهٔ `staff-perms.js` است:
  *   allow    ⇒ می‌نشیند (همان امروز)
  *   deny     ⇒ رد (همان کدهای امروز)
@@ -35,9 +36,16 @@ const crypto = require('crypto');
 const core = require('./perm-core');
 const slipCore = require('./approval-core');
 const staffPerms = require('./staff-perms');
-const { one, many, query, newId, now } = require('../db');
+const { one, many, query, tx, newId, now } = require('../db');
 const { badRequest, forbidden, notFound, conflict } = require('../middleware/errors');
-const hlc = require('./hlc');
+const hlc = require('./hlc'), branchKey = require('./branch-key');   //  شعبه: سطحِ دکان با `shopOf`
+const { rejectOps } = require('./v1-reject');
+const roleV1 = require('./staff-role-v1'), cpay = require('./conflict-payload');   //  DATA-SAFETY: سندِ ردشده کامل در صندوق
+//  STF-02: «درخواستِ تأیید» از راهِ دور (پرچمِ خاموشِ `shop.approval_requests`) — op با `approval: {v:1, request}`
+const remote = require('./approval-requests');   //  A16: جدول/ردیفِ بیرون از نقش در v1 (شرح همان‌جا)
+//  ⛔ ویرایشِ پولیِ سندِ ثبت‌شدهٔ v1 (update/`$inc`) و قاعدهٔ نقشِ خودِ v1 (`v1RoleReason`) — شرح همان‌جا
+const { isMoneyEdit, v1RoleReason, judgeEdits } = require('./staff-edit-v1');
+const creditCap = require('./credit-cap');   //  STF-03: سقفِ فروشِ قرضی (پرچمِ خاموشِ `shop.credit_cap`)
 
 const ALG = 'ES256';
 const MAX_KEYS_PER_USER = 5;
@@ -45,10 +53,11 @@ const MAX_KEYS_PER_USER = 5;
 const APPROVER_ROLES = Object.freeze(['owner', 'manager']);
 
 const DENY_CODE = Object.freeze({
-  'sales.discount': 'discount_not_allowed',
-  'sales.cancel': 'cancel_not_allowed',
-  'returns.create': 'return_not_allowed',
-});
+  'sales.discount': 'discount_not_allowed', 'sales.cancel': 'cancel_not_allowed',
+  'sales.pay_fix': 'pay_fix_not_allowed',   //  POS-40، فقط از `till-guard.js` (پرچمِ `shop.sync.pay_fix`)
+  'returns.create': 'return_not_allowed', 'sales.credit': 'credit_not_allowed', 'sales.price': 'price_not_allowed',   //  قرض و قیمت: STF-03
+  'sales.free_line': 'free_line_not_allowed' });   //  قلمِ آزاد: POS-10، تصمیمِ ۱-۱۱ (۲)
+const { SALE_INSERT_PERMS } = creditCap;
 
 const MESSAGES = {
   bad_public_key: 'کلیدِ عمومی باید ECDSA P-256 (SPKI، base64) باشد',
@@ -92,26 +101,26 @@ async function registerKey(shopId, member, { publicKey, label = '', deviceId = '
   if (!pk) throw badRequest(MESSAGES.bad_public_key, 'bad_public_key');
   const id = keyIdOf(pk.der);
   const userId = member.user_id;
-  const existing = await one('SELECT * FROM shop_approver_keys WHERE id=$1', [id]);
-  if (existing) {
-    if (existing.shop_id !== shopId || existing.user_id !== userId) throw conflict(MESSAGES.key_taken, 'key_taken');
-    if (existing.revoked_at === null) return shapeKey(existing);
-  }
-  const active = await one(
-    'SELECT COUNT(*)::int AS n FROM shop_approver_keys WHERE shop_id=$1 AND user_id=$2 AND revoked_at IS NULL',
-    [shopId, userId]
-  );
-  if (active.n >= MAX_KEYS_PER_USER) throw badRequest(MESSAGES.too_many_keys, 'too_many_keys');
-  const t = now();
-  const row = await one(
-    `INSERT INTO shop_approver_keys (id, shop_id, user_id, alg, public_key, label, device_id, created_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-     ON CONFLICT (id) DO UPDATE SET revoked_at = NULL, revoked_by = '', label = excluded.label,
-       device_id = excluded.device_id, created_at = excluded.created_at
-     RETURNING *`,
-    [id, shopId, userId, ALG, pk.b64, String(label || '').slice(0, 60), String(deviceId || '').slice(0, 64), t]
-  );
-  return shapeKey(row);
+  //  ⛔ ممیزیِ ۳۵ (X3): بشمار-بعد-بنویس بود (بیست ثبتِ هم‌زمان روی PostgreSQL ⇒ هفت کلید) ⇒ قفلِ دکان+کاربر (الگوی B8)؛ و یک
+  //  کلید از دو کاربرِ هم‌زمان: دومی برچسب و دستگاهِ کلیدِ اولی را رونویسی می‌کرد ⇒ رونویسی فقط همان دکان و کاربر، وگرنه key_taken.
+  return tx(async (c) => {
+    const q1 = async (sql, args) => (await c.query(sql, args)).rows[0];
+    await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`approver-keys:${shopId}:${userId}`]);
+    const existing = await q1('SELECT * FROM shop_approver_keys WHERE id=$1', [id]);
+    if (existing && (existing.shop_id !== shopId || existing.user_id !== userId)) throw conflict(MESSAGES.key_taken, 'key_taken');
+    if (existing && existing.revoked_at === null) return shapeKey(existing);
+    const active = await q1('SELECT COUNT(*)::int AS n FROM shop_approver_keys WHERE shop_id=$1 AND user_id=$2 AND revoked_at IS NULL', [shopId, userId]);
+    if (Number(active.n) >= MAX_KEYS_PER_USER) throw badRequest(MESSAGES.too_many_keys, 'too_many_keys');
+    const row = await q1(
+      `INSERT INTO shop_approver_keys (id, shop_id, user_id, alg, public_key, label, device_id, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+       ON CONFLICT (id) DO UPDATE SET revoked_at = NULL, revoked_by = '', label = excluded.label, device_id = excluded.device_id,
+         created_at = excluded.created_at WHERE shop_approver_keys.shop_id = excluded.shop_id AND shop_approver_keys.user_id = excluded.user_id
+       RETURNING *`,
+      [id, shopId, userId, ALG, pk.b64, String(label || '').slice(0, 60), String(deviceId || '').slice(0, 64), now()]
+    );
+    if (!row) throw conflict(MESSAGES.key_taken, 'key_taken');
+    return shapeKey(row);
+  });
 }
 
 /** صاحب دکان همه را می‌بیند؛ بقیه فقط کلیدهای خودشان */
@@ -214,10 +223,10 @@ function verifySignature(publicKeyB64, text, sigB64) {
 async function memberPolicy(q, shopId, userId) {
   const m = (await q.query(
     `SELECT role FROM shop_members WHERE shop_id=$1 AND user_id=$2 AND status='active' LIMIT 1`,
-    [shopId, String(userId || '')]
+    [branchKey.shopOf(shopId), String(userId || '')]
   )).rows[0];
   if (!m) return null;
-  return { role: m.role, layers: await staffPerms.layersFor(shopId, m.role, userId) };
+  return { role: m.role, layers: await staffPerms.layersFor(shopId, m.role, userId, (s, p) => q.query(s, p)) };
 }
 
 const dbq = { query: (s, p) => query(s, p) };
@@ -228,21 +237,23 @@ const dbq = { query: (s, p) => query(s, p) };
  * @returns {Promise<null | string>} کدِ خطا یا null
  */
 async function acceptSlip(q, ctx, need, slip, { opId, at, deviceId, path }) {
+  //  تأییدِ صاحب/مدیر روی دستگاهِ خودش (سرور تصمیم گرفته، نه امضا) — پرچمِ خاموش ⇒ همان `approval_invalid` ِ برگهٔ بدشکل
+  if (remote.isRef(slip)) return remote.accept(q, ctx, need, slip, { opId, at, deviceId, path });
   const c = q || dbq;
   const shape = slipCore.check(slip);
   if (shape) return 'approval_invalid';
-  if (slip.shop !== ctx.accountId) return 'approval_mismatch';
+  const shopId = branchKey.shopOf(ctx); if (slip.shop !== shopId) return 'approval_mismatch';   //  شعبه: برگه/کلید/nonce سطحِ دکان
   const cover = slipCore.covers(slip, { perm: need.perm, doc: need.doc, pct_bp: need.pct_bp, amount: need.amount, at });
   if (cover) return cover;
   if (slip.by === ctx.userId) return 'approval_self';
-
   const key = (await c.query(
-    'SELECT * FROM shop_approver_keys WHERE id=$1 AND shop_id=$2', [slip.key, ctx.accountId]
+    'SELECT * FROM shop_approver_keys WHERE id=$1 AND shop_id=$2', [slip.key, shopId]
   )).rows[0];
   if (!key || key.revoked_at !== null || key.user_id !== slip.by) return 'approval_key_unknown';
 
-  const approver = await memberPolicy(c, ctx.accountId, slip.by);
-  if (!approver || !APPROVER_ROLES.includes(approver.role)) return 'approver_not_allowed';
+  const approver = await memberPolicy(c, shopId, slip.by);
+  if (!approver || !APPROVER_ROLES.includes(approver.role)
+    || !(await require('./branches').reaches(shopId, { role: approver.role, userId: slip.by }, branchKey.branchOf(ctx)))) return 'approver_not_allowed';   //  STF-06: شعبهٔ سند
   const d = core.evaluate(approver.role, approver.layers, need.perm, slipCore.evalReq(slip));
   if (d.decision !== 'allow') return 'approver_not_allowed';
 
@@ -253,7 +264,7 @@ async function acceptSlip(q, ctx, need, slip, { opId, at, deviceId, path }) {
                                  key_id, device_id, path, reason, issued_at, used_at)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
      ON CONFLICT (shop_id, nonce) DO NOTHING RETURNING op_id`,
-    [ctx.accountId, slip.nonce, String(opId || ''), need.doc, need.perm,
+    [shopId, slip.nonce, String(opId || ''), need.doc, need.perm,
       Number.isInteger(slip.pct_bp) ? slip.pct_bp : null,
       Number.isInteger(slip.amount) ? slip.amount : (need.record ? need.record.amount : null),
       slip.by, String(ctx.userId || ''), key.id, String(deviceId || '').slice(0, 64), path || 'v3',
@@ -262,15 +273,15 @@ async function acceptSlip(q, ctx, need, slip, { opId, at, deviceId, path }) {
   if (used) return null;
   //  همان op که دوباره فرستاده شد (پاسخ گم شد) تکرار است، نه بازپخش
   const prev = (await c.query(
-    'SELECT op_id FROM shop_approvals WHERE shop_id=$1 AND nonce=$2', [ctx.accountId, slip.nonce]
+    'SELECT op_id FROM shop_approvals WHERE shop_id=$1 AND nonce=$2', [shopId, slip.nonce]
   )).rows[0];
   return prev && prev.op_id === String(opId || '') ? null : 'approval_replayed';
 }
 
-/** لایه‌های همان کاربرِ توکن — یک بار برای هر دسته */
-async function requesterLayers(ctx) {
+/** لایه‌های همان کاربرِ توکن — یک بار برای هر دسته؛ `q` (تراکنشِ v3، پشتِ قفلِ حساب) ⇒ همان اتصال، نه استخر */
+async function requesterLayers(ctx, q = null) {
   if (!ctx._permLayers) {
-    ctx._permLayers = staffPerms.layersFor(ctx.accountId, ctx.role, ctx.userId);
+    ctx._permLayers = staffPerms.layersFor(ctx.accountId, ctx.role, ctx.userId, q ? (s, p) => q.query(s, p) : null);
   }
   return ctx._permLayers;
 }
@@ -281,7 +292,7 @@ async function requesterLayers(ctx) {
  * @returns {Promise<null | {reason, box, detail}>}
  */
 async function judge(q, ctx, need, slip, { opId, at, deviceId, path, fallback = false }) {
-  const layers = await requesterLayers(ctx);
+  const layers = await requesterLayers(ctx, q);
   const d = core.evaluate(ctx.role, layers, need.perm, need.req);
   if (d.decision === 'allow' || fallback) return null;
   const detail = {
@@ -421,12 +432,12 @@ function returnGroupsOf(ops) {
  * op_id ِ نخستین ردیفِ سند (تکرارِ همان دسته «تکرار» است نه بازپخش)؛ بقیه همان نتیجه.
  */
 function judgeGroup(q, ctx, g, { at, deviceId, path }) {
-  if (!g.decided) {
-    g.decided = (async () => {
-      const before = g.sale ? await returnedTotal(q, ctx, g.sale) : 0;
-      return judge(q, ctx, cumulativeNeed(g, before), g.slip, { opId: g.rows[0].op.op_id, at, deviceId, path });
-    })();
-  }
+  g.decided = g.decided || (async () => {
+    //  ⛔ بیش از فروخته‌شدهٔ هر قلم (‎lib/return-line-cap.js‎): برای همه، صاحب هم — پیش از نقش و پولِ فاکتور
+    const sold = await require('./return-line-cap').judgeGroup(q, ctx, g, { path });
+    const before = !sold && g.sale ? await returnedTotal(q, ctx, g.sale) : 0;
+    return sold || (await require('./return-sale-cap').over(q, ctx, g, before, { path })) || judge(q, ctx, cumulativeNeed(g, before), g.slip, { opId: g.rows[0].op.op_id, at, deviceId, path });   //  SEC-DATA-07: اول پولِ خودِ فاکتور
+  })();
   return g.decided;
 }
 
@@ -458,22 +469,21 @@ function headKey(op) {
 
 /** ردیفِ صندوقِ تعارض برای opِ ردشدهٔ v1 (بیرون از تراکنشِ v1) */
 async function boxV1(ctx, op, deviceId, out) {
-  const id = newId('cf');
-  const dedupe = `perm:${String(op.op_id || '').slice(0, 80)}`;
+  const id = newId('cf'), dedupe = `perm:${String(op.op_id || '').slice(0, 80)}`, full = out.payload ? JSON.stringify(out.payload) : null;
   const open = await one(
     `SELECT id FROM sync_v3_conflicts WHERE app=$1 AND account_kind=$2 AND account_id=$3 AND dedupe_key=$4 AND status='open' LIMIT 1`,
     ['shop', 'shop', ctx.accountId, dedupe]
   );
   if (open) {
-    await query('UPDATE sync_v3_conflicts SET detail=$2::jsonb WHERE id=$1', [open.id, JSON.stringify(out.detail)]);
+    await query('UPDATE sync_v3_conflicts SET detail=$2::jsonb, loser_value=COALESCE($3::jsonb, loser_value) WHERE id=$1', [open.id, JSON.stringify(out.detail), full]);
     return;
   }
   await query(
     `INSERT INTO sync_v3_conflicts (id, app, account_kind, account_id, kind, table_name, row_id, field,
-                                    loser_op_id, loser_device, detail, dedupe_key, at)
-     VALUES ($1,'shop','shop',$2,$3,$4,$5,'',$6,$7,$8::jsonb,$9,$10)`,
+                                    loser_op_id, loser_device, detail, dedupe_key, at, loser_value)
+     VALUES ($1,'shop','shop',$2,$3,$4,$5,'',$6,$7,$8::jsonb,$9,$10,$11::jsonb)`,
     [id, ctx.accountId, out.box, String(op.table || '').slice(0, 80), String(op.row_id || '').slice(0, 80),
-      String(op.op_id || '').slice(0, 80), String(deviceId || '').slice(0, 64), JSON.stringify(out.detail), dedupe, now()]
+      String(op.op_id || '').slice(0, 80), String(deviceId || '').slice(0, 64), JSON.stringify(out.detail), dedupe, now(), full]
   );
 }
 
@@ -499,7 +509,7 @@ function parentOf(perm, ops, index, batch) {
   }
   p.sale = first.row_id;
   p.debtor = str(f.debtorId);
-  if (perm === 'sales.discount') p.at = atOf(first);
+  if (SALE_INSERT_PERMS.has(perm)) p.at = atOf(first);
   if (perm === 'sales.cancel' && batch) {
     const a = batch.find((o) => o.table === 'auditLog' && fieldsOf(o).type === 'cancel_sale'
       && str(fieldsOf(o).refId) === p.sale && tsOf(o) === p.ts);
@@ -535,7 +545,7 @@ function sameSave(p, op) {
 function companionOf(p, op) {
   const f = fieldsOf(op);
   const ref = str(f.refId);
-  if (p.perm === 'sales.discount') {
+  if (SALE_INSERT_PERMS.has(p.perm)) {
     if (!p.sale) return false;
     if (op.table === 'saleItems' || op.table === 'returns') return op.type === 'insert' && str(f.saleId) === p.sale;
     return SALE_LINKED.has(op.table) && ref === p.sale;
@@ -573,7 +583,7 @@ function looseOf(p, op) {
   if (!isLoose(op) || !sameSave(p, op)) return false;
   const f = fieldsOf(op);
   if (op.table === 'transactions') {
-    if (p.perm === 'sales.discount') {
+    if (SALE_INSERT_PERMS.has(p.perm)) {
       return f.type === 'give' && (!p.debtor || !str(f.debtorId) || str(f.debtorId) === p.debtor);
     }
     return f.type === 'receive';
@@ -587,18 +597,6 @@ function belongs(p, op) { return companionOf(p, op) || looseOf(p, op); }
 function touchesDoc(p, op) {
   if (p.perm === 'returns.create') return op.table === 'returns' && p.rows.has(op.row_id);
   return op.table === 'sales' && op.row_id === p.sale;
-}
-
-/**
- * `authorizeOp`ِ v1 این opِ فروش را حتماً با نقش رد می‌کند؟ همان دو شرطِ خودش (با همان
- * `can`) و همان کد؛ حذف راهِ «حذفِ مالِ خودت» را دارد که به دفتر بسته است، پس این‌جا نه.
- */
-function v1RoleReason(role, op) {
-  if (op.table !== 'sales' || op.type === 'delete' || !isPlainObject(op.fields)) return null;
-  const { can } = require('./permissions');
-  if (Number(op.fields.discount) > 0 && !can(role, 'sales.discount')) return 'discount_not_allowed';
-  if (op.fields.status === 'cancelled' && !can(role, 'sales.cancel')) return 'cancel_not_allowed';
-  return null;
 }
 
 /**
@@ -657,7 +655,7 @@ async function heldParents(ctx, deviceId, ops, { tol = 0 } = {}) {
     }
   }
   return parents.filter((p) => {
-    if (p.perm === 'sales.discount') return !!p.sale && !on.has(`sales/${p.sale}`);
+    if (SALE_INSERT_PERMS.has(p.perm)) return !!p.sale && !on.has(`sales/${p.sale}`);
     if (p.perm === 'sales.cancel') return !!p.sale && on.get(`sales/${p.sale}`) !== 'cancelled';
     if (p.perm === 'returns.create') return ![...p.rows].some((id) => on.has(`returns/${id}`));
     return false;
@@ -734,10 +732,10 @@ async function rememberHeld(p) {
 async function v1Guard(req, res, next) {
   const ctx = req.sync;
   if (!ctx || ctx.app !== 'shop' || ctx.accountKind !== 'shop' || !ctx.accountId) return next();
-  if (ctx.role === 'owner') return next();
   try {
+    await require('./till-guard').v1Guard(req, res);   //  POS-40: «اصلاحِ روشِ پرداخت» در v1 هم (پرچمِ `shop.sync.pay_fix`؛ صاحب هم)
     const ops = Array.isArray(req.body?.ops) ? req.body.ops : null;
-    if (!ops || !ops.length) return next();
+    if (ctx.role === 'owner' || !ops || !ops.length) return next();
     const { validateOp, tableOf } = require('./sync-v1');
     const valid = [];
     const rejected = new Map();
@@ -751,17 +749,17 @@ async function v1Guard(req, res, next) {
         rejected.set(i, { op_id: v.op_id, status: 'rejected', reason: v.reason });
       }
     });
-    const hasNeed = valid.some((x) => x.need);
-    if (!hasNeed && !valid.some((x) => LINKABLE.has(x.op.table))) return finish();
     const deviceId = String(req.body?.device_id || req.body?.deviceId || '').slice(0, 64);
+    const credit = await creditCap.markV1(ctx, valid);   //  STF-03: قرضِ درجِ فاکتور (`x.need`/`x.credit`)؛ ویرایش در `judgeEdits`
+    const offTable = await roleV1.offRole(ctx, valid, rejected, deviceId);
+    const hasNeed = valid.some((x) => x.need || isMoneyEdit(x.op, credit));
+    if (!hasNeed && !offTable.length && !valid.some((x) => LINKABLE.has(x.op.table))) return finish();
     const held0 = await heldParents(ctx, deviceId, valid.map((x) => x.op));
-    if (!hasNeed && !held0.length) return finish();
+    if (!hasNeed && !held0.length && !offTable.length) return finish();
     //  op_idِ ثبت‌شده (هر حسابی — op_id در oplog یکتاست) را خودِ v1 جواب می‌دهد:
     //  «تکراری» برای همین حساب، op_id_taken برای دیگری. نه داوری، نه همراه، نه صندوق.
-    const seen = new Set((await many(
-      'SELECT op_id FROM oplog WHERE op_id = ANY($1::text[])', [valid.map((x) => String(x.op.op_id))]
-    )).map((r) => r.op_id));
-    const live = valid.filter((x) => !seen.has(String(x.op.op_id)));
+    const seen = await roleV1.seenOps(valid);
+    const live = roleV1.dropOff(valid, offTable, seen, rejected);
     const liveOps = live.map((x) => x.op);
     //  دفترِ پایه: چند سند زیرِ یک ts
     const heads = new Map();
@@ -774,6 +772,8 @@ async function v1Guard(req, res, next) {
     }
 
     const reject = (x, reason) => rejected.set(x.i, { op_id: String(x.op.op_id || ''), status: 'rejected', reason });
+    const edits = await judgeEdits(ctx, live, deviceId, { credit });     //  فقط همان op، بی همراه و بی برگه
+    for (const e of edits) reject(e.x, e.out.reason);
     const parents = [];
 
     //  ۱) سرِ سندها — فاکتور هر op جدا، برگشت هر سند یک بار با سقفِ تجمعیِ فاکتور
@@ -813,7 +813,7 @@ async function v1Guard(req, res, next) {
       const members = g ? g.rows : [x];
       const first = members[0];
       let need = g ? g.need : x.need;
-      const slip = g ? g.slip : slipOf(x.op);
+      const slip = g ? g.slip : need.perm === 'sales.credit' ? creditCap.slipOf(x.op, false) : slipOf(x.op);
       let out;
       if (core.defaultMode(ctx.role, need.perm) === 'deny') {
         if (slip) {
@@ -832,10 +832,12 @@ async function v1Guard(req, res, next) {
           if (!tally.has(g.sale)) tally.set(g.sale, await returnedTotal(null, ctx, g.sale));
           need = cumulativeNeed(g, tally.get(g.sale));
         }
-        out = await judge(null, ctx, need, slip, {
+        out = (g && g.sale && await require('./return-sale-cap').over(null, ctx, g, tally.get(g.sale), { batch: liveOps, path: 'v1' })) || await judge(null, ctx, need, slip, {
           //  opِ بی زمان (برنامهٔ خیلی قدیمی) ⇒ فقط سنجشِ زمان کنار می‌رود؛ برگه هنوز یک‌بارمصرف و بسته به سند است
           opId: first.op.op_id, at: tsOf(first.op) || undefined, deviceId, path: 'v1',
         });
+        //  STF-03: تخفیفِ پذیرفته ⇒ حالا قرضِ همان فاکتور (برگهٔ جدا در `creditApproval`)
+        if (!out && x.credit) out = await judge(null, ctx, (need = x.credit), creditCap.slipOf(x.op, true), { opId: first.op.op_id, at: tsOf(first.op) || undefined, deviceId, path: 'v1' });
         if (!out) {
           if (g && g.sale) tally.set(g.sale, tally.get(g.sale) + g.amount);
           continue;
@@ -844,17 +846,17 @@ async function v1Guard(req, res, next) {
       for (const m of members) reject(m, out.reason);
       const p = parentOf(need.perm, members.map((m) => m.op), first.i, liveOps);
       p.bulk = (heads.get(p.ts)?.size || 0) > 1;
-      p.box = { op: first.op, out };
+      p.box = { op: first.op, out, ops: members.map((m) => m.op) };
       parents.push(p);
     }
 
     //  ۲) همراه‌ها. سندِ نگه‌داشته‌ای که خودش در همین دسته پذیرفته شد (مثلاً لغوِ درستِ بعدی) کسی را نگه نمی‌دارد
     const held = held0.filter((p) => !live.some((x) => !rejected.has(x.i) && touchesDoc(p, x.op)));
-    const all = parents.concat(held);
+    const all = parents.concat(held), kin = cpay.collector();
     if (all.length) {
       for (const x of live) {
         if (rejected.has(x.i) || (x.need && x.op.table === 'sales')) continue;   //  فاکتورِ دیگر سندِ خودش است
-        if (all.some((p) => belongs(p, x.op))) reject(x, 'tx_rejected');
+        const o = all.find((p) => belongs(p, x.op)); if (o) { reject(x, 'tx_rejected'); kin.add(o, x.op); }
       }
     }
     if (!rejected.size) return next();
@@ -870,26 +872,16 @@ async function v1Guard(req, res, next) {
         sale: p.sale || undefined, rows: [...p.rows].slice(0, 200), items: [...p.items].slice(0, 200),
         at: p.at || undefined, debtor: p.debtor || undefined, ts: p.ts || undefined, bulk: p.bulk || undefined,
       };
-      await boxV1(ctx, op, deviceId, { box: out.box, detail });
+      await boxV1(ctx, op, deviceId, { box: out.box, detail, payload: cpay.payload('v1', [...p.box.ops, ...kin.of(p)]) });
     }
+    for (const p of kin.held()) await cpay.append(ctx, p.boxId, 'v1', kin.of(p));   //  همراهِ دستهٔ بعد ⇒ همان ردیف
+    for (const e of edits) await boxV1(ctx, e.x.op, deviceId, { ...e.out, payload: cpay.payload('v1', [e.x.op]) });
 
     return finish();
 
-    /** ردشده‌ها از دسته بیرون و پاسخشان سرِ جای خودشان؛ بی ردشده همان دسته به v1 */
+    /** ردشده‌ها از دسته بیرون و پاسخشان سرِ جای خودشان (‎lib/v1-reject.js‎)؛ بی ردشده همان دسته به v1 */
     function finish() {
-      if (!rejected.size) return next();
-      req.body.ops = ops.filter((_, i) => !rejected.has(i));
-      const send = res.json.bind(res);
-      res.json = (body) => {
-        if (body && body.ok && Array.isArray(body.results)) {
-          const rest = body.results.slice();
-          const merged = [];
-          for (let i = 0; i < ops.length; i++) merged.push(rejected.has(i) ? rejected.get(i) : rest.shift());
-          //  اگر شمارِ پاسخ‌ها نخواند، چیزی گم نشود
-          body.results = merged.filter(Boolean).concat(rest);
-        }
-        return send(body);
-      };
+      rejectOps(req, res, ops, rejected);
       return next();
     }
   } catch (err) { next(err); }
@@ -913,7 +905,7 @@ function v3View(op) {
  * @param units  واحدهای `push` ِ v3 (هر واحدِ بی tx یک قلم دارد)
  * @returns واحدهای تازه (واحدهای بی‌ربط دست‌نخورده، به همان ترتیب)
  */
-function bundleV3(units, groups) {
+function bundleV3(units, groups, { credit = false, price = false } = {}) {
   const entries = [];
   units.forEach((u, ui) => {
     if (u.tx || u.broken) return;
@@ -925,6 +917,7 @@ function bundleV3(units, groups) {
   entries.forEach((e, k) => e.it.ops.forEach((op, j) => {
     let perm = null;
     if (op.table === 'sales' && op.kind === 'insert' && int(op.fields?.discountMinor) > 0) perm = 'sales.discount';
+    else if (op.table === 'sales' && op.kind === 'insert' && (price || (credit && int(op.fields?.debtGivenMinor) > 0))) perm = 'sales.credit';   //  STF-03: قرض؛ با پرچمِ قیمت هر فاکتور
     else if (op.table === 'sales' && op.kind === 'cancel') perm = 'sales.cancel';
     else if (op.table === 'returns' && op.kind === 'insert') perm = 'returns.create';
     if (!perm) return;
@@ -1050,32 +1043,10 @@ async function heldTxs(q, ctx, deviceId, txs) {
   return out;
 }
 
-// ---------- سابقه ----------
-
-async function listApprovals(shopId, { limit = 100 } = {}) {
-  const cap = Math.min(Math.max(1, Number(limit) || 100), 500);
-  const rows = await many(
-    `SELECT a.*, ua.name AS approver_name, ur.name AS requester_name
-       FROM shop_approvals a
-       LEFT JOIN users ua ON ua.id = a.approver_id
-       LEFT JOIN users ur ON ur.id = a.requester_id
-      WHERE a.shop_id=$1 ORDER BY a.used_at DESC LIMIT $2`,
-    [shopId, cap]
-  );
-  return rows.map((r) => ({
-    nonce: r.nonce, opId: r.op_id, doc: r.doc, perm: r.perm,
-    pctBp: r.pct_bp === null ? null : Number(r.pct_bp), amount: r.amount === null ? null : Number(r.amount),
-    approverId: r.approver_id, approverName: r.approver_name || '',
-    requesterId: r.requester_id, requesterName: r.requester_name || '',
-    keyId: r.key_id, deviceId: r.device_id, path: r.path, reason: r.reason,
-    issuedAt: Number(r.issued_at), usedAt: Number(r.used_at),
-  }));
-}
-
 module.exports = {
   ALG, MAX_KEYS_PER_USER, APPROVER_ROLES, DENY_CODE, MESSAGES,
   keyIdOf, parsePublicKey, registerKey, listKeys, revokeKey,
-  needOf, needOfV1, verifySignature, acceptSlip, judge, wallOf, slipOf, v1Guard, listApprovals,
-  returnDocKey, groupReturns, returnGroupsOf, judgeGroup, companionOf, bundleV3, HOLD_KINDS,
-  returnsLockKey, returnedTotal, holdInfoV3, holdV3Units, heldTxs,
+  needOf, needOfV1, verifySignature, acceptSlip, judge, wallOf, slipOf, v1Guard, requesterLayers,
+  returnDocKey, groupReturns, returnGroupsOf, judgeGroup, companionOf, parentOf, belongs, headKey, bundleV3, HOLD_KINDS,   //  سه‌تا: `return-line-cap` ِ v1
+  returnsLockKey, returnedTotal, holdInfoV3, holdV3Units, heldTxs, boxV1,   //  boxV1: ‎lib/credit-limit-perm.js‎
 };

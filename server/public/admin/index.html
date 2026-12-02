@@ -72,6 +72,23 @@
     <div id="twofa-msg"></div>
   </section>
 
+  <!-- SEC-AUTH-13: تأییدِ دوبارهٔ نشستِ مدیر پیش از کارِ حساس (پرچمِ ADMIN_REAUTH روی سرور) -->
+  <section class="panel hidden" id="reauth-panel" role="dialog" aria-labelledby="reauth-title">
+    <div class="panel-head">
+      <h2 id="reauth-title">تأییدِ دوباره</h2>
+      <button class="btn btn-ghost btn-sm" id="btn-reauth-cancel">انصراف</button>
+    </div>
+    <p class="muted">برای این کار رمزِ مدیر (و اگر ورودِ دومرحله‌ای روشن است، کدِ برنامهٔ تأیید یا یک کدِ بازیابی) را دوباره بزنید.</p>
+    <label for="reauth-pass">رمزِ کنونی</label>
+    <input type="password" id="reauth-pass" autocomplete="current-password">
+    <label for="reauth-code">کدِ برنامهٔ تأیید یا کدِ بازیابی (اگر روشن است)</label>
+    <input type="text" id="reauth-code" inputmode="numeric" autocomplete="one-time-code" dir="ltr">
+    <div class="row" style="margin-top:12px;gap:8px;">
+      <button class="btn btn-sm" id="btn-reauth-ok">تأیید و ادامه</button>
+    </div>
+    <div id="reauth-msg"></div>
+  </section>
+
   <!-- F0-08: پشتیبانِ بی‌رمز — هشدارِ قرمز تا وقتی BACKUP_PASSPHRASE تنظیم نشده -->
   <div class="msg msg-bad hidden" id="backup-crypto-warn" role="alert"></div>
 
@@ -87,6 +104,7 @@
     <button class="tab" data-tab="discounts">تخفیف‌ها و کمپین</button>
     <button class="tab" data-tab="notices">مرکز اعلان</button>
     <button class="tab" data-tab="requests">درخواست‌های خرید</button>
+    <button class="tab" data-tab="navigation">نمایش بخش‌ها</button>
     <button class="tab" data-tab="plans">پلن‌ها و تنظیمات</button>
     <button class="tab" data-tab="support">پشتیبانی و پیام</button>
     <button class="tab" data-tab="delivery">ایمیل و پوش</button>
@@ -96,6 +114,15 @@
     <button class="tab" data-tab="imgbank">بانکِ تصاویر</button>
     <button class="tab" data-tab="audit">سابقه</button>
   </nav>
+
+  <section id="tab-navigation" class="hidden">
+    <div class="panel nav-preview">
+      <div class="panel-head"><h2>نمایش بخش‌های دیلی‌شاپ</h2></div>
+      <p class="muted">پنهان‌کردن روی همهٔ دکان‌ها اعمال می‌شود. دستگاه آفلاین بعد از وصل‌شدن تغییر را می‌گیرد.</p>
+      <div id="navigation-status" role="status" aria-live="polite"></div>
+      <div id="navigation-groups"></div>
+    </div>
+  </section>
 
   <!-- دکان‌ها -->
   <section id="tab-shops">
@@ -203,10 +230,6 @@
         <div>
           <label>ایمیلِ گیرنده (اختیاری)</label>
           <input type="email" id="svip-email" placeholder="سرور خودش می‌فرستد">
-        </div>
-        <div>
-          <label>موبایلِ گیرنده (اختیاری)</label>
-          <input type="tel" id="svip-phone" dir="ltr" placeholder="+93790000000 — کد پیامک می‌شود">
         </div>
       </div>
       <label>یادداشت</label>
@@ -769,7 +792,7 @@
       </div>
       <label>عنوانِ اعلان</label>
       <input type="text" id="cmp-title" placeholder="تخفیفِ عید">
-      <label>متنِ اعلان — متغیرها: {نام} {برنامه} {روز-مانده} {قیمت} {کد-تخفیف}</label>
+      <label>متنِ اعلان — متغیرها: {نام} {برنامه} {روز-مانده} {تاریخ-پایان} {قیمت} {کد-تخفیف}</label>
       <textarea id="cmp-body" rows="3" placeholder="سلام {نام}، کدِ تخفیفِ شما: {کد-تخفیف}"></textarea>
       <div class="row" style="margin-top:10px;">
         <label class="feat"><input type="checkbox" id="cmp-inapp" checked> داخلِ برنامه</label>
@@ -837,7 +860,7 @@
       </div>
       <label>عنوان</label>
       <input type="text" id="nt-title" placeholder="عنوانِ اعلان">
-      <label>متن — متغیرها: {نام} {برنامه} {روز-مانده} {قیمت} {کد-تخفیف}</label>
+      <label>متن — متغیرها: {نام} {برنامه} {روز-مانده} {تاریخ-پایان} {قیمت} {کد-تخفیف}</label>
       <textarea id="nt-body" rows="4" placeholder="سلام {نام}، …"></textarea>
       <div class="row" style="margin-top:10px;">
         <label class="feat"><input type="checkbox" id="nt-inapp" checked> داخلِ برنامه</label>
@@ -1166,7 +1189,7 @@
   </section>
 
   <section id="tab-ops" class="hidden">
-    <!-- ماژولِ ops.js — نسخهٔ دستگاه‌ها (OPS-04)، سرویس‌های بیرونی (OPS-04@29) ، زنجیرهٔ هش (SEC-02) و تطبیقِ فروش (E2E-ADM-15) -->
+    <!-- ماژولِ ops.js — نسخهٔ دستگاه‌ها (OPS-04)، سرویس‌های بیرونی (OPS-04@29)، مصرفِ پیام (OPS-09، ساختهٔ ops.js)، زنجیرهٔ هش (SEC-02) و تطبیقِ فروش (E2E-ADM-15) -->
     <div class="panel">
       <h2>نسخهٔ دستگاه‌ها</h2>
       <div class="row"><span class="muted" id="ops-ver-checked"></span></div>
@@ -1230,7 +1253,7 @@
   </section>
 
   <section id="tab-imgbank" class="hidden">
-    <!-- ماژولِ image-bank.js — ورودِ گروهی و گزارش (IMG-01، IMG-03، IMG-BANK-01، IMG-PRO-09) ، صفِ بررسی (IMG-02، IMG-PRO-07، IMG-BANK-17، IMG-09)، تکراری و بایگانی (IMG-BANK-13، IMG-BANK-15) -->
+    <!-- ماژولِ image-bank.js — ورودِ گروهی و گزارش (IMG-01، IMG-03، IMG-BANK-01، IMG-PRO-09) ، صفِ بررسی (IMG-02، IMG-PRO-07، IMG-BANK-17، IMG-09)، تکراری و بایگانی (IMG-BANK-13، IMG-BANK-15)، مقایسهٔ اصل و نسخه (IMG-PRO-05، IMG-07) -->
     <div class="panel hidden" id="ib-off">
       <h2>بانکِ تصاویر</h2>
       <div class="msg msg-warn">بانکِ مرکزیِ تصاویر روشن نیست (پرچمِ <code>image_bank.central</code>). تا روشن نشود هیچ ورودی پذیرفته نمی‌شود.</div>
@@ -1363,7 +1386,7 @@
   </section>
 </div>
 
-<script src="app.js"></script>
+<script src="app.js"></script><script src="shops.js"></script><script src="platform.js"></script><script src="support.js"></script><script src="commerce.js"></script><script src="navigation.js"></script><script src="start.js"></script>
 <script src="ops.js"></script>
 <script src="image-bank.js"></script>
 </body>

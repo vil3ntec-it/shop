@@ -13,7 +13,7 @@ import java.io.File
  *
  *  ── خاموش (پیش‌فرض) ────────────────────────────────────────────────
  *  همان `super.onFullBackup`: قاعده‌های `backup_rules.xml` و `backup_rules_legacy.xml`
- *  بی هیچ تغییری (دفتر، تنظیمات و حالِ همگام‌سازی می‌روند؛ توکن نه).
+ *  بی هیچ تغییری (دفتر، تنظیمات و صف‌ها می‌روند؛ توکن، شناسهٔ دستگاه، `tohid-sync-v1`، `sync-shadow/` و حالِ v3 در `sync-v3/` نه).
  *
  *  ── رمز در کار است ──────────────────────────────────────────────────
  *  کلیدِ Keystore با پشتیبان نمی‌رود. اگر دفترِ رمزدار و سایهٔ پُر و صف و cursor با هم
@@ -38,8 +38,8 @@ class TohidBackupAgent : BackupAgent() {
     //  همان دو دامنهٔ XML (`file`، `sharedpref`)، منهای حالِ رمز و همگام‌سازی
     val files = filesDir
     files.walkTopDown()
-      .onEnter { dir -> dir == files || !AtRestScope.skipInDeviceBackup(dir.relativeTo(files).invariantSeparatorsPath) }
-      .filter { it.isFile && !AtRestScope.skipInDeviceBackup(it.relativeTo(files).invariantSeparatorsPath) }
+      .onEnter { dir -> dir == files || !skipped(dir.relativeTo(files).invariantSeparatorsPath) }
+      .filter { it.isFile && !skipped(it.relativeTo(files).invariantSeparatorsPath) }
       .forEach { runCatching { fullBackupFile(it, data) } }
     val prefs = File(applicationInfo.dataDir, "shared_prefs")
     prefs.listFiles().orEmpty()
@@ -47,12 +47,24 @@ class TohidBackupAgent : BackupAgent() {
       .forEach { runCatching { fullBackupFile(it, data) } }
   }
 
+  /** همان پوشه‌های `exclude domain="file"` ِ XML ([EXCLUDED_DIRS]) و قاعدهٔ رمزِ دفتر */
+  private fun skipped(rel: String): Boolean =
+    rel.substringBefore('/') in EXCLUDED_DIRS || AtRestScope.skipInDeviceBackup(rel)
+
   private companion object {
     /**
-     *  همان استثناهای XML: توکنِ امروز و جای قدیمی‌اش، PINهای شاگرد (STF-02/04) و سریِ سندِ همین
-     *  دستگاه (DATA-06، `DocSeries`) — گوشیِ بازیابی‌شده سریِ خودش را از سرور می‌گیرد.
+     *  همان استثناهای XML: توکنِ امروز و جای قدیمی‌اش، PINهای شاگرد (STF-02/04)، سریِ سندِ همین
+     *  دستگاه (DATA-06، `DocSeries`) — گوشیِ بازیابی‌شده سریِ خودش را از سرور می‌گیرد — و replica و cursor ِ
+     *  هر حساب (`tohid-sync-v1`، DATA-06؛ همان که `AtRestScope.SYNC_PREFS` هم دارد)؛ پرچمِ رمزِ پشتیبانِ دستی و شکستِ پوشه
+     *  (`tohid-backup-device`، OPS-02: کلیدِ عبارت مالِ همین دستگاه است).
      */
     val EXCLUDED_PREFS = setOf("tohid-sync.xml", "tohid-session.xml", "tohid-session-secure.xml", "tohid-staff-pins.xml",
-      "tohid-doc-series.xml")
+      "tohid-doc-series.xml", "tohid-sync-v1.xml", "tohid-backup-device.xml")
+
+    /**
+     *  همان `exclude domain="file"` ِ XML: سایهٔ v1 در فایلِ خودش (`sync-shadow/`، `ShadowStore.DIR`) و حالِ Sync v3 (`sync-v3/`،
+     *  `V3StateDir.DIR` — DATA-06: cursor ِ گوشیِ پیشین روی گوشیِ دوم). `AtRestScope.syncState` هم هر دو را دارد.
+     */
+    val EXCLUDED_DIRS = setOf("sync-shadow", "sync-v3")
   }
 }

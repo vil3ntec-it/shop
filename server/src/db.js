@@ -28,6 +28,7 @@ const { randomBytes } = require('crypto');
 const { AsyncLocalStorage } = require('async_hooks');
 const fs = require('fs');
 const config = require('./config');
+const { createPglite } = require('./lib/pglite-create');
 
 /** آیا DATABASE_URL راه‌اندازِ درون‌فرآیندی را می‌خواهد. */
 const PGLITE_RE = /^pglite:(\/\/)?/i;
@@ -44,13 +45,11 @@ let shuttingDown = false;
 
 // ── PostgreSQL ──────────────────────────────────────────────────────────────
 
-function getPool() {
-  if (isPglite()) return litePool();
-  if (pool) return pool;
-  const { Pool } = require('pg');
-  pool = new Pool({
-    connectionString: config.db.url,
-    max: config.db.poolMax,
+/** گزینه‌های هر استخرِ PostgreSQL — استخرِ اصلی، استخرهای کوچکِ کمکی ([extraPool]) و استخرِ نسخهٔ خواندنی */
+function poolOptions(max, url = config.db.url) {
+  return {
+    connectionString: url,
+    max,
     idleTimeoutMillis: config.db.idleTimeoutMs,
     connectionTimeoutMillis: config.db.connectTimeoutMs,
     ssl: config.db.ssl ? { rejectUnauthorized: false } : undefined,
@@ -58,7 +57,46 @@ function getPool() {
     //  پس از `closeDb` برسد استخرِ تازه‌ای می‌سازد؛ بی این، اتصالِ آن هرگز ۳۰ ثانیه بیکار
     //  نمی‌ماند و فرآیند (پرونده‌ای از آزمون‌ها) تا ابد باز می‌ماند. سرور را شنوندهٔ HTTP زنده نگه می‌دارد.
     allowExitOnIdle: true,
+    //  PERF-04: پرس‌وجوی کند یا تراکنشِ رهاشده اتصالِ استخر را تا ابد نگه نمی‌دارد (۰ ⇒ گزینه نیست، همان پیشین)
+    ...(config.db.statementTimeoutMs > 0 ? { statement_timeout: config.db.statementTimeoutMs } : {}),
+    ...(config.db.idleTxTimeoutMs > 0 ? { idle_in_transaction_session_timeout: config.db.idleTxTimeoutMs } : {}),
+  };
+}
+
+/**
+ * پس‌زدنِ زود (PERF-04): صفِ انتظارِ pg-pool در طول سقف ندارد (فقط هر انتظار تا
+ * `PG_CONNECT_TIMEOUT_MS`). با `PG_POOL_MAX_WAITING` > ۰، پرس‌وجو یا تراکنشی که به صفی با همین
+ * اندازه برسد بی‌درنگ ۵۰۳ ِ `db_busy` (با `Retry-After`) می‌گیرد، نه چند ثانیه انتظار و بعد همان.
+ * فقط مسیرِ `query`/`one`/`many`/`tx`؛ `getPool()` ِ مستقیم (migration، پشتیبان) همان صفِ pg است.
+ */
+function admit(p) {
+  const max = config.db.maxWaiting;
+  if (max > 0 && p.waitingCount >= max) throw require('./middleware/errors').busy();
+  return p;
+}
+
+/**
+ * اتصال تا [deadline] (ms ِ ساعتِ دیواری؛ ۰ = همان `connect` ِ pg تا `PG_CONNECT_TIMEOUT_MS`)؛ دیرتر ⇒ ۵۰۳ ِ `db_busy` پیش از هر کار
+ * (`SYNC_V3_GATE_POOL_DEADLINE`، `lib/sync-v3-gate.js`). منتظرِ رهاشده در صفِ pg-pool می‌ماند و اتصالی که دیر برسد همان دم پس داده می‌شود.
+ */
+function connectBy(p, deadline) {
+  if (!deadline) return p.connect();
+  const left = deadline - Date.now();
+  const busy = () => require('./middleware/errors').busy();
+  if (left <= 0) return Promise.reject(busy());
+  return new Promise((resolve, reject) => {
+    let late = false;
+    const t = setTimeout(() => { late = true; reject(busy()); }, left);
+    p.connect().then((c) => { clearTimeout(t); if (late) c.release(); else resolve(c); },
+      (e) => { clearTimeout(t); if (!late) reject(e); });
   });
+}
+
+function getPool() {
+  if (isPglite()) return litePool();
+  if (pool) return pool;
+  const { Pool } = require('pg');
+  pool = new Pool(poolOptions(config.db.poolMax));
   // یک اتصال خراب نباید کل سرور را بخواباند
   pool.on('error', (err) => console.error('[db] اتصال بیکار خطا داد:', err.message));
   return pool;
@@ -69,15 +107,34 @@ function getPool() {
 let lite = null;
 let litePromise = null;
 const txStore = new AsyncLocalStorage();
+//  «درونِ تراکنشِ PostgreSQL» — فقط برای `inTransaction()` (خواندن از نسخهٔ خواندنی هرگز درونِ تراکنش نیست)
+const pgTxStore = new AsyncLocalStorage();
+
+/**
+ * دامنهٔ «خواندنِ مجاز از نسخهٔ خواندنی» (`lib/read-replica.js`): مسیرِ GET ِ داوطلب آن را باز می‌کند و
+ * هر نوشتن یا تراکنشی در همان درخواست `wrote` را روشن می‌کند ⇒ خواندن‌های بعدی همان درخواست از پایگاهِ اصلی.
+ * بیرون از این دامنه (همهٔ کد جز همان چند مسیر) هیچ چیزی عوض نمی‌شود.
+ */
+const readScope = new AsyncLocalStorage();
+//  فقط SELECT ِ ساده «خواندن» است؛ قفل، شمارنده، advisory، NOTIFY و set_config نوشتن به حساب می‌آیند
+const READ_ONLY_RE = /^\s*select\b/i;
+const NOT_PURE_READ_RE = /\bfor\s+(update|share|no\s+key\s+update|key\s+share)\b|\b(nextval|setval|pg_advisory\w*|pg_try_advisory\w*|pg_notify|set_config)\s*\(/i;
+function noteStatement(text) {
+  const s = readScope.getStore();
+  if (!s || s.wrote) return;
+  const t = String(text || '');
+  if (!READ_ONLY_RE.test(t) || NOT_PURE_READ_RE.test(t)) s.wrote = true;
+}
 
 async function getLite() {
   if (lite) return lite;
   if (!litePromise) {
     litePromise = (async () => {
-      const { PGlite, types } = require('@electric-sql/pglite');
+      const { types } = require('@electric-sql/pglite');
       const dir = pgliteDir();
       if (dir) fs.mkdirSync(dir, { recursive: true });
-      const db = await PGlite.create({
+      //  ⛔ نه `PGlite.create` ِ خام: زیرِ Electron گاه برای همیشه می‌ایستد (`lib/pglite-create.js`)
+      const db = await createPglite({
         dataDir: dir || 'memory://',
         //  مثلِ pg: عددِ بزرگ و اعشاری به شکلِ رشته می‌آیند، نه BigInt
         parsers: { [types.INT8]: (v) => v, [types.NUMERIC]: (v) => v },
@@ -132,11 +189,12 @@ function litePool() {
 
 /** اجرای یک کوئری پارامتری. */
 async function query(text, params = []) {
+  noteStatement(text);
   if (isPglite()) {
     const inTx = txStore.getStore();
     return liteQuery(inTx || await getLite(), text, params);
   }
-  return getPool().query(text, params);
+  return admit(getPool()).query(text, params);
 }
 
 /** اولین ردیف یا null. */
@@ -155,7 +213,10 @@ async function many(text, params = []) {
  * اجرای چند دستور در یک تراکنش.
  * اگر هر بخشی شکست بخورد، همه‌چیز برمی‌گردد و دیتابیس نیمه‌کاره نمی‌ماند.
  */
-async function tx(fn) {
+/** [acquireBy]: سقفِ گرفتنِ اتصال (`connectBy`)؛ بی آن همان پیشین */
+async function tx(fn, { acquireBy = 0 } = {}) {
+  const scope = readScope.getStore();
+  if (scope) scope.wrote = true;
   if (isPglite()) {
     const db = await getLite();
     return db.transaction((t) => {
@@ -163,19 +224,31 @@ async function tx(fn) {
       return txStore.run(t, () => fn(client));
     });
   }
-  const client = await getPool().connect();
+  const client = await connectBy(admit(getPool()), acquireBy);
+  /*
+   *  اتصالی که وسطِ تراکنش افتاد (سقفِ تراکنشِ بیکار `PG_IDLE_TX_TIMEOUT_MS`، راه‌اندازیِ دوبارهٔ پایگاه، شبکه) به استخر
+   *  برنمی‌گردد: `release(err)` نابودش می‌کند. پیش‌تر سالم برمی‌گشت و پرس‌وجوی بعدیِ کسِ دیگر با همان خطا می‌افتاد؛ و
+   *  رخدادِ `error` ِ اتصالِ بیرون‌کشیده شنونده‌ای نداشت ⇒ uncaughtException (`request-deadline.test.js`).
+   */
+  let broken = null;
+  const onLost = (e) => { broken = broken || e; };
+  client.on('error', onLost);
   try {
     await client.query('BEGIN');
-    const out = await fn(client);
+    const out = await pgTxStore.run(true, () => fn(client));
     await client.query('COMMIT');
     return out;
   } catch (err) {
-    try { await client.query('ROLLBACK'); } catch { /* اتصال از دست رفته */ }
+    try { await client.query('ROLLBACK'); } catch (e) { broken = broken || e; }
     throw err;
   } finally {
-    client.release();
+    client.off('error', onLost);
+    client.release(broken || undefined);
   }
 }
+
+/** آیا همین کد درونِ `tx()` اجرا می‌شود (هر دو راه‌انداز). */
+function inTransaction() { return Boolean(txStore.getStore() || pgTxStore.getStore()); }
 
 async function healthy() {
   try {
@@ -231,7 +304,19 @@ async function pruneExpired() {
   return { tokens: t.rowCount, otp: o.rowCount, attempts: a.rowCount, operations: s.rowCount };
 }
 
+/**
+ * استخرِ کوچکِ جدا (مثلاً برای قفلِ نشستی که تا پایانِ یک درخواست می‌ماند) تا اتصالِ استخرِ
+ * اصلی گرفته نماند. فقط PostgreSQL؛ روی PGlite null. با `closeDb` بسته نمی‌شود — `allowExitOnIdle`.
+ */
+function extraPool(max, url = config.db.url) {
+  if (isPglite()) return null;
+  const { Pool } = require('pg');
+  const p = new Pool(poolOptions(max, url));
+  p.on('error', (err) => console.error('[db] اتصالِ بیکارِ استخرِ کمکی خطا داد:', err.message));
+  return p;
+}
+
 module.exports = {
-  getPool, query, one, many, tx, healthy, closeDb, newId, now, pruneExpired,
-  isPglite, pgliteDir, driverName, dumpPglite,
+  getPool, extraPool, query, one, many, tx, healthy, closeDb, newId, now, pruneExpired,
+  isPglite, pgliteDir, driverName, dumpPglite, inTransaction, readScope,
 };

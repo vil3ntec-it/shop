@@ -22,6 +22,7 @@
  *     برای کدی که هنوز زنده است.
  */
 const express = require('express');
+const { requireTestCodeDisplay } = require('../middleware/admin-code-display');
 const otp = require('../lib/otp');
 const { one } = require('../db');
 const audit = require('../lib/audit');
@@ -38,13 +39,13 @@ router.get('/', async (req, res, next) => {
         destination: String(req.query?.destination || req.query?.email || ''),
         app: String(req.query?.app || ''),
         purpose: String(req.query?.purpose || ''),
-        limit: Math.min(200, Number(req.query?.limit || 50) || 50),
+        limit: Math.min(200, Math.max(1, Number(req.query?.limit || 50) || 50)),   //  ممیزیِ ۳۵ (B7): منفی ⇒ ۵۰۰ ِ LIMIT
       }),
     });
   } catch (err) { next(err); }
 });
 
-router.post('/:id/reveal', requireSuperAdmin, async (req, res, next) => {
+router.post('/:id/reveal', requireSuperAdmin, requireTestCodeDisplay, async (req, res, next) => {
   try {
     const out = await otp.reveal(req.params.id);
     if (!out) return next(notFound('این درخواست پیدا نشد', 'request_not_found'));

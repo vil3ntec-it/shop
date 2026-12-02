@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.data
 
+import ir.vil3ntec.tohid.core.i18n.StrLedger
 import ir.vil3ntec.tohid.core.ledger.AppendOnce
 
 /**
@@ -55,16 +56,25 @@ object DebtEntry {
 
   /**
    *  ساختنِ ردیف روی دفترِ [cur] (همان دفترِ همین لحظه که `AppendOnce` می‌دهد) با شناسهٔ [key]. خالص؛ ردِ
-   *  `DebtorEngine` ⇒ `null` و پیامش در [fail].
+   *  `DebtorEngine` ⇒ `null` و پیامش در [fail]. [check] قاعدهٔ بیشترِ فراخوان روی **همین** [cur] (صندوق:
+   *  `TillReceiveFlow.check`)؛ پیامِ رد ⇒ همان `null` و [fail]، پیش از ساختنِ ردیف.
    */
-  fun change(e: Entry, today: String, now: Long, newId: () -> String, fail: (String) -> Unit): (ShopData, String) -> ShopData? =
+  fun change(
+    e: Entry, today: String, now: Long, newId: () -> String,
+    check: (ShopData) -> String? = { null },
+    fail: (String) -> Unit,
+  ): (ShopData, String) -> ShopData? =
     { cur, key ->
-      val r = DebtorEngine.addTransaction(
+      val r = check(cur)?.let { DebtorEngine.Result.Failed(it) } ?: DebtorEngine.addTransaction(
         cur, e.debtorId, e.kind, e.amount, e.date, e.notes, today, now, newId,
         dueDate = e.dueDate, overLimit = e.overLimit, txId = key,
       )
       when (r) {
-        is DebtorEngine.Result.Ok -> r.data
+        //  PAY-17: رسیدِ همین دستگاه مهرِ کشوی نام‌دارِ برگزیده‌اش را می‌گیرد (خاموش ⇒ همان شیء)؛ PRM-13: رسیدِ مشتری امتیازِ
+        //  سهمِ نسیهٔ پرداخت‌شده را در همان دفتر می‌دهد (امتیازِ خاموش یا بی نسیهٔ باز ⇒ همان شیء)
+        is DebtorEngine.Result.Ok -> TillDrawer.stampNew(
+          cur, if (e.kind == DebtorEngine.Kind.RECEIVE) LoyaltyPoints.afterPayment(r.data, key, null) else r.data,
+        )
         is DebtorEngine.Result.Failed -> { fail(r.message); null }
       }
     }
@@ -80,20 +90,23 @@ object DebtEntry {
   /**
    *  دفترِ همین لحظه برای تبدیلِ `ShopStore.update` (زیرِ همان قفلِ موتور): **دیسک**، نه [mem] ِ این نمونه که
    *  پس از Pull ِ کارگر کهنه است. فایل نیست یا دفترِ رمزدارِ خوانده‌نشده (SEC-01) ⇒ همان [mem] (`writeToDisk`
-   *  دومی را خودش رد می‌کند)؛ فایل هست ولی خوانده نشد ⇒ `null`: هیچ نوشتنی.
+   *  دومی را خودش رد می‌کند)؛ فایل هست ولی خوانده نشد ⇒ `null`: هیچ نوشتنی. همان راهِ `PayFixPref.record` (POS-40).
    */
-  private fun ledgerNow(store: ShopStore, mem: ShopData): ShopData? =
+  internal fun ledgerNow(store: ShopStore, mem: ShopData): ShopData? =
     if (store.unreadable.value != null || !store.hasData()) mem else store.readDiskLocked()
 
-  /** ثبت روی دفترِ همین لحظهٔ دیسک، یک بار برای [key] (شناسهٔ ردیف). [now] ساعتِ دستگاه از صفحه */
-  suspend fun record(store: ShopStore, key: String, e: Entry, today: String, now: Long): Result {
+  /**
+   *  ثبت روی دفترِ همین لحظهٔ دیسک، یک بار برای [key] (شناسهٔ ردیف). [now] ساعتِ دستگاه از صفحه. [check] — قاعدهٔ
+   *  بیشترِ فراخوان روی همان دفترِ همین لحظه، زیرِ همان قفل و پس از «همین کلید هست؟» ([change])
+   */
+  suspend fun record(store: ShopStore, key: String, e: Entry, today: String, now: Long, check: (ShopData) -> String? = { null }): Result {
     var failed: String? = null
-    val out = AppendOnce.append(key, ::has, change(e, today, now, ::auditId) { failed = it }) { t ->
+    val out = AppendOnce.append(key, ::has, change(e, today, now, ::auditId, check) { failed = it }) { t ->
       store.update { mem -> t(ledgerNow(store, mem)) }
     }
     return result(out, key, failed)
   }
 
-  const val NOT_SAVED = "ثبت نشد"
-  const val NOT_REREAD = "دفترِ روی دیسک دوباره خوانده نشد، پس این ثبت انجام نشد تا چیزی از دفتر رونویسی نشود. دوباره امتحان کنید."
+  val NOT_SAVED: String get() = StrLedger.notSaved
+  val NOT_REREAD: String get() = StrLedger.notReread
 }

@@ -4,7 +4,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
  *  bench/kotlin — ریزسنجشِ JVMِ موتورهای مشترکِ اندروید و کامپیوتر.
  *
  *  ‌• موتورها کپی نمی‌شوند و بازنویسی هم نمی‌شوند: همان فایل‌های
- *    `android-native/.../core/{money,stock,report,text,audit,calendar}` پیش از
+ *    `android-native/.../core/{stock,report,audit}` و `core/src/commonMain/.../core/{money,text,calendar}` پیش از
  *    ساخت به `build/generated/engines` همگام می‌شوند — پس سنجه همیشه همان کدی
  *    است که در برنامه اجرا می‌شود.
  *  ‌• نسخهٔ Kotlin همان `android-native`، `desktop` و `core` است (2.2.20).
@@ -18,23 +18,24 @@ plugins {
 }
 
 val repoRoot = rootDir.resolve("../..")
-val engineRoot = repoRoot.resolve("android-native/app/src/main/java")
+//  money، text و calendar به `core` (commonMain ِ KMP) رفته‌اند؛ هر پوشه از همان ریشه‌ای که دارَدَش
+//  core ِ KMP از راهِ `includeBuild` (settings.gradle.kts) می‌آید؛ از اندروید فقط پوشه‌های موتورِ همان‌جا کپی می‌شوند
+val engineRoots = listOf(
+  repoRoot.resolve("android-native/app/src/main/java"),
+)
 val engineDirs = listOf(
-  "ir/vil3ntec/tohid/core/money",
   "ir/vil3ntec/tohid/core/stock",
   "ir/vil3ntec/tohid/core/report",
-  "ir/vil3ntec/tohid/core/text",
-  "ir/vil3ntec/tohid/core/audit",
-  "ir/vil3ntec/tohid/core/calendar",
 )
 
 val engineSources by tasks.registering(Sync::class) {
-  inputs.files(engineDirs.map { engineRoot.resolve(it) })
+  inputs.files(engineRoots.flatMap { root -> engineDirs.map { root.resolve(it) } })
   doFirst {
-    val missing = engineDirs.filterNot { engineRoot.resolve(it).isDirectory }
+    val missing = engineDirs.filter { d -> engineRoots.none { it.resolve(d).isDirectory } }
     check(missing.isEmpty()) { "پوشهٔ موتور جابه‌جا شده؛ فهرستِ engineDirs را درست کنید: $missing" }
   }
-  from(engineRoot) { engineDirs.forEach { include("$it/*.kt") } }
+  //  `OwnerReportPlan.kt` متنِ پیامِ صاحب را از `core/i18n` می‌سازد (موتور نیست و هیچ موتوری صدایش نمی‌زند) ⇒ بیرون
+  engineRoots.forEach { root -> from(root) { engineDirs.forEach { include("$it/*.kt") }; exclude("ir/vil3ntec/tohid/core/report/OwnerReportPlan.kt") } }
   into(layout.buildDirectory.dir("generated/engines"))
 }
 
@@ -46,6 +47,7 @@ sourceSets {
 
 dependencies {
   implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
+  implementation("ir.vil3ntec.tohid:core:1.0")
 }
 
 java {

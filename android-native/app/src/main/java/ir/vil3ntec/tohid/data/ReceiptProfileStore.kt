@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import ir.vil3ntec.tohid.core.hw.LogoDither
 import ir.vil3ntec.tohid.core.hw.MonoImage
+import ir.vil3ntec.tohid.core.i18n.StrAppData
 import ir.vil3ntec.tohid.data.repo.Backend
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +44,7 @@ object ReceiptProfileStore {
 
   data class Profile(
     val name: String = "",
+    val sellerName: String = "",
     val address: String = "",
     val phone: String = "",
     val footer: String = "",
@@ -59,6 +61,7 @@ object ReceiptProfileStore {
   /** بدنهٔ ویرایش — فقط فیلدهای غیرِ null فرستاده می‌شوند */
   data class Patch(
     val name: String? = null,
+    val sellerName: String? = null,
     val address: String? = null,
     val phone: String? = null,
     val footer: String? = null,
@@ -97,6 +100,7 @@ object ReceiptProfileStore {
   suspend fun save(context: Context, patch: Patch): String? = withContext(Dispatchers.IO) {
     val body = buildJsonObject {
       patch.name?.let { put("name", it) }
+      patch.sellerName?.let { put("sellerName", it) }
       patch.address?.let { put("address", it) }
       patch.phone?.let { put("phone", it) }
       patch.footer?.let { put("footer", it) }
@@ -177,7 +181,7 @@ object ReceiptProfileStore {
         dir.mkdirs()
         val tmp = File(dir, "$hash.tmp")
         tmp.writeBytes(bytes)
-        if (!tmp.renameTo(file)) { tmp.delete(); error("لوگو ذخیره نشد") }
+        if (!tmp.renameTo(file)) { tmp.delete(); error(StrAppData.logoNotSaved) }
       }
     }
     dir.listFiles()?.forEach { if (it.name != next.logoHash) it.delete() }
@@ -192,7 +196,7 @@ object ReceiptProfileStore {
     fun s(k: String) = (p[k] as? JsonElement)?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }.orEmpty()
     val logo = p["logo"] as? JsonObject
     return Profile(
-      name = s("name"), address = s("address"), phone = s("phone"), footer = s("footer"),
+      name = s("name"), sellerName = s("sellerName"), address = s("address"), phone = s("phone"), footer = s("footer"),
       qr = runCatching { p["qr"]?.jsonPrimitive?.booleanOrNull }.getOrNull() ?: true,
       logoMode = LogoDither.Mode.of(s("logoMode")),
       digits = s("digits").ifBlank { "latin" },
@@ -209,7 +213,7 @@ object ReceiptProfileStore {
 
   private fun logoFile(context: Context, hash: String) = File(logoDir(context), hash)
 
-  private fun message(t: Throwable): String = t.message ?: "سربرگِ فاکتور به‌روز نشد"
+  private fun message(t: Throwable): String = t.message ?: StrAppData.headerNotUpdated
 
   private val HASH = Regex("^[0-9a-f]{64}$")
 }

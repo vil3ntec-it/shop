@@ -21,6 +21,7 @@ const h = require('./helpers');
 const { query, one, newId, now } = require('../src/db');
 const { resetAll } = require('../src/middleware/ratelimit');
 const delivery = require('../src/lib/delivery');
+const mailOf = (p) => `c${String(p).replace(/\D/g, '').slice(-9)}@test.local`;   //  «فقط ایمیل»: بلیتِ مشتری با ایمیل (شمارهٔ تماس جدا)
 
 let admin = '';
 let seq = 0;
@@ -86,9 +87,9 @@ const tickets = new Map();
 async function ticketFor(slug, phone) {
   const k = `${slug}|${phone}`;
   if (tickets.has(k)) return tickets.get(k);
-  const s = await h.post(`/api/store/${slug}/verify/start`, { phone });
+  const s = await h.post(`/api/store/${slug}/verify/start`, { email: mailOf(phone) });
   assert.equal(s.status, 200, JSON.stringify(s.body));
-  const c = await h.post(`/api/store/${slug}/verify/check`, { phone, code: s.body.devCode });
+  const c = await h.post(`/api/store/${slug}/verify/check`, { email: mailOf(phone), code: s.body.devCode });
   assert.equal(c.status, 200, JSON.stringify(c.body));
   tickets.set(k, c.body.ticket);
   return c.body.ticket;
@@ -142,6 +143,8 @@ test('پیش‌فرض خاموش: پاسخِ مشتری بی `delivery`، دره
   const e = await eta(courier.token, id, 15);
   assert.equal(e.status, 404);
   assert.equal(e.body.error.code, 'customer_view_disabled');
+  //  برنامهٔ پیک دکمهٔ «تقریباً کی می‌رسم» را فقط با همین کلیدِ `/courier/me` می‌سازد (DLV-06)
+  assert.equal((await h.get('/api/courier/me', { token: courier.token })).body.etaEnabled, false);
   //  پرچمِ موقعیت به‌تنهایی هیچ دری باز نمی‌کند
   await setFlag(s.shopId, delivery.LOCATION_FLAG, true);
   const l = await location(courier.token, id, { lat: 34.5, lng: 69.1 });
@@ -176,6 +179,7 @@ test('مسیرِ کامل: وضعیت، نامِ کوچک، کد، زمانِ ت
   assert.equal((await eta(courier.token, id, 20)).body.error.code, 'not_on_the_way');
 
   await sendOk(courier.token, [ev(id, 'picked_up')]);
+  assert.equal((await h.get('/api/courier/me', { token: courier.token })).body.etaEnabled, true, 'دکمهٔ زمانِ رسیدن دیده می‌شود');
   const e = await eta(courier.token, id, 20);
   assert.equal(e.status, 200, JSON.stringify(e.body));
   assert.equal((await eta(courier.token, id, 0)).status, 400);

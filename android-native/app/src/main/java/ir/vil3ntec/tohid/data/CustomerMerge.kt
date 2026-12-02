@@ -1,5 +1,9 @@
 package ir.vil3ntec.tohid.data
 
+import ir.vil3ntec.tohid.core.i18n.StrSheets
+import ir.vil3ntec.tohid.core.perm.CreditLimitPerm
+
+import ir.vil3ntec.tohid.core.i18n.StrLedger
 import ir.vil3ntec.tohid.core.text.TextNormalizer
 import ir.vil3ntec.tohid.money
 import ir.vil3ntec.tohid.sync.v1.LedgerDiff
@@ -22,6 +26,11 @@ import ir.vil3ntec.tohid.sync.v1.SyncOp
  *  ۴) یک ردِ `customer_merge` در دفترچهٔ ثبت: `refId` = «تکراری»، شمارِ ردیف‌ها و ماندهٔ
  *     منتقل‌شده در شرح، و شناسهٔ تک‌تکِ ردیف‌های منتقل‌شده در `refIds` (برای برگرداندن).
  *
+ *  ── بی ویرایشِ سند (`docs = false`، همگام‌سازیِ v3) ─────────────────────
+ *  آن‌جا سندِ مالی فقط افزودنی است و جابه‌جاییِ `debtorId` به صندوقِ تعارض می‌رود؛ پس فقط گامِ ۲ تا ۴ (پروندهٔ مشتری
+ *  و ردِ دفترچه): هیچ قرض و فاکتوری دست نمی‌خورد و همه از راهِ `CustomerAlias` زیرِ ماندگار خوانده می‌شوند (مانده،
+ *  صورت‌حساب، سنِ بدهی، گزارش‌ها). سندِ تکراری با همان مشتری می‌ماند ⇒ هیچ پول و سابقه‌ای روی هیچ دستگاهی گم نمی‌شود.
+ *
  *  ── دستگاهِ آفلاین ────────────────────────────────────────────────────
  *  دستگاهی که پیش از رسیدنِ ادغام روی «تکراری» فروخت، ردیفش با شناسهٔ کهنه می‌رسد.
  *  `sweep` آن‌ها را به ماندگار می‌برد (بی‌خطر و تکرارپذیر). دو ادغامِ وارونه روی دو
@@ -41,7 +50,7 @@ object CustomerMerge {
     return parts.mapIndexed { i, part ->
       AuditEntry(
         id = newId(), type = "customer_merge", date = today, refId = refId, createdAt = now,
-        notes = if (i == 0) notes else "$notes (ادامهٔ فهرستِ ردیف‌ها، ${i + 1} از ${parts.size})",
+        notes = if (i == 0) notes else "$notes (ادامهٔ فهرستِ ردیف‌ها، ${i + 1} از ${parts.size})",  // داده: یادداشتِ سابقهٔ دفتر (ذخیره و همگام می‌شود)
         refIds = part.ifEmpty { null },
       )
     }
@@ -49,7 +58,7 @@ object CustomerMerge {
 
   /* ------------------------------ پیدا کردن ------------------------------ */
 
-  enum class Reason(val label: String) { PHONE("شمارهٔ یکسان"), NAME("نامِ یکسان") }
+  enum class Reason(val label: String) { PHONE("شمارهٔ یکسان"), NAME("نامِ یکسان") }  // داده: دلیلِ گروهِ تکراری — ستونِ برگهٔ خروجی
 
   data class Group(
     /** پیشنهادِ ماندگار اول، بقیه به ترتیبِ ثبت */
@@ -62,7 +71,7 @@ object CustomerMerge {
   }
 
   private fun activity(d: ShopData, id: String): Int =
-    d.transactions.count { it.debtorId == id } + d.sales.count { it.debtorId == id }
+    CustomerAlias.of(d, id).let { own -> d.transactions.count { it.debtorId in own } + d.sales.count { it.debtorId in own } }
 
   /**
    *  گروه‌های تکراری میانِ مشتریانِ فعال: شمارهٔ یکسان (هر کدام از دو شماره، با
@@ -125,11 +134,11 @@ object CustomerMerge {
   }
 
   private fun check(d: ShopData, keepId: String, dropId: String): Check {
-    if (keepId == dropId) return Check.Bad("یک مشتری با خودش ادغام نمی‌شود")
-    val keep = d.debtors.find { it.id == keepId } ?: return Check.Bad("مشتریِ ماندگار پیدا نشد")
-    val drop = d.debtors.find { it.id == dropId } ?: return Check.Bad("مشتریِ تکراری پیدا نشد")
-    if (!CustomerCrm.isActive(keep)) return Check.Bad("«${keep.name}» خودش پیش‌تر ادغام شده است")
-    if (!CustomerCrm.isActive(drop)) return Check.Bad("«${drop.name}» پیش‌تر ادغام شده است")
+    if (keepId == dropId) return Check.Bad(StrLedger.mergeSelf)
+    val keep = d.debtors.find { it.id == keepId } ?: return Check.Bad(StrLedger.mergeKeepMissing)
+    val drop = d.debtors.find { it.id == dropId } ?: return Check.Bad(StrLedger.mergeDropMissing)
+    if (!CustomerCrm.isActive(keep)) return Check.Bad(StrLedger.mergeKeepGone(keep.name))
+    if (!CustomerCrm.isActive(drop)) return Check.Bad(StrLedger.mergeDropGone(drop.name))
     return Check.Good(keep, drop)
   }
 
@@ -146,7 +155,7 @@ object CustomerMerge {
     }
     val extra = buildList {
       drop.notes.trim().takeIf { it.isNotEmpty() && !keep.notes.contains(it) }?.let { add(it) }
-      if (leftover.isNotEmpty()) add("تلفنِ دیگر: " + leftover.joinToString("، "))
+      if (leftover.isNotEmpty()) add("تلفنِ دیگر: " + leftover.joinToString("، "))  // داده: یادداشتِ ذخیره‌شدهٔ مشتری
     }
     val notes = (listOf(keep.notes.trim()).filter { it.isNotEmpty() } + extra).joinToString("\n")
     val tags = CustomerCrm.normalizeTags(keep.tags.orEmpty() + drop.tags.orEmpty()).ifEmpty { null }
@@ -162,10 +171,20 @@ object CustomerMerge {
       tags = tags,
       group = keep.group ?: drop.group,
       priceList = keep.priceList ?: drop.priceList,
+      //  POS-18: قیمت‌های خاص — ماندگار برنده است؛ کالایی که فقط ادغام‌شونده دارد هم می‌ماند (تا سقفِ هسته)
+      specialPrices = (keep.specialPrices.orEmpty() + drop.specialPrices.orEmpty().filter { e -> keep.specialPrices.orEmpty().none { it.productId == e.productId } })
+        .take(ir.vil3ntec.tohid.core.sale.CustomerPrice.MAX_ENTRIES).ifEmpty { null },
       creditLimit = keep.creditLimit ?: drop.creditLimit,
       marketingConsent = consent,
+      //  PRM-11/CRM-13: ایمیلِ ماندگار مقدم؛ بی آن ایمیلِ تکراری (ادغام‌شده دیگر پیوند نمی‌سازد: `mergedInto`)
+      email = keep.email ?: drop.email,
+      //  CRM-09: نشانیِ ماندگار مقدم؛ بی آن نشانیِ تکراری — پین همراهِ همان نشانی (پینِ یکی کنارِ نشانیِ دیگری نه)
+      deliveryAddress = if (hasAddress(keep)) keep.deliveryAddress else drop.deliveryAddress,
+      deliveryPin = if (hasAddress(keep)) keep.deliveryPin else drop.deliveryPin,
     )
   }
+
+  private fun hasAddress(c: Debtor): Boolean = c.deliveryAddress != null || c.deliveryPin != null
 
   /** پیش‌نمایشِ ادغام — برای پنجرهٔ تأیید؛ چیزی را عوض نمی‌کند */
   fun preview(d: ShopData, keepId: String, dropId: String): Result {
@@ -174,12 +193,13 @@ object CustomerMerge {
       is Check.Good -> c.keep to c.drop
     }
     val dropBalance = ShopStore.debt(d, drop.id)
+    val own = CustomerAlias.of(d, drop.id)
     return Result.Ok(
       d,
       Preview(
         keep = keep, drop = drop,
-        transactions = d.transactions.count { it.debtorId == drop.id },
-        sales = d.sales.count { it.debtorId == drop.id },
+        transactions = d.transactions.count { it.debtorId in own },
+        sales = d.sales.count { it.debtorId in own },
         dropBalance = dropBalance,
         balanceAfter = ShopStore.debt(d, keep.id) + dropBalance,
         result = fold(keep, drop),
@@ -195,20 +215,53 @@ object CustomerMerge {
     today: String = ir.vil3ntec.tohid.todayIso(),
     now: Long = System.currentTimeMillis(),
     newId: () -> String = ::auditId,
+  ): Result = merge(d, keepId, dropId, CreditLimitPerm.Rules.OFF, today, now, newId)
+
+  /**
+   *  همان ادغام با قاعدهٔ «تغییرِ سقفِ اعتبار» ِ همین کاربر (CRM-03 / §۱۰.۱، `rememberCreditLimitRules`): ماندگارِ بی سقف سقفِ
+   *  تکراری را می‌گیرد ([fold]) و این همان تغییری است که سرور با `shop.credit_limit_perm` رد می‌کند ⇒ پیش از نوشتن، با همان
+   *  `CreditLimitGate.error` ِ برگهٔ مشتری. خاموش/صاحب/سقفِ بی‌تغییر ⇒ همان امروز.
+   */
+  fun merge(
+    d: ShopData,
+    keepId: String,
+    dropId: String,
+    limitRules: CreditLimitPerm.Rules,
+    today: String = ir.vil3ntec.tohid.todayIso(),
+    now: Long = ReportBridge.nowMs(),
+    newId: () -> String = ::auditId,
+  ): Result = merge(d, keepId, dropId, limitRules, docs = true, today = today, now = now, newId = newId)
+
+  /**
+   *  همان ادغام. [docs] `true` (v1): قرض و فاکتورهای تکراری به ماندگار می‌روند. `false` (v3): **هیچ سندی** ویرایش نمی‌شود؛ فقط
+   *  پروندهٔ مشتری‌ها و ردِ دفترچه، و خواندن از راهِ `CustomerAlias` (شرح سرِ همین فایل). [docs] پیش از `today` است تا لامبدای
+   *  انتهاییِ فراخوان‌های پیشین همان `newId` بماند.
+   */
+  fun merge(
+    d: ShopData,
+    keepId: String,
+    dropId: String,
+    limitRules: CreditLimitPerm.Rules,
+    docs: Boolean,
+    today: String = ir.vil3ntec.tohid.todayIso(),
+    now: Long = ReportBridge.nowMs(),
+    newId: () -> String = ::auditId,
   ): Result {
     val p = when (val r = preview(d, keepId, dropId)) {
       is Result.Failed -> return r
       is Result.Ok -> r.preview
     }
-    val rows = d.transactions.filter { it.debtorId == dropId }.map { "transactions/${it.id}" } +
+    CreditLimitGate.error(limitRules, p.keep, p.result.creditLimit)?.let { return Result.Failed(StrLedger.mergeChangesLimit(p.keep.name, it)) }
+    val rows = if (!docs) emptyList() else d.transactions.filter { it.debtorId == dropId }.map { "transactions/${it.id}" } +
       d.sales.filter { it.debtorId == dropId }.map { "sales/${it.id}" }
     //  ادغامی که رضایتِ ماندگار را عوض کرد (فقط سخت‌گیرانه‌تر) همین‌جا سند دارد
     val consent = if (p.result.marketingConsent == p.keep.marketingConsent) "" else
-      " — رضایتِ تبلیغ: ${CustomerCrm.consentText(p.keep.marketingConsent)} ⇐ ${CustomerCrm.consentText(p.result.marketingConsent)}"
+      " — رضایتِ تبلیغ: ${CustomerCrm.consentText(p.keep.marketingConsent)} ⇐ ${CustomerCrm.consentText(p.result.marketingConsent)}"  // داده: یادداشتِ سابقهٔ دفتر (ذخیره و همگام می‌شود)
+    val moved = if (docs) "منتقل شد" else "بی ویرایش زیرِ ماندگار خوانده می‌شود"  // داده: یادداشتِ سابقهٔ دفتر (ذخیره و همگام می‌شود)
     val trace = trail(
       dropId,
-      "ادغامِ «${p.drop.name}» (${p.drop.id}) در «${p.keep.name}» (${p.keep.id}): ${p.transactions} تراکنش و ${p.sales} فاکتور منتقل شد" +
-        " — ماندهٔ منتقل‌شده ${money(p.dropBalance)} افغانی" + consent,
+      "ادغامِ «${p.drop.name}» (${p.drop.id}) در «${p.keep.name}» (${p.keep.id}): ${p.transactions} تراکنش و ${p.sales} فاکتور $moved" +  // داده: یادداشتِ سابقهٔ دفتر (ذخیره و همگام می‌شود)
+        " — ماندهٔ منتقل‌شده ${money(p.dropBalance)} افغانی" + consent,  // داده: یادداشتِ سابقهٔ دفتر (ذخیره و همگام می‌شود)
       rows, today, now, newId,
     )
     val data = d.copy(
@@ -221,8 +274,8 @@ object CustomerMerge {
           else -> it
         }
       },
-      transactions = d.transactions.map { if (it.debtorId == dropId) it.copy(debtorId = keepId) else it },
-      sales = d.sales.map { if (it.debtorId == dropId) it.copy(debtorId = keepId) else it },
+      transactions = if (!docs) d.transactions else d.transactions.map { if (it.debtorId == dropId) it.copy(debtorId = keepId) else it },
+      sales = if (!docs) d.sales else d.sales.map { if (it.debtorId == dropId) it.copy(debtorId = keepId) else it },
       auditLog = d.auditLog + trace,
     )
     return Result.Ok(data, p)
@@ -242,7 +295,17 @@ object CustomerMerge {
     today: String = ir.vil3ntec.tohid.todayIso(),
     now: Long = System.currentTimeMillis(),
     newId: () -> String = ::auditId,
-  ): ShopData? {
+  ): ShopData? = sweepOf(d, today, now, newId, docs = true)
+
+  /** همان [sweep] برای همگام‌سازیِ v3: فقط ترمیمِ حلقه (پروندهٔ مشتری)؛ هیچ سندی جابه‌جا نمی‌شود — `CustomerAlias` آن‌ها را می‌خواند */
+  fun sweepLinks(
+    d: ShopData,
+    today: String = ir.vil3ntec.tohid.todayIso(),
+    now: Long = ReportBridge.nowMs(),
+    newId: () -> String = ::auditId,
+  ): ShopData? = sweepOf(d, today, now, newId, docs = false)
+
+  private fun sweepOf(d: ShopData, today: String, now: Long, newId: () -> String, docs: Boolean): ShopData? {
     val merged = d.debtors.filter { !CustomerCrm.isActive(it) }
     if (merged.isEmpty()) return null
     val byId = d.debtors.associateBy { it.id }
@@ -259,7 +322,7 @@ object CustomerMerge {
         else -> c
       }
     }
-    val moves = target.filter { (a, b) -> a != b }
+    val moves = if (docs) target.filter { (a, b) -> a != b } else emptyMap()
     val moved = sortedMapOf<String, MutableList<String>>()
     val transactions = d.transactions.map { t ->
       moves[t.debtorId]?.let { to -> moved.getOrPut(to) { mutableListOf() } += "transactions/${t.id}"; t.copy(debtorId = to) } ?: t
@@ -271,8 +334,9 @@ object CustomerMerge {
     val trace = (revive + moved.keys).toSortedSet().flatMap { to ->
       val rows = moved[to].orEmpty()
       val tx = rows.count { it.startsWith("transactions/") }
-      val head = if (to in revive) "حلقهٔ ادغام ترمیم شد: «${byId.getValue(to).name}» ($to) دوباره فعال است — " else ""
-      trail(to, head + "انتقالِ ردیف‌های دیررسیده به مشتریِ ماندگار: $tx تراکنش و ${rows.size - tx} فاکتور", rows, today, now, newId)
+      val head = if (to in revive) "حلقهٔ ادغام ترمیم شد: «${byId.getValue(to).name}» ($to) دوباره فعال است — " else ""  // داده: یادداشتِ سابقهٔ دفتر (ذخیره و همگام می‌شود)
+      val body = if (docs) "انتقالِ ردیف‌های دیررسیده به مشتریِ ماندگار: $tx تراکنش و ${rows.size - tx} فاکتور" else "سندهای حلقه بی ویرایش زیرِ همین مشتری خوانده می‌شوند"  // داده: یادداشتِ سابقهٔ دفتر (ذخیره و همگام می‌شود)
+      trail(to, head + body, rows, today, now, newId)
     }
     return d.copy(debtors = debtors, transactions = transactions, sales = salesOut, auditLog = d.auditLog + trace)
   }
@@ -301,17 +365,17 @@ object CustomerMerge {
   /* --------------------------------- برگه --------------------------------- */
 
   fun duplicatesSheet(d: ShopData, today: String): ReportCsv.Sheet {
-    val rows = mutableListOf(listOf("شمارهٔ گروه", "نقش", "نام", "شماره تماس", "شمارهٔ دوم", "مانده", "تعداد تراکنش", "تعداد فاکتور", "دلیل"))
+    val rows = mutableListOf(listOf(StrSheets.groupNo, StrSheets.role, StrSheets.name, StrSheets.phone, StrSheets.phone2, StrSheets.balance, StrSheets.txCount, StrSheets.invoiceCount2, StrSheets.reason))
     duplicates(d).forEachIndexed { g, grp ->
       val why = grp.reasons.sortedBy { it.ordinal }.joinToString("، ") { it.label }
       grp.members.forEachIndexed { i, c ->
         rows += listOf(
-          (g + 1).toString(), if (i == 0) "پیشنهادِ ماندگار" else "تکراری", c.name, c.phone, c.phone2.orEmpty(),
+          (g + 1).toString(), if (i == 0) StrSheets.suggestedKeep else StrSheets.duplicate, c.name, c.phone, c.phone2.orEmpty(),
           Math.round(ShopStore.debt(d, c.id)).toString(),
           d.transactions.count { it.debtorId == c.id }.toString(), d.sales.count { it.debtorId == c.id }.toString(), why,
         )
       }
     }
-    return ReportCsv.Sheet("مشتریان-تکراری-$today", rows)
+    return ReportCsv.Sheet("مشتریان-تکراری-$today", rows)  // داده: نامِ پروندهٔ خروجی
   }
 }

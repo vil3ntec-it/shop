@@ -14,7 +14,8 @@
  *     خوانده می‌شود؛
  *   • پرچم‌ها فقط با `live_config`، فقط برای همان دکانِ همان سناریو و از درِ پنلِ مدیر
  *     (`PUT /api/admin/pump/live-config`) — هیچ پیکربندیِ تولیدی دست نمی‌خورد؛
- *   • گام‌ها با شناسهٔ سند، شکاف‌های شناخته (`known-gaps.mjs`) و نتیجه برای `run.mjs`.
+ *   • گام‌ها با شناسهٔ سند، شکاف‌های شناخته (`known-gaps.mjs`) و نتیجه برای `run.mjs`؛
+ *   • حالتِ «همه روشن» ِ کلِ مجموعه با `E2E_FLAGS_ON` (پایین‌تر، `flagsOnList`).
  */
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
@@ -32,10 +33,48 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const fa = (n) => String(n).replace(/[0-9]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[+d]);
 
 /**
- * سرور را بالا می‌آورد.
- * @param {{name:string, env?:Record<string,string>}} opts
+ * «همه روشن» برای کلِ مجموعه (QA ِ دستهٔ ۳۱، `docs/FLAGS-ON-fa.md`) — متغیرِ `E2E_FLAGS_ON`:
+ *   • تهی یا `0` ⇒ هیچ: همان پیش‌فرض‌های تولیدی.
+ *   • `1` ⇒ `FLAGS_ON_BATCH` (پرچم‌های سرورِ دسته‌های ۲۸ تا ۳۱ و پیش‌نیازشان).
+ *   • `all` ⇒ هر پرچمِ بولیِ دکان در `KNOWN` ِ `routes/admin-flags.js`.
+ *   • `k1,k2,…` ⇒ فقط همین‌ها (برای جدا کردنِ ترکیبِ مقصر).
+ * هر دکانی که `E.owner` می‌سازد همان دم پس از ساختن این پرچم‌ها را از همان درِ پنل (`E.flag`) می‌گیرد، مگر سناریو
+ * آن را دکانِ شاهدِ خاموش بخواهد (`E.owner(…, { flagsOn: false })`).
+ * ⛔ هیچ پیش‌فرضِ تولیدی عوض نمی‌شود: فقط ردیفِ `live_config` ِ همان دکان. هر مقداری که سناریو خودش بعداً می‌نویسد
+ * (حتی `false`) بر این حالت جلو است. کلیدِ ناشناخته ⇒ خطا پیش از نخستین گام.
  */
-export async function boot({ name, env = {} }) {
+export const FLAGS_ON_BATCH = Object.freeze([
+  'auth.staff_session_guard', 'shop.save_base', 'shop.ledger_merge', 'sync.pull_own_newer', 'shop.returns.line_cap',
+  'shop.sync_shadow_file', 'shop.settings_sync', 'shop.count_absorb',
+  'shop.catalog',   //  پیش‌نیازِ سمتِ سرورِ `shop.count_absorb` (دفترِ موجودیِ سرور)
+]);
+
+/**
+ * «همان لینکِ پیگیری»: v1 همان رشته؛ با `shop.storefront.link_expiry` (TEN-03، مثلاً `E2E_FLAGS_ON`) هر صدور v2 ِ تازه با زمانِ همان
+ * صدور است (فهرست، تکرارِ ثبت، پیام) ⇒ همان سفارش (پیشوندِ ULID ِ هر دو v2). v1 کنارِ v2 هرگز «همان» نیست.
+ */
+export function sameOrderLink(a, b) {
+  const v2 = (t) => String(t).split('.').length === 4;
+  return v2(a) && v2(b) ? String(a).split('.')[0] === String(b).split('.')[0] : a === b;
+}
+
+/** فهرستِ پرچم‌های حالتِ «همه روشن» از روی `E2E_FLAGS_ON` و `KNOWN` */
+export function flagsOnList(raw = process.env.E2E_FLAGS_ON, known = require('../../../src/routes/admin-flags').KNOWN) {
+  const v = String(raw || '').trim();
+  if (!v || v === '0') return [];
+  const bool = known.filter((k) => k.scope === 'shop' && typeof k.default === 'boolean').map((k) => k.key);
+  const list = v === '1' ? [...FLAGS_ON_BATCH] : v === 'all' ? bool : v.split(',').map((x) => x.trim()).filter(Boolean);
+  const bad = list.filter((k) => !bool.includes(k));
+  if (bad.length) throw new Error(`E2E_FLAGS_ON: پرچمِ بولیِ دکان نیست: ${bad.join(', ')}`);
+  return list;
+}
+
+/**
+ * سرور را بالا می‌آورد.
+ * @param {{name:string, env?:Record<string,string>, port?:number}} opts — `port` ۰ (پیش‌فرض) ⇒ درگاهِ آزاد؛
+ *   برنامهٔ آیفون در آزمونِ سرتاسریِ شبیه‌ساز (`ios/e2e/backend.mjs`) درگاهِ ثابت می‌خواهد
+ */
+export async function boot({ name, env = {}, port = 0 }) {
   //  ⚠️ پیش از نخستین `require`ِ کدِ سرور — config همان لحظه خوانده می‌شود
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `e2e-${name}-`));
   Object.assign(process.env, {
@@ -69,7 +108,9 @@ export async function boot({ name, env = {} }) {
   const syncV1 = require('../../../src/lib/sync-v1');
 
   if (!db.isPglite()) {
-    await db.query('DROP SCHEMA public CASCADE');
+    //  `IF EXISTS`: سناریویی که میانِ این دو کشته شد (خاموشیِ ظرف، سقفِ زمانِ run.mjs) دیتابیسِ مشترک را بی `public` می‌گذاشت
+    //  و از آن پس هر سناریو همین‌جا با «schema "public" does not exist» می‌افتاد (۳۷ از ۳۷ سرخ)
+    await db.query('DROP SCHEMA IF EXISTS public CASCADE');
     await db.query('CREATE SCHEMA public');
   }
   await migrate.run();
@@ -84,13 +125,18 @@ export async function boot({ name, env = {} }) {
   mailer.send = async (mail) => { inbox.push({ to: String(mail.to || '').toLowerCase(), subject: mail.subject, text: mail.text || '', at: Date.now() }); return { ok: true }; };
 
   const app = await createApp({ runMigrations: false });
-  const api = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+  const api = await new Promise((r) => { const s = app.listen(port, '127.0.0.1', () => r(s)); });
   //  همان کارهای `src/index.js` پس از listen
   outbox.start();
   await syncV1.syncSchemaTable();
   live.attach(api);
+  //  `CLUSTER_ENABLED=1` روی PostgreSQL: گذرگاه و رهبری مثلِ `src/index.js` (تک‌نمونه یا PGlite ⇒ هیچ، false)
+  const cluster = require('../../../src/lib/cluster');
+  await cluster.start();
   const apiBase = `http://127.0.0.1:${api.address().port}`;
-  return new Harness({ name, db, apiBase, inbox, api, outbox, tmp });
+  const flagsOn = flagsOnList();
+  if (flagsOn.length) console.log(`E2E_FLAGS_ON: هر دکانِ تازه ⇐ ${flagsOn.join(' ')}`);
+  return new Harness({ name, db, apiBase, inbox, api, outbox, tmp, cluster, flagsOn });
 }
 
 class Harness {
@@ -105,7 +151,11 @@ class Harness {
     this._browser = null;
     this._seq = 0;
     this._failedIds = new Set();
+    this._onFinish = [];
   }
+
+  /** کارِ پایان (پیش از بستنِ دیتابیس)؛ مثلاً انداختنِ دیتابیسِ بازیابیِ `restore-copy.mjs` */
+  onFinish(fn) { this._onFinish.push(fn); }
 
   /* ════════════════════════ HTTP (بیرون از برنامه: مدیر، مشتری) ════════════════════════ */
 
@@ -132,6 +182,28 @@ class Harness {
     return r.body;
   }
 
+  /**
+   * لایهٔ نقشِ دکان — درِ دکانِ `PUT /api/shop/permissions/roles/:role` برداشته شد (هیچ برنامه‌ای صدایش نمی‌زد)؛
+   * همان `staff-perms.setRoleLayer` که درِ ارشدِ پنل (`/api/admin/shops/:id/staff-perms/roles/:role`) می‌زند. شکلِ پاسخِ پیشین.
+   */
+  async roleLayer(owner, role, perms) {
+    try {
+      return { status: 200, body: { role, perms: await require('../../../src/lib/staff-perms').setRoleLayer(owner.shopId, role, perms, 'e2e') } };
+    } catch (e) {
+      if (!e.status) throw e;
+      return { status: e.status, body: { error: { code: e.code, message: e.message } } };
+    }
+  }
+
+  /** سابقهٔ تأییدهای پذیرفتهٔ دکان (`shop_approvals`) — درِ فهرستش (`GET /api/shop/approvals`) برداشته شد */
+  async approvals(shopId) {
+    const rows = await this.db.many(
+      `SELECT a.*, ua.name AS approver_name FROM shop_approvals a LEFT JOIN users ua ON ua.id = a.approver_id
+        WHERE a.shop_id=$1 ORDER BY a.used_at DESC`, [shopId]);
+    return rows.map((r) => ({ doc: r.doc, perm: r.perm, approverId: r.approver_id, requesterId: r.requester_id,
+      approverName: r.approver_name || '', reason: r.reason }));
+  }
+
   /* ════════════════════════ حساب‌ها ════════════════════════ */
 
   /** ثبت‌نامِ سه‌پله‌ای — همان راهِ برنامه (devCode فقط بیرون از تولید برمی‌گردد) */
@@ -147,11 +219,22 @@ class Harness {
     return { email, name, password, token: d.accessToken, refreshToken: d.refreshToken, user: d.user };
   }
 
-  /** صاحبِ دکان: ثبت‌نام + ساختنِ دکان */
-  async owner(email, name, shopName) {
+  /**
+   * صاحبِ دکان: ثبت‌نام + ساختنِ دکان (+ پرچم‌های `E2E_FLAGS_ON`، مگر `flagsOn: false` برای دکانِ شاهدِ خاموش).
+   * `subscribe: false` ⇒ بی اشتراکِ «همه روشن» (پایین): سناریوی خودِ اشتراک (آزمایشیِ تمام‌شده، دادن و تمدید) دکانِ آزمایشی می‌خواهد.
+   */
+  async owner(email, name, shopName, { flagsOn = true, subscribe = true } = {}) {
     const a = await this.register(email, name);
     const r = this.ok(await this.post('/api/shop', { name: shopName }, a.token), `ساختنِ دکانِ ${shopName}`);
     a.shopId = r.shop.id;
+    if (flagsOn) for (const k of this.flagsOn) await this.flag(a.shopId, k, true);
+    //  `shop.orders.subscribers_only` (SUB-10): سفارشِ تازهٔ مشتری فقط برای دکانِ مشترک ⇒ «همه روشن» یعنی دکانی که صاحب‌کار
+    //  پس از روشن کردنش واقعاً سفارش می‌گیرد: اشتراکِ فعال، همان `web-store-allflags.mjs`. بی آن هر ثبتِ سفارش ۴۰۳ بود و هر
+    //  پرچمِ پس از سفارش (پیک، جمع‌آوری، پیگیری) اصلاً سنجیده نمی‌شد. خودِ دروازه را `orders-subscribers-only.test.js` می‌سنجد.
+    if (flagsOn && subscribe && this.flagsOn.includes('shop.orders.subscribers_only')) {
+      this.ok(await this.post('/api/admin/subscriptions', { shopId: a.shopId, plan: 'pro', days: 30, reason: 'E2E_FLAGS_ON' },
+        await this.adminToken(), { 'Idempotency-Key': `e2e-sub-${a.shopId}` }), `اشتراکِ ${shopName}`);
+    }
     return a;
   }
 
@@ -220,6 +303,21 @@ class Harness {
     return pg;
   }
 
+  /**
+   * فهرستِ دیدنیِ «سفارش‌های من» ِ ویترین (`#/orders`) با شمارهٔ تأییدشده: `#my-orders`، مگر دکان «حسابِ من» (CRM-13،
+   * `shop.storefront.account_history` ⇒ `features.accountHistory`) را روشن داشته باشد: آن‌گاه بخشِ «سفارش‌های اینترنتی» ِ
+   * همان حساب (`#ah-online`، همان `ordersOfPhone` ِ `/orders`) **عمداً** جای فهرستِ قدیم را می‌گیرد (`store.js` ِ
+   * `openOrders`، `store/account.js`). این‌جا همان جابه‌جایی هم سنجیده می‌شود: بخش آماده و فهرستِ قدیم پنهان — نه هر دو، نه هیچ.
+   */
+  async storeOrdersList(page, slug) {
+    const features = (await this.get(`/api/store/${slug}`)).body?.features || {};
+    if (!features.accountHistory) return '#my-orders';
+    await page.waitForSelector('#my-account[data-state="ready"], #my-account[data-state="error"]', { timeout: 10_000 });
+    assert.equal(await page.getAttribute('#my-account', 'data-state'), 'ready', `«حسابِ من» خوانده نشد: ${await page.textContent('#my-account')}`);
+    assert.equal(await page.isVisible('#my-orders'), false, 'فهرستِ قدیم کنارِ «حسابِ من» هم پیداست');
+    return '#ah-online';
+  }
+
   async shot(pg, name) {
     const file = path.join(this.shotsDir, `${this.name}-${name}.png`);
     try { await pg.page.screenshot({ path: file, fullPage: true }); } catch { /* عکس شرطِ قبولی نیست */ }
@@ -256,9 +354,13 @@ class Harness {
   async finish() {
     for (const pg of this.pages) await pg.ctx.close().catch(() => {});
     if (this._browser) await this._browser.close().catch(() => {});
+    for (const fn of this._onFinish) await Promise.resolve().then(fn).catch((e) => console.error(`پایان: ${e.message}`));
     this.outbox.stop();
+    //  همان خاموشیِ `src/index.js`: رهبری و گذرگاه (اگر خوشه است)، استخرِ نسخهٔ خواندنی (اگر هست)
+    await this.cluster.stop().catch(() => {});
     this.api.closeAllConnections?.();
     await new Promise((r) => this.api.close(r));
+    await require('../../../src/lib/read-replica').stop().catch(() => {});
     await this.db.closeDb().catch(() => {});
     const failed = this.results.filter((r) => r.status === 'fail').length;
     const out = process.env.E2E_RESULTS_DIR;

@@ -25,6 +25,7 @@ const F = require('./image-fixtures');
 const { query, one, newId, now } = require('../src/db');
 const { resetAll } = require('../src/middleware/ratelimit');
 const sfd = require('../src/lib/storefront-delivery');
+const mailOf = (p) => `c${String(p).replace(/\D/g, '').slice(-9)}@test.local`;   //  «فقط ایمیل»: بلیتِ مشتری با ایمیل (شمارهٔ تماس جدا)
 
 let admin = '';
 let seq = 0;
@@ -88,9 +89,9 @@ const tickets = new Map();
 async function ticketFor(slug, phone) {
   const k = `${slug}|${phone}`;
   if (tickets.has(k)) return tickets.get(k);
-  const s = await h.post(`/api/store/${slug}/verify/start`, { phone });
+  const s = await h.post(`/api/store/${slug}/verify/start`, { email: mailOf(phone) });
   assert.equal(s.status, 200, JSON.stringify(s.body));
-  const c = await h.post(`/api/store/${slug}/verify/check`, { phone, code: s.body.devCode });
+  const c = await h.post(`/api/store/${slug}/verify/check`, { email: mailOf(phone), code: s.body.devCode });
   assert.equal(c.status, 200, JSON.stringify(c.body));
   tickets.set(k, c.body.ticket);
   return c.body.ticket;
@@ -393,11 +394,17 @@ test('⛔ حریمِ جای دکان: کاوشِ دودویی با «درون/ب
   const rowM = (lat) => lat * sfd.M_PER_DEG_LAT;
   const toGrid = Math.abs(rowM(est) - Math.round(rowM(est) / sfd.GRID_M) * sfd.GRID_M);
   assert.ok(toGrid < 1, `فاصلهٔ برآورد تا خطِ شبکه ${toGrid.toFixed(2)} متر`);
-  //  هر دو نقطهٔ یک خانه یک پاسخ دارند (هندسهٔ خالص)
+  //  هر دو نقطهٔ یک خانه یک پاسخ دارند (هندسهٔ خالص). «خانه» همان `pinCell` ِ محصول است (گردِ شش‌رقمیِ ثبت، بعد شبکه —
+  //  CHK-08/10)، نه `snapPin` ِ پینِ خام: پینی که رقمِ هفتمش آن سوی خطِ شبکه است با گرد به خانهٔ کناری می‌رود (پیش‌تر
+  //  همین‌جا با نقطهٔ تصادفیِ کنارِ خط گاه‌گاه سرخ می‌شد، CI ِ #1031). نقطهٔ ثابتِ زیر همان حالت را همیشه می‌سنجد.
   const zs = [{ ...zone, id: 'Z', active: true }];
+  const nearLine = { lat: 34.4637795462161, lng: C.lng };
+  assert.notDeepEqual(sfd.pinCell(nearLine.lat, nearLine.lng), sfd.snapPin(nearLine.lat, nearLine.lng), 'نقطه واقعاً کنارِ خطِ شبکه است');
+  const nc = sfd.pinCell(nearLine.lat, nearLine.lng);
+  assert.equal(Boolean(sfd.zoneForPin(zs, nearLine.lat, nearLine.lng)), Boolean(sfd.zoneAt(zs, nc.lat, nc.lng)));
   for (let i = 0; i < 200; i++) {
     const p = { lat: edgeLat + (Math.random() - 0.5) * 0.004, lng: C.lng + (Math.random() - 0.5) * 0.004 };
-    const c = sfd.snapPin(p.lat, p.lng);
+    const c = sfd.pinCell(p.lat, p.lng);
     assert.equal(Boolean(sfd.zoneForPin(zs, p.lat, p.lng)), Boolean(sfd.zoneAt(zs, c.lat, c.lng)));
     const q = sfd.snapPin(c.lat + 0.3 * (p.lat - c.lat), c.lng - 0.3 * (p.lng - c.lng));
     assert.deepEqual(q, c, 'نقطهٔ دیگرِ همان خانه همان مرکز را دارد');
@@ -497,7 +504,7 @@ test('CHK-12: ظرفیتِ بازه — پر ⇒ ۴۰۹ و هیچ سفارش؛ �
    ۵) حسابِ مشتری (۲۳، S134/S138/S140)
    ══════════════════════════════════════════════════════════════════ */
 
-test('حساب: فقط با شمارهٔ تأییدشده؛ نشست جای بلیت؛ شمارهٔ دیگر نه؛ خروج و انقضا', async () => {
+test('حساب: فقط با ایمیلِ تأییدشده؛ نشست جای بلیت؛ شمارهٔ تماسِ دیگر فقط تماس؛ خروج و انقضا', async () => {
   const s = await liveStore('حساب');
   const no = await h.post(`/api/store/${s.slug}/account`, {});
   assert.equal(no.status, 401);
@@ -509,7 +516,8 @@ test('حساب: فقط با شمارهٔ تأییدشده؛ نشست جای بل
   assert.equal(made.status, 201, JSON.stringify(made.body));
   const S1 = made.body.session;
   assert.match(S1, /^sc1\.[A-Za-z0-9_-]{43}$/);
-  assert.equal(made.body.customer.phone, '+93791112233');
+  assert.equal(made.body.customer.email, mailOf(PHONE), '«فقط ایمیل»: حساب = ایمیلِ تأییدشده');
+  assert.equal(made.body.customer.phone, null, 'شمارهٔ تماس از بلیت نمی‌آید');
   assert.equal(made.body.customer.name, 'زهره');
   const stored = await one('SELECT token_hash FROM store_customer_sessions WHERE customer_id=$1', [made.body.customer.id]);
   assert.notEqual(stored.token_hash, S1, 'توکن خام ذخیره نمی‌شود');
@@ -524,13 +532,14 @@ test('حساب: فقط با شمارهٔ تأییدشده؛ نشست جای بل
   assert.deepEqual(me.body.addresses, []);
   assert.equal((await h.get(`/api/store/${s.slug}/account`)).status, 401);
 
-  //  S134: نشست جای بلیت؛ سفارش به همان شماره
+  //  S134: نشست جای بلیت؛ سفارش به همان حساب (ایمیل)
   const o = await checkout(s.slug, body({ fulfillment: 'pickup', address: undefined }), { session: S1 });
   assert.equal(o.status, 201, JSON.stringify(o.body));
-  //  نشستِ شمارهٔ الف برای شمارهٔ ب سفارش نمی‌سازد
+  //  «فقط ایمیل»: شمارهٔ تماسِ دیگر با همان نشست ⇒ سفارشِ همین حساب با آن شمارهٔ تماس (شماره هویت نیست)
   const other = await checkout(s.slug, body({ fulfillment: 'pickup', address: undefined }, PHONE_B), { session: S1 });
-  assert.equal(other.status, 403);
-  assert.equal(other.body.error.code, 'phone_not_verified');
+  assert.equal(other.status, 201, JSON.stringify(other.body));
+  const oRow = await one('SELECT customer_email, store_customer_id FROM online_orders WHERE shop_id=$1 AND order_no=$2', [s.shopId, other.body.order.orderNo]);
+  assert.deepEqual([oRow.customer_email, oRow.store_customer_id], [mailOf(PHONE), made.body.customer.id]);
 
   //  خروج ⇒ همان نشست دیگر کار نمی‌کند؛ نشستِ دوم سالم می‌ماند
   const S2 = again.body.session;
@@ -546,7 +555,7 @@ test('حساب: فقط با شمارهٔ تأییدشده؛ نشست جای بل
   const blocked = await h.post(`/api/store/${s.slug}/account`, {}, { headers: { 'X-Store-Ticket': t } });
   assert.equal(blocked.status, 403);
   assert.equal(blocked.body.error.code, 'customer_blocked');
-  //  حساب سراسری است (به شماره)؛ برای آزمون‌های بعد برمی‌گردد
+  //  حساب سراسری است (به ایمیل)؛ برای آزمون‌های بعد برمی‌گردد
   await query(`UPDATE store_customers SET status='active' WHERE id=$1`, [made.body.customer.id]);
 });
 
@@ -555,11 +564,11 @@ test('⛔ بلیت و نشست: حساب فقط با بلیتِ چند دقیق�
   const sf = require('../src/lib/storefront');
   const s = await liveStore('بلیت');
   const LOCAL = '0795556677';
-  const PH = '+93795556677';
+  const PH = mailOf(LOCAL);   //  «فقط ایمیل»: کلیدِ بلیت و نسل = ایمیلِ تأییدشده
   const pickup = () => body({ fulfillment: 'pickup', address: undefined }, LOCAL);
   const fresh = async () => {
-    const a = await h.post(`/api/store/${s.slug}/verify/start`, { phone: LOCAL });
-    const c = await h.post(`/api/store/${s.slug}/verify/check`, { phone: LOCAL, code: a.body.devCode });
+    const a = await h.post(`/api/store/${s.slug}/verify/start`, { email: mailOf(LOCAL) });
+    const c = await h.post(`/api/store/${s.slug}/verify/check`, { email: mailOf(LOCAL), code: a.body.devCode });
     assert.equal(c.status, 200, JSON.stringify(c.body));
     return c.body.ticket;
   };
@@ -599,8 +608,8 @@ test('⛔ بلیت و نشست: حساب فقط با بلیتِ چند دقیق�
     const e = Date.now() + 86_400_000;
     return `v1.${Buffer.from(ph).toString('base64url')}.${e.toString(36)}.${crypto.createHmac('sha256', key).update(`customer-phone\n${ph}\n${e}`).digest('base64url').slice(0, 32)}`;
   };
-  assert.equal((await checkout(s.slug, body({ fulfillment: 'pickup', address: undefined }, '0796667788'), { ticket: v1Other('+93796667788') })).status, 201,
-    'بلیتِ v1 ِ شمارهٔ هرگز لغونشده هنوز کار می‌کند');
+  assert.equal((await checkout(s.slug, body({ fulfillment: 'pickup', address: undefined }, '0796667788'), { ticket: v1Other('+93796667788') })).status, 401,
+    '«فقط ایمیل»: بلیتِ v1 ِ شماره (حتی هرگز لغونشده) دیگر اثبات نیست');
 
   //  ۳) کدِ تازه ⇒ بلیتِ نسلِ تازه و حساب دوباره
   const t2 = await fresh();
@@ -608,13 +617,13 @@ test('⛔ بلیت و نشست: حساب فقط با بلیتِ چند دقیق�
   assert.ok(S3);
   assert.equal((await checkout(s.slug, pickup(), { ticket: t2 })).status, 201);
 
-  //  ۴) پاک کردنِ حساب ⇒ بلیتِ همین الانِ آن شماره هم بسته؛ شمارهٔ خام در جدولِ نسل نیست
+  //  ۴) پاک کردنِ حساب ⇒ بلیتِ همین الانِ آن ایمیل هم بسته؛ ایمیل و شمارهٔ خام در جدولِ نسل نیست
   assert.equal((await h.del(`/api/store/${s.slug}/account`, as(S3))).status, 200);
   assert.equal((await checkout(s.slug, pickup(), { ticket: t2 })).status, 401);
   assert.equal((await signIn(t2)).status, 401);
   const rows = await query('SELECT phone_key, gen FROM store_phone_revocations');
   assert.ok(rows.rows.some((r) => Number(r.gen) === 2), JSON.stringify(rows.rows));
-  assert.ok(!JSON.stringify(rows.rows).includes('795556677'), 'شمارهٔ خام ذخیره نمی‌شود');
+  assert.ok(!JSON.stringify(rows.rows).includes('795556677') && !JSON.stringify(rows.rows).includes('@'), 'ایمیل و شمارهٔ خام ذخیره نمی‌شود');
   //  بلیتِ دست‌خورده (نسلِ دیگر با همان امضا) رد
   const forged = t2.replace(/\.([0-9a-z]{1,7})\.([A-Za-z0-9_-]{32})$/, '.2.$2');
   assert.equal((await checkout(s.slug, pickup(), { ticket: forged })).status, 401);
@@ -809,6 +818,32 @@ test('۳۲.۳ + WEB-09: کاتالوگِ روشن (`shop.catalog`) ⇒ موجو�
   assert.deepEqual(hl.body.newArrivals.map((x) => x.id), ['rice']);
   //  کالای ناموجود در صفحهٔ خودش دیده می‌شود ولی «ناموجود»
   assert.equal((await h.get(`/api/store/${s.slug}/products/oil`)).body.product.stock.status, 'out_of_stock');
+});
+
+test('WEB-12 + ۳۲.۳: خریدِ دوباره با موجودیِ امروز — ناموجود «out_of_stock» و بی قیمت، موجود با نشانِ موجودی', async () => {
+  const s = await liveStore('خرید-دوباره-موجودی');
+  //  سفارشِ دیروز (کاتالوگ هنوز خاموش): برنج + روغن
+  const first = await checkout(s.slug, body({ fulfillment: 'pickup', address: undefined }), { ticket: await ticketFor(s.slug, PHONE) });
+  assert.equal(first.status, 201, JSON.stringify(first.body));
+  //  امروز: کاتالوگ روشن، فقط برنج در انبار
+  await setFlag(s.shopId, 'shop.catalog', true);
+  const p = await push(s.token, [{
+    op_id: `op-${uniq()}`, ts: Date.now(), table: 'warehouseEntries', row_id: `we-${uniq()}`, type: 'insert',
+    fields: { productId: 'rice', units: 10, cartons: 0, perCarton: 0, unit: 'کیلو', price: 100, createdAt: Date.now() },
+  }]);
+  assert.equal(p.status, 200, JSON.stringify(p.body));
+  const before = await count(s.shopId);
+  const re = await h.get(`/api/store/${s.slug}/orders/${first.body.order.token}/reorder`);
+  assert.equal(re.status, 200, JSON.stringify(re.body));
+  const rice = re.body.lines.find((l) => l.productId === 'rice');
+  assert.equal(rice.available, true);
+  assert.equal(rice.priceMinor, 12050, 'قیمتِ امروز');
+  assert.ok(['in_stock', 'in_warehouse'].includes(rice.stock && rice.stock.status), JSON.stringify(rice.stock));
+  const oil = re.body.lines.find((l) => l.productId === 'oil');
+  assert.deepEqual([oil.available, oil.priceMinor, oil.reason, oil.stock], [false, null, 'out_of_stock', null],
+    'ناموجودِ امروز به سبد نمی‌رود و قیمتِ کهنه نشان نمی‌دهد');
+  assert.equal(oil.previousPriceMinor, 30000, 'قیمتِ سفارشِ قبلی برای مقایسه می‌ماند');
+  assert.equal(await count(s.shopId), before, 'خریدِ دوباره سفارشی نمی‌سازد');
 });
 
 test('WEB-16: عکسِ کوچکِ بانک فقط با پرچمِ دکان؛ وگرنه عکسِ همگام‌شده؛ منتشرنشده هرگز', async () => {

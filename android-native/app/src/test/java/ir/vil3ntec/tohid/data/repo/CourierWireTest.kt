@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.data.repo
 
+import ir.vil3ntec.tohid.core.courier.CourierChecks
 import ir.vil3ntec.tohid.core.courier.CourierQueue
 import ir.vil3ntec.tohid.core.courier.QueueState
 import kotlinx.serialization.json.Json
@@ -58,9 +59,75 @@ class CourierWireTest {
     assertNull(CourierWire.card(obj("""{"status":"moving"}""")))
   }
 
+  @Test fun `خطِ زمانیِ مأموریت و «نقدِ من» همان کلیدهای سرور را می‌خوانند`() {
+    val c = CourierWire.card(obj("""
+      {"id":"A","orderNo":12,"status":"moving","timeline":[
+        {"kind":"created","to":"requested","at":100,"reason":"","by":"shop"},
+        {"kind":"status","to":"failed","at":200,"reason":"no_answer","by":"courier"},
+        {"kind":"status","to":"moving"}]}
+    """))!!
+    assertEquals(2, c.timeline.size)
+    assertEquals("no_answer", c.timeline[1].reason)
+    assertEquals("courier", c.timeline[1].by)
+    assertTrue(CourierWire.card(obj("""{"id":"B","status":"moving"}"""))!!.timeline.isEmpty())
+
+    val s = CourierWire.summary(obj("""
+      {"courier":{"name":"پیک","active":true},"shop":{"name":"دکان","phone":"0700000000"},
+       "cash":{"inHandMinor":98000,"liveExpectedMinor":552000,"capMinor":1000000,"headroomMinor":350000,"liveCount":3},
+       "unsettled":[{"orderNo":1038,"deliveredAt":5,"expectedCollectMinor":98000,"cashCollectedMinor":98000,"fareMinor":5000}],
+       "unsettledCount":57,
+       "settlements":[{"settleNo":11,"at":7,"status":"confirmed","assignmentsCount":4,"collectedCashMinor":920000,
+         "fareTotalMinor":28000,"handoverDueMinor":920000,"receivedMinor":900000,"shortageMinor":20000,"excessMinor":0,"reason":"کسری"}],
+       "stats":{"today":{"from":1,"delivered":2,"failed":1,"collectedCashMinor":98000,"fareMinor":11000},
+                "week":{"from":0,"delivered":14,"failed":2,"collectedCashMinor":3120000,"fareMinor":76000}},
+       "serverTime":9}
+    """))
+    assertEquals("دکان", s.shopName)
+    assertEquals("0700000000", s.shopPhone)
+    assertEquals(98_000L, s.cashInHandMinor)
+    assertEquals(350_000L, s.headroomMinor)
+    assertEquals(1038L, s.unsettled.single().orderNo)
+    assertEquals(57, s.unsettledCount)
+    assertEquals(20_000L, s.settlements.single().shortageMinor)
+    assertEquals(2, s.today.delivered)
+    assertEquals(3_120_000L, s.week.collectedCashMinor)
+    //  کلیدِ ناپیدا ⇒ صفر/خالی، نه خطا
+    val empty = CourierWire.summary(obj("{}"))
+    assertEquals(0L, empty.cashCapMinor)
+    assertTrue(empty.settlements.isEmpty())
+  }
+
   @Test fun `پاسخِ رویداد`() {
     val r = CourierWire.result(obj("""{"eventId":"cev-x","status":"rejected","code":"bad_code","message":"کد درست نیست"}"""))
     assertEquals("rejected", r.status)
     assertEquals("bad_code", r.code)
+  }
+
+  @Test fun `DLV-07 و DLV-17 — برچسبِ کیسه با «گرفتم» و موقعیت با «تحویل شد»، و کارت شمارِ کیسه و فاصلهٔ مجاز را می‌خواند`() {
+    val (_, p) = CourierQueue.enqueue(QueueState(), "cev-cccccccc-7", "A", "picked_up", 1, bags = listOf("VLNB-12-1-2", "VLNB-12-2-2"))
+    val pj = CourierWire.eventJson(p)
+    assertEquals("""["VLNB-12-1-2","VLNB-12-2-2"]""", pj["bags"].toString())
+    assertFalse(pj.containsKey("position"))
+    val (_, d) = CourierQueue.enqueue(QueueState(), "cev-cccccccc-8", "A", "delivered", 1, cashCollectedMinor = 0, position = CourierChecks.Point(34.5, 69.2))
+    val dj = CourierWire.eventJson(d)
+    assertEquals("""{"lat":34.5,"lng":69.2}""", dj["position"].toString())
+    assertFalse(dj.containsKey("bags"))
+    val c = CourierWire.card(obj("""{"id":"A","orderNo":3,"status":"assigned","bagScan":{"bags":2},"nearPin":{"maxM":150}}"""))!!
+    assertEquals(2, c.bagScanBags)
+    assertEquals(150, c.nearPinMaxM)
+    val plain = CourierWire.card(obj("""{"id":"A","orderNo":3,"status":"assigned"}"""))!!
+    assertNull(plain.bagScanBags)
+    assertNull(plain.nearPinMaxM)
+  }
+
+  @Test fun `DLV-05 — کارت پیوندهای مسیریابِ سرور را می‌خواند و قالبِ نادرست یا نبودنش null است`() {
+    val geo = "geo:34.528312,69.172451?q=34.528312,69.172451"
+    val osm = "https://osmand.net/map?pin=34.528312,69.172451#17/34.528312/69.172451"
+    val g = "https://www.google.com/maps/dir/?api=1&destination=34.528312,69.172451"
+    val c = CourierWire.card(obj("""{"id":"A","orderNo":3,"status":"picked_up","navigation":{"lat":34.528312,"lng":69.172451,"geo":"$geo","google":"$g","osmand":"$osm"}}"""))!!
+    assertEquals(listOf(geo, osm, g), c.navigation?.links)
+    assertNull(CourierWire.card(obj("""{"id":"A","orderNo":3,"status":"picked_up","navigation":null}"""))!!.navigation)
+    assertNull(CourierWire.card(obj("""{"id":"A","orderNo":3,"status":"picked_up","navigation":{"geo":"javascript:x"}}"""))!!.navigation)
+    assertNull(CourierWire.card(obj("""{"id":"A","orderNo":3,"status":"picked_up"}"""))!!.navigation)
   }
 }

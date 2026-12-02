@@ -3,8 +3,8 @@
  * سربرگ و لوگوی فاکتورِ دکان — `/api/shop/receipt-profile` (فاکتورِ نسخهٔ ۲).
  *
  * هر عضو می‌خواند (دستگاه برای چاپِ بی اینترنت نگه می‌دارد)؛ فقط `settings.write`
- * (صاحب و مدیر) می‌نویسد. نوشتن فقط کلیدِ `receipt` را ادغام می‌کند و
- * `PUT /api/shop/settings` (جایگزینیِ کلِ سند) آن را نه می‌نویسد نه پاک می‌کند.
+ * (صاحب و مدیر) می‌نویسد. نوشتن فقط کلیدِ `receipt` را ادغام می‌کند و بقیهٔ `shop_settings` دست نمی‌خورد
+ * (درِ `PUT /api/shop/settings` ِ کلِ سند برداشته شد).
  * لوگو: نوع از محتوا، سقفِ حجم و ابعاد، بی فراداده، با ETag.
  */
 process.env.RATE_LOGIN_EDGE_MAX = process.env.RATE_LOGIN_EDGE_MAX || '100000';
@@ -41,13 +41,13 @@ test('هر عضو می‌خواند؛ فقط صاحب و مدیر می‌نوی�
   assert.deepEqual(first.body, { profile: { ...profiles.DEFAULTS }, rev: 0 });
 
   assert.equal((await h.put(P, { name: 'x' }, { token: t.staff })).status, 403);
-  const byManager = await h.put(P, { name: '  دکانِ نمونه  ', footer: 'تشکر' }, { token: t.manager });
+  const byManager = await h.put(P, { name: '  دکانِ نمونه  ', sellerName: '  فروشندهٔ نمونه  ', footer: 'تشکر' }, { token: t.manager });
   assert.equal(byManager.status, 200, JSON.stringify(byManager.body));
   assert.equal(byManager.body.profile.name, 'دکانِ نمونه');
   const byOwner = await h.put(P, { address: 'کابل', qr: false, logoMode: 'line', digits: 'fa', symbol: 'sign' }, { token: t.owner });
   assert.equal(byOwner.status, 200);
   assert.deepEqual(byOwner.body.profile, {
-    name: 'دکانِ نمونه', address: 'کابل', phone: '', footer: 'تشکر', qr: false,
+    name: 'دکانِ نمونه', sellerName: 'فروشندهٔ نمونه', address: 'کابل', phone: '', footer: 'تشکر', qr: false,
     logoMode: 'line', digits: 'fa', symbol: 'sign', logo: null,
   });
   assert.ok(byOwner.body.rev > byManager.body.rev);
@@ -65,21 +65,16 @@ test('بدنهٔ نادرست ⇒ ۴۰۰ و هیچ تغییری', async () => {
   assert.equal(long.body.profile.name.length, 80);
 });
 
-test('PUT /api/shop/settings کلیدِ receipt را نه می‌نویسد نه پاک می‌کند؛ سربرگ بقیهٔ تنظیمات را نگه می‌دارد', async () => {
+test('سربرگ فقط کلیدِ receipt را ادغام می‌کند؛ بقیهٔ تنظیماتِ ماندهٔ دکان دست نمی‌خورد', async () => {
   const t = await shopWithTeam('پ');
+  //  تنظیمِ کهنه‌ای که پیش از برداشتنِ `PUT /api/shop/settings` نوشته شده بود
+  await query(`UPDATE shop_settings SET data = data || '{"mark":1}'::jsonb WHERE shop_id=$1`, [t.shopId]);
   await h.put(P, { name: 'سربرگ' }, { token: t.owner });
-  const s = await h.put('/api/shop/settings', { settings: { mark: 1, receipt: { name: 'دست‌کاری' } } }, { token: t.owner });
-  assert.equal(s.status, 200, JSON.stringify(s.body));
-  assert.equal((await h.get(P, { token: t.owner })).body.profile.name, 'سربرگ');
   await h.put(P, { phone: '0700' }, { token: t.owner });
-  const all = (await h.get('/api/shop/settings', { token: t.owner })).body.settings;
+  const all = (await one('SELECT data FROM shop_settings WHERE shop_id=$1', [t.shopId])).data;
   assert.equal(all.mark, 1);
   assert.equal(all.receipt.name, 'سربرگ');
-
-  //  دکانی که تا امروز سربرگ نداشت: همان جایگزینیِ قدیم، بی receipt
-  const u = await shopWithTeam('ت');
-  await h.put('/api/shop/settings', { settings: { receipt: { name: 'x' }, a: 2 } }, { token: u.owner });
-  assert.deepEqual((await h.get('/api/shop/settings', { token: u.owner })).body.settings, { a: 2 });
+  assert.equal(all.receipt.phone, '0700');
 });
 
 test('لوگو: فقط عکسِ سالم، بی فراداده، با سقف؛ ETag و ۳۰۴؛ حذف', async () => {
@@ -180,8 +175,27 @@ test('پرچمِ shop.receipt_v2: پیش‌فرض خاموش؛ روشن برای
   const t = await shopWithTeam('ذ');
   const u = await shopWithTeam('ر');
   const C = `${P}/config`;
-  assert.deepEqual((await h.get(C, { token: t.staff })).body, { enabled: false });
+  assert.deepEqual((await h.get(C, { token: t.staff })).body, { enabled: false, debtMinor: false });
   await query("INSERT INTO live_config (scope, key, value, updated_at) VALUES ($1,'shop.receipt_v2','true',1)", [t.shopId]);
-  assert.deepEqual((await h.get(C, { token: t.staff })).body, { enabled: true });
-  assert.deepEqual((await h.get(C, { token: u.owner })).body, { enabled: false });
+  assert.deepEqual((await h.get(C, { token: t.staff })).body, { enabled: true, debtMinor: false });
+  assert.deepEqual((await h.get(C, { token: u.owner })).body, { enabled: false, debtMinor: false });
+});
+
+test('پرچمِ shop.debt_minor: پیش‌فرض خاموش؛ روشن برای همین دکان یا all؛ دکان بر all؛ جدا از shop.receipt_v2', async () => {
+  const t = await shopWithTeam('ز');
+  const u = await shopWithTeam('ژ');
+  const C = `${P}/config`;
+  assert.deepEqual((await h.get(C, { token: t.staff })).body, { enabled: false, debtMinor: false });
+  await query("INSERT INTO live_config (scope, key, value, updated_at) VALUES ($1,'shop.debt_minor','true',1)", [t.shopId]);
+  assert.deepEqual((await h.get(C, { token: t.staff })).body, { enabled: false, debtMinor: true });
+  assert.deepEqual((await h.get(C, { token: u.owner })).body, { enabled: false, debtMinor: false });
+  //  `all` روشن، ولی دکانِ t صریحاً خاموش ⇒ دکان بر all
+  await query("INSERT INTO live_config (scope, key, value, updated_at) VALUES ('all','shop.debt_minor','true',1)");
+  await query("UPDATE live_config SET value='false' WHERE scope=$1 AND key='shop.debt_minor'", [t.shopId]);
+  assert.equal((await h.get(C, { token: u.owner })).body.debtMinor, true);
+  assert.equal((await h.get(C, { token: t.staff })).body.debtMinor, false);
+  //  فقط `true` ِ JSON روشن است (همان `flagOf`)
+  await query("UPDATE live_config SET value='\"true\"' WHERE scope='all' AND key='shop.debt_minor'");
+  assert.equal((await h.get(C, { token: u.owner })).body.debtMinor, false);
+  await query("DELETE FROM live_config WHERE key='shop.debt_minor'");
 });

@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import ir.vil3ntec.tohid.core.config.AppConfig
+import ir.vil3ntec.tohid.core.i18n.StrAppData
 import ir.vil3ntec.tohid.data.repo.Backend
 
 /**
@@ -61,7 +62,7 @@ object ServerPulse {
   var at by mutableLongStateOf(0L)
     private set
 
-  /** اگر نشد، چرا نشد — پیامِ خودِ لایهٔ شبکه */
+  /** اگر نشد، چرا نشد — پیامِ خودِ لایهٔ شبکه؛ صفحه فقط شکلِ سادهٔ آن را می‌گوید (`SyncModel.pulseNote`) */
   var note by mutableStateOf<String?>(null)
     private set
 
@@ -71,7 +72,8 @@ object ServerPulse {
    *  چرا مهم است: سه گزارشِ جدا — کدِ شاگرد ساخته نمی‌شود، ورود با گوگل
    *  نیست، کدِ پیامکی نمی‌آید — هر سه یک ریشه داشتند: ظرفِ سرور با
    *  ایمیجِ کهنه بالا آمده بود و مسیرهای تازه رویش نبود. هیچ‌جا هم معلوم
-   *  نمی‌شد. حالا نسخه روی همان برگه نوشته می‌شود.
+   *  نمی‌شد. ⛔ حالا نسخه فقط در گزارشِ پشتیبانی می‌رود (`SyncModel.facts`)، نه
+   *  روی صفحه: نسخهٔ سرور جزئیاتِ زیرساخت است (`docs/RULES-fa.md`).
    */
   var version by mutableStateOf("")
     private set
@@ -80,9 +82,8 @@ object ServerPulse {
    *  کدام پیشوند روی این سرور کار می‌کند: `/api/v1` یا `/api`.
    *
    *  سرورهای پیش از شهریور، مسیرهای `/api/v1` را به لایهٔ اشتباه می‌سپردند و
-   *  همه‌چیز ۴۰۴ می‌گرفت. برنامه خودش پیشوندِ کارآمد را پیدا می‌کند، ولی
-   *  دیدنش اینجا یعنی وقتی چیزی کار نکرد، معلوم است با کدام راه حرف
-   *  می‌زنیم.
+   *  همه‌چیز ۴۰۴ می‌گرفت. برنامه خودش پیشوندِ کارآمد را پیدا می‌کند؛ این
+   *  مقدار فقط برای گزارشِ پشتیبانی است (`SyncModel.facts`)، هرگز روی صفحه.
    */
   var prefix by mutableStateOf("")
     private set
@@ -121,14 +122,11 @@ object ServerPulse {
       prefix = Backend.apiPrefix(context)
       //  سرور بالاست ولی دیتابیسش نه — این هم «وصل است» نیست
       if (info.database.isNotBlank() && info.database != "connected") {
-        note = "سرور بالاست ولی دیتابیسش وصل نیست"
+        note = StrAppData.serverNoDb
       }
     } else {
       state = State.DOWN
       note = answer.errorMessage()
     }
   }
-
-  /** نشانیِ سرور، برای نشان دادن در همان برگه */
-  fun address(context: Context): String = AppConfig.baseUrl(context)
 }

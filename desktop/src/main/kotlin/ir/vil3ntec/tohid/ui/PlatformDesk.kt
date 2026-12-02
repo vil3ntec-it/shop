@@ -8,7 +8,7 @@ object Platform {
   fun defaultBackupDir(context: android.content.Context): java.io.File? {
     val home = System.getProperty("user.home") ?: return null
     val docs = java.io.File(home, "Documents").takeIf { it.isDirectory } ?: java.io.File(home)
-    return java.io.File(docs, "فروشگاه من/پشتیبان")
+    return java.io.File(docs, "فروشگاه من/پشتیبان")  // داده: نامِ پوشه روی دیسک — با زبان عوض نمی‌شود
   }
 
   fun pickFolder(start: String?): String? {
@@ -62,13 +62,24 @@ object Platform {
     (id ?: ("app-" + ir.vil3ntec.tohid.sync.SyncStore(context).deviceUid)).also { fingerprint = it }
   }
 
+  /** OPS-02 — کامپیوتر پنجرهٔ «امن» در برابرِ عکسِ صفحه ندارد؛ عبارت فقط روی صفحه است و هیچ‌جا نوشته نمی‌شود */
+  @androidx.compose.runtime.Composable
+  fun SecureWindow(on: Boolean) = Unit
+
+  /** نوارهای سیستمِ گوشی — کامپیوتر پنجرهٔ خودش را دارد */
+  @androidx.compose.runtime.Composable
+  fun SystemBars(dark: Boolean) = Unit
+
+  @androidx.compose.runtime.Composable
+  fun SaleNavigationBar(active: Boolean, themeDark: Boolean) = Unit
+
   fun saveFile(suggestedName: String, bytes: ByteArray): String? {
     var picked: java.io.File? = null
     val run = Runnable {
       val home = System.getProperty("user.home") ?: "."
       val docs = java.io.File(home, "Documents").takeIf { it.isDirectory } ?: java.io.File(home)
       val ch = javax.swing.JFileChooser(docs).apply {
-        dialogTitle = "ذخیره"
+        dialogTitle = ir.vil3ntec.tohid.core.i18n.StrKit.save
         selectedFile = java.io.File(docs, suggestedName.replace(Regex("[\\\\/:*?\"<>|]"), " "))
         applyComponentOrientation(java.awt.ComponentOrientation.RIGHT_TO_LEFT)
       }
