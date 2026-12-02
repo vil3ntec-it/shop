@@ -123,7 +123,11 @@ async function applyOne(s, ctx, op, { deviceId, origin, cursor = 0, t, groups = 
     fields: JSON.stringify(op.kind === 'cancel' ? { reason: op.reason } : op.fields || {}),
     effect: res.effect ? JSON.stringify(res.effect) : null, status: res.status, t,
   });
-  if (res.row) await s.save(ctx, op, res.row, seq, t);
+  if (res.row) {
+    if (ctx.app === 'shop' && ctx.accountKind === 'shop' && !res.row.deleted_at)
+      await require('./shop-trial-credit').checkRow(c, ctx.accountId, op.table, op.row_id, res.row.data);
+    await s.save(ctx, op, res.row, seq, t);
+  }
   for (const cf of res.conflicts) await s.conflict(ctx, cf, cf.kind, t);
 
   if (res.effect && res.row) await after(s, ctx, op, res, { eff, origin, t });

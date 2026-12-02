@@ -252,7 +252,7 @@ router.get('/shops', async (req, res) => {
   const hold = req.query?.hold ? v.oneOf(req.query.hold, [...require('../lib/shop-holds').KINDS, 'none'], { field: 'حالت' }) : '';
   const where = require('../lib/admin-capabilities').SHOP_WHERE;   //  یک WHERE برای ردیف‌ها و `total` (بندِ ۱۲.۶)
   const rows = await many(
-    `SELECT s.id, s.name, s.status, s.created_at, s.owner_user_id,
+    `SELECT s.id, s.name, s.status, s.created_at, s.trial_started_at, s.owner_user_id,
             u.name AS owner_name, u.phone AS owner_phone, u.email AS owner_email,
             (SELECT COUNT(*)::int FROM shop_members m WHERE m.shop_id=s.id AND m.status='active') AS members,
             sub.id AS subscription_id, sub.plan, sub.status AS sub_status, sub.starts_at, sub.ends_at,
@@ -274,7 +274,7 @@ router.get('/shops', async (req, res) => {
   const t = now();
   const shops = rows.map(r => {
     if (r.sub_status) return r;
-    const trialEnds = Number(r.created_at) + trialDays * 24 * 3600 * 1000;
+    const trialEnds = Math.min(Number(r.created_at), Number(r.trial_started_at ?? r.created_at)) + trialDays * 24 * 3600 * 1000;
     return trialEnds > t ? { ...r, sub_status: 'trial', ends_at: trialEnds } : r;
   });
   res.json({ shops, total: total.n, limit, offset });

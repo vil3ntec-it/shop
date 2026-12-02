@@ -386,6 +386,8 @@ async function push(ctx, { deviceId, schemaVersion, ops, appVersion = '', queued
       const seq = Number(ins.rows[0].server_seq);
 
       const out = applyOp(row, op, seq, deviceId, t, deviceCursor);
+      if (ctx.app === 'shop' && ctx.accountKind === 'shop' && !out.deleted_at)
+        await require('./shop-trial-credit').checkRow(c, ctx.accountId, op.table, op.row_id, out.data);
       await c.query(
         `INSERT INTO sync_rows (app, account_kind, account_id, table_name, row_id, data, field_seq, field_src,
                                 deleted_at, updated_seq, created_at, updated_at)

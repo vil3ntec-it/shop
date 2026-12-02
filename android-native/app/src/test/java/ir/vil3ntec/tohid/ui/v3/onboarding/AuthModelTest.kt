@@ -16,12 +16,21 @@ import org.junit.Test
 /** دروازهٔ ورود: همان جابه‌جایی‌ها و سنجش‌های `WelcomeScreen` ِ پیشین، بی Compose */
 class AuthModelTest {
 
+  @Test fun registrationValidatesIdentityBeforeOpeningPassword() {
+    val identity = AuthRules.start("signup").copy(name = "A", email = "incomplete")
+    assertEquals(EmailIssue.INCOMPLETE, identity.openPassword().emailIssue)
+    val password = identity.copy(email = "a@example.com").openPassword()
+    assertEquals(AuthStep.PASSWORD, password.step)
+    assertEquals("a@example.com", password.back()!!.email)
+    assertEquals(password, AuthUi.restore(password.saved()))
+  }
+
   /* ------------------------------ آغاز و کلیدِ دوتکه ------------------------------ */
 
   @Test
   fun `حالت از mode ِ مسیر می آید`() {
-    assertEquals(AuthUi(), AuthRules.start(null))
-    assertEquals(AuthUi(), AuthRules.start("signin"))
+    assertEquals(AuthStep.WELCOME, AuthRules.start(null).step)
+    assertEquals(AuthStep.WELCOME, AuthRules.start("signin").step)
     assertTrue(AuthRules.start("signup").register)
     assertEquals(AuthStep.JOIN, AuthRules.start("join").step)
     assertEquals(AuthStep.FORGOT, AuthRules.start("forgot").step)
@@ -104,7 +113,7 @@ class AuthModelTest {
     assertEquals(AuthStep.FORGOT, reset.backFromCode().step)
     assertNull(reset.backFromCode().error); assertNull(reset.backFromCode().note)
     val reg = AuthUi(step = AuthStep.CODE, purpose = CodePurpose.REGISTER, register = true)
-    assertEquals(AuthStep.FORM, reg.back()!!.step)
+    assertEquals(AuthStep.PASSWORD, reg.back()!!.step)
     assertTrue(reg.back()!!.register)
   }
 
@@ -167,8 +176,9 @@ class AuthModelTest {
 
   @Test
   fun `یک پله به عقب از هر گام و ریشه بی برگشت`() {
-    assertNull(AuthUi().back())
-    assertEquals(AuthStep.FORM, AuthUi(step = AuthStep.JOIN).back()!!.step)
+    assertNull(AuthUi(step = AuthStep.WELCOME).back())
+    assertEquals(AuthStep.WELCOME, AuthUi().back()!!.step)
+    assertEquals(AuthStep.WELCOME, AuthUi(step = AuthStep.JOIN).back()!!.step)
     assertEquals(AuthStep.FORM, AuthUi(step = AuthStep.FORGOT).back()!!.step)
     assertEquals(AuthStep.JOIN, AuthUi(step = AuthStep.COURIER).back()!!.step)
   }
@@ -176,8 +186,9 @@ class AuthModelTest {
   @Test
   fun `نوارِ سه گام فقط در ثبت نام`() {
     assertEquals(1, AuthRules.signupStage(AuthUi(register = true)))
-    assertEquals(2, AuthRules.signupStage(AuthUi(step = AuthStep.CODE, purpose = CodePurpose.REGISTER)))
-    assertEquals(3, AuthRules.signupStage(AuthUi(step = AuthStep.TERMS_TEXT)))
+    assertEquals(2, AuthRules.signupStage(AuthUi(step = AuthStep.PASSWORD)))
+    assertEquals(3, AuthRules.signupStage(AuthUi(step = AuthStep.CODE, purpose = CodePurpose.REGISTER)))
+    assertNull(AuthRules.signupStage(AuthUi(step = AuthStep.TERMS_TEXT)))
     assertNull(AuthRules.signupStage(AuthUi()))
     assertNull(AuthRules.signupStage(AuthUi(step = AuthStep.CODE, purpose = CodePurpose.OTP)))
   }

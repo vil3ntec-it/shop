@@ -153,9 +153,9 @@ internal fun SignupProgress(stage: Int, muted: Color = PhoneV3.colors.inkMuted) 
   val fill = remember(stage) { Animatable(if (Motion.enabled) (stage - 1f) / total else stage.toFloat() / total) }
   LaunchedEffect(stage) { fill.animateTo(stage.toFloat() / total, V3Springs.ui()) }
   val label = when (stage) {
-    1 -> StrAuth.stepEmail
-    2 -> StrAuth.stepCode
-    else -> StrAuth.stepLocation
+    1 -> StrAuth.nameAndEmail
+    2 -> StrAuth.password
+    else -> StrAuth.stepCode
   }
   Column(Modifier.fillMaxWidth()) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

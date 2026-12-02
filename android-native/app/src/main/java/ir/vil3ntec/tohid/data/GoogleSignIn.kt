@@ -22,6 +22,7 @@ import ir.vil3ntec.tohid.core.i18n.StrAuth
  *  پس هر کسی سرورِ خودش را دارد، با حسابِ گوگلِ خودش کار می‌کند.
  */
 object GoogleSignIn {
+  const val supported = true
 
   data class Account(val idToken: String, val email: String)
 

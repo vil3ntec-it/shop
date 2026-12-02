@@ -8,6 +8,7 @@ import android.content.Context
  *  ورود با ایمیل و کدِ شش‌رقمی (`EmailCodeSheet`) همان کار را می‌کند.
  */
 object GoogleSignIn {
+  const val supported = false
   data class Account(val idToken: String, val email: String)
 
   suspend fun pick(context: Context, clientId: String): Account? =

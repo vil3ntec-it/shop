@@ -14,6 +14,7 @@ import ir.vil3ntec.tohid.core.net.ApiFailure
 import ir.vil3ntec.tohid.core.net.userText
 import ir.vil3ntec.tohid.core.onboarding.AuthNote
 import ir.vil3ntec.tohid.core.onboarding.AuthRules
+import ir.vil3ntec.tohid.core.onboarding.AuthStep
 import ir.vil3ntec.tohid.core.onboarding.AuthUi
 import ir.vil3ntec.tohid.core.onboarding.CodePurpose
 import ir.vil3ntec.tohid.data.ExternalLinkAsk
@@ -107,8 +108,6 @@ class AuthController(
     onDone()
   }
 
-  /** «ادامه بدون حساب» — همان `onDone`، بی هیچ درخواستی */
-  override fun skip() { if (!done) onDone() }
 
   /**
    *  ورود انجام شد. پیش از هر چیز دفترِ روی گوشی مالِ همین حساب و همین دکان می‌شود؛ حساب
@@ -142,6 +141,7 @@ class AuthController(
   /** دکمهٔ اصلیِ فرم: ورود، یا پلهٔ اولِ ثبت‌نام (کد به همان ایمیل؛ حساب هنوز ساخته نمی‌شود) */
   override fun submitForm() {
     if (ui.busy || done) return
+    if (ui.register && (ui.step != AuthStep.PASSWORD || ui.name.isBlank() || ui.password != ui.password2)) return
     val emailIssue = AuthRules.emailIssue(ui.email)
     val passwordIssue = AuthRules.passwordIssue(ui.password, ui.register)
     ui = ui.copy(emailIssue = emailIssue, passwordIssue = passwordIssue)

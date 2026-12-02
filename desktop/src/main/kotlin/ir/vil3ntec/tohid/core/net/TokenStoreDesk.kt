@@ -25,7 +25,10 @@ class TokenStore(context: Context) : TokenStorage {
 
   override var accessToken: String?
     get() = read(ACCESS)
-    set(value) = prefs.edit().putString(ACCESS, seal(value)).apply()
+    set(value) {
+      prefs.edit().putString(ACCESS, seal(value)).apply()
+      SessionChanges.notifyChanged()
+    }
 
   override var refreshToken: String?
     get() = read(REFRESH)
@@ -55,10 +58,12 @@ class TokenStore(context: Context) : TokenStorage {
     if (refresh != null) editor.putString(REFRESH, seal(refresh))
     if (expiresAt > 0) editor.putLong(EXPIRES, expiresAt)
     editor.apply()
+    SessionChanges.notifyChanged()
   }
 
   override fun clear() {
     prefs.edit().remove(ACCESS).remove(REFRESH).remove(EXPIRES).apply()
+    SessionChanges.notifyChanged()
   }
 
   /**
@@ -75,6 +80,7 @@ class TokenStore(context: Context) : TokenStorage {
     }
     if (prefs.contains(EXPIRES)) e.putLong(EXPIRES + tag, prefs.getLong(EXPIRES, 0)) else e.remove(EXPIRES + tag)
     e.remove(ACCESS).remove(REFRESH).remove(EXPIRES).remove(STAFF_KEY).commit()
+    SessionChanges.notifyChanged()
   }
 
   /** نشستِ بایگانی‌شدهٔ یک سرور — نبود ⇒ بی نشست (ورودِ تازه) */
@@ -84,6 +90,7 @@ class TokenStore(context: Context) : TokenStorage {
     for (k in listOf(ACCESS, REFRESH, STAFF_KEY)) prefs.getString(k + tag, null)?.let { e.putString(k, it) }
     if (prefs.contains(EXPIRES + tag)) e.putLong(EXPIRES, prefs.getLong(EXPIRES + tag, 0))
     e.remove(ACCESS + tag).remove(REFRESH + tag).remove(EXPIRES + tag).remove(STAFF_KEY + tag).commit()
+    SessionChanges.notifyChanged()
   }
 
   private companion object {

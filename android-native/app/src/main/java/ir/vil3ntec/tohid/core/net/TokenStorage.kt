@@ -40,3 +40,15 @@ interface TokenStorage {
 
   fun clear()
 }
+
+/** Invalidates the root account gate after a session is replaced, cleared, or switched. */
+internal object SessionChanges {
+  private val updates = kotlinx.coroutines.flow.MutableStateFlow(0L)
+  val version: kotlinx.coroutines.flow.StateFlow<Long> get() = updates
+
+  fun notifyChanged() {
+    do {
+      val previous = updates.value
+    } while (!updates.compareAndSet(previous, previous + 1))
+  }
+}

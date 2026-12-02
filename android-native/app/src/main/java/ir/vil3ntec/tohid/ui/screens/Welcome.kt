@@ -3,6 +3,7 @@ package ir.vil3ntec.tohid.ui.screens
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -12,6 +13,13 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.data.ShopStore
 import ir.vil3ntec.tohid.ui.v3.onboarding.AuthGate
+
+/** Observe the actual persisted session, including logout, expiry and server switches. */
+@Composable
+internal fun hasShopSession(context: android.content.Context): Boolean {
+  val version = ir.vil3ntec.tohid.core.net.SessionChanges.version.collectAsState().value
+  return remember(context, version) { ir.vil3ntec.tohid.core.net.TokenStore(context).signedIn }
+}
 
 /**
  *  نامِ پیشینِ دروازهٔ ورود — `MainActivity`، `Main.kt` ِ کامپیوتر و پوسته هنوز این را صدا می‌زنند.

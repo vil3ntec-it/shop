@@ -34,7 +34,6 @@ interface AuthActions {
   fun google()
   /** ورود با اپل — فقط آیفون دکمه‌اش را دارد (`AuthEnv.apple`)؛ عکس‌ها و کارِ تهی هیچ */
   fun apple() {}
-  fun skip()
   fun pickSaved(entry: SavedLogins.Entry)
   fun forgetSaved(entry: SavedLogins.Entry)
 }
@@ -53,6 +52,9 @@ data class AuthEnv(
   val secondsLeft: (String) -> Int,
   /** «ورود با اپل» ساخته شود (پنجرهٔ اپل ِ سکو + سرورِ باز) — اندروید و کامپیوتر همیشه نه */
   val apple: Boolean = false,
+  val showApple: Boolean = false,
+  val google: Boolean = false,
+  val showGoogle: Boolean = !ir.vil3ntec.tohid.ui.Platform.DESKTOP,
 )
 
 /**
@@ -76,6 +78,8 @@ fun AuthGate(store: ShopStore, mode: String? = null, onClose: (() -> Unit)? = nu
     done = controller.done,
     secondsLeft = controller.cooldown::secondsLeft,
     apple = controller.appleReady,
+    showApple = ir.vil3ntec.tohid.data.ExternalSignIn.apple != null,
+    google = ir.vil3ntec.tohid.data.GoogleSignIn.supported && controller.googleId.isNotBlank(),
   )
   ProvideWelcomeForeground {
     AuthFlow(controller.ui, env, controller, onClose)
@@ -96,10 +100,11 @@ fun AuthGate(store: ShopStore, mode: String? = null, onClose: (() -> Unit)? = nu
 internal fun AuthFlow(ui: AuthUi, env: AuthEnv, act: AuthActions, onClose: (() -> Unit)?) {
   val back = ui.back()
   //  برگشتِ گوشی/«Esc» ِ کامپیوتر: یک پله؛ در ریشه کارِ صدازننده. صفحهٔ پیک برگشتِ خودش را دارد.
-  BackHandler(enabled = ui.step != AuthStep.COURIER && (back != null || onClose != null) && !env.done) {
+  BackHandler(enabled = ui.step != AuthStep.COURIER && (back != null || onClose != null) && !env.done && !ui.busy) {
     if (back != null) act.edit { it.back() ?: it } else onClose?.invoke()
   }
   val stepBack: (() -> Unit)? = when {
+    ui.busy || env.done -> null
     back != null -> ({ act.edit { it.back() ?: it } })
     else -> onClose
   }
@@ -109,7 +114,8 @@ internal fun AuthFlow(ui: AuthUi, env: AuthEnv, act: AuthActions, onClose: (() -
   WelcomeBackdrop {
     V3PageSwitch(target = page, depth = { it.depth }) { step ->
       when (step) {
-        AuthStep.FORM -> FormStep(ui, env, act, stepBack)
+        AuthStep.WELCOME -> WelcomeChoices(ui, env, act, stepBack)
+        AuthStep.FORM, AuthStep.PASSWORD -> FormStep(ui, env, act, stepBack)
         AuthStep.FORGOT -> ForgotStep(ui, env, act, stepBack)
         AuthStep.JOIN -> JoinStep(ui, env, act, stepBack)
         AuthStep.CODE -> CodeStep(ui, env, act, stepBack)

@@ -38,11 +38,11 @@ const FORGED = {
 test('SEC-SUB-02: نصبِ دوباره، ساعتِ جلو/عقب، دکانِ دوم و بدنهٔ ساختگی پایانِ آزمایشی را جابه‌جا نمی‌کنند', async () => {
   const u = await h.newUser('آزمایشی-یک-بار');
   const shop = (await h.post('/api/shop', { name: 'دکان', ...FORGED }, { token: u.accessToken })).body.shop;
-  const row = await one('SELECT created_at FROM shops WHERE id=$1', [shop.id]);
+  const row = await one('SELECT created_at, trial_started_at FROM shops WHERE id=$1', [shop.id]);
   assert.ok(Math.abs(Number(row.created_at) - now()) < 60_000, 'آغاز از ساعتِ سرور، نه از بدنه');
   const t0 = await trialOf(u.accessToken);
   assert.equal(t0.source, 'trial');
-  assert.equal(t0.endsAt, Number(row.created_at) + (await plans.trialDaysOf('shop')) * DAY);
+  assert.equal(t0.endsAt, Number(row.trial_started_at) + (await plans.trialDaysOf('shop')) * DAY);
 
   //  ساعتِ ادعاییِ برنامه (جلو و عقب) بی‌اثر
   for (const off of [3650 * DAY, -3650 * DAY]) {
@@ -63,7 +63,7 @@ test('SEC-SUB-02: نصبِ دوباره، ساعتِ جلو/عقب، دکانِ 
   assert.equal(second.body.error?.code, 'already_member');
   //  ویرایشِ دکان با فیلدهای ساختگی
   await h.put('/api/shop', { name: 'دکان', ...FORGED }, { token: u.accessToken });
-  assert.equal(Number((await one('SELECT created_at FROM shops WHERE id=$1', [shop.id])).created_at), Number(row.created_at));
+  assert.equal(Number((await one('SELECT created_at, trial_started_at FROM shops WHERE id=$1', [shop.id])).created_at), Number(row.created_at));
   assert.equal((await trialOf(u.accessToken)).endsAt, t0.endsAt);
 });
 

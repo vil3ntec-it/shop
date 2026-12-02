@@ -12,7 +12,9 @@ package ir.vil3ntec.tohid.core.onboarding
 /** گام‌های دروازه؛ `depth` جهتِ حرکت را می‌گوید (عمیق‌تر ⇐ رفتن، کم‌عمق‌تر ⇐ برگشت) */
 enum class AuthStep(val depth: Int) {
   /** ورود یا ساختِ حساب (گامِ ۱ از ۳) — کلیدِ دوتکه همین‌جا جابه‌جا می‌کند */
+  WELCOME(-1),
   FORM(0),
+  PASSWORD(1),
   FORGOT(1),
   JOIN(1),
   /** صفحهٔ ورودِ پیک (مالِ گروهِ آنلاین) با همان کدِ شاگرد */
@@ -63,6 +65,13 @@ data class AuthUi(
       password2 = if (toRegister) password2 else "",
     )
 
+  fun openPassword(): AuthUi {
+    if (busy || !register || step != AuthStep.FORM || name.isBlank()) return this
+    val issue = AuthRules.emailIssue(email)
+    return if (issue == null) copy(step = AuthStep.PASSWORD, emailIssue = null, error = null)
+    else copy(emailIssue = issue, failures = failures + 1)
+  }
+
   fun openJoin(): AuthUi = copy(step = AuthStep.JOIN, error = null)
   fun openForgot(): AuthUi = copy(step = AuthStep.FORGOT, error = null, note = null, emailIssue = null)
   fun openCourier(): AuthUi = copy(step = AuthStep.COURIER, error = null)
@@ -74,8 +83,10 @@ data class AuthUi(
 
   /** یک پله به عقب؛ null یعنی ریشهٔ دروازه (برگشت مالِ صدازننده است) */
   fun back(): AuthUi? = when (step) {
-    AuthStep.FORM -> null
-    AuthStep.FORGOT, AuthStep.JOIN -> backToForm()
+    AuthStep.WELCOME -> null
+    AuthStep.FORM, AuthStep.JOIN -> copy(step = AuthStep.WELCOME, register = false, password = "", password2 = "", error = null, note = null, emailIssue = null, passwordIssue = null)
+    AuthStep.PASSWORD -> backToForm()
+    AuthStep.FORGOT -> backToForm()
     AuthStep.COURIER -> backFromCourier()
     AuthStep.CODE -> backFromCode()
     AuthStep.TERMS -> backFromTerms()
@@ -88,7 +99,11 @@ data class AuthUi(
 
   /** «برگشت و عوض کردن نشانی»: بازیابی ⇐ صفحهٔ ایمیلِ بازیابی؛ ثبت‌نام و ورود با کد ⇐ فرم */
   fun backFromCode(): AuthUi =
-    copy(step = if (purpose == CodePurpose.RESET) AuthStep.FORGOT else AuthStep.FORM, note = null, error = null)
+    copy(step = when (purpose) {
+      CodePurpose.RESET -> AuthStep.FORGOT
+      CodePurpose.REGISTER -> AuthStep.PASSWORD
+      CodePurpose.OTP -> AuthStep.FORM
+    }, note = null, error = null)
 
   /** کد درست بود: بلیت برای پلهٔ سوم (حساب هنوز ساخته نشده) */
   fun toTerms(ticket: String): AuthUi = copy(step = AuthStep.TERMS, ticket = ticket, accepted = false, termsMissing = false)
@@ -201,8 +216,8 @@ object AuthRules {
   /** گامِ چندمِ ثبت‌نام (۱ تا ۳)؛ null یعنی این صفحه بخشی از ثبت‌نام نیست */
   fun signupStage(ui: AuthUi): Int? = when {
     ui.step == AuthStep.FORM && ui.register -> 1
-    ui.step == AuthStep.CODE && ui.purpose == CodePurpose.REGISTER -> 2
-    ui.step == AuthStep.TERMS || ui.step == AuthStep.TERMS_TEXT -> 3
+    ui.step == AuthStep.PASSWORD -> 2
+    ui.step == AuthStep.CODE && ui.purpose == CodePurpose.REGISTER -> 3
     else -> null
   }
 
@@ -214,6 +229,6 @@ object AuthRules {
     "signup" -> AuthUi(register = true)
     "join" -> AuthUi(step = AuthStep.JOIN)
     "forgot" -> AuthUi(step = AuthStep.FORGOT)
-    else -> AuthUi()
+    else -> AuthUi(step = AuthStep.WELCOME)
   }
 }

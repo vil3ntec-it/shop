@@ -321,7 +321,8 @@ class ShopStore(
   }
 
   /** زیرِ قفلِ موتور: [next] روی دفترِ همین حالا با [base] ِ داده‌شده */
-  private fun writeOnBase(base: ShopData, next: ShopData): Boolean = SyncV1Engine.of(context).let { engine ->
+  private suspend fun writeOnBase(base: ShopData, next: ShopData): Boolean = SyncV1Engine.of(context).let { engine ->
+    if (!approveCredit(base, next)) return@let false
     synchronized(engine) {
       val theirs = currentForWrite() ?: return@synchronized false
       //  دفترِ همین حالا همان است که صفحه با آن ساخت — رفتارِ همیشه، بی ادغام (جز مُهرِ سابقه، STF-09)
@@ -610,18 +611,38 @@ class ShopStore(
    */
   suspend fun update(checkRole: Boolean = false, transform: (ShopData) -> ShopData?): Boolean? = withContext(Dispatchers.IO) {
     val engine = SyncV1Engine.of(context)
+    val pending = synchronized(engine) {
+      val cur = currentForWrite() ?: return@withContext false
+      val next = transform(cur) ?: return@withContext null
+      if (checkRole && roleRefused(cur, next)) return@withContext false
+      if (softLocked(cur, next)) return@withContext false
+      val docs = if (training) emptyList() else TrialCredit.documents(cur, next)
+      if (docs.isEmpty()) return@withContext commitEdit(engine, cur, next)
+      Triple(cur, next, docs)
+    }
+    if (!approveCreditDocuments(pending.third)) return@withContext false
     synchronized(engine) {
-      val cur = currentForWrite() ?: return@synchronized false
-      val next = transform(cur) ?: return@synchronized null
-      if (checkRole && roleRefused(cur, next)) return@synchronized false
-      if (touchesPaid(cur, next) && SoftLock.isLocked(context)) {
-        SoftLock.noteBlocked()
-        _blocked.tryEmit(Unit)
+      if (currentForWrite() != pending.first) {
+        _notice.tryEmit(STALE_BASE)
         return@synchronized false
       }
-      val plan = auditSeal(cur, cur, next)
-      writeLocked(engine, plan.data).also { if (it) plan.commit() }
+      commitEdit(engine, pending.first, pending.second)
     }
+  }
+
+  private fun commitEdit(engine: SyncV1Engine, cur: ShopData, next: ShopData): Boolean {
+    val plan = auditSeal(cur, cur, next)
+    return writeLocked(engine, plan.data).also { if (it) plan.commit() }
+  }
+
+  private suspend fun approveCredit(base: ShopData, next: ShopData): Boolean =
+    training || approveCreditDocuments(TrialCredit.documents(base, next))
+
+  private suspend fun approveCreditDocuments(docs: List<kotlinx.serialization.json.JsonObject>): Boolean {
+    if (docs.isEmpty()) return true
+    val issue = TrialCredit.authorize(context, docs) ?: return true
+    _notice.tryEmit(issue)
+    return false
   }
 
   /**
@@ -659,6 +680,7 @@ class ShopStore(
     //  جایگزینیِ کامل (بازیابی، بازسازی): صفحه‌ای که هنوز با دفترِ پیشین می‌سازد، روی همین می‌نشیند
     follow.remember(_data.value).also { follow.replaced() }
     //  STF-09: جایگزینی مُهر نمی‌خورد؛ فقط ذخیرهٔ صفحه روی پایهٔ صریح ([saveGuessed] بی ادغام)
+    if (!approveCredit(base ?: _data.value, next)) return@withContext false
     writer().save(next, base)
   }
 

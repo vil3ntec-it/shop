@@ -33,7 +33,9 @@ function build(T) {
     //  ⛔ پمپ آغازِ دوره‌اش را در ستونِ خودش دارد (`trial_started_at`، مهاجرتِ
     //  ۰۳۲ — همهٔ حساب‌های پیشین یک بار بررسی شدند)؛ دکان همان `created_at`.
     //  ⚠️ فقط از خودِ سرور — هیچ برنامه‌ای این تاریخ را نمی‌فرستد.
-    const startedAt = Number(tenant.trial_started_at ?? tenant.created_at);
+    const startedAt = T.app === 'shop'
+      ? Math.min(Number(tenant.created_at), Number(tenant.trial_started_at ?? tenant.created_at))
+      : Number(tenant.trial_started_at ?? tenant.created_at);
     const endsAt = startedAt + days * DAY;
     const active = at < endsAt;
     return {

@@ -340,7 +340,10 @@ fun main() {
         }
         //  عکس‌های خودکار در ساختِ dev ⇐ صفحهٔ خوش‌آمد رد می‌شود (همان «ادامه بدون حساب»)
         val shotRun = ir.vil3ntec.tohid.BuildConfig.DEBUG && System.getProperty("tohid.shot.script") != null
-        var welcomed by remember { mutableStateOf(shotRun || prefs.getBoolean("welcomed", false)) }
+        val signedIn = ir.vil3ntec.tohid.ui.screens.hasShopSession(context)
+        var entered by remember { mutableStateOf(signedIn) }
+        val welcomed = shotRun || (entered && signedIn)
+        LaunchedEffect(signedIn) { if (!signedIn) entered = false }
         //  نوارِ منو ⇐ نما ⇐ ظاهر
         val themeRequest = ir.vil3ntec.tohid.ui.AppNav.theme.value
         LaunchedEffect(themeRequest) {
@@ -357,8 +360,7 @@ fun main() {
             if (ir.vil3ntec.tohid.update.StoreUpdateGate(context, ir.vil3ntec.tohid.update.Updater.stableListing)) return@ProvideLang
             if (!welcomed) {
               WelcomeScreen(store) {
-                prefs.edit().putBoolean("welcomed", true).apply()
-                welcomed = true
+                entered = ir.vil3ntec.tohid.core.net.TokenStore(context).signedIn
               }
             } else {
               AppRoot(
