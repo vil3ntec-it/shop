@@ -21,7 +21,7 @@ const { query, one } = require('../src/db');
 const plans = require('../src/lib/plans');
 const license = require('../src/lib/license');
 
-const ENV = ['NODE_ENV', 'LICENSE_PRIVATE_KEY', 'LICENSE_PRIVATE_KEY_FILE'];
+const ENV = ['NODE_ENV', 'LICENSE_PRIVATE_KEY', 'LICENSE_PRIVATE_KEY_FILE', 'LICENSE_ALLOW_NEW_KEY'];
 const saved = Object.fromEntries(ENV.map((k) => [k, process.env[k]]));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lic-key-'));
 
@@ -157,7 +157,7 @@ test('سازگاری: کلیدِ موجود در پایگاه‌داده در pr
   noSecret(log.lines.map((l) => l.text).join('\n'), pem);
 });
 
-test('کلید از LICENSE_PRIVATE_KEY (PEM ِ چندخطی و یک‌خطیِ «\\n» ِ .env) بر پایگاه‌داده پیش است؛ ناهمسانی هشدار می‌دهد', async () => {
+test('کلید از LICENSE_PRIVATE_KEY (PEM ِ چندخطی و یک‌خطیِ «\\n» ِ .env) بر پایگاه‌داده پیش است؛ ناهمسانی صدور را متوقف می‌کند', async () => {
   for (const oneLine of [false, true]) {
     const envPem = newPem();
     const dbPem = newPem();
@@ -166,15 +166,19 @@ test('کلید از LICENSE_PRIVATE_KEY (PEM ِ چندخطی و یک‌خطیِ 
     await plans.setConfig('license_public_key', spkiOf(dbPem));
     const pk = await h.get('/api/license/public-key');
     assert.equal(pk.status, 200);
-    assert.equal(pk.body.publicKey, spkiOf(envPem));
+    assert.equal(pk.body.publicKey, spkiOf(dbPem));
     const log = logger();
-    const r = await license.startupCheck(log);
-    assert.equal(r.ok, true);
-    assert.equal(r.source, 'env');
-    const warns = log.lines.filter((l) => l.kind === 'warn');
-    assert.equal(warns.length, 1, 'کلیدِ محیط با کلیدِ پیشینِ پایگاه‌داده فرق دارد ⇒ یک هشدار');
-    assert.ok(warns[0].text.includes(kidOf(dbPem)) && warns[0].text.includes(kidOf(envPem)));
+    assert.equal((await license.startupCheck(log)).code, 'license_key_mismatch');
+    await assert.rejects(license.signBytes(Buffer.from('license')), { code: 'license_key_mismatch' });
     noSecret(log.lines.map((l) => l.text).join('\n'), envPem);
+    process.env.LICENSE_ALLOW_NEW_KEY = '1';
+    license._reset();
+    assert.equal(await license.publicKey(), spkiOf(envPem));
+    assert.equal(await plans.getConfig('license_public_key', ''), spkiOf(envPem));
+    delete process.env.LICENSE_ALLOW_NEW_KEY;
+    delete process.env.LICENSE_PRIVATE_KEY;
+    license._reset();
+    await assert.rejects(license.signBytes(Buffer.from('license')), { code: 'license_key_mismatch' });
   }
   //  همان کلید در محیط و پایگاه‌داده (جابه‌جاییِ درست) ⇒ هیچ هشداری
   const same = newPem();

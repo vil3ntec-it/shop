@@ -62,6 +62,7 @@ services:
       LICENSE_PRIVATE_KEY: ${LICENSE_PRIVATE_KEY:-}
       LICENSE_KEY_MODE: ${LICENSE_KEY_MODE:-legacy}
       LICENSE_REVOKED_KIDS: ${LICENSE_REVOKED_KIDS:-}
+      LICENSE_ALLOW_NEW_KEY: ${LICENSE_ALLOW_NEW_KEY:-}
       LICENSE_PRIVATE_KEY_FILE: ${LICENSE_PRIVATE_KEY_FILE:-}
       DEFAULT_COUNTRY_CODE: ${DEFAULT_COUNTRY_CODE:-+93}
       #  پوشِ گوشی (Firebase، O-01؛ docs/FIREBASE-SETUP-fa.md): مسیرِ کلیدِ حسابِ سرویس **درونِ** container —

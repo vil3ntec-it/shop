@@ -101,18 +101,42 @@ function configured() {
 }
 
 /** کلیدِ موجود (محیط ⇐ فایل ⇐ پایگاه‌داده)؛ `generate` فقط برای development/test */
-async function load({ generate }) {
+function mismatch() {
+  return new ApiError(503, 'license_key_mismatch', 'کلید امضا با کلید عمومی ثبت‌شده همخوانی ندارد');
+}
+
+async function matchPublicKey(privateKey, source, inspect) {
+  const publicSpki = spkiOf(privateKey);
+  approved({ publicSpki });
+  let previous;
+  try {
+    previous = await plans.getConfig(KEY_PUBLIC, '');
+  } catch (err) {
+    if (inspect && err.code === '42P01') return publicSpki;
+    throw err;
+  }
+  if (!previous || previous === publicSpki) return publicSpki;
+  const rotating = /^(1|true|yes|on)$/i.test(String(process.env.LICENSE_ALLOW_NEW_KEY || '').trim());
+  if (source === 'db' || !rotating || inspect) throw mismatch();
+  const { query, now } = require('../db');
+  const updated = await query('UPDATE app_config SET value=$1, updated_at=$2 WHERE key=$3 AND value=$4 RETURNING key',
+    [publicSpki, now(), KEY_PUBLIC, previous]);
+  if (!updated.rows.length && await plans.getConfig(KEY_PUBLIC, '') !== publicSpki) throw mismatch();
+  return publicSpki;
+}
+
+async function load({ generate, inspect = false }) {
   const conf = configured();
   if (conf) {
     const privateKey = parsePem(conf.pem, conf.source);
-    return { privateKey, publicSpki: spkiOf(privateKey), source: conf.source };
+    return { privateKey, publicSpki: await matchPublicKey(privateKey, conf.source, inspect), source: conf.source };
   }
 
   if (config.license.mode === 'env') throw missing();
   const stored = await plans.getConfig(KEY_PRIVATE, '');
   if (stored) {
     const privateKey = parsePem(stored, 'db');
-    const publicSpki = (await plans.getConfig(KEY_PUBLIC, '')) || spkiOf(privateKey);
+    const publicSpki = await matchPublicKey(privateKey, 'db');
     return { privateKey, publicSpki, source: 'db' };
   }
   //  ⛔ F0-28: کلیدِ پیشین مهرشده این‌جاست ⇒ هرگز کلیدِ تازه کنارش (حتی development/test)؛ باز شدنش همان کلید را برمی‌گرداند
@@ -171,7 +195,7 @@ async function startupCheck(log = console) {
   let k;
   try { k = await keys(); } catch (err) {
     const code = err && err.code;
-    if (code !== 'license_key_missing' && code !== 'license_key_invalid') {
+    if (!['license_key_missing', 'license_key_invalid', 'license_key_mismatch'].includes(code)) {
       log.error(`[license] ⛔ کلیدِ امضای مجوز خوانده نشد (${(err && err.message) || err})`);
       return { ok: false, code: 'license_key_unreadable' };
     }
@@ -194,7 +218,7 @@ async function startupCheck(log = console) {
 
 /** کلیدِ موجود برای `scripts/license-key.js` — ⛔ هرگز نمی‌سازد، حتی در development */
 async function existing() {
-  const k = approved(await load({ generate: false }));
+  const k = approved(await load({ generate: false, inspect: true }));
   return { ...k, kid: kidOf(k.publicSpki) };
 }
 

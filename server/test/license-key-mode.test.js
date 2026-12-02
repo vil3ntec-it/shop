@@ -146,7 +146,7 @@ test('ابزار: export ⇒ فایلِ 0600 با همان kid؛ purge-db فقط
   await assert.rejects(script.main(['purge-db'], quiet), /بیرون از دیتابیس/);
   //  کلیدِ دیگری در فایل ⇒ نه
   setMode({ mode: 'env', file: keyFile('other.pem', newPem()) });
-  await assert.rejects(script.main(['purge-db'], quiet), /یکی نیست/);
+  await assert.rejects(script.main(['purge-db'], quiet), { code: 'license_key_mismatch' });
   assert.equal((await dbRows()).priv, true);
   //  همان کلید ⇒ پاک می‌شود، عمومی می‌ماند، و سرور با فایل همان kid را دارد
   setMode({ mode: 'env', file });

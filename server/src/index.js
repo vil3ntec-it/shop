@@ -58,8 +58,10 @@ async function main() {
   await require('./lib/backup-secrets').startup();
   //  O-18: کلیدِ امضای مجوز — یک خطِ روشن؛ نبودنش در production فقط صدورِ مجوز را ۵۰۳ می‌کند، نه کلِ سرور را
   const license = require('./lib/license');
-  if (config.license.mode === 'env') await license.existing();
-  await license.startupCheck();
+  const signing = await license.startupCheck();
+  if (config.license.mode === 'env' && !signing.ok) {
+    throw new Error('License signing startup check failed: ' + signing.code);
+  }
   //  HTTPS ِ مستقیم فقط با `TLS_*` (سرورِ شبکهٔ دکان)؛ بی آن همان http ِ امروز (پشتِ تونل/Caddy)
   const tlsListener = require('./lib/tls-listener');
   const tlsOpts = tlsListener.options(config.tls);
