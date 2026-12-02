@@ -108,16 +108,17 @@
 
 ## ۳. ساختنِ فایلِ AAB برای Play
 
-- **راهِ ساده (برای آزمونِ داخلی):** هر اجرای CI ِ «توحید بومی» artifact ِ `MyShop-Play` (فایلِ `MyShop-Play.aab`) دارد. این فایل
-  با همان کلیدِ امروز امضا شده؛ اگر در Play Console کلیدِ بارگذاریِ تازه گذاشتید، Play آن را **نمی‌پذیرد**.
+- **ساخت در GitHub Actions.** برای بستهٔ `MyShop-Play`، فایل کلید بارگذاری را به صورت Base64 در secret به نام `TOHID_PLAY_KEYSTORE_B64` و رمز آن را در `TOHID_PLAY_KEYSTORE_PASSWORD` ثبت کنید. نام مدخل کلید در `TOHID_PLAY_KEY_ALIAS` و رمز اختصاصی آن، اگر جدا باشد، در `TOHID_PLAY_KEY_PASSWORD` قرار می‌گیرد.
+  اثر انگشت SHA-256 گواهی بارگذاری را با ۶۴ رقم هگز در متغیر `TOHID_PLAY_UPLOAD_CERT_SHA256` ثبت کنید. مقدار `TOHID_PLAY_APP_SIGNING_SHA256` اثر انگشت **گواهی امضای برنامه** در Play Console است. برنامه همین مقدار را روی دستگاه می‌سنجد. ساخت آزمایشی بدون تنظیمات کلید صرفاً برای آزمون ساخت است.
 - **با کلیدِ بارگذاریِ تازه (پیشنهادی):** روی کامپیوترِ خودتان در پوشهٔ `android-native`:
   ```
   TOHID_KEYSTORE=/مسیر/upload.jks TOHID_KEYSTORE_PASSWORD=… TOHID_KEY_ALIAS=upload TOHID_KEY_PASSWORD=… \
+  TOHID_PLAY_APP_SIGNING_SHA256=<اثر انگشت گواهی امضای برنامه در Play Console> \
   TOHID_API_BASE=https://api.vill3n.top TOHID_LICENSE_PUBLIC_KEY=<همان کلیدِ عمومیِ مجوز> \
   gradle bundleRelease -Pstore=play -PbuildNumber=<عددی بزرگ‌تر از بارِ پیش>
   ```
   فایل: `app/build/outputs/bundle/release/app-release.aab`. شمارهٔ نسخه (versionCode) = ۱۰۰ + `buildNumber` و هر بارگذاری باید
-  از قبلی بزرگ‌تر باشد. ⚠️ secretهای گیت‌هاب را به کلیدِ بارگذاری عوض نکنید: همان‌ها APK ِ سایت را هم امضا می‌کنند.
+  از قبلی بزرگ‌تر باشد. تنظیمات امضای APK مستقیم در خانوادهٔ جداگانهٔ `TOHID_KEYSTORE_*` قرار دارد.
 - پیش از بارگذاری: `python3 tools/play-check.py app/build/outputs/bundle/release/app-release.aab <مانیفستِ ساخته‌شده>` (همان سنجشِ CI).
 
 ---
