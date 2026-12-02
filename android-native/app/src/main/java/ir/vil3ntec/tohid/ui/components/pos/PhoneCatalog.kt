@@ -260,11 +260,11 @@ internal fun CatalogItems(
     val available = maxWidth - pad.calculateLeftPadding(LayoutDirection.Ltr) - pad.calculateRightPadding(LayoutDirection.Ltr)
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     val columns = if (listMode) {
-      val minCell = if (till) 144.dp else 192.dp
+      val minCell = if (till) 158.dp else 192.dp
       if (available >= minCell * (2f * fontScale) + 8.dp) 2 else 1
     } else {
-      val compactColumns = ((available + 8.dp) / (82.dp * fontScale + 8.dp)).toInt().coerceIn(1, 4)
-      maxOf(compactColumns, kotlin.math.ceil(available / (148.dp * fontScale)).toInt())
+      val compactColumns = ((available + 8.dp) / (104.dp * fontScale + 8.dp)).toInt().coerceIn(1, 4)
+      maxOf(compactColumns, kotlin.math.ceil(available / (162.dp * fontScale)).toInt())
     }
     val paired = listMode && columns == 2
     LazyVerticalGrid(
@@ -584,14 +584,14 @@ fun PhoneTile(
         contentDescription = "${item.name}، $priceText، $stockText" +
           if (item.inCart > 0) "، ${StrSale.inCartQty(qty(item.inCart))}" else ""
       }
-      .padding(6.dp),
+      .padding(8.dp),
   ) {
     Column(Modifier.alpha(if (out) SOLD_OUT_ALPHA else 1f)) {
       Text(
         item.name,
         color = v.ink,
-        fontSize = 12.sp,
-        lineHeight = 15.sp,
+        fontSize = 15.sp,
+        lineHeight = 19.sp,
         fontWeight = FontWeight.SemiBold,
         minLines = 2,
         maxLines = 2,
@@ -602,8 +602,8 @@ fun PhoneTile(
       Text(
         priceText,
         color = v.ink,
-        fontSize = 12.sp,
-        lineHeight = 15.sp,
+        fontSize = 15.sp,
+        lineHeight = 19.sp,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         fontWeight = FontWeight.Bold,

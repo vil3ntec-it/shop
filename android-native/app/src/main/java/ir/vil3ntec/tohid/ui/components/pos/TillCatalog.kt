@@ -175,12 +175,12 @@ internal fun TillListRow(
           onTap(item)
         },
       )
-      .padding(horizontal = 8.dp, vertical = 4.dp),
+      .padding(horizontal = 8.dp, vertical = 6.dp),
   ) {
-    Text(item.name, style = v3Text(13, FontWeight.SemiBold, 17), color = v.ink,
+    Text(item.name, style = v3Text(16, FontWeight.SemiBold, 21), color = v.ink,
       maxLines = 1, overflow = TextOverflow.Ellipsis)
     Row(verticalAlignment = Alignment.CenterVertically) {
-      Box(Modifier.size(44.dp), contentAlignment = Alignment.CenterStart) {
+      Box(Modifier.size(48.dp), contentAlignment = Alignment.CenterStart) {
         TillThumb(item)
         if (selected) {
           var edit by remember(item.id) { mutableStateOf(false) }
@@ -192,7 +192,7 @@ internal fun TillListRow(
           ) {
             Text(count, modifier = Modifier.align(Alignment.BottomStart).clip(shape)
               .background(v.cart).padding(horizontal = 4.dp), color = v.onCart,
-              style = v3Text(10, FontWeight.Bold, 13), maxLines = 1, overflow = TextOverflow.Ellipsis)
+              style = v3Text(12, FontWeight.Bold, 15), maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
           DropdownMenu(expanded = edit, onDismissRequest = { edit = false }) {
             Box(Modifier.padding(horizontal = 8.dp)) {
@@ -205,9 +205,9 @@ internal fun TillListRow(
         }
       }
       Column(Modifier.weight(1f)) {
-        Text(PhoneSaleText.amount(item.price), style = v3Text(13, FontWeight.SemiBold, 16),
+        Text(PhoneSaleText.amount(item.price), style = v3Text(15, FontWeight.SemiBold, 20),
           color = v.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(PhoneSaleText.stock(item), style = v3Text(11, FontWeight.Medium, 14),
+        Text(PhoneSaleText.stock(item), style = v3Text(13, FontWeight.Medium, 17),
           color = if (item.soldOut) PhoneV3Roles.errorText(v) else v.inkMuted,
           maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
@@ -220,7 +220,7 @@ private fun TillThumb(item: PhoneCatalogItem) {
   val v = PhoneV3.colors
   val image = rememberProductImage(item.id, item.hasPhoto)
   val shape = RoundedCornerShape(8.dp)
-  Box(Modifier.size(32.dp).clip(shape).background(v.tile), contentAlignment = Alignment.Center) {
+  Box(Modifier.size(36.dp).clip(shape).background(v.tile), contentAlignment = Alignment.Center) {
     if (image != null) {
       Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     } else {
