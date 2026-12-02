@@ -68,7 +68,7 @@
 |---|---|
 | فنرهای قطع‌شدنی (هدفِ تازه از همان سرعت) | `V3Springs.ui()` (۰٫۸۵، جا و اندازه)، `V3Springs.playful()` (۰٫۷، فقط تأییدها)؛ `MotionSpec.sheet/indicator/morph/press`؛ با `animate*AsState`/`Animatable` |
 | واژه‌ها | `MotionTokens` (SHORT 150، MEDIUM 220، LONG 280، EMPHASIZED 350، پلکان ۳۰ms × ۱۰، شمارنده ۶۰۰)؛ عددِ تازه نسازید |
-| رفتن/برگشتِ صفحه | پوسته (`V3Transitions.page`): صفحهٔ تازه تمام‌عرض با فنر از لبهٔ پایان (RTL: چپ)، پیشین ۳۰٪ کنار و کم‌نور (۰٫۷۲)؛ برگشت برعکس؛ تب و کامپیوتر = محو. زیرصفحهٔ درونی: `V3PageSwitch(target, depth)` |
+| رفتن/برگشتِ صفحه | `V3CurrentPane` فقط صفحهٔ مقصد را رسم می‌کند. زیرصفحه‌های `V3PageSwitch(target, depth)` با حرکت کوتاه در جهت رفت یا برگشت وارد می‌شوند. |
 | برگه پا‌به‌پای انگشت | `V3Sheet` (کشیدن و رهاکردن با سرعتِ همان دست)؛ صفحهٔ پشت خودکار تا ۰٫۹۶ (`v3BehindSheet` در پوسته، `V3Depth`) |
 | ورقِ کارت‌ها | `HorizontalPager` + `Modifier.v3PagerItem(state, page)` (کناری کوچک و کم‌رنگ، با انگشت بزرگ می‌شود) |
 | فشار روی **هر** زدنی | `Modifier.v3Pressable(scale = 0.97f ردیف/کارت، 0.92f آیکن, haptic = کارِ اصلی)` |
