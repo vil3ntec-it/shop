@@ -125,6 +125,24 @@ router.get('/public-key', async (req, res, next) => {
 
 router.use(requireUser, optionalShop);
 
+router.post('/trial-credit', async (req, res, next) => {
+  try {
+    const { badRequest, forbidden } = require('../middleware/errors');
+    const { can } = require('../lib/permissions');
+    const credit = require('../lib/shop-trial-credit');
+    if (!req.shopId || !can(req.role, 'data.write')) throw forbidden('اجازه ثبت نسیه ندارید.', 'permission_denied');
+    const rows = req.body?.documents;
+    if (!Array.isArray(rows) || !rows.length || rows.length > 100)
+      throw badRequest('فهرست سند معتبر نیست.', 'bad_credit_documents');
+    const docs = rows.map(r => credit.creditDocument(r?.table, r?.id, r));
+    if (docs.some(d => !d)) throw badRequest('سند نسیه معتبر نیست.', 'bad_credit_document');
+    if (rows.some(r => !require('../lib/perm-core').canWrite(req.role, r.table)))
+      throw forbidden('اجازه ثبت سند در این دفتر را ندارید.', 'table_not_allowed');
+    await tx(c => credit.reserve(c, req.shopId, docs));
+    res.json({ approved: true });
+  } catch (e) { next(e); }
+});
+
 /**
  *  مجوز تازه برای این دستگاه.
  *
@@ -215,7 +233,7 @@ router.post('/sync', async (req, res, next) => {
       core: [...CORE_KEYS],
       subscriptionEndsAt: endsAt,
       activeUntil: ent.source === 'trial' ? endsAt : Number(ent.subscription.graceEndsAt || endsAt),
-      plan: ent.subscription.plan || (ent.source === 'trial' ? 'trial' : ''),
+      plan: ent.source === 'trial' ? 'trial' : (ent.subscription.plan || ''),
       planTitle: ent.source === 'trial' ? 'دوره‌ی آزمایشی' : (ent.subscription.plan || ''),
       ttlMs: longOffline ? license.SHOP_OFFLINE_TTL_MS : license.TOKEN_TTL_MS,
       at,

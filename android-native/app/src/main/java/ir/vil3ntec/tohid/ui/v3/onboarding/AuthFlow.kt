@@ -34,7 +34,6 @@ interface AuthActions {
   fun google()
   /** ورود با اپل — فقط آیفون دکمه‌اش را دارد (`AuthEnv.apple`)؛ عکس‌ها و کارِ تهی هیچ */
   fun apple() {}
-  fun skip()
   fun pickSaved(entry: SavedLogins.Entry)
   fun forgetSaved(entry: SavedLogins.Entry)
 }

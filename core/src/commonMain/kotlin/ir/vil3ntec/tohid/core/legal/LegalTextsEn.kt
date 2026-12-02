@@ -5,7 +5,7 @@ internal object LegalTextsEn : LegalTextSet {
   override val labels = LegalLabels(version = "Version {v}", language = "Language", heading = "Privacy and terms")
 
   override val privacy = LegalDoc(
-    LegalKind.PRIVACY, "1405-08-13",
+    LegalKind.PRIVACY, "1405-09-12",
     short = "Privacy policy",
     title = "Privacy policy of “Daily Shop”",
     lead = "Last reviewed: 4 November 2026 (1405/08/13) — for the Android app, the computer app and the web version.",
@@ -73,6 +73,7 @@ internal object LegalTextsEn : LegalTextSet {
           "**What is deleted:** the account itself, its sessions and devices, and the shops you own with their goods, sales, customers, debts, sync ledger and backups on the server. Staff of those shops lose their access. Deletion cannot be undone.",
           "**What remains:** records of subscription payments (the system’s financial ledger), a record of the deletion itself without email or number, and full-server backups until the end of their retention period. Someone else’s shop that you were only a member of is not deleted; only your membership is.",
           "Data that is only on the device is deleted by uninstalling the app (or clearing the app’s data in Android settings).",
+          "To prevent repeat introductory offers, we retain salted identifiers for the email and installation, the trial start time and fingerprints of trial credit entries after account deletion. This record contains no customer names or document text.",
         ),
       ),
       LegalSection(

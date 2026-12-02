@@ -145,7 +145,6 @@ object OnboardingShots : GroupShots {
     override fun completeSignup(fix: LocationFix?) {}
     override fun joinWithStaffCode() {}
     override fun google() {}
-    override fun skip() {}
     override fun pickSaved(entry: SavedLogins.Entry) {}
     override fun forgetSaved(entry: SavedLogins.Entry) {}
   }

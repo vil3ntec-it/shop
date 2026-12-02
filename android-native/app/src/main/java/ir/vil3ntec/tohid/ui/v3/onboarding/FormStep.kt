@@ -92,10 +92,7 @@ internal fun WelcomeChoices(ui: AuthUi, env: AuthEnv, act: AuthActions, onBack: 
         V3Button(StrAuth.continueEmail, { act.edit { it.backToForm() } }, Modifier.fillMaxWidth(),
           icon = Icons.Outlined.Email, enabled = available, height = GATE_BUTTON, pill = true)
         GateMessages(ui.error, ui.note, ui.failures)
-        if (available) GateLinks(
-          StrAuth.haveStaffCode to { act.edit { it.openJoin() } },
-          StrAuth.continueWithout to act::skip,
-        )
+        if (available) GateLink(StrAuth.haveStaffCode, { act.edit { it.openJoin() } })
       }
     }
   }
@@ -156,6 +153,10 @@ internal fun FormStep(ui: AuthUi, env: AuthEnv, act: AuthActions, onBack: (() ->
         } else {
           GateLink(StrAuth.forgotPassword, { act.edit { it.openForgot() } }, enabled = !ui.busy)
         }
+      }
+      if (identityStep) {
+        Spacer(Modifier.height(8.dp))
+        Text(ir.vil3ntec.tohid.core.i18n.StrAccount.trialCreditTerms, style = V3Type.footnote, color = PhoneV3.colors.inkMuted)
       }
       GateMessages(ui.error, ui.note, ui.failures)
       Spacer(Modifier.height(20.dp))

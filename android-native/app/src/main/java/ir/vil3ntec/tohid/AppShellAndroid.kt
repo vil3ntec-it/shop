@@ -121,9 +121,10 @@ fun AppShell(context: Context, store: ShopStore, onShopShown: (suspend () -> Uni
     )
   }
 
-  // دروازهٔ ورود فقط بارِ اول می‌آید: یا وارد می‌شوید یا «ادامه بدون
-  // حساب» را می‌زنید. از آن به بعد سرِ راه کسی نمی‌ایستد.
-  var welcomed by remember { mutableStateOf(prefs.getBoolean("welcomed", false)) }
+  val signedIn = ir.vil3ntec.tohid.ui.screens.hasShopSession(context)
+  var entered by remember { mutableStateOf(signedIn) }
+  val welcomed = entered && signedIn
+  LaunchedEffect(signedIn) { if (!signedIn) entered = false }
   //  نقشِ نشست: «پیک» ⇒ حالتِ پیک به‌جای دکان — زنده، از هر راهی که نقش عوض شود
   val courier by ir.vil3ntec.tohid.data.ShopRole.courierMode.collectAsState()
   LaunchedEffect(courier) {
@@ -142,12 +143,10 @@ fun AppShell(context: Context, store: ShopStore, onShopShown: (suspend () -> Uni
   val chosen = ModeState.chosen.value
   ModeState.onCourierSignedOut = {
     //  خروج از حسابِ پیک ⇒ صفحهٔ ورود؛ دفترِ دکانِ این گوشی دست نخورده است
-    prefs.edit().putBoolean("welcomed", false).apply()
-    welcomed = false
+    entered = false
   }
   ModeState.onStartShop = {
-    prefs.edit().putBoolean("welcomed", false).apply()
-    welcomed = false
+    entered = false
   }
   val mode = remember(chosen, courier, welcomed) { ModeState.current(context) }
   val screen = when {
@@ -172,8 +171,7 @@ fun AppShell(context: Context, store: ShopStore, onShopShown: (suspend () -> Uni
         when (s) {
           "choose" -> ModeChooser { picked -> ModeState.choose(context, picked) }
           "welcome" -> WelcomeScreen(store) {
-            prefs.edit().putBoolean("welcomed", true).apply()
-            welcomed = true
+            entered = ir.vil3ntec.tohid.core.net.TokenStore(context).signedIn
           }
           AppMode.COURIER.id -> ir.vil3ntec.tohid.ui.courier.CourierHome(onSignedOut = { ModeState.signedOutOfCourier() })
           else -> AppRoot(

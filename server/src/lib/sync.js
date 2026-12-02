@@ -246,6 +246,7 @@ async function pushChanges(ctx, changes) {
         if (bad) throw bad;
       }
 
+      if (!deleted) await require('./shop-trial-credit').checkRow(c, shopId, collection, recordId, data);
       rev++;
       await c.query(
         `INSERT INTO ${table} (shop_id, id, rev, version, created_at, updated_at, deleted, device_id, user_id, data)

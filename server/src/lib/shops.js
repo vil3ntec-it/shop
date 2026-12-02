@@ -63,7 +63,7 @@ function assertCan(member, permission) {
 }
 
 /** ساخت دکان — سازنده مالک می‌شود. هر کاربر یک دکان می‌سازد. */
-async function createShop(userId, name) {
+async function createShop(userId, name, installUid) {
   const existing = await membershipOf(userId);
   if (existing) throw conflict('این حساب از قبل عضو یک دکان است', 'already_member');
   //  فاز ۳: عضوِ دکانی که مدیر بسته (تعلیق، بایگانی، درخواستِ حذف) با ساختنِ دکانِ تازه دورش نمی‌زند
@@ -88,6 +88,20 @@ async function createShop(userId, name) {
        VALUES ($1,$2,$3,'active',$4,$4)`,
       [shopId, userId, name || 'دکان من', t]
     );
+    if (installUid === null) {
+      await c.query('UPDATE shops SET trial_started_at=0 WHERE id=$1', [shopId]);
+    } else if (installUid) {
+      // Only the installation on the authenticated session can claim the introductory offer.
+      const claim = await c.query(
+        `INSERT INTO shop_trial_install(install_key,identity_key)
+         SELECT sha256(convert_to(salt.value::text || ':install:' || $2,'UTF8')), s.trial_identity_key
+           FROM shops s CROSS JOIN shop_trial_salt salt WHERE s.id=$1
+         ON CONFLICT(install_key) DO UPDATE SET identity_key=shop_trial_install.identity_key
+         RETURNING identity_key`, [shopId, installUid]);
+      await c.query(
+        'UPDATE shops SET trial_started_at=0 WHERE id=$1 AND trial_identity_key <> $2',
+        [shopId, claim.rows[0].identity_key]);
+    }
     await c.query(
       `INSERT INTO shop_members (id, shop_id, user_id, role, status, created_at, updated_at)
        VALUES ($1,$2,$3,'owner','active',$4,$4)`,

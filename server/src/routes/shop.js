@@ -64,7 +64,7 @@ router.get(['/', '/me'], optionalShop, async (req, res) => {
 // ---------- ساخت دکان ----------
 router.post(['/', '/create'], async (req, res) => {
   const name = v.text(req.body?.name, { max: 80 }) || 'دکان من';
-  const shop = await shops.createShop(req.user.id, name);
+  const shop = await shops.createShop(req.user.id, name, req.device?.device_uid || null);
   const member = await shops.membershipOf(req.user.id, { shopId: shop.id });
   await audit.log({ shopId: shop.id, userId: req.user.id, action: 'shop.created', detail: { name }, ip: clientIp(req) });
   res.status(201).json(shopPayload(shop, member, { memberCount: 1 }));
