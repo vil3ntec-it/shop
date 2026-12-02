@@ -1,5 +1,7 @@
 package ir.vil3ntec.tohid.data.repo
 
+import ir.vil3ntec.tohid.core.delivery.CashReportMath
+import ir.vil3ntec.tohid.core.net.ApiEndpoints
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -35,6 +37,13 @@ class DeliveryWireTest {
     val off = DeliveryWire.config(obj("""{"readable":false}"""))
     assertFalse(off.readable)
     assertFalse(off.perms.view)
+  }
+
+  @Test fun `config picking — فقط true ِ سرور QRِ کد را روشن می‌کند — PCK-11`() {
+    assertTrue(DeliveryWire.config(obj("""{"readable":true,"picking":true}""")).picking)
+    assertFalse(DeliveryWire.config(obj("""{"readable":true,"picking":false}""")).picking)
+    //  سرورِ کهنه بی این کلید ⇒ خاموش
+    assertFalse(DeliveryWire.config(obj("""{"readable":true}""")).picking)
   }
 
   @Test fun `پیک و مأموریتِ تابلو — با نامِ مشتری و وضعیتِ سفارش`() {
@@ -128,5 +137,74 @@ class DeliveryWireTest {
     assertEquals(setOf("reason"), DeliveryWire.recallJson("customer_request", " ").keys)
     assertEquals(setOf("cashCapMinor"), DeliveryWire.courierUpdateJson(cashCapMinor = 2_000_000).keys)
     assertEquals(setOf("active"), DeliveryWire.courierUpdateJson(active = false).keys)
+  }
+
+  /** S83 — همان شکلِ `server/test/courier-area.test.js` */
+  @Test fun `S83 — محدودهٔ خدمت — areas و areaChoices، بدنهٔ ویرایش فقط اگر آمد، overrideArea فقط برای پیکِ دکان`() {
+    val c = DeliveryWire.courier(obj("""{"id":"C1","name":"پیک","areas":["کارته","شهرنو",3]}"""))!!
+    assertEquals(listOf("کارته", "شهرنو"), c.areas)
+    assertEquals(emptyList<String>(), DeliveryWire.courier(obj("""{"id":"C2"}"""))!!.areas)
+    assertEquals(listOf("کارته"), DeliveryWire.config(obj("""{"areaChoices":["کارته"]}""")).areaChoices)
+    assertEquals("کلیدِ ناجور ⇒ خالی، نه کرش", emptyList<String>(), DeliveryWire.config(obj("""{"areaChoices":"کارته"}""")).areaChoices)
+    assertFalse("areas" in DeliveryWire.courierUpdateJson(cashCapMinor = 1).keys)
+    assertEquals("[]", DeliveryWire.courierUpdateJson(areas = emptyList())["areas"].toString())
+    assertEquals("[\"خیر‌خانه\"]", DeliveryWire.courierUpdateJson(areas = listOf(" خیر‌خانه ", "خیر خانه", "  "))["areas"].toString())
+    assertEquals(setOf("mode", "courierId", "overrideArea"), DeliveryWire.assignJson("shop_courier", courierId = "C", overrideArea = true).keys)
+    assertEquals(setOf("mode", "courierId"), DeliveryWire.assignJson("shop_courier", courierId = "C").keys)
+    assertEquals(setOf("mode", "externalName"), DeliveryWire.assignJson("external", externalName = "X", overrideArea = true).keys)
+  }
+
+  /** RPT-15 — همان شکلِ `server/test/delivery-cash-report.test.js` */
+  @Test fun `گزارش نقد پیک‌ها - ردیف‌ها، جمع و هم‌خوانی`() {
+    val r = DeliveryWire.cashReport(obj("""
+      {"from":1000,"to":2000,
+       "couriers":[
+         {"courierId":"c1","name":"پیکِ یک","deliveries":2,"expectedCashMinor":2480000,"collectedCashMinor":2480000,
+          "unsettledMinor":1240000,"settlements":1,"handoverDueMinor":1240000,"receivedMinor":1240000,
+          "shortageMinor":0,"excessMinor":0,"fareTotalMinor":0,"inHandMinor":1240000},
+         {"courierId":"c2","name":"پیکِ دو","deliveries":1,"expectedCashMinor":1240000,"collectedCashMinor":1240000,
+          "unsettledMinor":0,"settlements":1,"handoverDueMinor":1240000,"receivedMinor":1230000,
+          "shortageMinor":10000,"excessMinor":0,"fareTotalMinor":0,"inHandMinor":0},
+         {"name":"بی شناسه"}],
+       "totals":{"deliveries":3,"expectedCashMinor":3720000,"collectedCashMinor":3720000,"unsettledMinor":1240000,
+          "settlements":2,"handoverDueMinor":2480000,"receivedMinor":2470000,"shortageMinor":10000,"excessMinor":0,
+          "fareTotalMinor":0,"inHandMinor":1240000}}
+    """))
+    assertEquals(1000L, r.from)
+    assertEquals(2000L, r.to)
+    assertEquals(listOf("c1", "c2"), r.couriers.map { it.courierId })
+    assertEquals(1_240_000L, r.couriers[0].unsettledMinor)
+    assertEquals(10_000L, r.couriers[1].shortageMinor)
+    assertEquals(2, r.totals.settlements)
+    assertTrue(CashReportMath.consistent(r))
+    assertFalse(CashReportMath.consistent(r.copy(couriers = r.couriers.take(1))))
+    val empty = DeliveryWire.cashReport(obj("""{"from":1,"to":2}"""))
+    assertTrue(empty.couriers.isEmpty())
+    assertTrue(CashReportMath.consistent(empty))
+    assertEquals("/shop/delivery/cash-report?from=1&to=2", ApiEndpoints.Delivery.cashReport(1, 2))
+    //  بازه: نیمه‌شبِ روزِ اول تا نیمه‌شبِ پس از روزِ آخر
+    val day = ir.vil3ntec.tohid.ui.screens.cashReportWindow("today", "2026-10-29")!!
+    val week = ir.vil3ntec.tohid.ui.screens.cashReportWindow("week", "2026-10-29")!!
+    assertEquals(86_400_000L, day.second - day.first)
+    assertEquals(7 * 86_400_000L, week.second - week.first)
+    assertEquals(day.second, week.second)
+  }
+
+  @Test fun `DLV-18 — امتیازِ تحویل‌ها — جمعِ هر پیک، تازه‌ها و پرچمِ دکمه؛ کلیدِ ناجور ⇒ خالی، نه کرش`() {
+    val b = DeliveryWire.ratings(obj("""{"couriers":[{"courierId":"c1","name":"احمد",
+      "fromCustomers":{"count":2,"avgTenths":45,"tags":{"on_time":2,"polite":1}},
+      "byCourier":{"count":1,"avgTenths":20,"tags":{"not_ready":1}}}],
+      "recent":[{"orderNo":12,"rater":"customer","stars":5,"tags":["on_time","polite"],"courierId":"c1"}]}"""))
+    assertEquals(1, b.couriers.size)
+    assertEquals(45, b.couriers[0].fromCustomers.avgTenths)
+    assertEquals(mapOf("on_time" to 2, "polite" to 1), b.couriers[0].fromCustomers.tags)
+    assertEquals(1, b.couriers[0].byCourier.count)
+    assertEquals(listOf("on_time", "polite"), b.recent.single().tags)
+    assertEquals(12L, b.recent.single().orderNo)
+    val empty = DeliveryWire.ratings(obj("""{"couriers":"x","recent":null}"""))
+    assertTrue(empty.couriers.isEmpty() && empty.recent.isEmpty())
+    assertTrue(DeliveryWire.config(obj("""{"ratings":true}""")).ratings)
+    assertFalse(DeliveryWire.config(obj("""{}""")).ratings)
+    assertEquals("/shop/delivery/ratings", ApiEndpoints.Delivery.RATINGS)
   }
 }

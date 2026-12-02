@@ -5,6 +5,7 @@ import ir.vil3ntec.tohid.core.chat.ChatConfig
 import ir.vil3ntec.tohid.core.chat.ChatConversation
 import ir.vil3ntec.tohid.core.chat.ChatList
 import ir.vil3ntec.tohid.core.chat.ChatMessage
+import ir.vil3ntec.tohid.core.chat.ChatSearchResult
 import ir.vil3ntec.tohid.core.chat.OutboxItem
 import ir.vil3ntec.tohid.core.net.ApiClient
 import ir.vil3ntec.tohid.core.net.ApiEndpoints
@@ -34,6 +35,19 @@ class ShopChatRepository(private val api: ApiClient) {
     ApiJson.decode<ChatList>(api.get(path))
   }
 
+  /**
+   *  رشتهٔ گفت‌وگوی یک سفارش (یک رشته برای هر سفارش) — نبود ⇒ ساخته می‌شود؛ بود ⇒ همان (شاید «بسته شد»).
+   *  کارمند فقط از روی سفارشِ همین دکان باز می‌کند (سرور: `order_required`/`order_not_found`).
+   */
+  suspend fun open(orderId: String): ApiResult<ChatConversation> = result {
+    conv(api.post(ApiEndpoints.ShopChat.CONVERSATIONS, buildJsonObject { put("orderId", orderId) }))
+  }
+
+  /** رشته‌های پیشینِ همین مشتری در همین دکان (سفارش‌ها و عمومی)، تازه‌ترین بالا — بی خودِ این رشته */
+  suspend fun history(id: String): ApiResult<ChatList> = result {
+    ApiJson.decode<ChatList>(api.get(ApiEndpoints.ShopChat.conversation(id) + "/history"))
+  }
+
   /** تغییرها پس از `after` (rev)؛ `waitMs` > ۰ یعنی long-poll (سقفِ سرور ۲۵ ثانیه). */
   suspend fun changes(id: String, after: Long, waitMs: Long): ApiResult<ChatChanges> = result {
     val path = ApiEndpoints.withQuery(
@@ -51,6 +65,7 @@ class ShopChatRepository(private val api: ApiClient) {
       put("body", item.body)
       item.mediaId?.let { put("mediaId", it) }
       item.thumbId?.let { put("thumbId", it) }
+      item.replyTo?.let { put("replyTo", it) }
       if (!item.meta.isEmpty) put("meta", buildJsonObject {
         item.meta.durationMs?.let { put("durationMs", it) }
         item.meta.width?.let { put("width", it) }
@@ -62,8 +77,8 @@ class ShopChatRepository(private val api: ApiClient) {
   }
 
   /** بارگذاریِ رسانه (`role` = main یا thumb) ⇒ شناسهٔ رسانه. همان بایت ⇒ همان شناسه. */
-  suspend fun upload(convId: String, bytes: ByteArray, mime: String, role: String): String {
-    val out = api.postBytes(ApiEndpoints.ShopChat.conversation(convId) + "/media?role=$role", bytes, mime)
+  suspend fun upload(convId: String, bytes: ByteArray, mime: String, role: String, onProgress: ((Long) -> Unit)? = null): String {
+    val out = api.postBytes(ApiEndpoints.ShopChat.conversation(convId) + "/media?role=$role", bytes, mime, onProgress = onProgress)
     return ApiJson.text(out, "mediaId").ifEmpty { throw ir.vil3ntec.tohid.core.net.ApiFailure.InvalidResponse() }
   }
 
@@ -85,6 +100,23 @@ class ShopChatRepository(private val api: ApiClient) {
   suspend fun setBlock(id: String, on: Boolean): ApiResult<ChatConversation> = result {
     val path = ApiEndpoints.ShopChat.conversation(id) + "/block"
     conv(if (on) api.put(path) else api.delete(path))
+  }
+
+  /** CHAT-14: ویرایشِ پیامِ خود در مهلت (`POST …/messages/:mid/edit` = همان PATCH ِ سرور؛ JVM ِ کامپیوتر PATCH نمی‌فرستد) */
+  suspend fun edit(convId: String, messageId: String, body: String): ApiResult<ChatMessage> = result {
+    val out = api.post(ApiEndpoints.ShopChat.message(convId, messageId) + "/edit", buildJsonObject { put("body", body) })
+    ApiJson.decodeAt<ChatMessage>(out, "message") ?: throw ir.vil3ntec.tohid.core.net.ApiFailure.InvalidResponse()
+  }
+
+  /** CHAT-14: سنجاق/برداشتنِ سنجاقِ طرفِ دکان (`PUT|DELETE …/pins/:mid`) ⇒ گفت‌وگو با `pinned` ِ تازه */
+  suspend fun pin(convId: String, messageId: String, on: Boolean): ApiResult<ChatConversation> = result {
+    val path = ApiEndpoints.ShopChat.pin(convId, messageId)
+    conv(if (on) api.put(path) else api.delete(path))
+  }
+
+  /** CHAT-14: جست‌وجو در پیام‌های مجازِ همین دکان (`GET /search?q=`، دست‌کم دو نویسه) */
+  suspend fun search(q: String, limit: Int = 30): ApiResult<ChatSearchResult> = result {
+    ApiJson.decode<ChatSearchResult>(api.get(ApiEndpoints.withQuery(ApiEndpoints.ShopChat.SEARCH, mapOf("q" to q.trim(), "limit" to limit))))
   }
 
   /** @return true اگر همین مورد پیش‌تر گزارش شده بود */

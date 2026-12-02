@@ -46,7 +46,7 @@ test('پشتیبان بدون رمز ساخته می‌شود و روی سرور
   // چند رکورد واقعی می‌سازیم
   const owner = await h.newUser('صاحب-پشتیبان');
   const shop = (await h.post('/api/shop', { name: 'دکان پشتیبان' }, { token: owner.accessToken })).body.shop;
-  await h.post('/api/products', { id: 'p-backup', data: { name: 'چای', price: 120 } }, { token: owner.accessToken });
+  assert.equal((await h.seed(owner.accessToken, 'products', { id: 'p-backup', name: 'چای', price: 120 })).status, 200);
 
   const out = await backup.run({ kind: 'manual' });
   assert.ok(out.bytes > 0);
@@ -150,4 +150,101 @@ test('پشتیبانِ خالی، پشتیبان حساب نمی‌شود', asyn
   const left = (await fs.readdir(backup.dirFor('manual')).catch(() => []))
     .filter(f => f.endsWith('.part'));
   assert.deepEqual(left, [], 'فایل نیمه‌کاره نباید بماند');
+});
+
+test('pg_dump/psql ِ ناموجود ⇒ خطای روشن، نه unhandledRejection یا رویدادِ «error» ِ بی‌شنونده که سرور را می‌خواباند', {
+  //  روی PGlite پشتیبان از `runPglite` است و pg_dump صدا زده نمی‌شود؛ این در فقط روی PostgreSQL معنا دارد
+  skip: require('../src/db').isPglite() && 'PGlite: پشتیبان بی pg_dump/psql',
+}, async () => {
+  //  پیش‌تر `closed` پیش از `await` رد می‌شد ⇒ unhandledRejection (همان سرخیِ sync-epoch روی PostgreSQL)
+  const original = config.backup.pgDump;
+  config.backup.pgDump = '/nonexistent/pg_dump-for-test';
+  try {
+    await assert.rejects(() => backup.run({ kind: 'manual' }), /pg_dump اجرا نشد: .*ENOENT/);
+  } finally {
+    config.backup.pgDump = original;
+  }
+  const left = (await fs.readdir(backup.dirFor('manual')).catch(() => []))
+    .filter(f => f.endsWith('.part'));
+  assert.deepEqual(left, [], 'فایل نیمه‌کاره نباید بماند');
+
+  //  بازیابی: psql نیست ⇒ همان شکستِ بازیابی، بی رویدادِ «error» ِ بی‌شنونده
+  const file = path.join(BACKUP_DIR, 'no-psql.sql.gz');
+  await fs.mkdir(BACKUP_DIR, { recursive: true });
+  await fs.writeFile(file, require('zlib').gzipSync('SELECT 1;\n'));
+  const savedRestore = config.backup.pgRestore;
+  config.backup.pgRestore = '/nonexistent/psql-for-test';
+  try {
+    await assert.rejects(() => backup.restore(file, { databaseUrl: restoreUrl }), /psql اجرا نشد: .*ENOENT/);
+  } finally {
+    config.backup.pgRestore = savedRestore;
+  }
+});
+
+/**
+ * SEC-07 — پرچمِ `security / backup.require_encryption` روی مسیرِ واقعیِ pg_dump:
+ * بی رمز هیچ فایلی نمی‌سازد؛ با رمز، فایلِ جریانیِ رمزشده پیش از «موفق» باز و شمرده
+ * می‌شود و همان فایل روی سرورِ تازه برمی‌گردد. (PGlite را backup-strict.test.js می‌سنجد.)
+ */
+test('SEC-07: پرچمِ رمزِ اجباری روی pg_dump — رد بی رمز، سنجش و بازیابی با رمز', async () => {
+  const set = (v) => sql(process.env.DATABASE_URL,
+    `INSERT INTO live_config (scope, key, value, updated_at) VALUES ('security','backup.require_encryption','${v}',0)
+     ON CONFLICT (scope, key) DO UPDATE SET value = EXCLUDED.value`);
+  await set('true');
+  try {
+    config.backup.passphrase = '';
+    const before = await fs.readdir(backup.dirFor('manual'));
+    await assert.rejects(() => backup.run({ kind: 'manual' }), (e) => e.code === 'backup_passphrase_required');
+    assert.deepEqual(await fs.readdir(backup.dirFor('manual')), before, 'هیچ فایلِ متنِ ساده یا .part');
+
+    config.backup.passphrase = 'sec07-test-passphrase-long';
+    const out = await backup.run({ kind: 'manual' });
+    assert.equal(out.encrypted, true);
+    assert.equal(out.verified, true);
+    const meta = JSON.parse(await fs.readFile(`${out.file}.meta.json`, 'utf8'));
+    assert.equal(meta.verified, true);
+    assert.equal((await backup.decode(out.file)).length, meta.rawBytes, 'شمارِ بایتِ سنجیده = خروجیِ واقعیِ dump');
+
+    await sql(adminUrl, `DROP DATABASE IF EXISTS ${RESTORE_DB}`);
+    await sql(adminUrl, `CREATE DATABASE ${RESTORE_DB}`);
+    await backup.restore(out.file, { databaseUrl: restoreUrl });
+    const migrations = await sql(restoreUrl, 'SELECT version FROM schema_migrations');
+    assert.ok(migrations.rows.length >= 2);
+  } finally {
+    config.backup.passphrase = '';
+    await sql(process.env.DATABASE_URL, `DELETE FROM live_config WHERE scope='security' AND key='backup.require_encryption'`);
+  }
+});
+
+/*
+ * ⛔ بازیابی «همه یا هیچ» (OPS-02@29، دادهٔ امن): `psql` بی `--single-transaction` هر دستور را جدا commit
+ * می‌کرد. خطا وسطِ فایل (دیسکِ پر، فایلِ بریده، دیتابیسِ مقصدِ ناخالی) ⇒ نیمی از جدول‌ها نشسته و بقیه نه؛
+ * سرورِ بعدی روی همان پایگاه با `schema_migrations` ِ برگشته بالا می‌آمد و جدول‌های کم را نمی‌دید.
+ */
+test('بازیابیِ نیمه‌کاره هیچ اثری نمی‌گذارد: خطا وسطِ فایل ⇒ دیتابیسِ مقصد همان پیش', async () => {
+  config.backup.passphrase = '';
+  await sql(adminUrl, `DROP DATABASE IF EXISTS ${RESTORE_DB}`);
+  await sql(adminUrl, `CREATE DATABASE ${RESTORE_DB}`);
+  await fs.mkdir(BACKUP_DIR, { recursive: true });
+  const file = path.join(BACKUP_DIR, 'half-broken.sql.gz');
+  await fs.writeFile(file, require('zlib').gzipSync(Buffer.from(
+    'CREATE TABLE half_a (x int);\nINSERT INTO half_a VALUES (1);\nCREATE TABLE half_b (x int REFERENCES nowhere (id));\n')));
+  await assert.rejects(() => backup.restore(file, { databaseUrl: restoreUrl }), /بازیابی شکست خورد/);
+  const t = await sql(restoreUrl, `SELECT to_regclass('public.half_a') AS t`);
+  assert.equal(t.rows[0].t, null, 'نیمی از پشتیبان نباید بنشیند');
+});
+
+test('بازیابی روی دیتابیسِ ناخالی (دادهٔ تازه‌تر) رد می‌شود و هیچ چیزش عوض نمی‌شود', async () => {
+  config.backup.passphrase = '';
+  const out = await backup.run({ kind: 'manual' });
+  await sql(adminUrl, `DROP DATABASE IF EXISTS ${RESTORE_DB}`);
+  await sql(adminUrl, `CREATE DATABASE ${RESTORE_DB}`);
+  //  مقصد از پیش «shops» با یک ردیفِ تازه‌تر دارد (مثلاً سرورِ تازه یک بار بالا آمده و دکان ساخته)
+  await sql(restoreUrl, `CREATE TABLE shops (id text PRIMARY KEY, name text); INSERT INTO shops VALUES ('newer', 'تازه‌تر')`);
+  await assert.rejects(() => backup.restore(out.file, { databaseUrl: restoreUrl }), /بازیابی شکست خورد/);
+  const rows = await sql(restoreUrl, 'SELECT id FROM shops');
+  assert.deepEqual(rows.rows.map((r) => r.id), ['newer'], 'دادهٔ تازه‌تر دست نخورد');
+  const tables = await sql(restoreUrl,
+    `SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name <> 'shops'`);
+  assert.equal(tables.rows[0].n, 0, 'هیچ جدولی از پشتیبان نیمه‌کاره ننشست');
 });

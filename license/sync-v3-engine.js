@@ -1,8 +1,7 @@
 /* ==========================================================
    فروشگاه من | موتورِ Sync v3 — سمتِ برنامه (وب)
    ----------------------------------------------------------
-   بخشِ ۳.۸ِ مشخصات؛ SYN-01..08، SYN-10، SYN-11. قرارداد همان
-   `server/src/routes/sync-v3.js` است.
+   بخشِ ۳.۸ِ مشخصات؛ SYN-01..08، SYN-10، SYN-11. قرارداد همان `server/src/routes/sync-v3.js` است.
 
    ⛔ **پیش‌فرض خاموش.** تنظیمِ هر دستگاه (`tohid-sync-engine`) پیش‌فرض
       `v1` است و تا کسی آگاهانه `v3` نکند، این فایل فقط تعریف می‌کند و
@@ -40,7 +39,7 @@
     if (typeof require === 'function') {
       try { return require(file); } catch (e) { /* مرورگر */ }
     }
-    throw new Error(name + ' بار نشده است (' + file + ')');
+    throw new Error(name + ' بار نشده است (' + file + ')');  // داده: خطای برنامه‌نویس
   }
   function Money() { return dep('TohidMoney', './money.js'); }
   function Core() { return dep('TohidSyncCore', './sync-core.js'); }
@@ -84,8 +83,7 @@
   function hlcCanonical(s) { var p = hlcParse(s); return p ? hlcFormat(p) : ''; }
   function asTuple(x) { return typeof x === 'string' ? hlcParse(x) : x; }
   function hlcCompare(a, b) {
-    var x = asTuple(a);
-    var y = asTuple(b);
+    var x = asTuple(a), y = asTuple(b);
     if (x.wall !== y.wall) return x.wall < y.wall ? -1 : 1;
     if (x.counter !== y.counter) return x.counter < y.counter ? -1 : 1;
     if (x.node === y.node) return 0;
@@ -97,27 +95,22 @@
     return hlcFormat({ wall: wall, counter: Math.min(Math.max(0, counter | 0), MAX_COUNTER), node: node });
   }
   function createClock(o) {
-    var opts = o || {};
-    var node = opts.node || 'web';
-    var now = opts.now || Date.now;
-    var skewMs = opts.skewMs === undefined ? SKEW_MS : opts.skewMs;
-    var last = { wall: 0, counter: 0 };
+    var opts = o || {}, node = opts.node || 'web', now = opts.now || Date.now;
+    var skewMs = opts.skewMs === undefined ? SKEW_MS : opts.skewMs, last = { wall: 0, counter: 0 };
     function bump(wall, counter) {
       if (counter > MAX_COUNTER) { wall += 1; counter = 0; }
       last = { wall: wall, counter: counter };
       return hlcFormat({ wall: wall, counter: counter, node: node });
     }
     return {
-      node: node,
-      skewMs: skewMs,
+      node: node, skewMs: skewMs,
       tick: function () {
         var pt = now();
         if (pt > last.wall) return bump(pt, 0);
         return bump(last.wall, last.counter + 1);
       },
       recv: function (remote) {
-        var r = asTuple(remote);
-        var pt = now();
+        var r = asTuple(remote), pt = now();
         if (!r) return { skewed: false, hlc: this.tick() };
         if (r.wall > pt + skewMs) return { skewed: true, hlc: hlcFormat({ wall: last.wall, counter: last.counter, node: node }) };
         var wall = Math.max(last.wall, r.wall, pt);
@@ -131,9 +124,7 @@
       observe: function (seen) {
         var s = asTuple(seen);
         if (!s) return;
-        if (s.wall > last.wall || (s.wall === last.wall && s.counter > last.counter)) {
-          last = { wall: s.wall, counter: s.counter };
-        }
+        if (s.wall > last.wall || (s.wall === last.wall && s.counter > last.counter)) last = { wall: s.wall, counter: s.counter };
       },
       isSkewed: function (remote) {
         var r = asTuple(remote);
@@ -172,16 +163,11 @@
     warehouseEntries: { policy: 'doc', money: ['price'], qty: ['cartons', 'perCarton', 'units'], cancel: 'data.delete.any' },
     priceHistory: { policy: 'log', money: ['oldPrice', 'newPrice'] },
     auditLog: { policy: 'log', money: ['amount'] },
+    safeEntries: { policy: 'log' },
     stockMovements: { policy: 'moves', qty: ['qty'] },
     stockCounts: { policy: 'count', qty: ['countedQty'], v3only: true },
   };
-  var KINDS = {
-    master: ['insert', 'update', 'delete', 'delta'],
-    doc: ['insert', 'delta', 'cancel'],
-    log: ['insert'],
-    moves: ['insert'],
-    count: ['insert'],
-  };
+  var KINDS = { master: ['insert', 'update', 'delete', 'delta'], doc: ['insert', 'delta', 'cancel'], log: ['insert'], moves: ['insert'], count: ['insert'] };
   var ALL_KINDS = ['insert', 'update', 'delete', 'delta', 'cancel'];
   var OP_ID_RE = /^[A-Za-z0-9_.-]{1,80}$/;
   var MAX_FIELDS_BYTES = 64 * 1024;
@@ -207,8 +193,7 @@
 
   /* ==========================================================
      ۳) مبدل: opِ دفترِ امروز (شکلِ v1) ⇒ opِ v3
-     همان `fromV2`ِ سرور، با همان پسوندها و همان دلتا/لغو؛ فرقش فقط
-     این است که HLC را ساعتِ همین دستگاه می‌دهد.
+     همان `fromV2`ِ سرور، با همان پسوندها و همان دلتا/لغو؛ فرقش فقط این است که HLC را ساعتِ همین دستگاه می‌دهد.
      ========================================================== */
   var DEFAULT_CANCEL_REASON = 'لغو از نسخهٔ قدیمیِ برنامه';
   var DELETE_CANCEL_REASON = 'حذف از نسخهٔ قدیمیِ برنامه';
@@ -220,20 +205,15 @@
     if (typeof x === 'string' && x.trim() !== '') x = Number(x);
     return typeof x === 'number' && Number.isFinite(x) ? x : undefined;
   }
-  function toMinor(x) {
+  function scaledBy(x, minor) {
     var n = legacyNumber(x);
     if (n === undefined) return undefined;
     var v;
-    try { v = Money().moneyFromLegacy(n, 'AFN').minor; } catch (e) { return undefined; }
+    try { v = minor ? Money().moneyFromLegacy(n, 'AFN').minor : Money().qtyFromLegacy(n).milli; } catch (e) { return undefined; }
     return v === 0 ? 0 : v;
   }
-  function toMilli(x) {
-    var n = legacyNumber(x);
-    if (n === undefined) return undefined;
-    var v;
-    try { v = Money().qtyFromLegacy(n).milli; } catch (e) { return undefined; }
-    return v === 0 ? 0 : v;
-  }
+  function toMinor(x) { return scaledBy(x, true); }
+  function toMilli(x) { return scaledBy(x, false); }
 
   function convertFields(spec, fields) {
     var set = {};
@@ -262,10 +242,17 @@
     return { set: set, inc: inc, dropped: dropped };
   }
 
+  /** R9: نامِ قدیم و واحددارِ یک فیلد (`amount`/`amountMinor`) هر یک به‌تنهایی با همین مبدل ⇒ همان خروجی، وگرنه op ⇒ v2 تا سرور `unit_conflict` رد کند — `unitClash` ِ سرور */
+  function unitClash(spec, f) {
+    var alone = function (k) { var o = {}; o[k] = f[k]; return Object.prototype.hasOwnProperty.call(f, k) ? JSON.stringify(convertFields(spec, o)) : null; };
+    var pairs = spec.money.map(function (k) { return [k, k + 'Minor']; }).concat(spec.qty.map(function (k) { return [k, k + 'Milli']; }));
+    return pairs.some(function (p) { var a = alone(p[0]); var b = alone(p[1]); return a !== null && b !== null && a !== b; });
+  }
   /** @returns {{ok:boolean, ops:Array, dropped:string[], native:boolean, reason:string}} */
   function fromLegacyOp(op, stamp) {
     var spec = specOf(op && op.table);
     if (!spec || spec.v3only) return { ok: false, ops: [], dropped: [], native: false, reason: 'unknown_table' };
+    if (op.type !== 'delete' && isPlainObject(op.fields) && unitClash(spec, op.fields)) return { ok: false, ops: [], dropped: [], native: false, reason: 'unit_conflict' };
     var base = { tx: op.op_id, hlc: stamp, table: op.table, row_id: op.row_id };
     var conv = op.type === 'delete' ? { set: {}, inc: {}, dropped: [] } : convertFields(spec, op.fields);
     var set = conv.set;
@@ -304,9 +291,9 @@
   }
 
   /**
-   *  آیا سرور این op را **به‌عنوانِ v3ِ بومی** می‌پذیرد؟ قرینهٔ `validate(raw,'v3')`ِ
-   *  سرور (بردارها می‌سنجند). opی که نپذیرد با `format: "v2"` می‌رود تا خودِ سرور
-   *  با قاعدهٔ خودش تبدیلش کند (مثلاً ویرایشِ سندِ مالی ⇒ صندوقِ تعارض) — گم نمی‌شود.
+   *  آیا سرور این op را **به‌عنوانِ v3ِ بومی** می‌پذیرد؟ قرینهٔ `validate(raw,'v3')`ِ سرور (بردارها می‌سنجند). opی که
+   *  نپذیرد با `format: "v2"` می‌رود تا خودِ سرور با قاعدهٔ خودش تبدیلش کند (مثلاً ویرایشِ سندِ مالی ⇒ صندوقِ تعارض) —
+   *  گم نمی‌شود.
    *  @returns '' یا دلیل
    */
   function nativeReason(r) {
@@ -390,6 +377,36 @@
     return Object.assign(base, { type: item.kind === 'insert' ? 'insert' : 'update', fields: fields });
   }
 
+  /**
+   *  SYN-05/06: `current` ِ پاسخِ push (ساعتِ کج یا «آخرین نوشتن» نبرد، حذفِ کهنه، `correctedAt` ِ سرور) ⇒ opهای v1 که دفتر
+   *  و سایه را به سرور می‌رسانند. [items] به ترتیبِ دسته: `{table, row_id, kind, fields, res, pending, exists}`. همزادِ
+   *  `V3Current.fixes` (کاتلین)، بردارِ `core/test-vectors/v3-current-v1.json`. ⛔ ردیفِ هنوز در صف، فهرستِ نامی و سندِ مالی
+   *  (جز `correctedAt`) دست نمی‌خورند؛ ردیفِ نبوده فقط با دادهٔ کاملِ پاسخِ حذف؛ فیلدی که op ِ بعدیِ همان دسته فرستاد نه.
+   */
+  function currentFix(it) {
+    var spec = specOf(it.table), res = it.res || {}, cur = res.current, master = !!spec && spec.policy === 'master';
+    if (!spec || spec.v3only || Core().LIST_COLLECTIONS.indexOf(spec.name) >= 0 || it.pending || !isPlainObject(cur) || !DONE[res.status]) return null;
+    var base = { op_id: 'cur.' + res.op_id, table: spec.name, row_id: it.row_id };
+    if (cur.deleted === true) return it.exists && master ? Object.assign(base, { type: 'delete' }) : null;
+    var data = isPlainObject(cur.data) ? cur.data : {};
+    if (!master) data = Number.isSafeInteger(data.correctedAt) ? { correctedAt: data.correctedAt } : {};
+    var fields = dataToLegacy(spec, data);
+    if (!Object.keys(fields).length || (!it.exists && (!master || it.kind !== 'delete'))) return null;
+    return Object.assign(base, { type: it.exists ? 'update' : 'insert', fields: fields });
+  }
+  function currentFixes(items) {
+    var out = [], later = {};
+    for (var i = items.length - 1; i >= 0; i--) {
+      var it = items[i], key = it.table + '/' + it.row_id, seen = later[key] || (later[key] = {}), spec = specOf(it.table);
+      var f = seen['*'] ? null : currentFix(it), n = Object.keys(seen).length;
+      if (f && f.fields) Object.keys(seen).forEach(function (k) { delete f.fields[k]; });
+      if (f && (f.type === 'delete' ? n : !Object.keys(f.fields).length)) f = null;
+      if (f) out.unshift(f);
+      if (it.kind === 'delete') seen['*'] = true; else if (spec) Object.keys(dataToLegacy(spec, it.fields || {})).forEach(function (k) { seen[k] = true; });
+    }
+    return out;
+  }
+
   /** پاسخِ `/snapshot`ِ v3 ⇒ همان شکلی که `fromSnapshot`ِ v1 می‌خواند */
   function snapshotToLegacy(body) {
     var tables = {};
@@ -405,10 +422,7 @@
   /* ==========================================================
      ۴) انبارِ محلی — صف، ردشده‌ها، حال؛ هر commit یک تراکنش
      ========================================================== */
-  function MemoryStore() {
-    this.data = { meta: null, journal: null, outbox: {}, rejected: {} };
-    this.commits = 0;
-  }
+  function MemoryStore() { this.data = { meta: null, journal: null, outbox: {}, rejected: {} }; this.commits = 0; }
   MemoryStore.prototype.load = function () {
     var d = this.data;
     var sorted = function (m) { return Object.keys(m).sort().map(function (k) { return clone(m[k]); }); };
@@ -419,8 +433,7 @@
     var next = clone(this.data);
     if (this.failNext) { var f = this.failNext; this.failNext = null; return Promise.reject(f); }
     applyChange(next, ch);
-    this.data = next;
-    this.commits++;
+    this.data = next; this.commits++;
     return Promise.resolve();
   };
   function applyChange(d, ch) {
@@ -433,11 +446,7 @@
   }
 
   /** IndexedDB — صف، ردشده‌ها و حال در **یک** تراکنشِ readwrite (SYN-02) */
-  function IdbStore(name, idb) {
-    this.name = name;
-    this.idb = idb || root.indexedDB;
-    this.db = null;
-  }
+  function IdbStore(name, idb) { this.name = name; this.idb = idb || root.indexedDB; this.db = null; }
   IdbStore.prototype.open = function () {
     var self = this;
     if (self.db) return Promise.resolve(self.db);
@@ -502,13 +511,17 @@
   /** با `fetch` و توکن (آزمونِ Node و هر جای بی `TohidAccount`) */
   function FetchTransport(baseUrl, token, extraHeaders) {
     return {
-      request: function (method, path, body) {
+      request: async function (method, path, body, opts) {
         var headers = Object.assign({ 'Content-Type': 'application/json', 'Accept-Encoding': 'gzip' }, extraHeaders || {});
         var t = typeof token === 'function' ? token() : token;
         if (t) headers.Authorization = 'Bearer ' + t;
-        return fetch(baseUrl + path, {
-          method: method, headers: headers, body: body === undefined ? undefined : JSON.stringify(body),
-        }).then(function (res) {
+        var payload = body === undefined ? undefined : JSON.stringify(body);
+        //  SYN-04: بدنهٔ فشرده (`opts.gzip`، پس از `gzip_push` ِ pull) بالای ۱KB با `CompressionStream`؛ نبودش ⇒ ساده
+        if (opts && opts.gzip && payload && payload.length >= 1024 && typeof CompressionStream === 'function') {
+          payload = new Uint8Array(await new Response(new Blob([payload]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+          headers['Content-Encoding'] = 'gzip';
+        }
+        return fetch(baseUrl + path, { method: method, headers: headers, body: payload }).then(function (res) {
           return res.text().then(function (text) {
             var json = null;
             try { json = text ? JSON.parse(text) : null; } catch (e) { json = null; }
@@ -521,8 +534,8 @@
   /** با `TohidAccount.authFetch` (نوسازیِ توکن و سرآیندهای قرارداد از همان‌جا) */
   function AccountTransport(acc) {
     return {
-      request: function (method, path, body) {
-        return acc.authFetch(path, body === undefined ? { method: method } : { method: method, body: body })
+      request: function (method, path, body, opts) {   //  SYN-04: `gzip` همان فشرده‌سازیِ `account-code.js`
+        return acc.authFetch(path, body === undefined ? { method: method } : { method: method, body: body, gzip: !!(opts && opts.gzip) })
           .then(function (data) { return { status: 200, body: data }; }, function (e) {
             if (e && e.status) return { status: e.status, body: e.body || { error: e.code, message: e.message } };
             throw e;
@@ -573,7 +586,7 @@
    *  @param o {transport, store, deviceId, ledger:{read, write}, now?, random?, protocol?, failpoint?}
    */
   function Engine(o) {
-    if (!o || !o.transport || !o.store || !o.ledger) throw new Error('transport، store و ledger لازم است');
+    if (!o || !o.transport || !o.store || !o.ledger) throw new Error('transport، store و ledger لازم است');  // داده: خطای برنامه‌نویس
     this.transport = o.transport;
     this.store = o.store;
     this.ledger = o.ledger;
@@ -582,14 +595,10 @@
     this.random = o.random || Math.random;
     this.protocol = o.protocol || PROTOCOL;
     this.failpoint = o.failpoint || function () { };
-    this.meta = null;
-    this.outbox = [];
-    this.rejectedList = [];
-    this.conflictList = [];
-    this.listeners = [];
+    this.meta = null; this.outbox = []; this.rejectedList = []; this.conflictList = []; this.listeners = [];
     this.busy = false;
-    //  هر کاری که صف، سایه یا حال را می‌نویسد پشتِ همین زنجیر است: دو ثبتِ هم‌زمان یا ثبتی
-    //  وسطِ نشاندنِ Pull سایه را عقب نمی‌برد (وگرنه همان تغییر با شناسهٔ تازه دوباره می‌رفت)
+    this.streak = null;   // SYN-12: رشتهٔ شکستِ پیاپیِ جاری در حافظه (`outageStreak` ِ sync-core) — فقط برای حال (`outage`)
+    //  هر کاری که صف، سایه یا حال را می‌نویسد پشتِ همین زنجیر است: دو ثبتِ هم‌زمان یا ثبتی وسطِ نشاندنِ Pull سایه را عقب نمی‌برد (وگرنه همان تغییر با شناسهٔ تازه دوباره می‌رفت)
     this.chain = Promise.resolve();
     var self = this;
     this.clock = createClock({ node: this.deviceId, now: function () { return self.now(); } });
@@ -638,8 +647,8 @@
     return this.store.commit(ch).then(function () { self.meta = meta; return meta; });
   };
 
-  Engine.prototype.call = async function (method, path, body) {
-    var r = await this.transport.request(method, '/api/sync/v3' + path, body);
+  Engine.prototype.call = async function (method, path, body, opts) {
+    var r = await this.transport.request(method, '/api/sync/v3' + path, body, opts);
     var b = r && r.body;
     if (b && Number.isFinite(Number(b.server_time)) && Number(b.server_time) > 0) {
       //  اختلافِ ساعت از `server_time` (بخشِ ۳.۸.۱ بندِ ۸)؛ HLC و ULID از زمانِ تصحیح‌شده
@@ -651,9 +660,8 @@
 
   /**
    *  راه‌اندازی روی این دستگاه (تازه، یا گذر از v1): Snapshot ⇒ دفتر و سایه و cursor.
-   *  @param opts.keepLocalOnly ردیف‌هایی که فقط این‌جا هستند می‌مانند و با نخستین
-   *         ثبت «درج» می‌روند (دستگاهی که هرگز همگام نشده). دستگاهی که با v1 همگام
-   *         بوده `false` می‌دهد: ردیفِ نبود در سرور یعنی جای دیگری پاک شده است.
+   *  @param opts.keepLocalOnly ردیف‌هایی که فقط این‌جا هستند می‌مانند و با نخستین ثبت «درج» می‌روند (دستگاهی که هرگز
+   *  همگام نشده). دستگاهی که با v1 همگام بوده `false` می‌دهد: ردیفِ نبود در سرور یعنی جای دیگری پاک شده است.
    */
   Engine.prototype.initialize = async function (opts) {
     var o = opts || {};
@@ -708,20 +716,14 @@
     if (!this.meta || !this.meta.initialized) return 0;
     var data = this.ledger.read();
     if (!data) return 0;
-    var self = this;
-    var ts = this.now();
+    var self = this, ts = this.now();
     var out = Core().diff(this.meta.shadow || {}, data, { ts: ts, ulid: function () { return Core().ulid(self.now()); } });
     var v1ops = out.ops || [];
     if (!v1ops.length) return 0;
-    var seq = this.meta.seq;
-    var entries = [];
-    var docOps = 0;
+    var seq = this.meta.seq, entries = [], docOps = 0;
     v1ops.forEach(function (op) {
       var conv = fromLegacyOp(op, self.clock.tick());
-      if (!conv.ok) {
-        entries.push({ v1: op, fmt: 'v2', reason: conv.reason });
-        return;
-      }
+      if (!conv.ok) { entries.push({ v1: op, fmt: 'v2', reason: conv.reason }); return; }
       if (!conv.ops.length) return;        //  فقط مانده یا نشانِ محلی عوض شده بود
       if (!conv.native) { entries.push({ v1: op, fmt: 'v2', reason: conv.reason }); return; }
       var spec = specOf(op.table);
@@ -745,20 +747,14 @@
     return add.length;
   };
 
-  Engine.prototype.queued = function () {
-    var n = 0;
-    this.outbox.forEach(function (e) { n += e.fmt === 'v3' ? e.ops.length : 1; });
-    return n;
-  };
+  Engine.prototype.queued = function () { var n = 0; this.outbox.forEach(function (e) { n += e.fmt === 'v3' ? e.ops.length : 1; }); return n; };
 
   /** دستهٔ بعدی: پیشوندِ هم‌قالبِ صف، در سقفِ بایت و تعداد؛ گروهِ tx شکسته نمی‌شود مگر ناچار */
   Engine.prototype.nextBatch = function () {
     if (!this.outbox.length) return null;
     var fmt = this.outbox[0].fmt;
     var budget = Math.min(MAX_BYTES, Math.max(MIN_BYTES, this.meta.pushBytes || MIN_BYTES));
-    var entries = [];
-    var ops = [];
-    var bytes = 2;
+    var entries = [], ops = [], bytes = 2;
     for (var i = 0; i < this.outbox.length; i++) {
       var e = this.outbox[i];
       if (e.fmt !== fmt) break;
@@ -785,9 +781,7 @@
     return { fmt: fmt, entries: entries, ops: ops, bytes: bytes };
   };
 
-  Engine.prototype.fail = function (status, body, extra) {
-    return this.locked(function () { return this.failNow(status, body, extra); });
-  };
+  Engine.prototype.fail = function (status, body, extra) { return this.locked(function () { return this.failNow(status, body, extra); }); };
   Engine.prototype.failNow = async function (status, body, extra) {
     var code = errorCode(body);
     var now = this.now();
@@ -800,11 +794,13 @@
       this.emit();
       return Object.assign({ ok: false, stopped: true, upgrade: true, status: status }, extra || {});
     }
-    var attempt = (this.meta.attempt || 0) + 1;
+    var attempt = (this.meta.attempt || 0) + 1, before = this.meta.lastError || '';
     var patch = { attempt: attempt, lastError: status ? errorMessage(status, body) : String((body && body.message) || 'به سرور نرسیدیم'), lastErrorAt: now };
     if (status === 400 && code === 'batch_too_large') patch.pushBytes = MIN_BYTES;
+    if (extra && extra.gzip && (status === 415 || (status === 400 && code === 'bad_json'))) patch.gzipRefused = true;   //  فشرده پذیرفته نشد ⇒ ساده
     if (status === 401 || status === 403) patch.attempt = this.meta.attempt || 0;
     await this.persist(patch);
+    if (typeof Core().outageStreak === 'function') this.streak = Core().outageStreak(this.streak, before, status, code, patch.lastError, now);
     this.emit();
     var stop = status === 401 || status === 403 || status === 404;
     return Object.assign({
@@ -826,19 +822,15 @@
     if (b.fmt === 'v2') { body.format = 'v2'; body.schema_version = LEGACY_SCHEMA; }
     var r;
     try {
-      r = await this.call('POST', '/push', body);
+      r = await this.call('POST', '/push', body, { gzip: !!this.meta.gzipPush && !this.meta.gzipRefused });
     } catch (e) {
       return this.fail(0, { message: (e && e.message) || 'به سرور نرسیدیم' }, { sent: 0 });
     }
-    if (r.status !== 200 || !r.body) return this.fail(r.status, r.body, { sent: 0 });
+    if (r.status !== 200 || !r.body) return this.fail(r.status, r.body, { sent: 0, gzip: !!this.meta.gzipPush && !this.meta.gzipRefused });
     return this.locked(async function () {
     var results = Array.isArray(r.body.results) ? r.body.results : [];
-    var done = [];
-    var rejected = [];
-    var conflicts = false;
-    var at = 0;
-    var seq = this.meta.seq;
-    var now = this.now();
+    var done = [], rejected = [], pairs = [], conflicts = false, at = 0;
+    var seq = this.meta.seq, now = this.now();
     b.entries.forEach(function (e) {
       var n = b.fmt === 'v3' ? e.ops.length : 1;
       var mine = results.slice(at, at + n);
@@ -854,27 +846,43 @@
       }
       if (mine.every(function (x) { return DONE[x.status]; })) {
         done.push(e.key);
+        pairs.push({ e: e, mine: mine });
         if (mine.some(function (x) { return x.status === 'conflict' || x.status === 'partial'; })) conflicts = true;
       }
     });
     var removing = done.concat(rejected.map(function (x) { return x.outboxKey; }));
-    var grow = Math.min(MAX_BYTES, (this.meta.pushBytes || MIN_BYTES) * 2);
-    await this.persist({
-      seq: seq, attempt: 0, lastError: '', lastErrorAt: 0, lastOkAt: now, lastPushAt: now, pushBytes: grow,
-      conflictsDirty: !!(this.meta.conflictsDirty || conflicts),
-    }, { removeOutbox: removing, addRejected: rejected });
+    //  SYN-05/06: `current` ِ سرور روی دفتر و سایه (`currentFixes`)، در همان commit که ورودی از صف بیرون می‌رود
+    var items = [], fixed = {}, left = {}, data = this.ledger.read() || {};
+    this.outbox.forEach(function (e) { if (removing.indexOf(e.key) < 0) left[e.table + '/' + e.row_id] = true; });
+    pairs.forEach(function (p) {
+      (b.fmt === 'v3' ? p.e.ops.map(function (o, k) { return [o, p.mine[k]]; }) : (p.mine[0].converted || []).map(function (x) {
+        return [{ table: p.e.table, row_id: p.e.row_id, kind: p.e.op.type, fields: p.e.op.fields }, x];
+      })).forEach(function (x) {
+        if (x[1].current) fixed[p.e.key] = true;
+        items.push({ table: x[0].table, row_id: x[0].row_id, kind: x[0].kind, fields: x[0].fields, res: x[1], pending: !!left[x[0].table + '/' + x[0].row_id],
+          exists: (data[x[0].table] || []).some(function (r) { return r && String(r.id) === x[0].row_id; }) });
+      });
+    });
+    var fixes = currentFixes(items), push = { seq: seq, attempt: 0, lastError: '', lastErrorAt: 0, lastOkAt: now, lastPushAt: now,
+      pushBytes: Math.min(MAX_BYTES, (this.meta.pushBytes || MIN_BYTES) * 2), conflictsDirty: !!(this.meta.conflictsDirty || conflicts) };
+    //  دفتر وسطِ هر ژورنال عوض شد ⇒ ورودیِ با `current` در صف می‌ماند: بارِ بعد «تکراری» همان `current` را می‌گیرد
+    var why = await this.absorb(fixes, push, { removeOutbox: removing, addRejected: rejected });
+    if (why) await this.persist(push, { removeOutbox: (removing = removing.filter(function (k) { return !fixed[k]; })), addRejected: rejected });
     var gone = {};
     removing.forEach(function (k) { gone[k] = true; });
     this.outbox = this.outbox.filter(function (e) { return !gone[e.key]; });
     this.rejectedList = this.rejectedList.concat(rejected);
     this.emit();
-    return { ok: true, sent: b.ops.length, done: done.length, rejected: rejected.length, conflicts: conflicts, head: Number(r.body.head || r.body.cursor || 0) };
+    return { ok: true, sent: b.ops.length, done: done.length, rejected: rejected.length, conflicts: conflicts, fixed: why ? 0 : fixes.length,
+      head: Number(r.body.head || r.body.cursor || 0) };
     });
   };
 
   /** یک صفحه Pull؛ ژورنال ⇐ دفتر ⇐ سایه + cursor */
   Engine.prototype.pullOnce = async function () {
     if (this.meta.upgrade) return { ok: false, stopped: true, upgrade: true, applied: 0 };
+    //  §۹.۵: سرور برگشته و دفتر هنوز از نو ساخته نشده ⇒ Pull نه (`rebuild`)
+    if (this.meta.restorePending) return { ok: true, applied: 0, hasMore: false };
     var since = Number(this.meta.cursor || 0);
     var budget = Math.min(MAX_BYTES, Math.max(MIN_BYTES, this.meta.pullBytes || MIN_BYTES));
     var r;
@@ -891,43 +899,58 @@
     (r.body.ops || []).forEach(function (item) { var l = effectToLegacy(item); if (l) legacy.push(l); });
     var now = this.now();
     var patch = { cursor: cursor, lastPullAt: now, lastOkAt: now, attempt: 0, lastError: '', lastErrorAt: 0,
-      pullBytes: Math.min(MAX_BYTES, budget * 2) };
-    if (legacy.length) {
-      var data = this.ledger.read();
-      //  دفتر هنوز به صفحه بسته نیست: cursor جلو نمی‌رود
-      if (!data) return { ok: false, applied: 0, reason: 'no_ledger' };
-      var C = Core();
-      var before = fingerprint(C.canonical(this.meta.shadow || {}));
-      var shadow = C.shadowOf(C.applyRemote(this.meta.shadow || {}, legacy).data);
-      var next = null;
-      for (var tries = 0; tries < 5 && data && !next; tries++) {
-        var planned = ledgerPrint(C.applyRemote(data, legacy).data);
-        await this.store.commit({ journal: {
-          stage: 'absorb', before: before, after: fingerprint(C.canonical(shadow)),
-          ledger: planned, cursor: cursor, ops: legacy,
-        } });
-        this.failpoint('after-journal');
-        //  ذخیرهٔ UI ممکن است وسطِ همین await نشسته باشد: دفتر را دوباره بخوان و op را روی نسخهٔ تازه بنشان
-        //  (خواندن تا نوشتن بی await است). اگر دفترِ نشسته با ژورنال نمی‌خواند، ژورنال دوباره نوشته می‌شود
-        data = this.ledger.read();
-        var fresh = data ? C.applyRemote(data, legacy).data : null;
-        if (fresh && ledgerPrint(fresh) === planned) next = fresh;
+      pullBytes: Math.min(MAX_BYTES, budget * 2), gzipPush: r.body.gzip_push === true };
+    //  §۹.۵: دورانِ سرور (`lib/sync-epoch.js`) عوض شده و این دستگاه پس از پایه چیزی دیده ⇒ «در انتظار»؛
+    //  این صفحه (از cursor ِ کهنه) نشانده نمی‌شود — `rebuild` («نگه‌دارِ محلی»؛ وب دفترچهٔ op ندارد)
+    var ep = r.body.epoch;
+    if (ep && typeof ep.id === 'string' && ep.id && Number.isFinite(Number(ep.base)) && Number.isFinite(Number(ep.head))) {
+      var known = this.meta.epoch || '';
+      var base = Math.min(Number(ep.base), Number(ep.head));
+      var restored = (known !== '' && known !== ep.id) || since > Number(ep.head);
+      if (restored && since > base) {
+        await this.persist({ epoch: ep.id, restorePending: true });
+        this.emit();
+        return { ok: true, applied: 0, hasMore: false, restore: true };
       }
-      if (!next) {
-        //  دفتر پیوسته عوض می‌شود یا نیست: چیزی نوشته نمی‌شود، cursor جلو نمی‌رود؛ همان صفحه دوباره می‌آید
-        await this.store.commit({ journal: null });
-        return { ok: false, applied: 0, reason: data ? 'ledger_busy' : 'no_ledger' };
-      }
-      this.ledger.write(next);
-      this.failpoint('after-ledger');
-      patch.shadow = shadow;
-      await this.persist(patch, { journal: null });
-    } else {
-      await this.persist(patch);
+      if (known !== ep.id) patch.epoch = ep.id;
     }
+    var why = await this.absorb(legacy, patch);
+    if (why) return { ok: false, applied: 0, reason: why };
     this.emit();
     return { ok: true, applied: legacy.length, ops: (r.body.ops || []).length, cursor: cursor, hasMore: !!r.body.has_more };
     });
+  };
+
+  /** opهای v1 (Pull، یا `current` ِ پاسخِ push) ⇒ ژورنال ⇐ دفتر ⇐ سایه + [patch]/[extra] در یک commit؛ '' یا دلیلِ «هیچ نوشتنی» */
+  Engine.prototype.absorb = async function (legacy, patch, extra) {
+    if (!legacy.length) { await this.persist(patch, extra); return ''; }
+    var data = this.ledger.read();
+    //  دفتر هنوز به صفحه بسته نیست: cursor جلو نمی‌رود
+    if (!data) return 'no_ledger';
+    var C = Core(), next = null, before = fingerprint(C.canonical(this.meta.shadow || {}));
+    var shadow = C.shadowOf(C.applyRemote(this.meta.shadow || {}, legacy).data);
+    for (var tries = 0; tries < 5 && data && !next; tries++) {
+      var planned = ledgerPrint(C.applyRemote(data, legacy).data);
+      await this.store.commit({ journal: {
+        stage: 'absorb', before: before, after: fingerprint(C.canonical(shadow)),
+        ledger: planned, cursor: patch.cursor === undefined ? this.meta.cursor : patch.cursor, ops: legacy,
+      } });
+      this.failpoint('after-journal');
+      //  ذخیرهٔ UI ممکن است وسطِ همین await نشسته باشد: دفتر را دوباره بخوان و op را روی نسخهٔ تازه بنشان (خواندن تا نوشتن بی await است). اگر دفترِ نشسته با ژورنال نمی‌خواند، ژورنال دوباره نوشته می‌شود
+      data = this.ledger.read();
+      var fresh = data ? C.applyRemote(data, legacy).data : null;
+      if (fresh && ledgerPrint(fresh) === planned) next = fresh;
+    }
+    if (!next) {
+      //  دفتر پیوسته عوض می‌شود یا نیست: چیزی نوشته نمی‌شود، cursor جلو نمی‌رود؛ همان صفحه دوباره می‌آید
+      await this.store.commit({ journal: null });
+      return data ? 'ledger_busy' : 'no_ledger';
+    }
+    this.ledger.write(next);
+    this.failpoint('after-ledger');
+    patch.shadow = shadow;
+    await this.persist(patch, Object.assign({ journal: null }, extra || {}));
+    return '';
   };
 
   Engine.prototype.fetchConflicts = async function (status) {
@@ -965,15 +988,15 @@
         if (!init.ok) return init;
       }
       await this.record();
-      for (var i = 0; i < 50 && this.outbox.length; i++) {
-        var p = await this.pushOnce();
-        if (!p.ok) return p;
-        if (!p.done && !p.rejected) break;
-      }
-      for (var j = 0; j < 50; j++) {
-        var q = await this.pullOnce();
-        if (!q.ok) return q;
-        if (!q.hasMore) break;
+      var step = await this.pushAll();
+      if (step) return step;
+      //  §۹.۵: سرور برگشته بود و صف خالی شد ⇒ دفتر از نو (نگه‌دارِ محلی)، تنهاها می‌روند، بعد Pull
+      if ((step = await this.restoreStep())) return step;
+      if ((step = await this.pullAll())) return step;
+      if (this.meta.restorePending) {
+        if ((step = await this.pushAll())) return step;
+        if ((step = await this.restoreStep())) return step;
+        if ((step = await this.pullAll())) return step;
       }
       if (this.meta.conflictsDirty || !this.conflictsFetchedAt || this.now() - this.conflictsFetchedAt > 5 * 60 * 1000) {
         this.conflictsFetchedAt = this.now();
@@ -984,6 +1007,80 @@
       this.busy = false;
       this.emit();
     }
+  };
+
+  /** Push تا خالی شدنِ صف؛ شکست ⇒ همان قدم، وگرنه null */
+  Engine.prototype.pushAll = async function () {
+    for (var i = 0; i < 50 && this.outbox.length; i++) {
+      var p = await this.pushOnce();
+      if (!p.ok) return p;
+      if (!p.done && !p.rejected) break;
+    }
+    return null;
+  };
+
+  /** Pull تا آخر؛ شکست ⇒ همان قدم، وگرنه null */
+  Engine.prototype.pullAll = async function () {
+    for (var j = 0; j < 50; j++) {
+      var q = await this.pullOnce();
+      if (!q.ok || !q.hasMore) return q.ok ? null : q;
+    }
+    return null;
+  };
+
+  /** §۹.۵: «در انتظار» و صفِ خالی ⇒ ساختنِ دوباره و فرستادنِ ردیف‌های تنها؛ شکست ⇒ همان قدم */
+  Engine.prototype.restoreStep = async function () {
+    if (!this.meta.restorePending || this.outbox.length) return null;
+    var step = await this.rebuild();
+    if (step) return step;
+    return this.pushAll();
+  };
+
+  var INCOMPLETE = 'سرور پس از بازیابی هنوز دفتر را آماده نکرده است؛ چند دقیقهٔ دیگر خودش دوباره امتحان می‌کند.';
+
+  /**
+   *  §۹.۵ «نگه‌دارِ محلی» (`core.restoreMerge`، قرینهٔ `V1Restore.kt`): Snapshot + تنهاهای این‌جا (جز حذف‌شده‌های سرور،
+   *  `POST /deleted`)؛ سایه = Snapshot ⇒ تنهاها «درج». فقط با صفِ خالی و تفاضلِ هیچ؛ اول سایه و cursor، بعد دفتر (شکست
+   *  ⇒ پیشین برمی‌گردد)؛ Snapshot ِ ناقص ⇒ دورِ بعد با خطای دیدنی. @returns null یا قدمِ شکست
+   */
+  Engine.prototype.rebuild = async function () {
+    var r = await this.call('GET', '/snapshot');
+    if (r.status !== 200 || !r.body) return this.fail(r.status, r.body);
+    if (r.body.complete === false) {
+      await this.locked(function () { return this.persist({ lastError: INCOMPLETE, lastErrorAt: this.now() }); });
+      this.emit();
+      return { ok: false, reason: 'incomplete' };
+    }
+    var C = Core();
+    var legacy = snapshotToLegacy(r.body);
+    var ask = C.restoreLocalOnly(legacy, this.ledger.read() || {});
+    var gone = [];
+    for (var i = 0; i < ask.length; i += 500) {
+      var d = await this.call('POST', '/deleted', { rows: ask.slice(i, i + 500) });
+      if (d.status === 404) break;
+      if (d.status !== 200 || !d.body) return this.fail(d.status, d.body);
+      gone = gone.concat(Array.isArray(d.body.deleted) ? d.body.deleted : []);
+    }
+    await this.locked(async function () {
+      if (!this.meta.restorePending || this.outbox.length) return;
+      await this.recordNow();
+      var data = this.ledger.read();
+      if (this.outbox.length || !data || C.diff(this.meta.shadow || {}, data).ops.length) return;
+      var merged = C.restoreMerge(legacy, data, gone);
+      var before = { shadow: this.meta.shadow, cursor: this.meta.cursor };
+      await this.persist({ shadow: C.shadowOf(merged.shadow), cursor: legacy.cursor });
+      try {
+        this.ledger.write(merged.ledger);
+      } catch (e) {
+        await this.persist(before);
+        throw e;
+      }
+      await this.persist({ restorePending: false, lastOkAt: this.now() });
+      //  ردیف‌های تنهای این دستگاه ⇒ «درج»
+      await this.recordNow();
+    });
+    this.emit();
+    return null;
   };
 
   /** SYN-08 و بخشِ ۲۹.۵ بندِ ۸: «روی دستگاه ثبت شد» جدا از «سرور تأیید کرد» */
@@ -1006,8 +1103,12 @@
       unsynced: queued > 0,
     };
   };
-  Engine.prototype.rejected = function () { return clone(this.rejectedList); };
-  Engine.prototype.conflicts = function () { return clone(this.conflictList); };
+  /** SYN-12: شبکهٔ دستگاه، سرور، قطعیِ سراسری یا نشست — همان `SyncV3Engine.outage` ِ برنامه؛ sync-core ِ کهنه ⇒ null (چراغِ پیشین) */
+  Engine.prototype.outage = function (online) {
+    var C = Core(), m = this.meta || emptyMeta();
+    return typeof C.outageFrom === 'function' ? C.outageFrom(this.streak, m.lastError || '', online !== false, m.attempt || 0, this.now()) : null;
+  };
+  Engine.prototype.rejected = function () { return clone(this.rejectedList); }; Engine.prototype.conflicts = function () { return clone(this.conflictList); };
   Engine.prototype.onChange = function (fn) {
     var l = this.listeners;
     l.push(fn);
@@ -1029,8 +1130,8 @@
     return v === 'v3' ? 'v3' : 'v1';
   }
   /**
-   *  گذر میانِ موتورها — فقط وقتی هیچ چیزی در صفِ موتورِ فعلی نمانده است؛
-   *  وگرنه همان تغییرها از دو راه با دو شناسه می‌رفتند (دلتای دوباره).
+   *  گذر میانِ موتورها — فقط وقتی هیچ چیزی در صفِ موتورِ فعلی نمانده است؛ وگرنه همان تغییرها از دو راه با دو شناسه
+   *  می‌رفتند (دلتای دوباره).
    *  @param pending تعدادِ منتظرِ موتورِ فعلی
    */
   function setChoice(next, pending, storage) {
@@ -1042,19 +1143,28 @@
   }
 
   /**
-   *  رابطِ `window.TohidSync` برای این دستگاه وقتی v3 برگزیده شده — همان نام‌هایی
-   *  که `index.html`، `account-ui.js` و `shop-sync.js` صدا می‌زنند. سوکتِ زندهٔ v1
-   *  این‌جا نیست؛ هر ۳۰ ثانیه و با «آنلاین شد» Pull می‌شود.
+   *  رابطِ `window.TohidSync` برای این دستگاه وقتی v3 برگزیده شده — همان نام‌هایی که `index.html`، `account-ui.js` و
+   *  `shop-sync.js` صدا می‌زنند. سوکتِ زندهٔ v1 این‌جا نیست؛ هر ۳۰ ثانیه و با «آنلاین شد» Pull می‌شود.
    *  @returns آیا نصب شد
    */
   function install(acc, opts) {
     var o = opts || {};
-    if (!acc || choice(o.storage) !== 'v3' || typeof root.indexedDB === 'undefined') return false;
+    if (!acc || choice(o.storage) !== 'v3' || (!o.store && typeof root.indexedDB === 'undefined')) return false;
     var C = Core();
     var ledger = { read: function () { return null; }, write: function () { } };
     var engine = null;
     var timer = null;
     var retry = null;
+    //  SYN-12: دورِ نخستِ پس از `online` با درنگِ کران‌دار (`reconnectHold` ِ sync-core، همان قاعدهٔ sync-engine.js)؛ تیکِ ۳۰ ثانیه
+    //  تا پایانش صبر می‌کند و هر دورِ واقعی (کاربر، تغییر، تلاشِ پس از شکست) آن را پایان می‌دهد
+    var spread = null, until = 0;
+    function hold(cause, r) { return typeof C.reconnectHold === 'function' ? C.reconnectHold(until, cause, Date.now(), r || 0) : { until: 0, waitMs: 0 }; }
+    function reconnected() {
+      var h = hold('reconnect', Math.random());
+      if (!(h.waitMs > 0)) { until = 0; return void pump().catch(function () { }); }
+      until = h.until;
+      if (!spread) spread = setTimeout(function () { spread = null; pump().catch(function () { }); }, h.waitMs);
+    }
     function account() { return String((acc.account() || {}).userId || 'anon').replace(/[^A-Za-z0-9_-]/g, '_'); }
     /** حالِ موتورِ v1ِ همین حساب (همان کلیدِ `sync-engine.js`) — فقط خواندن */
     function v1State() {
@@ -1063,7 +1173,7 @@
     function make() {
       engine = new Engine({
         transport: AccountTransport(acc),
-        store: new IdbStore('tohid-sync-v3-' + account()),
+        store: o.store ? o.store(account()) : new IdbStore('tohid-sync-v3-' + account()),   // `o.store`: فقط آزمون
         deviceId: acc.deviceId(),
         ledger: { read: function () { return ledger.read(); }, write: function (d) { ledger.write(d); } },
       });
@@ -1079,17 +1189,19 @@
     function ensure() { if (!ready) ready = make(); return ready; }
     function facadeStatus(s) {
       var st = s || (engine ? engine.status() : {});
+      var online = root.navigator ? root.navigator.onLine !== false : true, outage = engine ? engine.outage(online) : null;
       return Object.assign({}, st, {
-        configured: acc.configured(), signedIn: acc.isSignedIn(), online: root.navigator ? root.navigator.onLine !== false : true,
-        holding: !!st.upgradeRequired, live: false, dropped: st.rejected || 0, schemaVersion: C.SCHEMA_VERSION,
+        configured: acc.configured(), signedIn: acc.isSignedIn(), online: online,
+        holding: !!st.upgradeRequired, live: false, dropped: st.rejected || 0, schemaVersion: C.SCHEMA_VERSION, outage: outage,
         dot: C.dotOf({
-          error: !!st.lastError, online: root.navigator ? root.navigator.onLine !== false : true,
+          error: !!st.lastError, alarm: outage ? outage.level === 'alarm' : true, online: online,
           signedIn: acc.isSignedIn(), configured: acc.configured(), queued: st.queued || 0, busy: !!st.busy,
         }),
       });
     }
     async function pump() {
       if (!acc.isSignedIn()) return { ok: false };
+      until = 0; if (spread) { clearTimeout(spread); spread = null; }
       await ensure();
       var r = await engine.sync();
       if (retry) { clearTimeout(retry); retry = null; }
@@ -1104,8 +1216,8 @@
       },
       start: function () {
         if (timer) return;
-        timer = setInterval(function () { pump().catch(function () { }); }, 30000);
-        root.addEventListener('online', function () { pump().catch(function () { }); });
+        timer = setInterval(function () { if (!(hold('timer').waitMs > 0)) pump().catch(function () { }); }, 30000);
+        root.addEventListener('online', reconnected);
         if (acc.isSignedIn()) pump().catch(function () { });
       },
       onSignedIn: function () { ready = null; pump().catch(function () { }); },
@@ -1115,28 +1227,22 @@
         }).catch(function () { });
         return 0;
       },
-      sync: pump,
+      sync: pump, firstSync: function () { return pump(); }, pushBaseline: function () { return pump(); },
       pullOnce: function () { return ensure().then(function () { return engine.pullOnce(); }); },
       restoreFromServer: function () { return ensure().then(function () { return engine.initialize({ keepLocalOnly: false }); }); },
-      firstSync: function () { return pump(); },
-      pushBaseline: function () { return pump(); },
       status: function () { return facadeStatus(); },
       onChange: function (fn) {
         var off = null;
         ensure().then(function () { off = engine.onChange(function (s) { fn(facadeStatus(s)); }); });
         return function () { if (off) off(); };
       },
-      queueSize: function () { return engine ? engine.queued() : 0; },
-      dropped: function () { return engine ? engine.rejected() : []; },
+      queueSize: function () { return engine ? engine.queued() : 0; }, dropped: function () { return engine ? engine.rejected() : []; },
       conflicts: function () { return engine ? engine.conflicts() : []; },
       clearError: function () {
         if (engine) engine.locked(function () { return this.persist({ lastError: '', lastErrorAt: 0 }); }).then(function () { engine.emit(); });
       },
-      connectLive: function () { },
-      disconnectLive: function () { },
-      relay: function () { return false; },
-      get liveOpen() { return false; },
-      v3: function () { return engine; },
+      connectLive: function () { }, disconnectLive: function () { }, relay: function () { return false; },
+      get liveOpen() { return false; }, v3: function () { return engine; },
     };
     return true;
   }
@@ -1144,23 +1250,9 @@
   return {
     PROTOCOL: PROTOCOL,
     hlc: { SKEW_MS: SKEW_MS, parse: hlcParse, format: hlcFormat, canonical: hlcCanonical, compare: hlcCompare, fromTs: hlcFromTs, createClock: createClock },
-    TABLES: TABLES,
-    KINDS: KINDS,
-    specOf: specOf,
-    fromLegacyOp: fromLegacyOp,
-    nativeReason: nativeReason,
-    effectToLegacy: effectToLegacy,
-    dataToLegacy: dataToLegacy,
-    snapshotToLegacy: snapshotToLegacy,
-    Engine: Engine,
-    MemoryStore: MemoryStore,
-    IdbStore: IdbStore,
-    FetchTransport: FetchTransport,
-    AccountTransport: AccountTransport,
-    CHOICE_KEY: CHOICE_KEY,
-    choice: choice,
-    setChoice: setChoice,
-    install: install,
-    UPGRADE_MESSAGE: UPGRADE_MESSAGE,
+    TABLES: TABLES, KINDS: KINDS, specOf: specOf, fromLegacyOp: fromLegacyOp, nativeReason: nativeReason, effectToLegacy: effectToLegacy, currentFixes: currentFixes,
+    dataToLegacy: dataToLegacy, snapshotToLegacy: snapshotToLegacy, Engine: Engine, MemoryStore: MemoryStore, IdbStore: IdbStore,
+    FetchTransport: FetchTransport, AccountTransport: AccountTransport, CHOICE_KEY: CHOICE_KEY, choice: choice, setChoice: setChoice,
+    install: install, UPGRADE_MESSAGE: UPGRADE_MESSAGE,
   };
 });

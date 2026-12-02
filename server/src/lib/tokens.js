@@ -18,16 +18,22 @@ function hashToken(token) { return createHash('sha256').update(String(token)).di
  *  خالی یعنی «نگفت» — نسخه‌های امروزِ دستِ کاربر چیزی نمی‌فرستند و
  *  نباید هم از کار بیفتند. شرحش سرِ `migrations/015`.
  */
-async function issue({ kind, subjectId, deviceId = null, ttlMs, app = 'shop', appVersion = '', shopId = null }) {
+/**
+ *  @param sessionAt زمانِ ورودی که این زنجیرهٔ نشست را ساخت — فقط تازه‌سازی (`/auth/refresh`) آن را از توکنِ پیشین
+ *         می‌آورد؛ هر ورودِ تازه (رمز، کد، گوگل، کدِ شاگرد…) زنجیرهٔ تازه است (= همین لحظه). «دستگاهِ مطمئن» ِ حساب‌پی
+ *         (`hesabpay-guard.trustOf`) سنِ همین را می‌سنجد، نه `device_uid` ِ برنامه (مهاجرتِ ۲۰۵).
+ */
+async function issue({ kind, subjectId, deviceId = null, ttlMs, app = 'shop', appVersion = '', shopId = null, sessionAt = null }) {
   const token = generateToken();
   const issuedAt = now();
   const expiresAt = issuedAt + ttlMs;
   const scope = (kind === 'access' || kind === 'refresh') ? await scopeFor(subjectId, app) : '';
   //  `shopId`: دکانِ برگزیدهٔ نشست (مهاجرتِ ۰۹۷) — تهی یعنی «همان قاعدهٔ همیشگی»
   await query(
-    `INSERT INTO tokens (token_hash, kind, subject_id, device_id, issued_at, expires_at, app, app_version, scope, shop_id)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-    [hashToken(token), kind, subjectId, deviceId, issuedAt, expiresAt, app, String(appVersion || '').slice(0, 32), scope, shopId || null]
+    `INSERT INTO tokens (token_hash, kind, subject_id, device_id, issued_at, expires_at, app, app_version, scope, shop_id, session_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+    [hashToken(token), kind, subjectId, deviceId, issuedAt, expiresAt, app, String(appVersion || '').slice(0, 32), scope, shopId || null,
+      Number(sessionAt) > 0 ? Number(sessionAt) : issuedAt]
   );
   if (kind === 'access' || kind === 'refresh') await rememberApp(subjectId, app, issuedAt);
   return { token, expiresAt, app, scope };
@@ -194,14 +200,34 @@ async function revokeFamily(row) {
               WHERE subject_id=$2 AND COALESCE(app,'shop')=$3 AND revoked_at IS NULL`;
   if (row.device_id) { args.push(row.device_id); sql += ` AND device_id=$${args.length}`; }
   const r = await query(sql, args);
+  await liveRecheck(row.subject_id);
   return r.rowCount || 0;
+}
+
+/**
+ * ⛔ S78: هر باطل‌کردن ⇒ سوکت‌های زندهٔ همان کس همان لحظه دوباره سنجیده و
+ * اگر نشستشان رفته بسته می‌شوند (`sync-v1-live.accessChanged`، تنها درِ آن).
+ * دستگاهِ دیگرِ همان آدم که نشستش زنده است دست نمی‌خورد.
+ */
+function liveRecheck(subjectId) {
+  if (!subjectId) return Promise.resolve(0);
+  return require('./sync-v1-live').accessChanged({ userId: String(subjectId) });
+}
+
+/** صاحبِ یک توکن (کاربر، دستگاه، بخش) — بی اثر؛ برای «خروج ⇒ پوشِ همین دستگاه هم برود» */
+async function ownerOf(token, kind) {
+  const r = await query(
+    'SELECT subject_id, device_id, app FROM tokens WHERE token_hash = $1 AND kind = $2', [hashToken(token), kind]
+  );
+  return r.rows[0] || null;
 }
 
 async function revoke(token, kind) {
   const r = await query(
-    'UPDATE tokens SET revoked_at = $1 WHERE token_hash = $2 AND kind = $3 AND revoked_at IS NULL',
+    'UPDATE tokens SET revoked_at = $1 WHERE token_hash = $2 AND kind = $3 AND revoked_at IS NULL RETURNING subject_id',
     [now(), hashToken(token), kind]
   );
+  if (r.rowCount > 0 && r.rows[0]) await liveRecheck(r.rows[0].subject_id);
   return r.rowCount > 0;
 }
 
@@ -220,12 +246,14 @@ async function revoke(token, kind) {
  * `app = null` یعنی «هر بخشی» و جای درستش عوض شدنِ رمز و بازیابی
  * است: آن‌جا خودِ **هویت** عوض شده، نه یک نشست.
  */
-async function revokeAllForSubject(subjectId, kind = null, app = null) {
+async function revokeAllForSubject(subjectId, kind = null, app = null, { client = null } = {}) {
   const args = [now(), subjectId];
   let sql = 'UPDATE tokens SET revoked_at=$1 WHERE subject_id=$2 AND revoked_at IS NULL';
   if (kind) { args.push(kind); sql += ` AND kind=$${args.length}`; }
   if (app) { args.push(app); sql += ` AND COALESCE(app,'shop')=$${args.length}`; }
-  const r = await query(sql, args);
+  //  `client` ⇒ درونِ تراکنشِ صدازننده (همراهِ باطل کردنِ رازِ دستگاه)؛ سنجشِ دوبارهٔ سوکت پس از COMMIT با خودِ او
+  const r = client ? await client.query(sql, args) : await query(sql, args);
+  if (!client) await liveRecheck(subjectId);
   return r.rowCount;
 }
 
@@ -246,13 +274,15 @@ async function revokeOthersForSubject(subjectId, { keepDeviceId = null, keepToke
   if (keepDeviceId) { args.push(keepDeviceId); sql += ` AND COALESCE(device_id,'') <> $${args.length}`; }
   else if (keepTokenHash) { args.push(keepTokenHash); sql += ` AND token_hash <> $${args.length}`; }
   const r = await query(sql, args);
+  await liveRecheck(subjectId);
   return r.rowCount;
 }
 
 async function revokeAllForDevice(deviceId) {
   const r = await query(
-    'UPDATE tokens SET revoked_at=$1 WHERE device_id=$2 AND revoked_at IS NULL', [now(), deviceId]
+    'UPDATE tokens SET revoked_at=$1 WHERE device_id=$2 AND revoked_at IS NULL RETURNING subject_id', [now(), deviceId]
   );
+  for (const subject of new Set(r.rows.map((x) => x.subject_id))) await liveRecheck(subject);
   return r.rowCount;
 }
 
@@ -266,6 +296,6 @@ function safeEqual(a, b) {
 module.exports = {
   COURIER_SCOPE, scopeFor,
   rotateRefresh, markRotated, revokeFamily, findRefresh, GRACE_MS,
-  generateToken, hashToken, issue, verify, revoke,
+  generateToken, hashToken, issue, verify, revoke, ownerOf, liveRecheck,
   revokeAllForSubject, revokeOthersForSubject, revokeAllForDevice, safeEqual,
 };

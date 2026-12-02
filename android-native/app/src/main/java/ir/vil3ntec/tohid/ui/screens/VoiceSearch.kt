@@ -22,13 +22,16 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import ir.vil3ntec.tohid.core.i18n.StrAppData
 import ir.vil3ntec.tohid.ui.theme.Shop
+import ir.vil3ntec.tohid.core.i18n.StrInvoices
 
 /**
  *  کادرِ جستجو با میکروفون.
@@ -49,28 +52,8 @@ fun VoiceSearchField(
   label: String,
   modifier: Modifier = Modifier.fillMaxWidth(),
 ) {
-  val context = LocalContext.current
-
-  // هست یا نیست؟ یک بار پرسیده می‌شود، نه در هر بازچینش
-  val canListen = remember {
-    Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-      .resolveActivity(context.packageManager) != null ||
-      context.packageManager.queryIntentActivities(
-        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH), PackageManager.MATCH_DEFAULT_ONLY
-      ).isNotEmpty()
-  }
-
-  val listen = rememberLauncherForActivityResult(
-    ActivityResultContracts.StartActivityForResult()
-  ) { result ->
-    if (result.resultCode == Activity.RESULT_OK) {
-      val said = result.data
-        ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-        ?.firstOrNull()
-        ?.trim()
-      if (!said.isNullOrBlank()) onValueChange(said)
-    }
-  }
+  val voice = rememberVoiceSearch(onValueChange)
+  val canListen = voice != null
 
   OutlinedTextField(
     value = value,
@@ -90,7 +73,7 @@ fun VoiceSearchField(
         ) {
           Icon(
             Icons.Filled.Close,
-            contentDescription = "پاک کردن جستجو",
+            contentDescription = StrInvoices.clearSearch,
             tint = Shop.colors.muted,
             modifier = Modifier.size(18.dp),
           )
@@ -100,24 +83,12 @@ fun VoiceSearchField(
             .size(34.dp)
             .clip(RoundedCornerShape(17.dp))
             .background(Shop.colors.primary.copy(alpha = 0.14f))
-            .clickable {
-              val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(
-                  RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                  RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
-                )
-                // فارسی، و اگر دستگاه نداشت خودش سراغِ زبانِ خودش می‌رود
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fa-IR")
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "بگویید دنبالِ چه می‌گردید")
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-              }
-              runCatching { listen.launch(intent) }
-            },
+            .clickable { voice?.invoke() },
           contentAlignment = Alignment.Center,
         ) {
           Icon(
             Icons.Filled.Mic,
-            contentDescription = "جستجوی صوتی",
+            contentDescription = ir.vil3ntec.tohid.core.i18n.StrShellPages.voiceSearch,
             tint = Shop.colors.primary,
             modifier = Modifier.size(18.dp),
           )
@@ -128,4 +99,54 @@ fun VoiceSearchField(
     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
     modifier = modifier,
   )
+}
+
+/**
+ *  گفتن به‌جای نوشتن — همان `RecognizerIntent` ِ بالا، برای هر کادرِ جستجو.
+ *
+ *  `null` یعنی این دستگاه برنامهٔ تشخیصِ گفتار ندارد (و کامپیوتر هیچ‌وقت
+ *  ندارد): صدازننده دکمهٔ میکروفون را اصلاً نمی‌کشد تا دکمهٔ مرده نماند.
+ *  وگرنه تابعی که پنجرهٔ گفتارِ گوشی را باز می‌کند و جملهٔ شنیده‌شده را
+ *  (بی فاصله‌های دو سر) به `onHeard` می‌دهد.
+ */
+@Composable
+fun rememberVoiceSearch(onHeard: (String) -> Unit): (() -> Unit)? {
+  val context = LocalContext.current
+
+  // هست یا نیست؟ یک بار پرسیده می‌شود، نه در هر بازچینش
+  val canListen = remember {
+    Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+      .resolveActivity(context.packageManager) != null ||
+      context.packageManager.queryIntentActivities(
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH), PackageManager.MATCH_DEFAULT_ONLY
+      ).isNotEmpty()
+  }
+
+  val latest = rememberUpdatedState(onHeard)
+  val listen = rememberLauncherForActivityResult(
+    ActivityResultContracts.StartActivityForResult()
+  ) { result ->
+    if (result.resultCode == Activity.RESULT_OK) {
+      val said = result.data
+        ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+        ?.firstOrNull()
+        ?.trim()
+      if (!said.isNullOrBlank()) latest.value(said)
+    }
+  }
+
+  if (!canListen) return null
+  return {
+    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+      putExtra(
+        RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+        RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+      )
+      // فارسی، و اگر دستگاه نداشت خودش سراغِ زبانِ خودش می‌رود
+      putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fa-IR")
+      putExtra(RecognizerIntent.EXTRA_PROMPT, StrAppData.voicePrompt)
+      putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+    }
+    runCatching { listen.launch(intent) }
+  }
 }

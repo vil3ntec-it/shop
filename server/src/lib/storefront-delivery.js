@@ -16,6 +16,12 @@
  *            شمرده می‌شود، پس دو سفارشِ هم‌زمان از ظرفیت بیرون نمی‌زنند.
  *            به مشتری فقط «هست/پر است/کم مانده» گفته می‌شود، نه عددِ سفارش‌ها.
  *
+ *   هزینه ── (مهاجرتِ ۱۳۸) هزینهٔ ارسال = هزینهٔ ناحیه (رایگان از «رایگان از…»)
+ *            + هزینهٔ سبدِ کوچک (CHK-06: ناحیه‌ای که آن را دارد سبدِ زیرِ حداقل را
+ *            به‌جای رد با همین مبلغ می‌پذیرد) + هزینهٔ بازهٔ برگزیده (CHK-07: «زمانِ
+ *            تحویل»؛ فقط «ارسال»). ریزِ هر سه کنارِ همان ناحیه/بازه در JSON ِ سفارش
+ *            می‌ماند تا هر سه از همان سبد دیده شوند (CHK-04).
+ *
  * ⛔ قیمت و هزینه را سرور می‌گوید؛ عددِ مشتری فقط برای «تغییر کرده؟» است.
  * ⛔ پرچمِ جدا و پیش‌فرض خاموشِ `shop.storefront.zones` (live_config، دکان یا all):
  *    صفحهٔ امروزِ ویترین (server/public/store) ناحیه و بازه را نمی‌شناسد؛ تا
@@ -69,16 +75,81 @@ const rowsOf = async (run, sql, params) => (await (run || db.query)(sql, params)
 //  هندسه — بی سرویسِ بیرونی
 // ════════════════════════════════════════════════════════════════════
 
-/** نقطه درونِ چندضلعیِ [[lat,lng],…] (پرتو؛ لبه‌ها در مقیاسِ یک شهر تخت فرض می‌شوند). */
+//  نقطه تا این فاصله (درجه، ≈ ۰٫۱ میلی‌متر) از لبه «روی لبه» است
+const ON_EDGE_DEG = 1e-9;
+
+/** نقطه روی پاره‌خطِ a–b ِ [lat,lng] (تخت، در مقیاسِ درجه) */
+function onSegment(lat, lng, a, b) {
+  const dy = b[0] - a[0];
+  const dx = b[1] - a[1];
+  const len2 = dx * dx + dy * dy;
+  const t = len2 ? Math.max(0, Math.min(1, ((lng - a[1]) * dx + (lat - a[0]) * dy) / len2)) : 0;
+  const ey = a[0] + t * dy - lat;
+  const ex = a[1] + t * dx - lng;
+  return ey * ey + ex * ex <= ON_EDGE_DEG * ON_EDGE_DEG;
+}
+
+/**
+ * نقطه درونِ چندضلعیِ [[lat,lng],…] (پرتو؛ لبه‌ها در مقیاسِ یک شهر تخت فرض می‌شوند). روی لبه یا رأس ⇒ درون، مثلِ `<=` ِ
+ * دایره (پرتوِ تنها لبهٔ چپ را درون و راست را بیرون می‌شمرد). بردارِ `core/test-vectors/delivery-zone-v1.json`.
+ */
 function inPolygon(lat, lng, poly) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    if (onSegment(lat, lng, poly[j], poly[i])) return true;
     const [yi, xi] = poly[i];
     const [yj, xj] = poly[j];
     if ((yi > lat) !== (yj > lat) && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
   }
   return inside;
 }
+
+/**
+ * CHK-10: دو لبهٔ ناهمسایهٔ چندضلعی هم را می‌بُرند یا به هم می‌رسند ⇒ `[[a, a2], [b, b2]]` (هر لبه با شمارهٔ نقطهٔ آغاز و
+ * پایانش از صفر، به ترتیبِ ورود؛ نخستین جفت با a < b)، وگرنه null. چندضلعیِ «پاپیونی» (دو نقطه جابه‌جا تایپ شده، بی نقشه)
+ * نیمی از ناحیه را بی هیچ خبری بیرون می‌گذاشت. حساب با عددِ صحیحِ میکرودرجه و BigInt (مختصات پیش‌تر شش‌رقمی شده‌اند) ⇒ بی خطای ممیزِ شناور؛ نقطهٔ تکراریِ پیاپی و
+ * نقطهٔ پایانیِ برابر با نخستین (که ابزارهای نقشه می‌گذارند) یک نقطه‌اند. همزادِ `StorefrontDelivery.crossing` ِ برنامه.
+ */
+function crossing(poly) {
+  const pts = [];
+  poly.forEach((p, i) => {
+    const q = { y: BigInt(Math.round(p[0] * 1e6)), x: BigInt(Math.round(p[1] * 1e6)), i };
+    const last = pts[pts.length - 1];
+    if (!last || last.y !== q.y || last.x !== q.x) pts.push(q);
+  });
+  while (pts.length > 1 && pts[0].y === pts[pts.length - 1].y && pts[0].x === pts[pts.length - 1].x) pts.pop();
+  const n = pts.length;
+  const orient = (a, b, c) => {
+    const v = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    return v > 0n ? 1 : v < 0n ? -1 : 0;
+  };
+  const within = (a, b, c) => (a.x < b.x ? a.x : b.x) <= c.x && c.x <= (a.x > b.x ? a.x : b.x)
+    && (a.y < b.y ? a.y : b.y) <= c.y && c.y <= (a.y > b.y ? a.y : b.y);
+  const meet = (p1, p2, p3, p4) => {
+    const d1 = orient(p3, p4, p1);
+    const d2 = orient(p3, p4, p2);
+    const d3 = orient(p1, p2, p3);
+    const d4 = orient(p1, p2, p4);
+    if (d1 * d2 < 0 && d3 * d4 < 0) return true;
+    return (d1 === 0 && within(p3, p4, p1)) || (d2 === 0 && within(p3, p4, p2))
+      || (d3 === 0 && within(p1, p2, p3)) || (d4 === 0 && within(p1, p2, p4));
+  };
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;   // همسایه از راهِ بستن
+      const a = pts[i];
+      const a2 = pts[(i + 1) % n];
+      const b = pts[j];
+      const b2 = pts[(j + 1) % n];
+      if (meet(a, a2, b, b2)) return [[a.i, a2.i], [b.i, b2.i]];
+    }
+  }
+  return null;
+}
+
+/** دو چندضلعیِ ذخیره‌شده/آمده همان نقطه‌ها را به همان ترتیب دارند؟ (هر دو شش‌رقمی) */
+const samePolygon = (a, b) => Array.isArray(a) && a.length === b.length
+  && a.every((p, k) => Number(p[0]) === b[k][0] && Number(p[1]) === b[k][1]);
 
 /** فاصلهٔ دو نقطه به متر (هاورسین). */
 function distanceM(lat1, lng1, lat2, lng2) {
@@ -122,9 +193,21 @@ function snapPin(lat, lng) {
   return { lat: cLat, lng: cLng };
 }
 
+/** شش رقمِ اعشار (≈ ۱۰ سانتی‌متر) — همان گردِ پینِ ثبت (`orders.coord`): `Math.round`، نیمه رو به بالا */
+const round6 = (v) => Math.round(v * 1e6) / 1e6;
+
+/**
+ * خانهٔ پینِ مشتری: اول همان گردِ شش‌رقمیِ ثبت، بعد `snapPin`. ⛔ «کجا؟» (`locate`)، ثبت (`forCheckout`) و «خبرم کن»
+ * هر سه همین را می‌سنجند: پیش‌تر «کجا؟» و «خبرم کن» پینِ خام را می‌چسباندند و ثبت پینِ گرد را، پس پینی با رقمِ هفتم کنارِ
+ * خطِ شبکه پیش از ثبت «درون» و در ثبت `out_of_zone` (یا وارونه) می‌شد.
+ */
+function pinCell(lat, lng) {
+  return snapPin(round6(lat), round6(lng));
+}
+
 /** ناحیهٔ پینِ مشتری — همیشه با مرکزِ خانهٔ شبکه، هرگز با مختصاتِ خام. */
 function zoneForPin(zones, lat, lng) {
-  const c = snapPin(lat, lng);
+  const c = pinCell(lat, lng);
   return zoneAt(zones, c.lat, c.lng);
 }
 
@@ -140,13 +223,18 @@ function zoneView(r) {
     polygon: r.kind === 'polygon' ? asJson(r.polygon, []) : [],
     centerLat: nOrNull(r.center_lat), centerLng: nOrNull(r.center_lng), radiusM: nOrNull(r.radius_m),
     feeMinor: Number(r.fee_minor), minOrderMinor: Number(r.min_order_minor), freeOverMinor: nOrNull(r.free_over_minor),
+    smallBasketFeeMinor: nOrNull(r.small_basket_fee_minor),
     active: r.active === true, sort: Number(r.sort),
   };
 }
 
 /** آن‌چه مشتری از ناحیه می‌بیند — بی مختصات. */
 function publicZone(z) {
-  return { id: z.id, name: z.name, feeMinor: z.feeMinor, minOrderMinor: z.minOrderMinor, freeOverMinor: z.freeOverMinor };
+  return {
+    id: z.id, name: z.name, feeMinor: z.feeMinor, minOrderMinor: z.minOrderMinor, freeOverMinor: z.freeOverMinor,
+    //  CHK-06: null ⇒ زیرِ حداقل پذیرفته نیست؛ عدد ⇒ با همین هزینه پذیرفته است
+    smallBasketFeeMinor: z.smallBasketFeeMinor ?? null,
+  };
 }
 
 const bitsToDays = (b) => [0, 1, 2, 3, 4, 5, 6].filter((d) => (b >> d) & 1);
@@ -155,7 +243,7 @@ function ruleView(r) {
   return {
     id: r.id, fulfillment: r.fulfillment, weekdays: bitsToDays(Number(r.weekdays)),
     startMin: Number(r.start_min), endMin: Number(r.end_min), capacity: Number(r.capacity),
-    cutoffMin: Number(r.cutoff_min), active: r.active === true, sort: Number(r.sort),
+    cutoffMin: Number(r.cutoff_min), feeMinor: Number(r.fee_minor || 0), active: r.active === true, sort: Number(r.sort),
   };
 }
 
@@ -183,8 +271,16 @@ function parseZone(raw, i) {
     minOrderMinor: int(z.minOrderMinor ?? 0, `${at}: حداقلِ سفارش`, { max: MAX_PRICE_MINOR }),
     freeOverMinor: z.freeOverMinor === null || z.freeOverMinor === undefined || z.freeOverMinor === ''
       ? null : int(z.freeOverMinor, `${at}: ارسالِ رایگان از`, { min: 1, max: MAX_PRICE_MINOR }),
+    //  CHK-06 — نیامدنِ کلید (برنامهٔ پیش از ۱۳۸) ⇒ undefined: مقدارِ پیشینِ همین ناحیه می‌ماند (saveSettings)؛
+    //  null یا '' ⇒ پاک (زیرِ حداقل رد)
+    smallBasketFeeMinor: !Object.prototype.hasOwnProperty.call(z, 'smallBasketFeeMinor') ? undefined
+      : z.smallBasketFeeMinor === null || z.smallBasketFeeMinor === ''
+        ? null : int(z.smallBasketFeeMinor, `${at}: هزینهٔ سبدِ کوچک`, { min: 1, max: MAX_FEE_MINOR }),
     active: z.active === undefined ? true : z.active === true,
   };
+  if (out.smallBasketFeeMinor && out.minOrderMinor === 0) {
+    throw badRequest(`${at}: هزینهٔ سبدِ کوچک بی حداقلِ سفارش معنا ندارد`, 'bad_zone');
+  }
   if (kind === 'radius') {
     out.centerLat = num(z.centerLat, `${at}: عرضِ مرکز`, -90, 90);
     out.centerLng = num(z.centerLng, `${at}: طولِ مرکز`, -180, 180);
@@ -197,12 +293,19 @@ function parseZone(raw, i) {
       if (!Array.isArray(p) || p.length !== 2) throw badRequest(`${at}: هر نقطه [عرض، طول] است`, 'bad_zone');
       return [num(p[0], `${at}: عرض`, -90, 90), num(p[1], `${at}: طول`, -180, 180)];
     });
-    //  چندضلعیِ بی مساحت (همهٔ نقطه‌ها روی یک خط) هیچ پینی را نمی‌گیرد ⇒ اشتباهِ ورود است
-    let area = 0;
-    for (let k = 0, j = out.polygon.length - 1; k < out.polygon.length; j = k++) {
-      area += out.polygon[j][1] * out.polygon[k][0] - out.polygon[k][1] * out.polygon[j][0];
+    //  CHK-10: لبه‌های به‌هم‌بُریده (پاپیون) ⇒ saveSettings رد می‌کند، مگر همان چندضلعیِ ذخیره‌شده باشد؛ پاپیونِ قرینه
+    //  مساحتِ صفر هم دارد و پیش‌تر پیامِ گمراه‌کنندهٔ «مساحت ندارد» می‌گرفت
+    const x = crossing(out.polygon);
+    if (x) {
+      Object.defineProperty(out, 'crossing', { value: x });
+    } else {
+      //  چندضلعیِ بی مساحت (همهٔ نقطه‌ها روی یک خط) هیچ پینی را نمی‌گیرد ⇒ اشتباهِ ورود است
+      let area = 0;
+      for (let k = 0, j = out.polygon.length - 1; k < out.polygon.length; j = k++) {
+        area += out.polygon[j][1] * out.polygon[k][0] - out.polygon[k][1] * out.polygon[j][0];
+      }
+      if (Math.abs(area) < 1e-10) throw badRequest(`${at}: چندضلعی مساحت ندارد`, 'bad_zone');
     }
-    if (Math.abs(area) < 1e-10) throw badRequest(`${at}: چندضلعی مساحت ندارد`, 'bad_zone');
   } else {
     throw badRequest(`${at}: نوع باید چندضلعی یا دایره باشد`, 'bad_zone');
   }
@@ -220,12 +323,38 @@ function parseRule(raw, i) {
   const startMin = int(r.startMin, `${at}: آغاز`, { min: 0, max: 1439 });
   const endMin = int(r.endMin, `${at}: پایان`, { min: 1, max: 1440 });
   if (endMin <= startMin) throw badRequest(`${at}: پایان باید پس از آغاز باشد`, 'bad_slot_rule');
+  //  CHK-07 — نیامدنِ کلید (برنامهٔ پیش از ۱۳۸) ⇒ undefined: هزینهٔ پیشینِ همین بازه می‌ماند (saveSettings)
+  const feeMinor = !Object.prototype.hasOwnProperty.call(r, 'feeMinor') ? undefined
+    : int(r.feeMinor ?? 0, `${at}: هزینهٔ بازه`, { max: MAX_FEE_MINOR });
+  if (feeMinor && fulfillment !== 'delivery') throw badRequest(`${at}: «دریافت از دکان» هزینهٔ بازه ندارد`, 'bad_slot_rule');
   return {
     fulfillment, weekdays, startMin, endMin,
     capacity: int(r.capacity, `${at}: ظرفیت`, { min: 1, max: 1000 }),
     cutoffMin: int(r.cutoffMin ?? 60, `${at}: مهلتِ سفارش`, { min: 0, max: 10080 }),
+    feeMinor,
     active: r.active === undefined ? true : r.active === true,
   };
+}
+
+/*
+ *  ⛔ برنامهٔ پیش از مهاجرتِ ۱۳۸ کلیدِ هزینهٔ سبدِ کوچک/بازه را نمی‌شناسد و با هر
+ *  «ذخیره» فهرستِ کامل را بی آن می‌فرستد؛ پاک شدنِ بی‌صدای تنظیمِ صاحب دکان از
+ *  دستگاهِ دیگر بدترین خطاست (همان قاعدهٔ newer-fields: «مقدارِ کهنه می‌ماند»).
+ *  پس کلیدِ نیامده مقدارِ پیشینِ همان ناحیه (هم‌نام) یا همان بازه (همان روش، روزها و
+ *  ساعت) را نگه می‌دارد؛ نبودِ همتا ⇒ بی هزینه. فقط null/۰ ِ صریح پاک می‌کند.
+ */
+function keepZoneFee(z, prev) {
+  if (z.smallBasketFeeMinor !== undefined) return z.smallBasketFeeMinor;
+  const p = prev.find((x) => x.name === z.name);
+  return p && p.smallBasketFeeMinor && z.minOrderMinor > 0 ? p.smallBasketFeeMinor : null;
+}
+
+function keepRuleFee(r, prev) {
+  if (r.feeMinor !== undefined) return r.feeMinor;
+  if (r.fulfillment !== 'delivery') return 0;
+  const p = prev.find((x) => x.fulfillment === r.fulfillment && x.weekdays === r.weekdays
+    && x.startMin === r.startMin && x.endMin === r.endMin);
+  return p ? p.feeMinor : 0;
 }
 
 /** دو بازهٔ فعالِ یک روش در یک روز روی هم نیفتند — وگرنه «ظرفیت» دو معنا دارد. */
@@ -279,27 +408,42 @@ async function saveSettings(shopId, body, userId) {
     const sf = (await c.query('SELECT shop_id FROM storefronts WHERE shop_id = $1 FOR UPDATE', [shopId])).rows[0];
     if (!sf) throw notFound('اول ویترین را بسازید', 'storefront_missing');
     const at = db.now();
+    const run = (t, p) => c.query(t, p);
     if (zones) {
+      const prev = await zonesOf(shopId, run);
+      //  CHK-10: چندضلعیِ تازه یا تغییرکرده با لبه‌های به‌هم‌بُریده ⇒ ۴۰۰؛ همان چندضلعیِ ذخیره‌شده (پیش از این سنجش) دست‌نخورده
+      //  می‌گذرد تا ذخیرهٔ هزینه یا بازه به‌خاطرِ آن نیفتد
+      for (const [i, z] of zones.entries()) {
+        const x = z.crossing;
+        if (x && !prev.some((p) => p.kind === 'polygon' && samePolygon(p.polygon, z.polygon))) {
+          throw badRequest(`ناحیهٔ ${i + 1}: لبهٔ نقطه‌های ${x[0][0] + 1} و ${x[0][1] + 1} لبهٔ نقطه‌های ${x[1][0] + 1} و `
+            + `${x[1][1] + 1} را می‌بُرد؛ نقطه‌ها را به ترتیبِ دورِ ناحیه بنویسید`, 'bad_zone');
+        }
+      }
       await c.query('DELETE FROM storefront_zones WHERE shop_id = $1', [shopId]);
       for (const [i, z] of zones.entries()) {
         await c.query(
           `INSERT INTO storefront_zones (id, shop_id, name, kind, polygon, center_lat, center_lng, radius_m,
-             fee_minor, min_order_minor, free_over_minor, active, sort, updated_by, created_at, updated_at)
-           VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15)`,
+             fee_minor, min_order_minor, free_over_minor, small_basket_fee_minor, active, sort, updated_by,
+             created_at, updated_at)
+           VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$16)`,
           [ulid(at), shopId, z.name, z.kind, JSON.stringify(z.polygon), z.centerLat, z.centerLng, z.radiusM,
-            z.feeMinor, z.minOrderMinor, z.freeOverMinor, z.active, i, userId || '', at]
+            z.feeMinor, z.minOrderMinor, z.freeOverMinor, keepZoneFee(z, prev), z.active, i, userId || '', at]
         );
       }
     }
     if (rules) {
+      const prev = (await rowsOf(run, 'SELECT * FROM storefront_slot_rules WHERE shop_id = $1', [shopId]))
+        .map((r) => ({ fulfillment: r.fulfillment, weekdays: Number(r.weekdays), startMin: Number(r.start_min),
+          endMin: Number(r.end_min), feeMinor: Number(r.fee_minor || 0) }));
       await c.query('DELETE FROM storefront_slot_rules WHERE shop_id = $1', [shopId]);
       for (const [i, r] of rules.entries()) {
         await c.query(
           `INSERT INTO storefront_slot_rules (id, shop_id, fulfillment, weekdays, start_min, end_min, capacity,
-             cutoff_min, active, sort, updated_by, created_at, updated_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$12)`,
-          [ulid(at), shopId, r.fulfillment, r.weekdays, r.startMin, r.endMin, r.capacity, r.cutoffMin, r.active, i,
-            userId || '', at]
+             cutoff_min, fee_minor, active, sort, updated_by, created_at, updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13)`,
+          [ulid(at), shopId, r.fulfillment, r.weekdays, r.startMin, r.endMin, r.capacity, r.cutoffMin,
+            keepRuleFee(r, prev), r.active, i, userId || '', at]
         );
       }
     }
@@ -373,7 +517,10 @@ function slotsOf(sf, rules, fulfillment, at) {
       const startsAt = epochOf(date, r.startMin, tz);
       const endsAt = epochOf(date, r.endMin, tz);
       if (at >= startsAt - r.cutoffMin * 60000) continue;
-      out.push({ ruleId: r.id, date, startMin: r.startMin, endMin: r.endMin, startsAt, endsAt, capacity: r.capacity });
+      out.push({
+        ruleId: r.id, date, startMin: r.startMin, endMin: r.endMin, startsAt, endsAt, capacity: r.capacity,
+        feeMinor: r.feeMinor || 0,
+      });
     }
   }
   return out.sort((a, b) => a.startsAt - b.startsAt);
@@ -402,6 +549,8 @@ function publicSlot(s) {
   return {
     startsAt: s.startsAt, endsAt: s.endsAt, date: s.date, startMin: s.startMin, endMin: s.endMin,
     available: s.remaining > 0, few: s.remaining > 0 && s.remaining <= 2,
+    //  CHK-07: هزینهٔ اضافهٔ همین بازه (۰ = بی هزینهٔ اضافه)
+    feeMinor: s.feeMinor || 0,
   };
 }
 
@@ -440,7 +589,10 @@ async function locate(sf, latRaw, lngRaw) {
   const zones = (await flagOn(sf.shop_id)) ? (await zonesOf(sf.shop_id)).filter((z) => z.active) : [];
   if (!zones.length) return { zoned: false, inZone: true, zone: null, pickup: sf.accept_pickup === true };
   const z = zoneForPin(zones, lat, lng);
-  return { zoned: true, inZone: Boolean(z), zone: z ? publicZone(z) : null, pickup: sf.accept_pickup === true };
+  const out = { zoned: true, inZone: Boolean(z), zone: z ? publicZone(z) : null, pickup: sf.accept_pickup === true };
+  //  CHK-10/S34: «خبرم کن» فقط با پرچمِ خودش و فقط برای پینِ بیرون؛ خاموش ⇒ همان پاسخِ پیشین
+  if (!z && sf.accept_delivery && (await require('./storefront-area-requests').flagOn(sf.shop_id))) out.notifyArea = true;
+  return out;
 }
 
 async function publicSlots(sf, fulfillment, at = db.now()) {
@@ -474,6 +626,8 @@ function withData(err, data) {
 async function forCheckout(run, sf, input, subtotalMinor, at, { zonesOn = false } = {}) {
   let deliveryFeeMinor = 0;
   let minOrderMinor = Number(sf.min_order_minor);
+  let smallBasketFeeMinor = 0;
+  let slotFeeMinor = 0;
   let address = input.address;
   let delivery = input.delivery;
 
@@ -500,7 +654,12 @@ async function forCheckout(run, sf, input, subtotalMinor, at, { zonesOn = false 
       }
       minOrderMinor = zone.minOrderMinor;
       deliveryFeeMinor = zone.freeOverMinor !== null && subtotalMinor >= zone.freeOverMinor ? 0 : zone.feeMinor;
-      address = { ...address, zone: { id: zone.id, name: zone.name, source } };
+      //  CHK-06: زیرِ حداقل و ناحیه هزینهٔ سبدِ کوچک دارد ⇒ پذیرفته با همین هزینه (نه رد)
+      if (zone.smallBasketFeeMinor && subtotalMinor < zone.minOrderMinor) smallBasketFeeMinor = zone.smallBasketFeeMinor;
+      address = {
+        ...address,
+        zone: { id: zone.id, name: zone.name, source, ...(smallBasketFeeMinor ? { smallBasketFeeMinor } : {}) },
+      };
     }
   }
 
@@ -523,14 +682,37 @@ async function forCheckout(run, sf, input, subtotalMinor, at, { zonesOn = false 
       throw withData(conflict('این بازه پر شد؛ بازهٔ دیگری برگزینید', 'slot_full'), { slots: slots.map(publicSlot) });
     }
     scheduledFor = s.startsAt;
-    delivery = { ...delivery, slot: { startsAt: s.startsAt, endsAt: s.endsAt } };
+    //  CHK-07: هزینهٔ زمانِ تحویل — فقط ارسال (CHECK ِ ۱۳۸ برای «دریافت» صفر نگهش می‌دارد)
+    if (input.fulfillment === 'delivery') slotFeeMinor = s.feeMinor || 0;
+    delivery = { ...delivery, slot: { startsAt: s.startsAt, endsAt: s.endsAt, ...(slotFeeMinor ? { feeMinor: slotFeeMinor } : {}) } };
   }
-  return { deliveryFeeMinor, minOrderMinor, address, delivery, scheduledFor };
+  deliveryFeeMinor += smallBasketFeeMinor + slotFeeMinor;
+  return { deliveryFeeMinor, minOrderMinor, smallBasketFeeMinor, slotFeeMinor, address, delivery, scheduledFor };
+}
+
+/** ریزِ هزینهٔ ارسال برای برگهٔ قیمت (CHK-04/06/07) — فقط بخشِ ناصفر؛ هر دو درونِ `deliveryFeeMinor` اند. */
+function feeParts(d) {
+  return {
+    ...(d.smallBasketFeeMinor ? { smallBasketFeeMinor: d.smallBasketFeeMinor } : {}),
+    ...(d.slotFeeMinor ? { slotFeeMinor: d.slotFeeMinor } : {}),
+  };
+}
+
+/** CHK-06: زیرِ حداقل رد می‌شود مگر ناحیه «هزینهٔ سبدِ کوچک» داشته و همان اعمال شده باشد. */
+const belowMin = (subtotalMinor, d) => subtotalMinor < d.minOrderMinor && !d.smallBasketFeeMinor;
+
+/** همان ریز از روی سفارشِ ثبت‌شده (کنارِ `address.zone` و `delivery.slot`) — برای نمای مشتری. */
+function orderFeeParts(o) {
+  return {
+    smallBasketFeeMinor: o.address && o.address.zone ? Number(o.address.zone.smallBasketFeeMinor || 0) : 0,
+    slotFeeMinor: o.delivery && o.delivery.slot ? Number(o.delivery.slot.feeMinor || 0) : 0,
+  };
 }
 
 module.exports = {
   MAX_ZONES, MAX_RULES, RELEASED, ID_RE, DAY_MS, FLAG_KEY, flagOn,
-  GRID_M, M_PER_DEG_LAT, inPolygon, distanceM, contains, zoneAt, snapPin, zoneForPin, publicZone, epochOf, localDate, addDays,
+  GRID_M, M_PER_DEG_LAT, inPolygon, crossing, distanceM, contains, zoneAt, snapPin, round6, pinCell, zoneForPin, publicZone,
+  epochOf, localDate, addDays,
   zonesOf, rulesOf, settingsOf, saveSettings, slotsOf, slotsWithLoad, publicSlot,
-  publicInfo, locate, publicSlots, forCheckout,
+  publicInfo, locate, publicSlots, forCheckout, feeParts, belowMin, orderFeeParts,
 };

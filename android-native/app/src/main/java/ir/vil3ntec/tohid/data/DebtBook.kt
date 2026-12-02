@@ -1,5 +1,8 @@
 package ir.vil3ntec.tohid.data
 
+import ir.vil3ntec.tohid.core.text.JsText
+import ir.vil3ntec.tohid.core.i18n.StrLedger
+import ir.vil3ntec.tohid.core.i18n.StrSale
 import ir.vil3ntec.tohid.core.money.Currency
 import ir.vil3ntec.tohid.core.money.Money
 import ir.vil3ntec.tohid.formatDate
@@ -105,9 +108,12 @@ object DebtBook {
 
   fun book(d: ShopData, debtorId: String, today: String): Book? {
     val debtor = d.debtors.find { it.id == debtorId } ?: return null
-    val mine = d.transactions.filter { it.debtorId == debtorId }.sortedWith(ORDER)
+    //  S89: جفتِ «اصل + سندِ معکوس» بیرون (`DebtReverse.effective`، هم‌زادِ `reversalNeutral` ِ JS) — سررسید و تخصیص همان حذفِ امروز
+    //  S89: جفتِ «اصل + سندِ معکوس» بیرون (`DebtReverse.effective`، هم‌زادِ `reversalNeutral` ِ JS) — سررسید و تخصیص همان حذفِ امروز
+    val own = CustomerAlias.of(d, debtorId)  // CRM-10: با سندهای ادغام‌شده‌های پیوندی
+    val mine = DebtReverse.effective(d.transactions.filter { it.debtorId in own }).sortedWith(ORDER)
     //  کلید همان شمارهٔ نمایشی است: `A1-5` و `B1-5` دو فاکتورِ جدااند (F0-03)
-    val byLabel = d.sales.filter { it.debtorId == debtorId && it.invoiceNumber != null }
+    val byLabel = d.sales.filter { it.debtorId in own && it.invoiceNumber != null }
       .associateBy { it.invoiceLabel()!! }
     val itemsBySale = d.saleItems.groupBy { it.saleId }
     val units = d.products.associate { it.id to it.unit }
@@ -169,7 +175,7 @@ object DebtBook {
 
     val entries = raws.mapIndexed { i, r ->
       val give = r.tx.type == "give"
-      val due = if (give) r.tx.dueDate?.trim()?.takeIf { it.isNotEmpty() } else null
+      val due = if (give) r.tx.dueDate?.let(JsText::trim)?.takeIf { it.isNotEmpty() } else null  // همان trim ِ JS
       val left = if (give) open[r.tx.id] ?: ZERO else leftOver[r.tx.id] ?: ZERO
       Entry(
         tx = r.tx,
@@ -230,17 +236,22 @@ object DebtBook {
    */
   fun creditCheck(d: ShopData, debtorId: String, extra: Money): Credit? {
     val debtor = d.debtors.find { it.id == debtorId } ?: return null
-    val balance = d.transactions.filter { it.debtorId == debtorId }
+    val own = CustomerAlias.of(d, debtorId)
+    val balance = d.transactions.filter { it.debtorId in own }
       .fold(ZERO) { acc, t -> if (t.type == "give") acc + minor(t.amount) else acc - minor(t.amount) }
     return creditOf(debtor, balance, extra)
   }
 
+  /** همان جمله برای صفحه و خطا، به زبانِ برنامه — [overLimitText] فارسیِ یادداشتِ سابقه می‌ماند */
+  fun overLimitMsg(c: Credit): String = StrLedger.overLimit(show(c.excess), show(c.limit), show(c.balance))
+
   fun overLimitText(c: Credit): String =
-    "${show(c.excess)} افغانی بیش از سقفِ اعتبار (${show(c.limit)}) — ماندهٔ فعلی ${show(c.balance)}"
+    "${show(c.excess)} افغانی بیش از سقفِ اعتبار (${show(c.limit)}) — ماندهٔ فعلی ${show(c.balance)}"  // داده: جملهٔ یادداشتِ سابقه (پیامِ صفحه: `overLimitMsg`)
 
   /* ------------------------------ سررسید ------------------------------ */
 
-  private val ISO = Regex("""^(\d{4})-(\d{2})-(\d{2})$""")
+  //  `[0-9]` نه `\d`: روی اندروید (ICU) `\d` رقمِ فارسی را هم می‌گیرد و JS نه
+  private val ISO = Regex("""^([0-9]{4})-([0-9]{2})-([0-9]{2})$""")
 
   /** `yyyy-MM-dd` با ماه و روزِ درست */
   fun isIsoDate(s: String): Boolean {
@@ -261,7 +272,7 @@ object DebtBook {
     fun text(): String = (listOf(title) + rows.map { (k, v) -> if (v.isEmpty()) k else "$k: $v" }).joinToString("\n")
   }
 
-  private fun safe(name: String) = name.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().ifBlank { "مشتری" }
+  private fun safe(name: String) = name.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().ifBlank { "مشتری" }  // داده: نامِ پروندهٔ خروجی
 
   /**
    *  رسیدِ یک ردیف — برد با اقلام و پرداخت‌هایش، یا رسیدِ دریافت با پیش و پس.
@@ -270,12 +281,12 @@ object DebtBook {
   fun receipt(d: ShopData, debtorId: String, txId: String, storeName: String, today: String): Receipt? {
     val book = book(d, debtorId, today) ?: return null
     val e = book.entry(txId) ?: return null
-    val af = " افغانی"
+    val af = StrLedger.afnSuffix
     val rows = mutableListOf<Pair<String, String>>()
-    rows += "مشتری" to book.debtor.name
-    if (book.debtor.phone.isNotBlank()) rows += "تلفن" to ir.vil3ntec.tohid.LocaleText.phoneDisplay(book.debtor.phone)
-    rows += "تاریخ" to formatDate(e.tx.date)
-    e.invoiceLabel?.let { rows += "فاکتور" to "#$it" }
+    rows += StrLedger.rcCustomer to book.debtor.name
+    if (book.debtor.phone.isNotBlank()) rows += StrLedger.rcPhone to ir.vil3ntec.tohid.LocaleText.phoneDisplay(book.debtor.phone)
+    rows += StrLedger.rcDate to formatDate(e.tx.date)
+    e.invoiceLabel?.let { rows += StrLedger.rcInvoice to "#$it" }
 
     if (e.give) {
       val s = e.sale
@@ -283,39 +294,39 @@ object DebtBook {
         e.lines.forEach { l ->
           val unit = if (l.unit.isNotBlank()) " ${l.unit}" else ""
           rows += "${l.name} — ${qty(l.quantity)}$unit × ${show(l.unitPrice)}" to show(l.total)
-          if (l.returned > 0) rows += "   مرجوعی: ${qty(l.returned)}$unit" to ""
+          if (l.returned > 0) rows += StrLedger.rcReturned(qty(l.returned), unit) to ""
         }
-        rows += "جمعِ اقلام" to show(minor(s.total)) + af
-        if (s.discount > 0) rows += "تخفیف" to show(minor(s.discount)) + af
-        rows += "قابلِ پرداخت" to show(minor(s.finalTotal)) + af
-        rows += "پرداختِ همان لحظه" to show(minor(s.paidAmount)) + af
+        rows += StrLedger.rcSubtotal to show(minor(s.total)) + af
+        if (s.discount > 0) rows += StrLedger.rcDiscount to show(minor(s.discount)) + af
+        rows += StrLedger.rcPayable to show(minor(s.finalTotal)) + af
+        rows += StrLedger.rcPaidNow to show(minor(s.paidAmount)) + af
       }
-      rows += "قرضِ این ردیف" to show(e.amount) + af
-      if (e.tx.notes.isNotBlank()) rows += "شرح" to e.tx.notes
-      rows += "سررسید" to (e.dueDate?.let(::formatDate) ?: "ندارد")
+      rows += StrLedger.rcThisDebt to show(e.amount) + af
+      if (e.tx.notes.isNotBlank()) rows += StrLedger.rcDetail to e.tx.notes
+      rows += StrLedger.rcDue to (e.dueDate?.let(::formatDate) ?: StrLedger.rcNoDue)
       e.allocations.forEach { a ->
         val r = book.entry(a.txId)
-        rows += "پرداخت ${r?.tx?.date?.let(::formatDate).orEmpty()}".trim() to show(a.amount) + af
+        rows += StrLedger.rcPayment(r?.tx?.date?.let(::formatDate).orEmpty()).trim() to show(a.amount) + af
       }
-      rows += "باقیِ این قرض" to if (e.paid) "تسویه شد" else show(e.open) + af
-      if (e.overdue) rows += "وضعیت" to "سررسید گذشته"
+      rows += StrLedger.rcDebtLeft to if (e.paid) StrLedger.rcSettled else show(e.open) + af
+      if (e.overdue) rows += StrLedger.rcStatus to StrLedger.rcOverdue
     } else {
-      rows += "مبلغِ دریافتی" to show(e.amount) + af
-      if (e.tx.notes.isNotBlank()) rows += "شرح" to e.tx.notes
-      rows += "مانده پیش از دریافت" to state(e.balanceBefore)
+      rows += StrLedger.rcReceived to show(e.amount) + af
+      if (e.tx.notes.isNotBlank()) rows += StrLedger.rcDetail to e.tx.notes
+      rows += StrLedger.rcBalanceBefore to state(e.balanceBefore)
       e.allocations.forEach { a ->
         val g = book.entry(a.txId)
-        val what = g?.invoiceLabel?.let { "فاکتور #$it" } ?: "برد ${g?.tx?.date?.let(::formatDate).orEmpty()}".trim()
-        rows += "بابتِ $what" to show(a.amount) + af
+        val what = g?.invoiceLabel?.let { StrLedger.rcInvoiceNo(it) } ?: StrLedger.rcGiven(g?.tx?.date?.let(::formatDate).orEmpty()).trim()
+        rows += StrLedger.rcFor(what) to show(a.amount) + af
       }
-      if (e.open.minor > 0) rows += "پیش‌پرداخت (روی قرضِ بعدی)" to show(e.open) + af
+      if (e.open.minor > 0) rows += StrLedger.rcPrepaid to show(e.open) + af
     }
-    rows += "مانده پس از این ردیف" to state(e.balanceAfter)
-    rows += "ماندهٔ امروزِ حساب" to state(book.balance)
+    rows += StrLedger.rcBalanceAfter to state(e.balanceAfter)
+    rows += StrLedger.rcBalanceToday to state(book.balance)
 
-    val kind = if (e.give) "رسیدِ قرض" else "رسیدِ دریافت"
+    val kind = if (e.give) "رسیدِ قرض" else "رسیدِ دریافت"  // داده: نامِ پروندهٔ خروجی
     return Receipt(
-      title = "${storeName.trim().ifBlank { "فروشگاه" }} — $kind",
+      title = StrLedger.rcTitle(storeName.trim().ifBlank { StrSale.storeFallback }, if (e.give) StrLedger.rcDebtReceipt else StrLedger.rcPayReceipt),
       name = "$kind-${safe(book.debtor.name)}-${e.tx.date}-${e.row}",
       rows = rows,
     )

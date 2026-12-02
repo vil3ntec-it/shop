@@ -17,6 +17,10 @@
  * ⛔ رسانه‌ای که sha256 ِ بایت‌هایش با برچسبش نخواند، یا گفت‌وگویش نیست، نوشته
  *    نمی‌شود و در گزارش می‌آید — فایلِ دست‌خورده رابطهٔ غلط نمی‌سازد.
  * ⛔ دکانی که در دیتابیسِ مقصد نیست ⇒ خطا و هیچ ردیف (اول پشتیبانِ اصلی برگردد).
+ * ⛔ SEC-10: گفت‌وگویی که در مقصد با «حذفِ دادهٔ مشتری» بی‌نام شده (`erased:`) ولی در فایل هنوز
+ *    نام‌دار است (پشتیبانِ پیش از حذف) زنده نمی‌شود: پیام، «حذف برای من»، گزارش و سنجاقش نوشته
+ *    نمی‌شوند (`erased` = شمارِ ردیف‌های کنارگذاشته) و رسانه‌ای که هیچ پیامِ مقصد به آن اشاره ندارد
+ *    هم نه (`report.erased`). پشتیبانِ پس از حذف همان سنگِ قبرها را برمی‌گرداند.
  * ⛔ رمز: همان `BACKUP_PASSPHRASE` و همان قالبِ `lib/backup.js` (SHOPBK1،
  *    AES-256-GCM، scrypt)؛ خواندن با همان `backup.decode`. بی رمز ⇒ همان هشدارِ F0-08.
  * ⛔ متنِ پیام در لاگ نوشته نمی‌شود؛ فقط شمارها.
@@ -28,6 +32,8 @@ const { createCipheriv, createHash, randomBytes, scryptSync } = require('crypto'
 const config = require('../config');
 const { many, one, tx } = require('../db');
 const backup = require('./backup');
+const { ERASED_PREFIX } = require('./customer-erasure');
+const mediaStore = require('./media-store');   //  بایتِ رسانه در `data` یا انبار (مهاجرتِ ۲۷۵)؛ کلیدِ انبار هرگز در پرونده
 
 const MESSAGES_FORMAT = 'shop-chat-messages';
 const MEDIA_FORMAT = 'shop-chat-media';
@@ -47,15 +53,15 @@ const TABLES = [
 const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
 const stamp = () => new Date().toISOString().replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-');
 
-async function tableExists(name) {
-  return !!(await one("SELECT 1 AS x FROM information_schema.tables WHERE table_schema='public' AND table_name=$1", [name]));
+//  `run` = اتصالِ تراکنشِ بازگردانی (`(sql, params) ⇒ {rows}`)؛ نیامده ⇒ استخر
+async function tableExists(name, run = null) {
+  const sql = "SELECT 1 AS x FROM information_schema.tables WHERE table_schema='public' AND table_name=$1";
+  return !!(run ? (await run(sql, [name])).rows[0] : await one(sql, [name]));
 }
 
-async function columnsOf(name) {
-  const rows = await many(
-    "SELECT column_name, data_type FROM information_schema.columns WHERE table_schema='public' AND table_name=$1",
-    [name]
-  );
+async function columnsOf(name, run = null) {
+  const sql = "SELECT column_name, data_type FROM information_schema.columns WHERE table_schema='public' AND table_name=$1";
+  const rows = run ? (await run(sql, [name])).rows : await many(sql, [name]);
   return new Map(rows.map((r) => [r.column_name, r.data_type]));
 }
 
@@ -116,7 +122,7 @@ async function exportChat({ dir = path.join(config.backup.dir, 'chat'), shopId =
     tables[t.name] = rows.map(rowOut);
   }
   const media = await many(
-    `SELECT id, shop_id, conversation_id, uploader, uploader_user_id, role, kind, mime, size, sha256, created_at, data
+    `SELECT id, shop_id, conversation_id, uploader, uploader_user_id, role, kind, mime, size, sha256, created_at, data, store_key
        FROM shop_chat_media ${shopId ? 'WHERE shop_id = $1' : ''} ORDER BY id`,
     shopId ? [shopId] : []
   );
@@ -124,16 +130,18 @@ async function exportChat({ dir = path.join(config.backup.dir, 'chat'), shopId =
   const messagesDoc = {
     format: MESSAGES_FORMAT, version: VERSION, createdAt: at, shopId, tables, media: manifest,
   };
-  const lines = [JSON.stringify({ format: MEDIA_FORMAT, version: VERSION, createdAt: at, shopId, count: media.length })];
+  const lines = [];
   for (const m of media) {
-    const data = Buffer.from(m.data);
-    lines.push(JSON.stringify({ ...rowOut({ ...m, data: undefined }), data: data.toString('base64') }));
+    const data = await mediaStore.chat.bytes(m);
+    if (!data) continue;   //  شیءِ گم‌شده/ناسالم (`verify` آن را «خراب» می‌گوید) — بایتِ ساختگی نه
+    lines.push(JSON.stringify({ ...rowOut({ ...m, data: undefined, store_key: undefined }), data: data.toString('base64') }));
   }
+  lines.unshift(JSON.stringify({ format: MEDIA_FORMAT, version: VERSION, createdAt: at, shopId, count: lines.length }));
   const suffix = encrypted ? '.enc' : '';
   const messages = await writeArchive(path.join(dir, `chat-messages-${tag}.json.gz${suffix}`), Buffer.from(JSON.stringify(messagesDoc)));
   const mediaOut = await writeArchive(path.join(dir, `chat-media-${tag}.jsonl.gz${suffix}`), Buffer.from(`${lines.join('\n')}\n`));
   const counts = Object.fromEntries(Object.entries(tables).map(([k, v]) => [k, v.length]));
-  counts.shop_chat_media = media.length;
+  counts.shop_chat_media = lines.length - 1;
   return { messages, media: mediaOut, encrypted, counts, createdAt: at };
 }
 
@@ -176,15 +184,36 @@ async function restoreMessages(file) {
     }
   }
   const restored = {};
+  let erased = 0;
   await tx(async (c) => {
+    const run = (s, p) => c.query(s, p);
+    const gone = await erasedSince(c, convs);
+    const convOfMessage = new Map((doc.tables.shop_chat_messages || []).map((m) => [m.id, m.conversation_id]));
+    const convOf = (t, row) => (t.name === 'shop_chat_conversations' ? row.id
+      : t.viaMessage ? convOfMessage.get(row.message_id) : row.conversation_id);
     for (const t of TABLES) {
-      const rows = doc.tables[t.name];
-      if (!rows) continue;
-      if (t.optional && !(await tableExists(t.name))) { restored[t.name] = 0; continue; }
-      restored[t.name] = await insertRows(c, t.name, rows, await columnsOf(t.name));
+      const all = doc.tables[t.name];
+      if (!all) continue;
+      const rows = gone.size ? all.filter((row) => !gone.has(convOf(t, row))) : all;
+      erased += all.length - rows.length;
+      if (t.optional && !(await tableExists(t.name, run))) { restored[t.name] = 0; continue; }
+      restored[t.name] = await insertRows(c, t.name, rows, await columnsOf(t.name, run));
     }
   });
-  return { restored, media: (doc.media || []).length };
+  return { restored, erased, media: (doc.media || []).length };
+}
+
+const isErased = (phone) => String(phone || '').startsWith(ERASED_PREFIX);
+
+/** گفت‌وگوهای فایل که در مقصد حذف‌شده‌اند ولی در فایل هنوز نه — یعنی پشتیبان پیش از حذف است. */
+async function erasedSince(c, convs) {
+  const named = convs.filter((cv) => cv && cv.id && !isErased(cv.customer_phone)).map((cv) => String(cv.id));
+  if (!named.length) return new Set();
+  const r = await c.query(
+    'SELECT id FROM shop_chat_conversations WHERE id = ANY($1::text[]) AND customer_phone LIKE $2',
+    [named, `${ERASED_PREFIX}%`]
+  );
+  return new Set(r.rows.map((x) => x.id));
 }
 
 /**
@@ -197,15 +226,25 @@ async function restoreMedia(file) {
   try { head = JSON.parse(lines.shift() || '{}'); } catch (err) { if (!(err instanceof SyntaxError)) throw err; }
   if (!head || head.format !== MEDIA_FORMAT || head.version !== VERSION) throw new Error('این فایل پشتیبانِ رسانهٔ چت نیست');
   const cols = await columnsOf('shop_chat_media');
-  const report = { restored: 0, existing: 0, corrupt: [], noConversation: [] };
+  const report = { restored: 0, existing: 0, corrupt: [], noConversation: [], erased: [] };
   await tx(async (c) => {
     for (const line of lines) {
       const m = JSON.parse(line);
       const data = Buffer.from(String(m.data || ''), 'base64');
       if (sha256(data) !== m.sha256 || data.length !== Number(m.size)) { report.corrupt.push(m.id); continue; }
-      const conv = (await c.query('SELECT 1 AS x FROM shop_chat_conversations WHERE id=$1 AND shop_id=$2', [m.conversation_id, m.shop_id])).rows[0];
+      const conv = (await c.query('SELECT customer_phone FROM shop_chat_conversations WHERE id=$1 AND shop_id=$2', [m.conversation_id, m.shop_id])).rows[0];
       if (!conv) { report.noConversation.push(m.id); continue; }
-      const n = await insertRows(c, 'shop_chat_media', [{ ...m, data }], cols);
+      //  SEC-10: گفت‌وگوی حذف‌شده فقط رسانه‌ای را پس می‌گیرد که پیامِ زندهٔ مقصد هنوز به آن اشاره دارد
+      if (isErased(conv.customer_phone) && !(await c.query(
+        'SELECT 1 AS x FROM shop_chat_messages WHERE conversation_id=$1 AND (media_id=$2 OR thumb_id=$2) LIMIT 1',
+        [m.conversation_id, m.id]
+      )).rows[0]) { report.erased.push(m.id); continue; }
+      //  همان راهِ نوشتنِ رسانه (حالتِ شیء ⇒ انبار)؛ `store_key` ِ پرونده هرگز، نوعِ ناجور با برچسب ⇒ همان پایگاه
+      const n = await mediaStore.chat.put(m.shop_id, m.mime, data, async (st) => {
+        const k = await insertRows(c, 'shop_chat_media', [{ ...m, data: st.data, store_key: st.key }], cols);
+        st.used = k > 0;
+        return k;
+      }, { keepUnknown: true });
       if (n) report.restored += 1; else report.existing += 1;
     }
   });
@@ -241,10 +280,10 @@ async function verify({ shopId = null } = {}) {
     }
   }
   const corrupt = [];
-  const media = await many(`SELECT id, sha256, size, data FROM shop_chat_media ${shopId ? 'WHERE shop_id = $1' : ''}`, args);
+  const media = await many(`SELECT id, shop_id, mime, sha256, size, data, store_key FROM shop_chat_media ${shopId ? 'WHERE shop_id = $1' : ''}`, args);
   for (const x of media) {
-    const data = Buffer.from(x.data);
-    if (sha256(data) !== x.sha256 || data.length !== Number(x.size)) corrupt.push(x.id);
+    const data = await mediaStore.chat.bytes(x);
+    if (!data || sha256(data) !== x.sha256 || data.length !== Number(x.size)) corrupt.push(x.id);
   }
   const messages = Number((await one(`SELECT COUNT(*)::int AS n FROM shop_chat_messages m WHERE true ${scope}`, args)).n);
   return {

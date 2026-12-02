@@ -5,11 +5,15 @@
  *
  *   ثبت از ویترین ─▶ orders.create ─▶ order-rate.guard: قفلِ شماره ⇒ سقفِ سرعت (RSK-07) ⇒ قیمت ⇒ checkIn ِ همین‌جا
  *   برنامهٔ دکان ──▶ GET /api/shop/orders/:id/risk ⇒ riskOf: سابقه و نشانه‌های توضیح‌دار
+ *   صفِ برنامه ────▶ GET /api/shop/orders/risk/queue ⇒ queueOf: سفارش‌های پیش از ارسال با هشدار (همان riskOf)
  *
  * ── آن‌چه این‌جا قفل است ─────────────────────────────────────────────
  *   • ⛔ پیش‌فرض خاموش: بی کلیدِ `shop.order_risk` (دکان یا `all`) هیچ قاعده‌ای اجرا نمی‌شود و
  *     نمای سابقه فقط `{enabled:false}` می‌گوید.
- *   • ⛔ فقط سفارشِ ویترین (مشتری با شمارهٔ تأییدشده). فروشِ حضوری، صندوق و سفارشِ دستیِ کارمند هرگز
+ *   • ⛔ «فقط ایمیل» (۱۴۰۵/۰۸/۲۳): هویتِ مشتری ایمیلِ تأییدشده است و شمارهٔ فرم فقط «تماس برای پیک» (تأییدنشده).
+ *     پس هر **معافیت** («مشتریِ آشنا»، شمارهٔ فهرستِ مطمئن) فقط با همان ایمیل؛ هر **محدودیت** (تکرار، سفارشِ بازِ مشتریِ
+ *     تازه) با ایمیل **یا** شماره (هر کدام بخورد) — شمارهٔ کسِ دیگر را نوشتن نه معافیت می‌آورد، نه از قاعده می‌رهاند.
+ *   • ⛔ فقط سفارشِ ویترین (مشتری با ایمیلِ تأییدشده). فروشِ حضوری، صندوق و سفارشِ دستیِ کارمند هرگز
  *     از این‌جا رد نمی‌شوند — قاعده فقط در قیمت‌گذارِ ویترین صدا زده می‌شود.
  *   • قاعده سمتِ سرور و درونِ همان تراکنشِ ثبت، پس از قفلِ `order-phone:<شماره>` (`order-rate.check`) ⇒
  *     دو ثبتِ هم‌زمانِ یک شماره پشتِ هم می‌نشینند و تکرار از لای آن‌ها رد نمی‌شود.
@@ -18,9 +22,14 @@
  *   • «مشتریِ تازه» = این شماره در همین دکان هنوز هیچ سفارشِ تحویل‌شده‌ای ندارد (از هر منبع).
  *   • «تکراری» = همان شماره، همان روشِ تحویل و نشانی (پینِ گرد به ۴ رقم، ناحیه، متن) و همان اقلام و
  *     مقدارها در `duplicateWindowMin` دقیقهٔ اخیر، از سفارشی که رد یا لغو نشده است.
+ *   • S41 «ادغام یا سفارشِ دوم؟»: ردِ تکراری `ask: 'track_or_second'` و توکنِ همان سفارش را دارد؛ ویترین می‌پرسد و
+ *     «همان را دنبال کن» ⇒ پیگیریِ سفارشِ پیشین (هیچ سفارشی ساخته نمی‌شود)، «سفارشِ دوم» ⇒ همان سبد با
+ *     `secondOrder: true` (کلیدِ یکتاییِ تازه) — فقط قاعدهٔ تکرار کنار می‌رود.
  *   • سیاست (`POLICY_KEY`، شیءِ JSON در «تنظیماتِ زنده»، دکان بر `all` جلو می‌افتد): هر عددِ نامعتبر
  *     همان پیش‌فرض است؛ ۰ = آن قاعده خاموش.
  *   • نمای سابقه فقط همین دکان را می‌شمارد (نه دکان‌های دیگر — حریمِ مشتری) و شماره را برنمی‌گرداند.
+ *   • RSK-04 (`lib/risk-lists`): شماره یا پینِ فهرستِ بسته ⇒ ۴۰۳ `order_blocked` با پیامِ خنثی، پیش از هر
+ *     قاعدهٔ دیگر؛ شمارهٔ فهرستِ مطمئن از سقفِ مشتریِ تازه رد نمی‌شود (قاعدهٔ تکرار همچنان هست).
  */
 const { query, one } = require('../db');
 const { ApiError } = require('../middleware/errors');
@@ -112,15 +121,21 @@ function linesKey(lines) {
 
 const asJson = (x) => (x && typeof x === 'object' ? x : decode(x) || {});
 
-/** سفارشِ زنده‌ای از همین شماره با همان جا و همان اقلام، ساخته‌شده در بازهٔ (from, to) — یا null. */
-async function duplicateOf(run, shopId, forms, input, { from, to = Number.MAX_SAFE_INTEGER, excludeId = '' }) {
+/** `who` = شکل‌های شماره (آرایه) یا `{ forms, email }` ⇒ `{ forms, email }` */
+const whoOf = (who) => (Array.isArray(who) ? { forms: who, email: '' } : { forms: (who && who.forms) || [], email: (who && who.email) || '' });
+/** شرطِ «همین مشتری» برای محدودیت‌ها: شماره **یا** ایمیلِ تأییدشده (`$f` شکل‌ها، `$e` ایمیل یا '') */
+const WHO_SQL = (a, f, e) => `(${a}customer_phone = ANY(${f}::text[]) OR (${e} <> '' AND ${a}customer_email = ${e}))`;
+
+/** سفارشِ زنده‌ای از همین مشتری (شماره یا ایمیل) با همان جا و همان اقلام، ساخته‌شده در بازهٔ (from, to) — یا null. */
+async function duplicateOf(run, shopId, who, input, { from, to = Number.MAX_SAFE_INTEGER, excludeId = '' }) {
+  const w = whoOf(who);
   const recent = (await run(
     `SELECT id, order_no, fulfillment, address, created_at FROM online_orders
-      WHERE customer_phone = ANY($1::text[]) AND source = 'storefront' AND shop_id = $2
+      WHERE ${WHO_SQL('', '$1', '$7')} AND source = 'storefront' AND shop_id = $2
         AND created_at > $3 AND created_at < $4 AND id <> $5
         AND NOT is_test AND status <> ALL($6::text[])
       ORDER BY created_at DESC LIMIT 10`,
-    [forms, shopId, from, to, excludeId, DEAD]
+    [w.forms, shopId, from, to, excludeId, DEAD, w.email]
   )).rows;
   if (!recent.length) return null;
   const place = placeKey(input.fulfillment, input.address);
@@ -136,13 +151,26 @@ async function duplicateOf(run, shopId, forms, input, { from, to = Number.MAX_SA
   return null;
 }
 
-async function countOf(run, shopId, forms, statuses) {
+async function countOf(run, shopId, who, statuses) {
+  const w = whoOf(who);
   const r = (await run(
     `SELECT COUNT(*)::int AS n FROM online_orders
-      WHERE shop_id = $1 AND customer_phone = ANY($2::text[]) AND NOT is_test AND status = ANY($3::text[])`,
-    [shopId, forms, statuses]
+      WHERE shop_id = $1 AND ${WHO_SQL('', '$2', '$4')} AND NOT is_test AND status = ANY($3::text[])`,
+    [shopId, w.forms, statuses, w.email]
   )).rows[0];
   return r.n;
+}
+
+/** معافیت فقط با ایمیلِ تأییدشده: سفارشِ این ایمیل در همین دکان با [statuses] (null = هر وضعیت)؛ با [forms] فقط همان که با
+ *  همین شماره بود؛ با [before] فقط پیش از آن لحظه. */
+async function ownCountOf(run, shopId, email, statuses, { forms = null, before = null } = {}) {
+  if (!email) return 0;
+  const params = [shopId, email];
+  let where = 'shop_id = $1 AND customer_email = $2 AND NOT is_test';
+  if (statuses) { params.push(statuses); where += ` AND status = ANY($${params.length}::text[])`; }
+  if (forms) { params.push(forms); where += ` AND customer_phone = ANY($${params.length}::text[])`; }
+  if (before !== null) { params.push(Number(before)); where += ` AND created_at < $${params.length}`; }
+  return (await run(`SELECT COUNT(*)::int AS n FROM online_orders WHERE ${where}`, params)).rows[0].n;
 }
 
 function refuse(status, code, message, data) {
@@ -155,20 +183,32 @@ function refuse(status, code, message, data) {
  * RSK-02 و RSK-05 برای سفارشِ ویترین — `input` همان خروجیِ قیمت‌گذار (`fulfillment`، `address`، `lines`،
  * `totalMinor`). پرچم خاموش ⇒ هیچ. ردِ توضیح‌دار ⇒ ApiError ِ ۴۰۹ با `data`.
  */
-async function checkIn(run, shopId, phone, input, { at = Date.now() } = {}) {
-  if (!phone || !input || !(await flagIn(run, shopId))) return;
+async function checkIn(run, shopId, phone, input, { at = Date.now(), secondOrder = false, deviceKey = '', email = '' } = {}) {
+  //  «فقط ایمیل»: سفارشِ ویترین همیشه ایمیلِ تأییدشده دارد؛ شمارهٔ تماس اختیاری است (بی شماره هم قاعده‌ها اجرا می‌شوند)
+  if ((!phone && !email) || !input || !(await flagIn(run, shopId))) return;
+  //  RSK-04: فهرستِ بسته ⇒ ردِ خنثی (نه دلیل، نه این‌که شماره بود، دستگاه یا جا)؛ فهرستِ مطمئن ⇒ بی سقفِ مشتریِ تازه
+  const listed = await require('./risk-lists').matchIn(run, shopId, {
+    phone, address: input.fulfillment === 'delivery' ? input.address : null, deviceKey, at,
+  });
+  if (listed.block) {
+    throw refuse(403, 'order_blocked',
+      'این دکان فعلاً سفارشِ اینترنتی از این شماره یا این نشانی نمی‌پذیرد؛ برای سفارش با خودِ دکان تماس بگیرید', {});
+  }
   const policy = await policyIn(run, shopId);
-  const forms = require('./order-rate').formsOf(require('./order-rate').canon(phone));
+  const forms = phone ? require('./order-rate').formsOf(require('./order-rate').canon(phone)) : [];
+  const who = { forms, email };
 
-  if (policy.duplicateWindowMin > 0) {
+  //  S41: «ادغام یا سفارشِ دوم؟» — پاسخِ صریحِ «سفارشِ دوم» (`secondOrder: true`) فقط از قاعدهٔ تکرار می‌گذرد؛
+  //  سقفِ مشتریِ تازه، فهرستِ بسته و سقفِ سرعتِ شماره همان می‌مانند
+  if (policy.duplicateWindowMin > 0 && secondOrder !== true) {
     const windowMs = policy.duplicateWindowMin * 60_000;
-    const dup = await duplicateOf(run, shopId, forms, input, { from: at - windowMs });
+    const dup = await duplicateOf(run, shopId, who, input, { from: at - windowMs });
     if (dup) {
       const retryAfter = Math.max(1, Math.ceil((Number(dup.created_at) + windowMs - at) / 1000));
       const err = refuse(409, 'duplicate_order',
-        `همین سفارش (همان اقلام و همان نشانی) چند دقیقه پیش با شمارهٔ ${dup.order_no} ثبت شده است؛ آن را پیگیری کنید، یا اگر دوباره همین را می‌خواهید کمی بعد امتحان کنید یا با دکان تماس بگیرید`,
-        { reason: 'same_items_same_place', orderNo: Number(dup.order_no), windowMin: policy.duplicateWindowMin,
-          retryAfter, token: require('./storefront').tokenOf(shopId, dup.id) });
+        `همین سفارش (همان اقلام و همان نشانی) چند دقیقه پیش با شمارهٔ ${dup.order_no} ثبت شده است؛ همان را پیگیری کنید، یا اگر سفارشِ دومِ جدا می‌خواهید کمی بعد امتحان کنید یا با دکان تماس بگیرید`,
+        { reason: 'same_items_same_place', ask: 'track_or_second', orderNo: Number(dup.order_no), windowMin: policy.duplicateWindowMin,
+          retryAfter, token: await require('./storefront').currentTokenOf(shopId, dup.id, run) });
       err.retryAfter = retryAfter;
       throw err;
     }
@@ -177,14 +217,19 @@ async function checkIn(run, shopId, phone, input, { at = Date.now() } = {}) {
   const capOpen = policy.newCustomerMaxOpen;
   const capTotal = policy.newCustomerMaxTotalMinor;
   if (!capOpen && !capTotal) return;
-  if (await countOf(run, shopId, forms, COMPLETED) > 0) return;   // مشتریِ آشنای همین دکان
+  //  مشتریِ مطمئنِ همین دکان (RSK-04) — تکرار همچنان سنجیده شد. ⛔ «فقط ایمیل»: شمارهٔ فهرستِ مطمئن فقط ایمیل‌هایی را
+  //  معاف می‌کند که **پیش از** «مطمئن» شدنِ آن شماره در همین دکان با همان شماره سفارش داده بودند (دکان از روی همان سفارش
+  //  اعتماد کرد)؛ نوشتنِ شمارهٔ مشتریِ مطمئن با ایمیلِ دیگر معافیت نمی‌آورد. دستگاهِ مطمئن همان.
+  if (listed.allow && (listed.allow.kind !== 'phone'
+    || await ownCountOf(run, shopId, email, null, { forms, before: listed.allow.created_at }) > 0)) return;
+  if (await ownCountOf(run, shopId, email, COMPLETED) > 0) return;   // مشتریِ آشنای همین دکان (فقط با ایمیلِ خودش)
   if (capTotal && Number(input.totalMinor) > capTotal) {
     throw refuse(409, 'new_customer_limit',
       'برای نخستین سفارش از این دکان، مبلغِ سفارش از سقفِ مشتریِ تازه بیشتر است؛ سبد را کوچک‌تر کنید یا با دکان تماس بگیرید',
       { reason: 'amount', maxTotalMinor: capTotal });
   }
   if (capOpen) {
-    const open = await countOf(run, shopId, forms, OPEN);
+    const open = await countOf(run, shopId, who, OPEN);
     if (open >= capOpen) {
       throw refuse(409, 'new_customer_limit',
         'تا نخستین سفارشِ شما از این دکان تحویل نشده، سفارشِ بازِ بیشتری پذیرفته نمی‌شود؛ منتظر بمانید یا با دکان تماس بگیرید',
@@ -210,7 +255,9 @@ async function riskOf(shopId, orderId, { at = Date.now() } = {}) {
   if (!order) return null;
   if (!(await flagIn(viaDb, shopId))) return { enabled: false };
   const policy = await policyIn(viaDb, shopId);
-  if (!order.customer_phone) return { enabled: true, policy, known: false, history: null, flags: [] };
+  //  RSK-04 «دستگاه»: آیا این سفارش شناسهٔ دستگاه دارد (برای دکمهٔ «بستنِ این دستگاه»)؛ خودِ چکیده هرگز بیرون نمی‌رود
+  const deviceKey = (await require('./risk-device').ofOrderIn(viaDb, shopId, order.id))?.deviceKey || '';
+  if (!order.customer_phone) return { enabled: true, policy, known: false, device: Boolean(deviceKey), history: null, flags: [] };
 
   const forms = require('./order-rate').formsOf(require('./order-rate').canon(order.customer_phone));
   const rows = (await query(
@@ -244,6 +291,12 @@ async function riskOf(shopId, orderId, { at = Date.now() } = {}) {
   };
 
   const flags = [];
+  //  RSK-04: در فهرستِ بسته/مطمئن؟ (بی دلیل — دلیل در خودِ فهرست برای صاحب و مدیر است)
+  const listed = await require('./risk-lists').matchIn(viaDb, shopId, {
+    phone: order.customer_phone, address: order.fulfillment === 'delivery' ? asJson(order.address) : null, deviceKey, at,
+  });
+  if (listed.block) flags.push({ code: 'blocklisted', severity: 'warn', count: 1, until: Number(listed.block.expires_at) });
+  if (listed.allow) flags.push({ code: 'allowlisted', severity: 'info', count: 1, until: Number(listed.allow.expires_at) });
   if (history.completed === 0) flags.push({ code: 'new_customer', severity: 'info', count: 0 });
   if (history.deliveryFailed > 0) flags.push({ code: 'delivery_failed_before', severity: 'warn', count: history.deliveryFailed });
   if (history.noShow > 0) flags.push({ code: 'no_show_before', severity: 'warn', count: history.noShow });
@@ -261,10 +314,37 @@ async function riskOf(shopId, orderId, { at = Date.now() } = {}) {
     }, { from: t - windowMs, to: t + windowMs, excludeId: order.id });
     if (twin) flags.push({ code: 'possible_duplicate', severity: 'warn', count: 1, orderNo: Number(twin.order_no) });
   }
-  return { enabled: true, policy, known: history.orders > 0, history, flags };
+  return { enabled: true, policy, known: history.orders > 0, device: Boolean(deviceKey), history, flags };
+}
+
+/** «پیش از ارسال»: هنوز دستِ دکان (یا ارسالِ دوباره)؛ «در راه» و «تحویل ناموفق» دیگر صف نیستند. */
+const QUEUE_STATUSES = Object.freeze(['new', 'accepted', 'picking', 'packed', 'ready_for_pickup', 'retry_scheduled']);
+/** سقفِ پویش: هر سفارش همان `riskOf` (چند پرسش) ⇒ تازه‌ترین‌ها، بیشتر ⇒ `truncated` */
+const QUEUE_LIMIT = 20;
+
+/**
+ * RSK-03 «کارت در صف»: سفارش‌های بازِ پیش از ارسالِ همین دکان (نه آزمایشی، با شماره) که دستِ کم یک نشانهٔ
+ * `warn` دارند — نشانه‌ها همان `riskOf` (بی شماره، بی دلیلِ فهرست). خاموش ⇒ `{enabled:false}`. فقط خواندن.
+ */
+async function queueOf(shopId, { at = Date.now(), limit = QUEUE_LIMIT } = {}) {
+  if (!(await flagIn(viaDb, shopId))) return { enabled: false };
+  const n = Math.max(1, Math.min(QUEUE_LIMIT, Math.trunc(Number(limit)) || QUEUE_LIMIT));
+  const rows = (await query(
+    `SELECT id, order_no, status, created_at FROM online_orders
+      WHERE shop_id = $1 AND status = ANY($2::text[]) AND customer_phone <> '' AND NOT is_test
+      ORDER BY created_at DESC, id DESC LIMIT $3`,
+    [shopId, [...QUEUE_STATUSES], n + 1]
+  )).rows;
+  const items = [];
+  for (const r of rows.slice(0, n)) {
+    const v = await riskOf(shopId, r.id, { at });
+    if (!v || !v.enabled || !v.flags.some((f) => f.severity === 'warn')) continue;
+    items.push({ orderId: r.id, orderNo: Number(r.order_no), status: r.status, createdAt: Number(r.created_at), flags: v.flags });
+  }
+  return { enabled: true, items, scanned: Math.min(rows.length, n), limit: QUEUE_LIMIT, truncated: rows.length > n };
 }
 
 module.exports = {
-  FLAG_KEY, POLICY_KEY, DEFAULTS, DEAD, COMPLETED, OPEN,
-  flagIn, policyIn, placeKey, linesKey, checkIn, riskOf,
+  FLAG_KEY, POLICY_KEY, DEFAULTS, DEAD, COMPLETED, OPEN, QUEUE_STATUSES, QUEUE_LIMIT,
+  flagIn, policyIn, placeKey, linesKey, checkIn, riskOf, queueOf,
 };

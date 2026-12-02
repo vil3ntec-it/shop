@@ -3,6 +3,7 @@ package ir.vil3ntec.tohid.core.pay
 import ir.vil3ntec.tohid.core.money.Currency
 import ir.vil3ntec.tohid.core.money.addExact
 import ir.vil3ntec.tohid.core.money.mulExact
+import ir.vil3ntec.tohid.core.text.JsText
 
 /*
  *  هستهٔ شیفت و صندوق — PAY-11..16، 19 (بخشِ ۳.۷ و ۴.۲ِ مشخصات، D-14).
@@ -13,7 +14,7 @@ import ir.vil3ntec.tohid.core.money.mulExact
  *  به تفکیکِ روش، رسیدِ حساب، ورود و خروجِ نقد با دلیلِ اجباری، بازکردنِ کشو بی
  *  فروش با مجوز. گزارشِ X عکسِ میانِ شیفت است؛ Z با شمارشِ اسکناس و شمارشِ هر روش
  *  می‌بندد. اختلاف ثبت می‌شود و هرگز خودکار اصلاح نمی‌شود؛ بالای آستانه دلیل
- *  می‌خواهد و هر اختلافی «نیازمند بررسیِ مدیر» است.
+ *  می‌خواهد (جز شمارشِ کور، که پاسخش نباید به اختلاف بسته باشد) و هر اختلافی «نیازمند بررسیِ مدیر» است.
  *
  *  هر عملیات شناسهٔ پایدار (op_id) دارد (بخشِ ۱۵.۲ بندِ ۱ و ۲۹.۵ بندِ ۲): تکرارِ
  *  همان عملیات با همان محتوا همان نتیجه را می‌دهد (`duplicate`) و اثرِ دوم ندارد؛
@@ -136,6 +137,9 @@ data class ShiftReport(
   val reason: String? = null,
   val needsReview: Boolean? = null,
   val blind: Boolean? = null,
+  /** RPT-04 — شمارهٔ Z در سریِ دستگاهِ بندنده (`ZSeq`)؛ هسته نمی‌گذارد، `PayFlow.closeRow` از دفتر می‌گذارد. null = X یا Z ِ کهنه */
+  val no: Long? = null,
+  val series: String? = null,
 )
 
 object ShiftCore {
@@ -145,12 +149,13 @@ object ShiftCore {
     "cash_out" to listOf("owner_withdrawal", "petty_expense", "other"),
   )
 
-  private fun clean(s: String?): String? = s?.trim()?.ifEmpty { null }
+  /** `text(v) || null` ِ JS: «trim» همان JS (`JsText`؛ BOM خالی است، U+001F نه — فازِ تفاضلی: تأییدکنندهٔ «فقط BOM» کشو را باز می‌کرد) */
+  private fun clean(s: String?): String? = s?.let(JsText::trim)?.ifEmpty { null }
 
   /** PAY-11 */
   fun open(p: OpenShiftInput): PayResult<Shift> {
     val id = clean(p.id) ?: return PayResult.Err("ID_REQUIRED")
-    val cur = try { Currency.of(p.currency) } catch (e: IllegalArgumentException) { return PayResult.Err("UNKNOWN_CURRENCY") }
+    val cur = try { Currency.of(p.currency.ifEmpty { "AFN" }) } catch (e: IllegalArgumentException) { return PayResult.Err("UNKNOWN_CURRENCY") }
     if (!nonNegExact(p.at)) return PayResult.Err("INVALID_TIME")
     if (!nonNegExact(p.float)) return PayResult.Err("INVALID_AMOUNT")
     if (!nonNegExact(p.threshold)) return PayResult.Err("BAD_CONFIG")
@@ -171,7 +176,7 @@ object ShiftCore {
   /** سنجش و یک‌دست‌کردنِ رویداد، بی نگاه به حالتِ شیفت */
   private fun build(s: Shift, id: String, e: ShiftEventInput): PayResult<ShiftEvent> {
     // PAY-10: شیفت یک ارز دارد؛ رویدادِ ارزِ دیگر پذیرفته نمی‌شود
-    if ((e.currency ?: s.currency) != s.currency) return PayResult.Err("CURRENCY_MISMATCH")
+    if ((e.currency?.ifEmpty { null } ?: s.currency) != s.currency) return PayResult.Err("CURRENCY_MISMATCH")
     return buildChecked(s.table, id, e)
   }
 
@@ -333,9 +338,9 @@ object ShiftCore {
       if (v != 0L) review = true
       if ((if (v < 0) -v else v) > s.threshold) over = true
     }
-    if (over && op.reason == null) {
-      return if (op.blind) PayResult.Err("REASON_REQUIRED") else PayResult.Err("REASON_REQUIRED", variance = variance)
-    }
+    //  ⛔ شمارشِ کور هرگز به‌خاطرِ اختلاف رد نمی‌شود: ردِ «بالای آستانه» یک پیشگوست (شاگرد با عوض کردنِ عدد
+    //  موردِ انتظار را تا ±آستانه پیدا می‌کرد). بی دلیل هم بسته می‌شود؛ اختلاف در Z و `needsReview` برای مدیر
+    if (over && op.reason == null && !op.blind) return PayResult.Err("REASON_REQUIRED", variance = variance)
     val z = rep.copy(
       counted = counted, denominations = op.counts, variance = variance,
       reason = op.reason, needsReview = review, blind = op.blind,
@@ -346,6 +351,4 @@ object ShiftCore {
   fun zReport(s: Shift?): PayResult<ShiftReport> =
     if (s?.status == "closed" && s.z != null) PayResult.Ok(s.z) else PayResult.Err("SHIFT_OPEN")
 
-  /** شمارشِ کور: صندوقدار نه مبلغِ مورد انتظار را می‌بیند نه اختلاف را */
-  fun cashierView(r: ShiftReport): ShiftReport = if (r.blind == true) r.copy(expected = null, variance = null) else r
 }

@@ -2,6 +2,7 @@ package ir.vil3ntec.tohid.data
 
 import android.content.Context
 import ir.vil3ntec.tohid.core.courier.CourierQueue
+import ir.vil3ntec.tohid.core.courier.CourierSummary
 import ir.vil3ntec.tohid.core.courier.MissionCard
 import ir.vil3ntec.tohid.core.courier.MissionView
 import ir.vil3ntec.tohid.core.courier.QueueState
@@ -20,7 +21,8 @@ import java.io.File
  *  سه چیز، جدا از دفترِ دکان (پوشه و ترجیحاتِ خودش؛ دفتر دست نمی‌خورد):
  *    • صفِ رویدادها (`QueueState`): تا سرور «رسید» نگوید پاک نمی‌شود.
  *    • کارت‌های آخرین پرسش: برای دیدنِ مأموریت‌ها بی اینترنت. کارتِ
- *      پایان‌یافته بی نشانی و مشتری نگه داشته می‌شود (`MissionView.forStorage`).
+ *      پایان‌یافته بی نشانی و مشتری نگه داشته می‌شود (`MissionView.forStorage`)؛
+ *      با «رمزگذاریِ داده» ِ روشن رمزدار (`CourierSeal`، همان کلیدِ `AtRest`).
  *    • عکس‌های در انتظار: فایلِ JPEG + شناسهٔ رویداد؛ پس از رسیدن پاک.
  */
 class CourierStore(context: Context) {
@@ -31,14 +33,54 @@ class CourierStore(context: Context) {
   fun queue(): QueueState = CourierCodec.queue(prefs.getString(K_QUEUE, null))
   fun saveQueue(q: QueueState) { prefs.edit().putString(K_QUEUE, CourierCodec.queueJson(q)).commit() }
 
-  fun cards(scope: String): List<MissionCard> = CourierCodec.cards(prefs.getString(cardsKey(scope), null))
+  /** DLV-10: کارت‌ها با رمزِ دفترِ دستگاه اگر «رمزگذاریِ داده» روشن است (`CourierSeal`)؛ خاموش ⇒ همان JSON ِ امروز */
+  fun cards(scope: String): List<MissionCard> =
+    CourierCodec.cards(CourierSeal.unwrap(prefs.getString(cardsKey(scope), null)) { AtRest.codec(app).open(it) })
   fun saveCards(scope: String, cards: List<MissionCard>) {
-    prefs.edit().putString(cardsKey(scope), CourierCodec.cardsJson(MissionView.forStorage(cards))).apply()
+    val json = CourierCodec.cardsJson(MissionView.forStorage(cards))
+    prefs.edit().putString(cardsKey(scope), CourierSeal.wrap(json) { AtRest.encode(app, it) }).apply()
   }
 
   var courierName: String
     get() = prefs.getString(K_NAME, "").orEmpty()
     set(v) { prefs.edit().putString(K_NAME, v).apply() }
+
+  /** «نقدِ من»، آمار و نام/شمارهٔ دکان — آخرین پاسخِ سرور؛ null = هنوز نیامده */
+  fun summary(): CourierSummary? = CourierCodec.summary(prefs.getString(K_SUMMARY, null))
+  fun saveSummary(x: CourierSummary) { prefs.edit().putString(K_SUMMARY, CourierCodec.summaryJson(x)).apply() }
+
+  /** دکان «تماس با مشتری» را روشن کرده؟ (از `/courier/me`؛ آفلاین همان آخرین پاسخ) */
+  var callEnabled: Boolean
+    get() = prefs.getBoolean(K_CALL, false)
+    set(v) { prefs.edit().putBoolean(K_CALL, v).apply() }
+
+  /** «مسیرِ پیشنهادی» (DLV-04) و «امتیاز» (DLV-18) روشن‌اند؟ (از `/courier/me`؛ آفلاین همان آخرین پاسخ) */
+  var routeEnabled: Boolean
+    get() = prefs.getBoolean(K_ROUTE, false)
+    set(v) { prefs.edit().putBoolean(K_ROUTE, v).apply() }
+  var ratingsEnabled: Boolean
+    get() = prefs.getBoolean(K_RATINGS, false)
+    set(v) { prefs.edit().putBoolean(K_RATINGS, v).apply() }
+  /** DLV-06: «تقریباً کی می‌رسم» روشن است؟ (از `/courier/me`؛ آفلاین همان آخرین پاسخ) */
+  var etaEnabled: Boolean
+    get() = prefs.getBoolean(K_ETA, false)
+    set(v) { prefs.edit().putBoolean(K_ETA, v).apply() }
+
+  /** S94: رضایتِ خودِ پیک برای موقعیتِ زنده (از `/courier/me` و پاسخِ «اشتراکِ موقعیت»؛ آفلاین همان آخرین پاسخ) */
+  var locationConsent: ir.vil3ntec.tohid.core.courier.LocationConsent
+    get() = ir.vil3ntec.tohid.core.courier.LocationConsent(
+      prefs.getBoolean(K_LC_REQUIRED, false), prefs.getBoolean(K_LC_GRANTED, false),
+      prefs.getLong(K_LC_AT, 0L).takeIf { it > 0L },
+    )
+    set(v) {
+      prefs.edit().putBoolean(K_LC_REQUIRED, v.required).putBoolean(K_LC_GRANTED, v.granted).putLong(K_LC_AT, v.grantedAt ?: 0L).commit()
+    }
+
+  /** مأموریت‌هایی که پیک امتیازشان را داده (دکمه دوباره دیده نشود؛ سرور هم دومی را نمی‌پذیرد) */
+  fun rated(): Set<String> = prefs.getStringSet(K_RATED, emptySet()).orEmpty().toSet()
+  fun markRated(assignmentId: String) {
+    prefs.edit().putStringSet(K_RATED, (rated() + assignmentId).toSet()).apply()
+  }
 
   /** آخرین بار که سرور جواب داد (ساعتِ گوشی؛ فقط برای نمایش) */
   var lastSyncAt: Long
@@ -90,8 +132,17 @@ class CourierStore(context: Context) {
     private const val K_ACTIVE = "cards_active"
     private const val K_DONE = "cards_done"
     private const val K_NAME = "name"
+    private const val K_CALL = "call_enabled"
+    private const val K_ROUTE = "route_enabled"
+    private const val K_RATINGS = "ratings_enabled"
+    private const val K_ETA = "eta_enabled"
+    private const val K_LC_REQUIRED = "location_consent_required"
+    private const val K_LC_GRANTED = "location_consent_granted"
+    private const val K_LC_AT = "location_consent_at"
+    private const val K_RATED = "rated"
     private const val K_LAST = "last_sync"
     private const val K_PHOTOS = "photos"
+    private const val K_SUMMARY = "summary"
   }
 }
 
@@ -108,6 +159,8 @@ object CourierSync {
     val sent: Int = 0,
     val failure: ApiFailure? = null,
     val photoErrors: List<String> = emptyList(),
+    /** «نقدِ من»/آمار تازه نشد (کارت‌ها شاید شدند) — صفحه باید بگوید، نه عددِ کهنه را «همین حالا» نشان دهد */
+    val summaryFailure: ApiFailure? = null,
   ) {
     val ok: Boolean get() = failure == null
   }
@@ -125,6 +178,7 @@ object CourierSync {
     val device = runCatching { ir.vil3ntec.tohid.sync.SyncStore(context).deviceUid }.getOrDefault("")
     var sent = 0
     var failure: ApiFailure? = null
+    var summaryFailure: ApiFailure? = null
 
     //  ۱) صفِ رویدادها، بسته به بسته
     while (failure == null) {
@@ -157,14 +211,25 @@ object CourierSync {
 
     //  ۳) کارت‌ها
     if (failure == null) {
-      repo.me().onSuccess { store.courierName = it.name }
+      repo.me().onSuccess {
+        store.courierName = it.name; store.callEnabled = it.callEnabled
+        store.routeEnabled = it.routeEnabled; store.ratingsEnabled = it.ratingsEnabled; store.etaEnabled = it.etaEnabled
+        store.locationConsent = it.locationConsent   //  S94
+      }
       val a = repo.missions("active")
       val cards = a.valueOrNull()
       if (cards != null) store.saveCards("active", cards) else failure = errorOf(a)
       if (failure == null) repo.missions("done").onSuccess { store.saveCards("done", it) }
+      //  «نقدِ من» و آمار — مرزِ روز و هفته با سرور (وقتِ دکان). شکست پنهان نمی‌ماند:
+      //  آخرین پاسخ با زمانِ خودِ سرور می‌ماند و خطا به صفحه می‌رسد
+      if (failure == null) {
+        val r = repo.summary()
+        val x = r.valueOrNull()
+        if (x != null) store.saveSummary(x) else summaryFailure = errorOf(r)
+      }
       if (failure == null) store.lastSyncAt = System.currentTimeMillis()
     }
-    Outcome(sent, failure, photoErrors)
+    Outcome(sent, failure, photoErrors, summaryFailure)
   }
 
   private fun errorOf(r: ApiResult<*>): ApiFailure =

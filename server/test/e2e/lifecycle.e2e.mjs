@@ -18,6 +18,7 @@
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
 import { boot, assert } from './lib/harness.mjs';
+const mailOf = (p) => `c${String(p).replace(/\D/g, '').slice(-9)}@test.local`;   //  «فقط ایمیل»: بلیتِ مشتری با ایمیل (شمارهٔ تماس جدا)
 
 const E = await boot({ name: 'lifecycle' });
 //  ⚠️ پس از boot: کدِ سرور پیکربندی را همان لحظهٔ نخستین require می‌خواند
@@ -28,6 +29,9 @@ const { db } = E;
 const owner = await E.owner('owner-life@e2e.local', 'صاحبِ چرخه', 'دکانِ چرخه');
 const courierAcct = await E.staff(owner, 'courier-life@e2e.local', 'پیکِ چرخه');
 for (const k of ['shop.orders', 'shop.storefront', 'shop.catalog', 'shop.orders.refunds', 'shop.delivery']) await E.flag(owner.shopId, k, true);
+//  E2E_FLAGS_ON: RSK-05/RSK-02 (`shop.order_risk`) همان سبد از همان شمارهٔ تأییدشده را تا ۱۰ دقیقه و مشتریِ تازه را بیش از دو سفارشِ باز رد
+//  می‌کند؛ این سناریو عمداً همان سبد را چند بار می‌گذارد تا به وضعیت‌های دیگر برسد ⇒ «بی پرچمِ ریسک» صریح (خودِ قاعده: order-risk.test.js)
+await E.flag(owner.shopId, 'shop.order_risk', false);
 const SLUG = 'e2e-life-store';
 const PHONE = '0791240001';
 const FEE = 5000;
@@ -50,8 +54,8 @@ async function walk(id, steps) {
 const tickets = new Map();
 async function verify(phone) {
   if (!tickets.has(phone)) {
-    const s = E.ok(await E.post(`/api/store/${SLUG}/verify/start`, { phone }), 'کدِ تأیید');
-    tickets.set(phone, E.ok(await E.post(`/api/store/${SLUG}/verify/check`, { phone, code: s.devCode }), 'تأییدِ شماره').ticket);
+    const s = E.ok(await E.post(`/api/store/${SLUG}/verify/start`, { email: mailOf(phone) }), 'کدِ تأیید');
+    tickets.set(phone, E.ok(await E.post(`/api/store/${SLUG}/verify/check`, { email: mailOf(phone), code: s.devCode }), 'تأییدِ شماره').ticket);
   }
   return tickets.get(phone);
 }
@@ -104,7 +108,8 @@ await E.step('S74', 'قیمت بینِ بازکردنِ صفحه و ثبت عو�
   const { page } = C;
   await page.goto(`${E.apiBase}/store/${SLUG}`);
   await page.waitForSelector('#products li[data-id]', { timeout: 15_000 });
-  const add = async (id, n) => { for (let i = 0; i < n; i++) await page.locator(`#products li[data-id="${id}"]`).getByRole('button', { name: /افزودن/ }).click(); };
+  //  `.p-add`: با ♥ ِ `shop.storefront.favorites` (E2E_FLAGS_ON) کارت دکمهٔ دومی با نامِ «افزودنِ … به دلخواه‌ها» هم دارد
+  const add = async (id, n) => { const li = page.locator(`#products li[data-id="${id}"]`); for (let i = 0; i < n; i++) await li.getByRole('button', { name: /افزودن/ }).and(li.locator('.p-add')).click(); };
   await add(rice, 2);
   await add(oil, 1);
   await page.click('#open-cart');
@@ -114,6 +119,7 @@ await E.step('S74', 'قیمت بینِ بازکردنِ صفحه و ثبت عو�
   await page.check('input[name="fulfillment"][value="pickup"]');
   await page.fill('#c-name', 'مشتریِ چرخه');
   await page.fill('#c-phone', PHONE);
+  await page.fill('#c-email', mailOf(PHONE));
   await page.click('#verify-send');
   await page.waitForSelector('#verify-code-row:not([hidden])', { timeout: 10_000 });
   const code = ((await page.textContent('#verify-msg')).match(/(\d{4,8})/) || [])[1];
@@ -299,7 +305,7 @@ await E.step('S107', '۴۰۴/۴۰۹: پیوندِ کالای برداشته، ک
   const { page } = C;
   await page.goto(`${E.apiBase}/store/${SLUG}#/`);
   await page.waitForSelector('#products li[data-id]');
-  for (const id of [rice, oil]) await page.locator(`#products li[data-id="${id}"]`).getByRole('button', { name: /افزودن/ }).click();
+  for (const id of [rice, oil]) { const li = page.locator(`#products li[data-id="${id}"]`); await li.getByRole('button', { name: /افزودن/ }).and(li.locator('.p-add')).click(); }
   //  دکان روغن را از ویترین برمی‌دارد ⇐ مشتری دوباره باز می‌کند
   E.ok(await A.api('PUT', `/shop/storefront/products/${oil}`, { published: false }), 'برداشتنِ روغن');
   await page.reload();
@@ -401,11 +407,14 @@ await E.step('S85', 'جمعِ مشتری = اقلام − تخفیف + هزین�
   const d3 = await place([[oil, 1], [tea, 1]], 'delivery');
   await walk(d3.id, PREP);
   const fare = 7000;
-  const a = E.ok(await A.api('POST', `/shop/delivery/orders/${d3.id}/assign`, { mode: 'shop_courier', courierId, fareMinor: fare }, { headers: { 'Idempotency-Key': E.key('asg') } }), 'سپردن', 201).assignment.id;
+  const given = E.ok(await A.api('POST', `/shop/delivery/orders/${d3.id}/assign`, { mode: 'shop_courier', courierId, fareMinor: fare }, { headers: { 'Idempotency-Key': E.key('asg') } }), 'سپردن', 201);
+  const a = given.assignment.id;
+  //  `code`: با `shop.delivery_code_rule` (DLV-08، مثلاً `E2E_FLAGS_ON`) سپردنِ نقد کدِ مشتری می‌خواهد؛ پیک همان کد را از مشتری می‌گیرد
+  const code = given.code ? { code: given.code } : {};
   let n = 0;
   const ev = (type, extra = {}) => ({ eventId: `${K.deviceId}-ev-${++n}`, assignmentId: a, type, deviceTime: Date.UTC(2026, 9, 30, 7) + n * 60_000, deviceSeq: n, ...extra });
   const total = Number((await row(d3.id)).total_minor);
-  for (const x of E.ok(await K.api('POST', '/courier/events', { events: [ev('assigned'), ev('picked_up'), ev('delivered', { cashCollectedMinor: total })] }), 'رویدادهای پیک').results) {
+  for (const x of E.ok(await K.api('POST', '/courier/events', { events: [ev('assigned'), ev('picked_up'), ev('delivered', { cashCollectedMinor: total, ...code })] }), 'رویدادهای پیک').results) {
     assert.equal(x.status, 'applied', JSON.stringify(x));
   }
   const pv = E.ok(await A.api('GET', `/shop/delivery/couriers/${courierId}/settlement-preview`), 'پیش‌نمایش').totals;

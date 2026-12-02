@@ -36,6 +36,14 @@ object ShopRole {
    *  اصلاً راه نمی‌اندازد (سرور هم `403 courier_scope` می‌دهد).
    */
   const val COURIER = "courier"
+  /**
+   *  چهار نقشِ تازهٔ کارمند (STF-01، A16). آنچه هر کدام می‌کند در `PermCore`
+   *  (پیش‌فرض‌ها و `canWrite`) و سرور است؛ شرحِ فارسی در `RoleInfo`.
+   */
+  const val CASHIER = "cashier"
+  const val STOREKEEPER = "storekeeper"
+  const val PICKER = "picker"
+  const val ACCOUNTANT = "accountant"
 
   private fun prefs(context: Context) =
     context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -48,7 +56,8 @@ object ShopRole {
    *  نباید تنظیماتِ خودش قفل باشد.
    */
   fun current(context: Context): String =
-    prefs(context).getString(KEY, "").orEmpty().ifBlank { OWNER }
+    //  S46: کاربرِ صندوق (`TillUser`، تنظیمِ خاموش ⇒ همان نقش) هرگز بیش از حسابِ دستگاه اختیار ندارد
+    TillUser.role(context, prefs(context).getString(KEY, "").orEmpty().ifBlank { OWNER })
 
   fun remember(context: Context, role: String) {
     val clean = role.trim().lowercase()
@@ -75,12 +84,14 @@ object ShopRole {
     val e = prefs(context).edit()
     if (policyJson.isNullOrBlank()) e.remove(POLICY) else e.putString(POLICY, policyJson)
     e.apply()
+    customerMask.value = PermPolicy.customerMask(policyJson)
     policyVersion.value++
   }
 
   fun forget(context: Context) {
     prefs(context).edit().remove(KEY).remove(POLICY).remove(SHOP_ID).apply()
     courierMode.value = false
+    customerMask.value = false
     policyVersion.value++
   }
 
@@ -88,8 +99,18 @@ object ShopRole {
    *  تصمیم با هستهٔ مشترک (`core/perm/PermCore`) — همان که سرور و وب دارند.
    *  بی لایه دقیقاً همان `!isStaff`ِ پیشین است (آزمونِ مرجع: `PermCoreTest`).
    */
-  fun allows(context: Context, key: String): Boolean =
-    PermPolicy.allows(current(context), prefs(context).getString(POLICY, null), key)
+  fun allows(context: Context, key: String): Boolean {
+    val policy = prefs(context).getString(POLICY, null)
+    //  CRM-15: هر پرسشِ «دیدنِ شمارهٔ مشتریان» پرچمِ نقش‌محورِ ذخیره‌شده را هم تازه می‌کند ([customerMask])
+    if (key == ir.vil3ntec.tohid.core.crm.CustomerMask.KEY) customerMask.value = PermPolicy.customerMask(policy)
+    return PermPolicy.allows(current(context), policy, key)
+  }
+
+  /**
+   *  CRM-15 — `policy.customerMask` (پرچمِ `shop.customer_role_mask`): قالبِ شمارهٔ پوشیده «•••• ۰۰۸» و چاپِ پوشیده
+   *  (`core/crm/CustomerMask`). با [rememberPolicy] و هر `allows("customers.contact")` تازه می‌شود.
+   */
+  val customerMask = kotlinx.coroutines.flow.MutableStateFlow(false)
 
   /** حالتِ پیک: نقشِ ذخیره‌شده «پیک» است */
   fun isCourier(context: Context): Boolean =
@@ -105,8 +126,27 @@ object ShopRole {
   /** هر بار نقش یا `policy` عوض شد یک بالا می‌رود — صفحه‌ای که مجوز را `remember` کرده دوباره می‌سنجد */
   val policyVersion = kotlinx.coroutines.flow.MutableStateFlow(0)
 
-  /** شاگرد است — نه صاحب، نه مدیر */
-  fun isStaff(context: Context): Boolean = current(context) == STAFF
+  /**
+   *  کارمند است — نه صاحب، نه مدیر: شاگرد یا یکی از نقش‌های تازه (A16).
+   *  برای سه نقشِ قدیم همان `== STAFF`ِ پیشین است؛ صندوق‌دار، انباردار،
+   *  جمع‌آور و حسابدار هم مثلِ شاگرد «حذفِ همه» و «خروجیِ کامل» ندارند.
+   */
+  fun isStaff(context: Context): Boolean = current(context).let { it != OWNER && it != MANAGER }
+
+  /**
+   *  این نقش این بخشِ دفتر (نامِ جدولِ همگام‌سازی) را می‌نویسد؟ — همان
+   *  `canWrite`ی که سرور در هر سه راهِ همگام‌سازی اجرا می‌کند. نقشی که این
+   *  نسخه نمی‌شناسد این‌جا بسته نمی‌شود؛ سرور خودش می‌سنجد.
+   */
+  fun canWrite(context: Context, table: String): Boolean {
+    val role = current(context)
+    return role !in ir.vil3ntec.tohid.core.perm.PermCore.ROLES ||
+      ir.vil3ntec.tohid.core.perm.PermCore.canWrite(role, table)
+  }
+
+  /** حسابدار: همه را می‌بیند، هیچ نمی‌نویسد */
+  fun isReadOnly(context: Context): Boolean =
+    ir.vil3ntec.tohid.core.perm.PermCore.writable(current(context)) == emptyList<String>()
 
   /**
    *  حق دیدنِ عددهای مالی: درآمد، فایده، ضرر.
@@ -142,6 +182,14 @@ object ShopRole {
 
   /** سابقهٔ عملیات — همان `audit.view`ِ سرور */
   fun canSeeAudit(context: Context): Boolean = allows(context, "audit.view")
+
+  /** STF-03 — سرور این کلیدِ پرچم‌دار را برای همین دکان اجرا می‌کند؟ (`policy.editable`؛ `SaleCapGate.rules`) */
+  fun enforces(context: Context, key: String): Boolean = key in PermPolicy.editable(prefs(context).getString(POLICY, null))
+
+  /** STF-03 — قاعده‌های پیش‌سنجیِ صندوق (`SaleCapGate`): همین کاربر و کلیدهایی که سرور برای همین دکان اجرا می‌کند */
+  fun saleCaps(context: Context): SaleCapGate.Rules = SaleCapGate.Rules(
+    current(context), layers(context), price = enforces(context, "sales.price"), credit = enforces(context, "sales.credit"),
+  )
 
   /** لایه‌های `policy` برای تصمیمِ عددی (RET-10: `ReturnFlow.permDecision`) */
   fun layers(context: Context): List<Any?> = PermPolicy.layers(prefs(context).getString(POLICY, null))

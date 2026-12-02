@@ -82,6 +82,8 @@ function normalize(t) {
 
 function maskPhone(p) {
   const s = String(p || '');
+  //  «فقط ایمیل»: شاکی با ایمیلِ تأییدشده ⇒ همان پوشاندنِ CRM-15 (نویسهٔ نخست + «•» + دامنه)
+  if (s.includes('@')) return require('./customer-contact').maskPhone(s);
   if (s.length <= 7) return '•'.repeat(s.length);
   return s.slice(0, 4) + '•'.repeat(s.length - 7) + s.slice(-3);
 }
@@ -127,11 +129,27 @@ async function flagOf(shopId) {
 //  تاریخچه و نماها
 // ════════════════════════════════════════════════════════════════════
 
+/**
+ * تاریخچه به ترتیبِ نوشتن: `eventsOf` با `created_at, id` مرتب می‌کند و `id` تصادفی است (`newId`)، پس دو
+ * رویدادِ هم‌میلی‌ثانیه (مثلاً «تصمیم» و «جریمه» در یک تراکنش) گاهی جابه‌جا می‌آمدند. زمانِ هر رویداد
+ * دست‌کم یک میلی‌ثانیه پس از آخرین رویدادِ همان پرونده است ⇒ ترتیب همیشه همان ترتیبِ نوشتن. نویسنده‌ها
+ * ردیفِ پرونده را `FOR UPDATE` گرفته‌اند (جز `liftSanction` که فقط جریمه را قفل می‌کند)، و هر دستور
+ * در READ COMMITTED رویدادهای ثبت‌شدهٔ پیشین را می‌بیند. بی مهاجرت؛ از نمایهٔ `(case_id, created_at, id)`.
+ */
+/**
+ *  ترتیبِ تاریخچه `created_at, id` است و `id` تصادفی. دو رویدادِ یک تراکنش (تصمیم و جریمه، ثبت و برچسب)
+ *  در یک میلی‌ثانیه ⇒ ترتیبِ تصادفی (جریمه پیش از تصمیم). پس زمانِ هر رویداد دست‌کم یکی بیش از
+ *  آخرین رویدادِ همان پرونده است: تاریخچه همیشه به ترتیبِ ثبت، با همان نمایه (case_id, created_at, id).
+ */
 async function addEvent(c, row, actor, actorId, type, body = '', data = {}) {
+  const last = (await c.query(
+    'SELECT created_at FROM trust_case_events WHERE case_id=$1 ORDER BY created_at DESC LIMIT 1', [row.id]
+  )).rows[0];
+  const at = Math.max(now(), last ? Number(last.created_at) + 1 : 0);
   await c.query(
     `INSERT INTO trust_case_events (id, case_id, shop_id, actor, actor_id, type, body, data, created_at)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-    [newId('tce'), row.id, row.shop_id, actor, actorId || '', type, body || '', JSON.stringify(data || {}), now()]
+    [newId('tce'), row.id, row.shop_id, actor, actorId || '', type, body || '', JSON.stringify(data || {}), at]
   );
 }
 
@@ -225,7 +243,7 @@ function shopView(row, events, evidenceCount, sanctions) {
 function adminRow(r) {
   return {
     id: r.id, shopId: r.shop_id, shopName: r.shop_name || '', ...base(r), severity: r.severity,
-    assignee: r.assignee || '', outcome: r.outcome || null, appealOutcome: r.appeal_outcome || null,
+    assignee: r.assignee || '', assigneeName: r.assignee_name || '', outcome: r.outcome || null, appealOutcome: r.appeal_outcome || null,
     flags: asJson(r.flags, []), duplicateOf: r.duplicate_of || null,
     evidenceCount: Number(r.evidence_count || 0),
   };
@@ -277,12 +295,13 @@ async function file(store, viewer, body, kind) {
     if (subject === 'order') {
       const no = Number(b.orderNo);
       if (!Number.isSafeInteger(no) || no <= 0) throw badRequest('شمارهٔ سفارش نامعتبر است', 'bad_order');
-      //  خریدِ واقعی: سفارش باید به همین شمارهٔ تأییدشده ثبت شده باشد
+      //  خریدِ واقعی: سفارش باید به همین مشتریِ تأییدشده (ایمیل یا حسابش؛ «فقط ایمیل») ثبت شده باشد
       const o = await one(
-        'SELECT id, order_no FROM online_orders WHERE shop_id=$1 AND order_no=$2 AND customer_phone=$3',
+        `SELECT id, order_no FROM online_orders WHERE shop_id=$1 AND order_no=$2
+            AND ${require('./storefront').OWNED_SQL('', '$3', "''")}`,
         [shopId, no, viewer.phone]
       );
-      if (!o) throw notFound('این سفارش به نامِ شمارهٔ شما پیدا نشد', 'order_not_found');
+      if (!o) throw notFound('این سفارش به نامِ ایمیلِ شما پیدا نشد', 'order_not_found');
       orderId = o.id;
       orderNo = Number(o.order_no);
     }
@@ -360,6 +379,8 @@ async function caseByToken(store, token) {
   if (!id) throw gone();
   const row = await one('SELECT * FROM trust_cases WHERE id=$1 AND shop_id=$2', [id, store.shop_id]);
   if (!row) throw gone();
+  //  TEN-03 / O-08: یک سال پس از آخرین کارِ پرونده (پرچمِ `shop.storefront.link_expiry`، `lib/paper-links.js`)
+  await require('./paper-links').assertFresh(store.shop_id, row.updated_at || row.created_at, 'این لینکِ پیگیری پس از یک سال بی‌کاری کهنه شده است؛ پرونده‌های خود را با شمارهٔ خودتان ببینید');
   return row;
 }
 
@@ -380,15 +401,16 @@ async function myCases(store, viewer) {
 
 const kb = (bytes) => `${Math.round(bytes / 1024)} کیلوبایت`;
 
-/** بارگذاری: نوع از روی بایت (فقط عکس)، EXIF ِ مکان پاک، همان بایت‌ها ⇒ همان ردیف. */
+/** بارگذاری: نوع از روی بایت (فقط عکس)، ابعادِ سرآیند زیرِ سقف، EXIF ِ مکان پاک، همان بایت‌ها ⇒ همان ردیف. */
 async function putEvidence(store, token, buf) {
   const pre = await caseByToken(store, token);
   if (pre.status !== 'open' && pre.status !== 'in_review') throw conflict('این پرونده دیگر مدرک نمی‌پذیرد', 'case_not_open');
-  if (!Buffer.isBuffer(buf) || !buf.length) throw badRequest('فایل خالی است', 'bad_media');
-  const s = chatMedia.sniff(buf);
+  const bytes = require('./raw-body').mediaBytes(buf);   //  ⛔ نوع با typeof/Array.isArray، نه `Buffer.isBuffer` (type confusion)
+  const s = chatMedia.sniff(bytes);
   if (!s || s.kind !== 'image') throw new ApiError(415, 'unsupported_media', 'فقط عکس (JPG، PNG، WebP)');
-  if (buf.length > config.trust.imageMax) throw new ApiError(413, 'too_large', `عکس بزرگ‌تر از ${kb(config.trust.imageMax)} است`);
-  const data = chatMedia.stripImageMetadata(buf, s.mime);
+  if (bytes.length > config.trust.imageMax) throw new ApiError(413, 'too_large', `عکس بزرگ‌تر از ${kb(config.trust.imageMax)} است`);
+  //  ⛔ ابعادِ سرآیند زیرِ همان سقفِ چت/نشانی (۴۱۳ `image_too_large_dimensions`) — وگرنه بمبِ پیکسلِ ۱٫۵MB در پنل و مرورگرِ شاکی باز می‌شد
+  const data = chatMedia.cleanImage(bytes, s.mime, 'main');
   const hash = sha256(data);
   return tx(async (c) => {
     const row = (await c.query('SELECT * FROM trust_cases WHERE id=$1 FOR UPDATE', [pre.id])).rows[0];
@@ -397,11 +419,10 @@ async function putEvidence(store, token, buf) {
     if (same) return { evidenceId: same.id, mime: same.mime, size: Number(same.size), reused: true };
     const cnt = Number((await c.query('SELECT COUNT(*)::int AS n FROM trust_evidence WHERE case_id=$1', [row.id])).rows[0].n);
     if (cnt >= config.trust.evidenceMax) throw conflict(`حداکثر ${config.trust.evidenceMax} عکس برای هر پرونده`, 'evidence_limit');
-    const id = newId('tev');
-    await c.query(
-      `INSERT INTO trust_evidence (id, case_id, shop_id, mime, size, sha256, data, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-      [id, row.id, row.shop_id, s.mime, data.length, hash, data, now()]
-    );
+    const id = newId('tev');   //  بایت در `data` یا انبار (`lib/media-store.js`، مهاجرتِ ۲۷۵)
+    await require('./media-store').trust.put(row.shop_id, s.mime, data, async (st) => { st.used = (await c.query(
+      `INSERT INTO trust_evidence (id, case_id, shop_id, mime, size, sha256, data, created_at, store_key) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [id, row.id, row.shop_id, s.mime, data.length, hash, st.data, now(), st.key])).rowCount > 0; });
     await addEvent(c, row, 'customer', '', 'evidence_added', '', { evidenceId: id });
     await c.query('UPDATE trust_cases SET updated_at=$2 WHERE id=$1', [row.id, now()]);
     return { evidenceId: id, mime: s.mime, size: data.length, reused: false };
@@ -412,9 +433,10 @@ async function evidenceBytes(caseId, evidenceId) {
   const eid = String(evidenceId || '');
   const lost = () => notFound('این فایل روی سرور نیست', 'media_gone');
   if (!EV_RE.test(eid)) throw lost();
-  const m = await one('SELECT id, mime, size, data FROM trust_evidence WHERE id=$1 AND case_id=$2', [eid, caseId]);
-  if (!m) throw lost();
-  return { id: m.id, mime: m.mime, size: Number(m.size), kind: 'image', data: Buffer.from(m.data) };
+  const m = await one('SELECT id, shop_id, mime, size, data, store_key FROM trust_evidence WHERE id=$1 AND case_id=$2', [eid, caseId]);
+  const data = m && await require('./media-store').trust.bytes(m);
+  if (!data) throw lost();
+  return { id: m.id, mime: m.mime, size: Number(m.size), kind: 'image', data };
 }
 
 async function customerEvidence(store, token, evidenceId) {
@@ -542,19 +564,15 @@ async function appeal(viewer, id, body) {
   return { replayed: out.replayed, case: await viewForShop(viewer.shopId, out.row.id) };
 }
 
-async function sanctionsForShop(shopId) {
-  const rows = await many(
-    'SELECT * FROM trust_sanctions WHERE shop_id=$1 ORDER BY created_at DESC, id DESC LIMIT 200', [shopId]
-  );
-  return rows.map((s) => sanctionView(s));
-}
-
 // ════════════════════════════════════════════════════════════════════
 //  مدیرِ سامانه
 // ════════════════════════════════════════════════════════════════════
 
-/** صفِ رسیدگی: پیش‌فرض «در انتظار» (باز، در بررسی، اعتراض‌شده)؛ اول شدیدتر، بعد قدیمی‌تر. */
-async function queue({ status, shopId, limit } = {}) {
+/**
+ * صفِ رسیدگی: پیش‌فرض «در انتظار» (باز، در بررسی، اعتراض‌شده)؛ اول شدیدتر، بعد قدیمی‌تر. [shape] (ردیفِ `adminRow`، ردیفِ پایگاه)
+ * ⇒ نمای کم‌ترِ زیرِ ارشد (`trust-admin-view.queueRow`).
+ */
+async function queue({ status, shopId, limit } = {}, shape = (row) => row) {
   const lim = intIn(limit, { min: 1, max: 200, def: 50 });
   const st = str(status) || 'pending';
   const args = [];
@@ -576,7 +594,7 @@ async function queue({ status, shopId, limit } = {}) {
       LIMIT $${args.length}`,
     args
   );
-  return rows.map(adminRow);
+  return rows.map((r) => shape(adminRow(r), r));
 }
 
 async function adminCaseRow(id, c = null, lock = false) {
@@ -632,15 +650,15 @@ async function adminEvidence(caseId, evidenceId) {
   return { shopId: row.shop_id, media: await evidenceBytes(row.id, evidenceId) };
 }
 
-/** مسئولِ رسیدگی — پروندهٔ باز به «در بررسی» می‌رود. */
-async function assign(adminId, id) {
+/** مسئولِ رسیدگی — پروندهٔ باز به «در بررسی» می‌رود. `name`: نامِ کاربرِ پنل (`lib/trust-admin-view.js`)، مدیرِ مستقیم ''. */
+async function assign(adminId, id, name = '') {
   return tx(async (c) => {
     const row = await adminCaseRow(id, c, true);
     if (!['open', 'in_review', 'appealed'].includes(row.status)) throw conflict('این پرونده رسیدگی‌شده است', 'case_decided');
     const status = row.status === 'open' ? 'in_review' : row.status;
-    await c.query('UPDATE trust_cases SET assignee=$2, status=$3, updated_at=$4 WHERE id=$1', [row.id, adminId, status, now()]);
+    await c.query('UPDATE trust_cases SET assignee=$2, assignee_name=$5, status=$3, updated_at=$4 WHERE id=$1', [row.id, adminId, status, now(), name]);
     await addEvent(c, row, 'admin', adminId, 'assigned', '', { assignee: adminId });
-    return { id: row.id, shopId: row.shop_id, status, assignee: adminId };
+    return { id: row.id, shopId: row.shop_id, status, assignee: adminId, assigneeName: name };
   });
 }
 
@@ -654,7 +672,7 @@ async function productOfShop(c, shopId, productId) {
  * تصمیم با دلیلِ نوشته (`reason` از `requireReason`). جریمه فقط با «وارد است»
  * و فقط یکی از سه نوع؛ پرونده‌ای که تصمیم دارد دوباره تصمیم نمی‌گیرد.
  */
-async function decide(adminId, id, body, reason) {
+async function decide(adminId, id, body, reason, name = '') {
   const b = obj(body);
   const outcome = str(b.outcome);
   if (outcome !== 'upheld' && outcome !== 'dismissed') throw badRequest('نتیجه باید «وارد است» یا «رد» باشد', 'bad_outcome');
@@ -678,9 +696,10 @@ async function decide(adminId, id, body, reason) {
     const at = now();
     await c.query(
       `UPDATE trust_cases SET status='decided', outcome=$2, decision_reason=$3, decided_by=$4, decided_at=$5,
-              severity=COALESCE($6, severity), assignee=CASE WHEN assignee='' THEN $4 ELSE assignee END, updated_at=$5
+              severity=COALESCE($6, severity), assignee_name=CASE WHEN assignee='' THEN $7 ELSE assignee_name END,
+              assignee=CASE WHEN assignee='' THEN $4 ELSE assignee END, updated_at=$5
         WHERE id=$1`,
-      [row.id, outcome, reason, adminId, at, severity]
+      [row.id, outcome, reason, adminId, at, severity, name]
     );
     await addEvent(c, row, 'admin', adminId, 'decided', reason, { outcome });
     if (sanction) {
@@ -689,6 +708,11 @@ async function decide(adminId, id, body, reason) {
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
         [sanction.id, row.shop_id, row.id, sanction.kind, sanction.productId, reason, adminId, at]
       );
+      //  S6: جریانِ تغییرِ بازار (پرچمِ `market.changes`) — «پنهان کردن» و «تعلیق» همان دم در کشِ بازار
+      await require('./market-changes').record(c, row.shop_id, {
+        entity: 'sanction', entityId: sanction.id, kind: 'impose', at,
+        state: { kind: sanction.kind, productId: sanction.productId, lifted: false },
+      });
       await addEvent(c, row, 'admin', adminId, 'sanction_applied', reason,
         { sanctionId: sanction.id, kind: sanction.kind, ...(sanction.productId ? { productId: sanction.productId } : {}) });
     }
@@ -702,6 +726,10 @@ async function liftIn(c, row, s, adminId, reason, at) {
     'UPDATE trust_sanctions SET lifted_at=$2, lifted_by=$3, lift_reason=$4 WHERE id=$1 AND lifted_at IS NULL',
     [s.id, at, adminId, reason]
   );
+  await require('./market-changes').record(c, s.shop_id, {
+    entity: 'sanction', entityId: s.id, kind: 'lift', at,
+    state: { kind: s.kind, productId: s.product_id || '', lifted: true },
+  });
   await addEvent(c, row, 'admin', adminId, 'sanction_lifted', reason,
     { sanctionId: s.id, kind: s.kind, ...(s.product_id ? { productId: s.product_id } : {}) });
 }
@@ -764,6 +792,6 @@ module.exports = {
   FLAG_KEY, COMPLAINT, REPORT, SANCTIONS, MAX_BODY,
   flagOf, tokenOf, caseIdOf, normalize,
   storeOf, file, track, myCases, putEvidence, customerEvidence, rawEvidence,
-  listForShop, viewForShop, respond, appeal, sanctionsForShop,
+  listForShop, viewForShop, respond, appeal,
   queue, adminView, adminEvidence, assign, decide, decideAppeal, liftSanction, sanctionsForAdmin,
 };

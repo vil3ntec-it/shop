@@ -5,6 +5,7 @@
  *
  *   node tools/api-contract/generate.cjs           ⇒ docs/api/routes.json را از نو می‌نویسد
  *   node tools/api-contract/generate.cjs --check   ⇒ کد ۱ اگر docs/api/routes.json کهنه باشد
+ *   … --out <پرونده>                               ⇒ همان، روی پرونده‌ای دیگر (آزمونِ نگهبان: server/test/api-contract.test.js)
  *
  * پیش‌نیاز: `server/node_modules` (cd server && npm ci). شبکه، دیتابیسِ واقعی و secret لازم نیست.
  *
@@ -23,8 +24,27 @@ const X = require('./extract.cjs');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const SERVER = path.join(ROOT, 'server');
-const OUT = path.join(ROOT, 'docs', 'api', 'routes.json');
+const outArg = process.argv.indexOf('--out');
+const OUT = outArg > 0 && process.argv[outArg + 1] ? path.resolve(process.argv[outArg + 1]) : path.join(ROOT, 'docs', 'api', 'routes.json');
 const CHECK = process.argv.includes('--check');
+//  S18: قراردادِ نسخه‌دارِ پل (`GET /api/admin/contract`) — زیرمجموعهٔ همین فایل، کنارِ سرور تا با `server/` مستقر شود
+const ADMIN = path.join(SERVER, 'src', 'lib', 'admin-contract.json');
+
+/** درهای مدیرِ routes.json ⇐ admin-contract.json (روش + نشانی + «نگهبانِ نام‌دارِ ارشد»)؛ اثرِ انگشت = sha256 ِ همان فهرست. */
+function adminContractOf(text) {
+  const routes = JSON.parse(text).routes
+    .filter((r) => r.area === 'admin' && !r.duplicateOfEarlier)
+    .map((r) => ({ method: r.method, path: r.path, superadmin: r.guards.some((g) => /\brequireSuperAdmin\b/.test(g)) }));
+  const lines = routes.map((r) => `${r.method} ${r.path}${r.superadmin ? ' !' : ''}`).join('\n');
+  const head = {
+    about: 'قراردادِ نسخه‌دارِ پلِ پنل ⇄ درهای مدیر (S18). ساخته‌شده از docs/api/routes.json؛ دستی ویرایش نکنید.',
+    generator: 'node tools/api-contract/generate.cjs (--check)',
+    source: 'docs/api/routes.json',
+    superadmin: 'فقط نگهبانِ نام‌دارِ requireSuperAdmin روی همان در؛ سنجشِ نقشِ درونِ گرداننده (و lib/admin-roles.js) این‌جا دیده نمی‌شود',
+    routesHash: require('crypto').createHash('sha256').update(lines).digest('hex').slice(0, 16),
+  };
+  return `${JSON.stringify(head, null, 2).replace(/\n}$/, '')},\n  "routes": [\n${routes.map((r) => `    ${JSON.stringify(r)}`).join(',\n')}\n  ]\n}\n`;
+}
 
 if (process.env.API_CONTRACT_CHILD !== '1') {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'api-contract-'));
@@ -33,6 +53,8 @@ if (process.env.API_CONTRACT_CHILD !== '1') {
     DATABASE_URL: 'pglite:memory', BACKUP_ENABLED: 'false', BACKUP_PATH: path.join(tmp, 'backups'),
     API_SECRET: 'api-contract-synthetic-not-a-secret', OTP_SECRET: 'api-contract-synthetic-not-a-secret2',
   };
+  //  زیرِ Electron (`ELECTRON_RUN_AS_NODE`) `process.execPath` خودِ Electron است؛ بی این پرچم فرزند برنامهٔ Electron می‌شد، نه Node
+  if (process.env.ELECTRON_RUN_AS_NODE) env.ELECTRON_RUN_AS_NODE = process.env.ELECTRON_RUN_AS_NODE;
   const r = spawnSync(process.execPath, [__filename], { env, encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'inherit'] });
   fs.rmSync(tmp, { recursive: true, force: true });
   if (r.status !== 0) process.exit(r.status || 1);
@@ -40,15 +62,39 @@ if (process.env.API_CONTRACT_CHILD !== '1') {
   if (CHECK) {
     const old = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8') : '';
     if (old !== text) {
-      console.error('✖ docs/api/routes.json کهنه است: node tools/api-contract/generate.cjs');
+      console.error(`✖ ${path.relative(ROOT, OUT)} کهنه است: node tools/api-contract/generate.cjs`);
+      //  کدام مسیرها: بی این، پیامِ سرخ فقط «کهنه است» بود و باید کلِ فایل را مقایسه می‌کردید
+      const keys = (t) => { try { return new Set(JSON.parse(t).routes.map((x) => `${x.method} ${x.path}`)); } catch { return new Set(); } };
+      const was = keys(old);
+      const now = keys(text);
+      const added = [...now].filter((k) => !was.has(k));
+      const gone = [...was].filter((k) => !now.has(k));
+      for (const [mark, list] of [['+', added], ['-', gone]]) {
+        for (const k of list.slice(0, 20)) console.error(`  ${mark} ${k}`);
+        if (list.length > 20) console.error(`  ${mark} … و ${list.length - 20} مسیرِ دیگر`);
+      }
+      if (!added.length && !gone.length) console.error('  (همان مسیرها؛ نگهبان، شکلِ درخواست/پاسخ یا سرخط عوض شده)');
       process.exit(1);
     }
-    console.log('✓ docs/api/routes.json تازه است');
+    console.log(`✓ ${path.relative(ROOT, OUT)} تازه است`);
+    //  `--out` (آزمونِ نگهبان) فقط همان پرونده را می‌سنجد؛ بی آن، قراردادِ پل هم
+    if (outArg < 0) {
+      const had = fs.existsSync(ADMIN) ? fs.readFileSync(ADMIN, 'utf8') : '';
+      if (had !== adminContractOf(text)) {
+        console.error(`✖ ${path.relative(ROOT, ADMIN)} کهنه است: node tools/api-contract/generate.cjs`);
+        process.exit(1);
+      }
+      console.log(`✓ ${path.relative(ROOT, ADMIN)} تازه است`);
+    }
   } else {
     fs.mkdirSync(path.dirname(OUT), { recursive: true });
     fs.writeFileSync(OUT, text);
     const n = JSON.parse(text).routes.length;
     console.log(`✓ ${path.relative(ROOT, OUT)}: ${n} مسیر`);
+    if (outArg < 0) {
+      fs.writeFileSync(ADMIN, adminContractOf(text));
+      console.log(`✓ ${path.relative(ROOT, ADMIN)}: ${JSON.parse(fs.readFileSync(ADMIN, 'utf8')).routes.length} درِ مدیر`);
+    }
   }
   process.exit(0);
 }
@@ -67,8 +113,10 @@ const rel = (file) => path.relative(ROOT, file).split(path.sep).join('/');
 /** نخستین frame ِ درونِ server/ (بیرون از node_modules) — جای واقعیِ ثبت. */
 function callSite() {
   for (const l of new Error().stack.split('\n').slice(2)) {
-    const m = /\(?([^()\s]+):(\d+):(\d+)\)?$/.exec(l.trim());
-    if (!m || !m[1].startsWith(SERVER + path.sep) || m[1].includes(`${path.sep}node_modules${path.sep}`)) continue;
+    const start = l.indexOf(SERVER + path.sep);
+    if (start < 0) continue;
+    const m = /^(.+):(\d+):(\d+)\)?$/.exec(l.slice(start).trimEnd());
+    if (!m || m[1].includes(`${path.sep}node_modules${path.sep}`)) continue;
     return { file: m[1], line: Number(m[2]), col: Number(m[3]) };
   }
   return null;

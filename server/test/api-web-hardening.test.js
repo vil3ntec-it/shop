@@ -49,7 +49,7 @@ async function rawJson(p, text, headers = {}) {
 
 /* ── SEC-API-02 و کدِ پمپ: ترتیبِ میان‌افزارها ───────────────────────── */
 
-const BODY = new Set(['jsonParser', 'rawParser', 'urlencodedParser', 'textParser']);
+const BODY = new Set(['jsonParser', 'jsonBodyParser', 'rawParser', 'urlencodedParser', 'textParser']);
 /** لایه‌های سطحِ app که این نشانی را می‌گیرند، به ترتیب، تا روترِ API: body | error | other */
 function chainOf(p) {
   const app = h.server().listeners('request')[0];

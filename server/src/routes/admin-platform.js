@@ -23,6 +23,7 @@ const mailer = require('../lib/mailer');
 const bots = require('../lib/bots');
 const push = require('../lib/push');
 const vip = require('../lib/vip-codes');
+const maskCards = (t) => require('../lib/ops-errors').maskCards(t);   //  S117: یادداشتِ پنل بی شمارهٔ کاملِ کارت
 const visitors = require('../lib/visitors');
 const support = require('../lib/support');
 const apps = require('../lib/managed-apps');
@@ -122,9 +123,8 @@ router.post('/vip-codes', requireSuperAdmin, async (req, res, next) => {
   try {
     const email = v.text(req.body?.email, { max: 160 });
     if (email && !email.includes('@')) return next(badRequest('نشانی ایمیل درست نیست', 'bad_email'));
-    //  شمارهٔ موبایل ⇒ کد همان لحظه پیامک می‌شود (همان سرویسِ کدِ ورود)
-    const phone = v.text(req.body?.phone, { max: 30 }).replace(/[\s-]/g, '');
-    if (phone && !/^\+?\d{7,15}$/.test(phone)) return next(badRequest('شمارهٔ موبایل درست نیست', 'bad_phone'));
+    //  ⛔ «فقط ایمیل» (۱۴۰۵/۰۸/۲۳): کدِ VIP ِ دکان دیگر پیامک نمی‌شود (حسابِ پیامک لازم نیست) ⇐ به‌جایش همان ایمیل؛
+    //  `phone` ِ بدنه نادیده است. پیامکِ کدِ VIP فقط برای پمپ مانده (`admin-pump.js`، کدِ پمپ دست نمی‌خورد).
 
     const { code, row } = await vip.create({
       plan: v.text(req.body?.plan, { max: 20 }) || 'custom',
@@ -132,9 +132,8 @@ router.post('/vip-codes', requireSuperAdmin, async (req, res, next) => {
         ? null : v.integer(req.body.days, { field: 'روزها', min: 1, max: 3650 }),
       features: req.body?.features ? sanitizeFeatures(req.body.features) : [],
       maxDevices: v.integer(req.body?.maxDevices, { field: 'تعداد دستگاه', min: 1, max: 100, def: 10 }),
-      note: v.text(req.body?.note, { max: 300 }),
+      note: maskCards(v.text(req.body?.note, { max: 300 })),
       email: email ? email.toLowerCase() : '',
-      phone,
       shopId: req.body?.shopId ? v.id(req.body.shopId) : null,
       expiresInDays: v.integer(req.body?.expiresInDays, { field: 'مهلت', min: 0, max: 365, def: 30 }),
       createdBy: req.admin.id,
@@ -143,8 +142,7 @@ router.post('/vip-codes', requireSuperAdmin, async (req, res, next) => {
     //  ایمیل همین‌جا و همین حالا. نتیجه‌اش — رفت یا نرفت و چرا — در همان
     //  ردیف می‌نشیند، پس مدیر «ساخته شد» نمی‌بیند در حالی که چیزی بیرون
     //  نرفته.
-    let finalRow = email ? await vip.mail(row.id, code) : vip.shape(row);
-    if (phone) finalRow = await vip.sms(row.id, code);
+    const finalRow = email ? await vip.mail(row.id, code) : vip.shape(row);
 
     await audit.log({
       actorType: 'admin', userId: req.admin.id, action: 'admin.vip_code_created',
@@ -217,8 +215,16 @@ router.get('/support/threads/:id', async (req, res, next) => {
     const row = await one('SELECT * FROM support_threads WHERE id=$1', [id]);
     if (!row) return next(notFound('این گفت‌وگو پیدا نشد', 'thread_not_found'));
     const after = v.integer(req.query?.after, { min: 0, max: 1e15, def: 0 });
-    //  باز کردنِ گفت‌وگو یعنی مدیر دیدش
-    if (!after) await support.markRead(id, 'admin');
+    //  باز کردنِ گفت‌وگو یعنی مدیر دیدش — و دیدنِ گفت‌وگوی یک حساب سابقه دارد (TEN-04)؛
+    //  نظرسنجیِ پیام‌های تازه (`after`) نه، وگرنه سابقه هر چند ثانیه یک ردیف می‌گرفت
+    if (!after) {
+      await support.markRead(id, 'admin');
+      await audit.log({
+        shopId: row.shop_id || '', actorType: 'admin', userId: req.admin.id, action: 'admin.support_thread_viewed',
+        targetType: 'support_thread', targetId: id, ip: clientIp(req),
+        detail: { app: row.app, ...(row.station_id ? { tenantId: row.station_id } : {}) },
+      });
+    }
     res.json({
       thread: support.shapeThread(row),
       messages: await support.messages(id, { after }),
@@ -588,16 +594,16 @@ router.post('/email/test', rateLimit({ max: 10, keyPrefix: 'admin-email-test' })
     try {
       const out = await mailer.send({
         to,
-        subject: 'آزمایش ایمیل فروشگاه من',
+        subject: 'آزمایش ایمیل Daily Shop',
         text: 'اگر این را می‌بینید، ایمیل سرور درست کار می‌کند.',
         //  همان مدلی که به مشتری می‌رود، تا مدیر همان را ببیند که مشتری می‌بیند
         html: require('../lib/mail-templates').messageHtml({
           app: String(req.body?.app || 'shop'),
           title: 'ایمیل کار می‌کند',
-          body: 'این یک پیام آزمایشی از سرورِ فروشگاه من است.\n\nحالا کد ثبت‌نام و کد اشتراک هم به همین شکل برای کاربران می‌رود.',
+          body: 'این یک پیام آزمایشی از سرورِ Daily Shop است.\n\nحالا کد ثبت‌نام و کد اشتراک هم به همین شکل برای کاربران می‌رود.',
         }) || mailer.card({
           title: 'ایمیل کار می‌کند',
-          lead: 'این یک پیام آزمایشی از سرورِ فروشگاه من است.',
+          lead: 'این یک پیام آزمایشی از سرورِ Daily Shop است.',
           body: 'حالا کد ثبت‌نام و کد اشتراک هم به همین شکل برای کاربران می‌رود.',
         }),
       });
@@ -648,6 +654,8 @@ router.get('/accounts/:app/:tenantId/backups', async (req, res, next) => {
  */
 router.get('/accounts/:app/:tenantId/backups/:id', requireSuperAdmin, async (req, res, next) => {
   try {
+    //  SEC-AUTH-13: خروجیِ دادهٔ خصوصی هم «کارِ حساس» است، با آن‌که GET است (پرچمِ خاموشِ ADMIN_REAUTH)
+    await require('../lib/admin-guard').assertFresh(req);
     const store = backupStore(req);
     const tenantId = v.text(req.params.tenantId, { max: 64, required: true, field: 'شناسهٔ حساب' });
     const reason = requireReason(req);
@@ -655,11 +663,13 @@ router.get('/accounts/:app/:tenantId/backups/:id', requireSuperAdmin, async (req
       tenantId,
       v.text(req.params.id, { max: 64, required: true, field: 'شناسه' })
     );
+    //  TEN-04: پرچمِ خاموشِ `security / admin.support_grant` ⇒ فقط با اجازهٔ زندهٔ «خروجی» ِ همین کس (`lib/support-access.js`)
+    const grant = await require('../lib/support-access').grantForExport(req, store.app, tenantId, 'backup_download');
     await audit.log({
       shopId: store.app === 'shop' ? tenantId : '',
       actorType: 'admin', userId: req.admin.id, action: 'admin.account_backup_downloaded',
       targetType: 'account_backup', targetId: row.id, ip: clientIp(req),
-      detail: { app: store.app, tenantId, reason, bytes: data.length },
+      detail: { app: store.app, tenantId, reason, bytes: data.length, ...(grant ? { grant } : {}) },
     });
     res.set('Content-Type', 'application/octet-stream');
     res.set('Content-Length', String(data.length));

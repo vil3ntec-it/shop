@@ -14,6 +14,8 @@
  */
 import { createHash } from 'node:crypto';
 import { boot, assert } from './lib/harness.mjs';
+import { NativeDevice } from './lib/native.mjs';
+const mailOf = (p) => `c${String(p).replace(/\D/g, '').slice(-9)}@test.local`;   //  «فقط ایمیل»: بلیتِ مشتری با ایمیل (شمارهٔ تماس جدا)
 
 const E = await boot({ name: 'security' });
 const { db } = E;
@@ -45,8 +47,8 @@ await E.step('E2E-SEC-13.0', 'دکانِ یک: کالا، سفارش، پشتی�
   E.ok(await A.api('PUT', '/shop/storefront', { slug: 'e2e-sec-one', enabled: true, title: 'یک', contactPhone: '0700000005', deliveryFeeMinor: 0, minOrderMinor: 0 }), 'ویترینِ یک');
   E.ok(await X.api('PUT', '/shop/storefront', { slug: 'e2e-sec-two', enabled: true, title: 'دو', contactPhone: '0700000006', deliveryFeeMinor: 0, minOrderMinor: 0 }), 'ویترینِ دو');
   E.ok(await A.api('PUT', `/shop/storefront/products/${product}`, { published: true }), 'انتشار');
-  const v = E.ok(await E.post('/api/store/e2e-sec-one/verify/start', { phone: '0791239999' }), 'کد');
-  const t = E.ok(await E.post('/api/store/e2e-sec-one/verify/check', { phone: '0791239999', code: v.devCode }), 'تأیید');
+  const v = E.ok(await E.post('/api/store/e2e-sec-one/verify/start', { email: mailOf('0791239999') }), 'کد');
+  const t = E.ok(await E.post('/api/store/e2e-sec-one/verify/check', { email: mailOf('0791239999'), code: v.devCode }), 'تأیید');
   const c = E.ok(await E.post('/api/store/e2e-sec-one/checkout', { fulfillment: 'pickup', paymentMethod: 'cod', customer: { name: 'م', phone: '0791239999' }, lines: [{ productId: product, qtyMilli: 1000 }] }, null, { 'X-Store-Ticket': t.ticket, 'Idempotency-Key': E.key('w') }), 'سفارشِ ویترین', 201);
   trackToken = c.order.token;
 });
@@ -74,7 +76,8 @@ await E.step('E2E-SEC-13.idswap', 'دکانِ دو با شناسه‌های دک
   assert.equal(cross.status, 404, `توکنِ پیگیریِ دکانِ یک روی ویترینِ دو: ${cross.status}`);
   const own = await E.get(`/api/store/e2e-sec-one/orders/${encodeURIComponent(trackToken)}`);
   assert.equal(own.status, 200);
-  const guess = await E.get(`/api/store/e2e-sec-one/orders/${encodeURIComponent(trackToken.slice(0, -2) + 'AA')}`);
+  //  همیشه جز توکنِ درست (پایانِ «AA» یک بار در ۴۰۹۶ خودِ توکن بود؛ همان `tampered` ِ test/helpers.js)
+  const guess = await E.get(`/api/store/e2e-sec-one/orders/${encodeURIComponent(trackToken.slice(0, -2) + (trackToken.endsWith('AA') ? 'BB' : 'AA'))}`);
   assert.equal(guess.status, 404, 'توکنِ حدسی سفارش را نشان داد');
 }, { needs: ['E2E-SEC-13.0'] });
 
@@ -157,5 +160,89 @@ await E.step('SYN-10.logout', 'خروج پس از همگام‌سازی: سرو�
   assert.deepEqual(N.ledger.sales.map((s) => s.id).sort(), sales, 'پس از خروج چیزی گم شد');
   assert.equal(N.stock(product), A.stock(product));
 }, { needs: ['#246'] });
+
+await E.step('SYN-10.staff-code', 'کدِ شاگرد روی دستگاهِ تازه (بی ایمیل): دکانِ همان صاحب با نقشِ شاگرد و Snapshot ِ کامل؛ کدِ تمام‌شده حسابِ شبح نمی‌سازد؛ '
+  + 'ورودِ دوباره فقط با رازِ همان دستگاه — شناسهٔ دستگاه به تنهایی نشستِ کسی را نمی‌دهد', async () => {
+  const sales = A.ledger.sales.map((s) => s.id).sort();
+  const code = E.ok(await E.post('/api/shop/staff-code', {}, (await E.device('A2-owner-one', one.email)).token), 'کدِ شاگرد').code;
+  const login = await E.post('/api/auth/staff', { code, name: 'شاگردِ کد', device: { uid: 'C-staff-code-phone', name: 'گوشیِ شاگرد', keyVersion: 1 } });
+  assert.equal(login.status, 201, JSON.stringify(login.body));
+  assert.equal(login.body.shop.id, one.shopId, 'شاگرد به دکانِ کارفرما نرسید');
+  assert.equal(login.body.shop.role, 'staff');
+  const C = new NativeDevice(E, 'C-staff-code', { deviceId: 'C-staff-code-phone' });
+  C.token = login.body.accessToken;
+  C.refreshToken = login.body.refreshToken;
+  C.user = login.body.user;
+  assert.equal((await C.firstSync()).ok, true);
+  assert.deepEqual(C.ledger.sales.map((s) => s.id).sort(), sales, 'شاگرد دفترِ کاملِ دکان را نگرفت');
+  assert.equal(C.stock(product), A.stock(product));
+  const users = Number((await db.one('SELECT COUNT(*)::int AS n FROM users')).n);
+  const wrong = await E.post('/api/auth/staff', { code: 'XXXX-XXXX-XXXX', device: { uid: 'ghost-phone' } });
+  assert.equal(wrong.body.error.code, 'bad_code');
+  assert.equal(Number((await db.one('SELECT COUNT(*)::int AS n FROM users')).n), users, 'کدِ غلط حسابِ شبح ساخت');
+
+  //  ⛔ ۲.۱۴.۵ (یافتهٔ CodeQL): پس از خروج، همکاری که همان کد و شناسهٔ همین دستگاه را دارد نشستِ شاگرد را نمی‌گیرد؛
+  //  خودِ شاگرد با رازِ همین دستگاه (`deviceKey` ِ پیوستن) همان حساب را برمی‌گیرد، کد دوباره خرج نمی‌شود
+  assert.equal(typeof login.body.deviceKey, 'string', 'رازِ دستگاه نیامد');
+  const out = await E.post('/api/auth/logout', { refreshToken: login.body.refreshToken });
+  assert.ok(out.status < 300, JSON.stringify(out.body));
+  const thief = await E.post('/api/auth/staff', { code, device: { uid: 'C-staff-code-phone', name: 'گوشیِ همکار' } });
+  assert.equal(thief.status, 403, `ربودنِ نشست: ${JSON.stringify(thief.body)}`);
+  assert.equal(thief.body.error.code, 'staff_device_unverified');
+  assert.match(thief.body.error.message, /کدِ تازه از صاحبِ دکان بگیرید/);
+  const back = await E.post('/api/auth/staff', { code, device: { uid: 'C-staff-code-phone', key: login.body.deviceKey, keyVersion: 1 } });
+  assert.equal(back.status, 201, JSON.stringify(back.body));
+  assert.equal(back.body.user.id, login.body.user.id, 'همان حساب');
+  assert.equal(back.body.shop.role, 'staff');
+  assert.equal(Number((await db.one('SELECT COUNT(*)::int AS n FROM users')).n), users, 'ورودِ دوباره حسابِ تازه ساخت');
+}, { needs: ['SYN-10.logout'] });
+
+await E.step('SYN-10.staff-key-life', 'عمرِ رازِ دستگاه: «خروج از همه» ⇒ رازِ همان دستگاه رد؛ کدِ تازه ⇒ عضوِ تازه (هرگز همان) و صاحب '
+  + '«شاید همان <نام> است با دستگاهِ تازه» را می‌بیند؛ برداشتنِ عضوِ کهنه داده‌اش را پاک نمی‌کند', async () => {
+  const owner = (await E.device('A3-owner-one', one.email)).token;
+  const once = () => E.post('/api/shop/staff-code', { role: 'staff', maxUses: 1 }, owner).then((r) => E.ok(r, 'کدِ یک‌بار').code);
+  const uid = 'K-staff-life-phone';
+  const first = E.ok(await E.post('/api/auth/staff', {
+    code: await once(), name: 'کریم', device: { uid, name: 'گوشیِ کریم', platform: 'android', keyVersion: 1 },
+  }), 'پیوستنِ کریم');
+  const key = first.deviceKey;
+  assert.equal(typeof key, 'string', 'رازِ دستگاه نیامد');
+
+  //  «خروج از همه» از خودِ دستگاه ⇒ نشست‌ها و رازِ دستگاه در یک تراکنش
+  const out = E.ok(await E.post('/api/auth/logout-all', {}, first.accessToken), 'خروج از همه');
+  assert.equal(out.deviceKeys, 1, JSON.stringify(out));
+  const standing = E.ok(await E.get('/api/shop/staff-code', owner), 'کدِ ثابت').code;
+  const refused = await E.post('/api/auth/staff', { code: standing, device: { uid, key, keyVersion: 1 } });
+  assert.equal(refused.status, 403, `رازِ باطل پذیرفته شد: ${JSON.stringify(refused.body)}`);
+  assert.equal(refused.body.error.code, 'staff_device_unverified');
+  assert.match(refused.body.error.message, /کدِ تازه از صاحبِ دکان بگیرید/);
+
+  //  کدِ تازهٔ صاحب ⇒ عضوِ تازه با رازِ تازه؛ عضوِ کهنه دست‌نخورده (هیچ یکی شدنِ خودکاری نیست)
+  const again = E.ok(await E.post('/api/auth/staff', {
+    code: await once(), name: 'کریم', device: { uid, key, name: 'گوشیِ کریم', platform: 'android', keyVersion: 1 },
+  }), 'کدِ تازه');
+  assert.notEqual(again.user.id, first.user.id, 'کدِ تازه حسابِ پیشین را داد');
+  assert.notEqual(again.deviceKey, key);
+  const members = E.ok(await E.get('/api/shop/members', owner), 'اعضا').members;
+  const oldM = members.find((m) => m.userId === first.user.id);
+  const newM = members.find((m) => m.userId === again.user.id);
+  assert.ok(oldM && newM, 'هر دو عضو در فهرست');
+  const view = E.ok(await E.get('/api/shop/staff-keys', owner), 'دستگاه‌های کارمندان');
+  const hint = view.hints.find((x) => x.memberId === newM.id);
+  assert.ok(hint, `نشانهٔ «شاید همان» نیامد: ${JSON.stringify(view.hints)}`);
+  assert.equal(hint.oldMemberId, oldM.id);
+  assert.equal(hint.oldName, 'کریم');
+  assert.equal(hint.sameName, true);
+  assert.ok(!JSON.stringify(view).includes(uid) && !JSON.stringify(view).includes(again.deviceKey), 'شناسهٔ کامل یا راز در پاسخ');
+
+  //  «برداشتنِ عضوِ کهنه» (همان درِ امروز) ⇒ نشانه می‌رود؛ حساب و سابقهٔ کهنه می‌ماند
+  E.ok(await E.post(`/api/shop/members/${oldM.id}/remove`, {}, owner), 'برداشتنِ عضوِ کهنه');
+  assert.ok(!E.ok(await E.get('/api/shop/staff-keys', owner), 'دوباره').hints.some((x) => x.memberId === newM.id));
+  assert.ok(await db.one('SELECT 1 AS x FROM users WHERE id=$1', [first.user.id]), 'حسابِ کهنه پاک شد');
+  const trail = await db.one(
+    `SELECT detail FROM audit_logs WHERE action='staff_device_key.revoked' AND target_id=$1 ORDER BY created_at LIMIT 1`, [first.user.id]);
+  assert.equal(trail.detail.reason, 'logout_all');
+  assert.ok(!JSON.stringify(trail.detail).includes(key), 'راز در سابقه');
+}, { needs: ['SYN-10.staff-code'] });
 
 await E.finish();

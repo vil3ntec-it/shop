@@ -245,6 +245,62 @@ class ReportEngineTest {
     assertEquals(900 * 200.0 + 1000 * 400.0, ReportEngine.products(d).inventoryValue, 0.0)
   }
 
+  /* --------------------- تحلیلِ موجودی (INV-15، INV-16) --------------------- */
+
+  @Test
+  fun `تحلیل موجودی ارزش به بها و به فروش و سود بالقوه را از core می گیرد`() {
+    val d = sell(ledger(), "p1", 100.0, "2026-08-10").data
+    val s = ReportEngine.stockInsight(d, "2026-08-01", "2026-08-31")
+    //  ۹۰۰ برنج و ۱۰۰۰ روغن، به پولِ خرد (صدمِ افغانی)
+    assertEquals((900 * 200 + 1000 * 400) * 100L, s.valuation.costMinor)
+    assertEquals((900 * 300 + 1000 * 500) * 100L, s.valuation.retailMinor)
+    assertEquals((900 * 100 + 1000 * 100) * 100L, s.valuation.potentialProfitMinor)
+    assertTrue(s.valuation.complete)
+    //  جدولِ کامپیوتر/اکسل همان عددها را ردیف به ردیف دارد
+    val sheet = ReportCsv.of("insight", d, "2026-08-01", "2026-08-31", "2026-08-31")
+    assertEquals("ردهٔ ABC", sheet.rows[0][3])
+    assertEquals(listOf("برنج", "A", "30000", "100.0٪", "180000", "270000"), sheet.rows[1].let { listOf(it[1], it[3], it[4], it[5], it[8], it[9]) })
+    assertEquals(listOf("روغن", "C", "0", "400000", "500000"), sheet.rows[2].let { listOf(it[1], it[3], it[4], it[8], it[9]) })
+  }
+
+  @Test
+  fun `تحلیل ABC فقط فروش خالص همان بازه را می شمارد و لغوشده را نه`() {
+    var d = sell(ledger(), "p1", 10.0, "2026-08-10").data            // ۳۰۰۰ برنج در بازه
+    d = sell(d, "p2", 1.0, "2026-08-11").data                       // ۵۰۰ روغن در بازه
+    d = sell(d, "p2", 100.0, "2026-07-01").data                     // بیرون از بازه
+    val cancelled = sell(d, "p2", 50.0, "2026-08-12")
+    d = cancelled.data.copy(sales = cancelled.data.sales.map { if (it.id == cancelled.saleId) it.copy(status = "cancelled") else it })
+    val s = ReportEngine.stockInsight(d, "2026-08-01", "2026-08-31")
+    assertEquals(listOf("p1", "p2"), s.rows.map { it.product.id })
+    assertEquals(3000.0, s.rows[0].sales, 0.0)
+    assertEquals(500.0, s.rows[1].sales, 0.0)
+    assertEquals(ir.vil3ntec.tohid.core.stock.StockAnalysis.Abc.A, s.rows[0].abc)  // ۸۶٪ ⇒ A
+    assertEquals(ir.vil3ntec.tohid.core.stock.StockAnalysis.Abc.B, s.rows[1].abc)  // پیش از آن ۸۶٪ (زیرِ ۹۵٪) ⇒ B
+    assertEquals(3_500L * 100, s.abc.totalMinor)
+  }
+
+  @Test
+  fun `تحلیل موجودی موجودی منفی و کالای بی قیمت خرید را جدا نشان می دهد`() {
+    val noCost = Product(id = "p3", name = "صابون", unit = "عدد", purchasePrice = 0.0, salePrice = 50.0)
+    //  روغن: ۱۰۰۰ ورود، همه فروخته، سپس اصلاحِ «−۱» ⇒ موجودیِ منفی (مثلِ فروشِ آفلاینِ بیش از موجودی)
+    val d1 = ledger().let {
+      it.copy(
+        products = it.products + noCost,
+        warehouseEntries = it.warehouseEntries + WarehouseEntry(id = "w3", productId = "p3", units = 10.0),
+      )
+    }
+    val sold = sell(d1, "p2", 1000.0, "2026-08-10").data
+    val d = sold.copy(warehouseEntries = sold.warehouseEntries + WarehouseEntry(id = "w4", productId = "p2", units = -1.0, isAdjustment = true))
+    val s = ReportEngine.stockInsight(d, "2026-08-01", "2026-08-31")
+    assertEquals(listOf("p2"), s.valuation.negative)
+    assertEquals(listOf("p3"), s.valuation.missingCost)
+    assertEquals(listOf("صابون"), s.names(s.valuation.missingCost))
+    //  روغنِ منفی در هیچ جمعی نیست؛ صابونِ بی بها فقط در ارزشِ فروش
+    assertEquals(1000 * 200 * 100L, s.valuation.costMinor)
+    assertEquals((1000 * 300 + 10 * 50) * 100L, s.valuation.retailMinor)
+    assertEquals(1000 * 100 * 100L, s.valuation.potentialProfitMinor)
+  }
+
   /* --------------------------- قرض‌داران --------------------------- */
 
   @Test
@@ -288,5 +344,73 @@ class ReportEngineTest {
     assertEquals("m9", rows.first().id)
     assertEquals(2, rows.size)
     assertTrue(ReportEngine.stockLedger(d, "p2").isEmpty())
+  }
+
+  /* ------------------ RPT-13: ستونِ مقایسه در خودِ جدول ------------------ */
+
+  @Test
+  fun `مقایسه ستونِ دورهٔ قبل و تغییر را ردیف‌به‌ردیف کنارِ سود و زیان می‌گذارد`() {
+    val aug = sell(ledger(), "p1", 10.0, "2026-08-10").data            // ۳۰۰۰
+    val both = sell(aug, "p1", 4.0, "2026-09-05").data                  // ۱۲۰۰
+    val cur = ReportCsv.of("profit", both, "2026-09-01", "2026-09-30", "2026-09-30")
+    val prev = ReportCsv.of("profit", both, "2026-08-01", "2026-08-31", "2026-09-30")
+    val out = ReportCsv.compared("profit", cur, prev, "دورهٔ قبل", "تغییر")
+    assertEquals(listOf("شرح", "مبلغ", "دورهٔ قبل", "تغییر"), out.rows[0])
+    val net = out.rows.first { it[0] == "فروشِ خالص" }
+    assertEquals(listOf("فروشِ خالص", "1200", "3000", "-1800"), net)
+    //  برگهٔ فهرستیِ سند جفت نمی‌شود: جدول همان امروز
+    val sales = ReportCsv.of("sales", both, "2026-09-01", "2026-09-30", "2026-09-30")
+    assertTrue(ReportCsv.compared("sales", sales, ReportCsv.of("sales", both, "2026-08-01", "2026-08-31", "2026-09-30"), "p", "c") === sales)
+  }
+  @Test
+  fun `مقایسهٔ برگهٔ فهرستیِ فروش، خرید و مصرف گروه‌به‌گروه است و فاکتورِ لغوشده شمرده نمی‌شود`() {
+    var d = sell(ledger(), "p1", 10.0, "2026-08-10").data               // ۳۰۰۰ نقدی (دورهٔ قبل)
+    d = sell(d, "p1", 4.0, "2026-09-05").data                          // ۱۲۰۰ نقدی
+    d = sell(d, "p1", 3.0, "2026-09-06").data                          // ۹۰۰ ⇒ لغو
+    d = sell(d, "p1", 2.0, "2026-09-07").data                          // ۶۰۰ ⇒ کارت
+    d = d.copy(
+      sales = d.sales.map {
+        when (it.date) {
+          "2026-09-06" -> it.copy(status = "cancelled")
+          "2026-09-07" -> it.copy(paymentMethod = "card", payments = null)
+          else -> it
+        }
+      },
+      suppliers = listOf(Supplier(id = "s1", name = "حاجی")),
+      purchases = listOf(
+        Purchase(id = "b1", productId = "p1", supplierId = "s1", totalAmount = 700.0, date = "2026-08-02"),
+        Purchase(id = "b2", productId = "p1", supplierId = "s1", totalAmount = 250.0, date = "2026-09-02"),
+        Purchase(id = "b3", productId = "p2", totalAmount = 100.0, date = "2026-09-03"),
+      ),
+      expenses = listOf(
+        Expense(id = "e1", title = "برق", category = "قبض", amount = 900.0, date = "2026-08-03"),
+        Expense(id = "e2", title = "برق", category = "قبض", amount = 1200.0, date = "2026-09-03"),
+        Expense(id = "e3", title = "کرایه", category = "کرایه", amount = 5000.0, date = "2026-09-04"),
+      ),
+    )
+    fun cmp(section: String): List<List<String>> = ReportCsv.comparedList(
+      section, ReportCsv.of(section, d, "2026-09-01", "2026-09-30", "2026-09-30"),
+      ReportCsv.of(section, d, "2026-08-01", "2026-08-31", "2026-09-30"), "n", "p", "c",
+    ).rows
+
+    //  ستون‌های گروه و جمع همان سرخطِ برگه‌اند (شماره‌ستونِ ثابتِ `compareGroup`)
+    for ((section, cols) in listOf("sales" to ("روش پرداخت" to "مبلغ نهایی"), "purchases" to ("تأمین‌کننده" to "جمع"), "expenses" to ("دسته" to "مبلغ"))) {
+      val head = ReportCsv.of(section, d, "2026-09-01", "2026-09-30", "2026-09-30").rows[0]
+      val (k, v) = ReportCsv.compareGroup(section)!!
+      assertEquals(section, listOf(cols.first, cols.second), listOf(head[k], head[v]))
+    }
+    //  فروش: روشِ پرداخت؛ ۹۰۰ ِ لغوشده نه در شمار است نه در جمع
+    assertEquals(
+      listOf(listOf("روش پرداخت", "n", "مبلغ نهایی", "p", "c"), listOf("نقدی", "1", "1200", "3000", "-1800"), listOf("کارت", "1", "600", "", "600")),
+      cmp("sales"),
+    )
+    //  خرید: تأمین‌کننده؛ خریدِ بی تأمین‌کننده گروهِ «—»
+    assertEquals(listOf(listOf("حاجی", "1", "250", "700", "-450"), listOf("—", "1", "100", "", "100")), cmp("purchases").drop(1))
+    //  مصرف: دسته
+    assertEquals(listOf(listOf("کرایه", "1", "5000", "", "5000"), listOf("قبض", "1", "1200", "900", "300")), cmp("expenses").drop(1))
+    //  برگهٔ کلیددار و برگهٔ بی‌بازه دست نمی‌خورند
+    val profit = ReportCsv.of("profit", d, "2026-09-01", "2026-09-30", "2026-09-30")
+    assertTrue(ReportCsv.comparedList("profit", profit, profit, "n", "p", "c") === profit)
+    assertTrue(ReportCsv.compareGroup("products") == null && ReportCsv.compareGroup("sellers") == null)
   }
 }

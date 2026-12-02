@@ -46,11 +46,13 @@ fun LocaleSection() {
       if (lang == Lang.EN) null else if (digits == LocaleFormat.DIGITS_FA) StrSettings.persianDigits else StrSettings.latinDigits,
       when {
         gregorian -> StrSettings.calGregorian
-        lang == Lang.FA -> if (months == LocaleText.MONTHS_PASHTO) StrSettings.pashtoMonths else StrSettings.dariMonths
+        lang.persian -> if (months == LocaleText.MONTHS_PASHTO) StrSettings.pashtoMonths else StrSettings.dariMonths
         else -> StrSettings.calSolar
       },
     ).joinToString(" · "),
     tint = Shop.colors.primary,
+    //  مقدارِ کوتاهِ ته ردیف در تنظیماتِ گروه‌بندی‌شدهٔ گوشی (r5)
+    value = if (lang == Lang.EN || digits != LocaleFormat.DIGITS_FA) StrSettings.latinDigits else StrSettings.persianDigits,
   ) {
     Text(
       StrSettings.digitsNote,
@@ -94,7 +96,7 @@ fun LocaleSection() {
       style = MaterialTheme.typography.labelSmall,
       color = Shop.colors.muted2,
     )
-    if (lang == Lang.FA) {
+    if (lang.persian) {
       Spacer(Modifier.height(8.dp))
       SegmentedChoice(
         options = listOf(LocaleText.MONTHS_DARI to StrSettings.monthsDari, LocaleText.MONTHS_PASHTO to StrSettings.monthsPashto),
@@ -114,5 +116,30 @@ fun LocaleSection() {
       selected = symbol,
       onSelect = { LocaleChoice.setSymbol(context, it) },
     )
+    //  LOC-01: تاریخِ قمریِ اختیاری روی فاکتور و رسیدِ برگشت — پیش‌فرض خاموش
+    Spacer(Modifier.height(14.dp))
+    Text(
+      StrSettings.lunarNote,
+      style = MaterialTheme.typography.labelSmall,
+      color = Shop.colors.muted2,
+    )
+    Spacer(Modifier.height(8.dp))
+    SegmentedChoice(
+      options = listOf("off" to StrSettings.lunarOff, "on" to StrSettings.lunarOn),
+      selected = if (LocaleChoice.lunar) "on" else "off",
+      onSelect = { LocaleChoice.setLunar(context, it == "on") },
+    )
+    if (LocaleChoice.lunar) {
+      Spacer(Modifier.height(8.dp))
+      SegmentedChoice(
+        options = listOf("-1" to StrSettings.lunarEarlier, "0" to StrSettings.lunarAsIs, "1" to StrSettings.lunarLater),
+        selected = LocaleChoice.lunarAdjust.toString(),
+        onSelect = { LocaleChoice.setLunarAdjust(context, it.toIntOrNull() ?: 0) },
+      )
+      LocaleChoice.lunarOn(todayIso())?.let {
+        Spacer(Modifier.height(6.dp))
+        Text(StrSettings.lunarToday(it), style = MaterialTheme.typography.labelSmall, color = Shop.colors.muted)
+      }
+    }
   }
 }

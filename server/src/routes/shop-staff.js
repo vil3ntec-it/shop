@@ -6,17 +6,19 @@
  * عضویتِ توکن می‌آید، نه از بدنه (بخشِ ۲۹.۲ بندِ ۲).
  *
  *   GET  /api/shop/permissions                 مجوزهای خودم؛ مدیر/صاحب: همهٔ لایه‌ها
- *   PUT  /api/shop/permissions/roles/:role     لایهٔ نقش (فقط صاحب: members.role)
  *   PUT  /api/shop/permissions/members/:id     لایهٔ یک کاربر (فقط صاحب)
  *   GET  /api/shop/devices                     دستگاه‌های اعضا (members.view)
  *   POST /api/shop/devices/:id/disable         از کار انداختنِ دستگاهِ گم‌شده (فقط صاحب)
+ *   POST /api/shop/devices/:id/replay          S44 (د۱۸): کارهای همگام‌نشدهٔ همان دستگاهِ غیرفعال از پشتیبانش (پرچمِ خاموشِ `shop.lost_device_replay`)
  *   POST /api/shop/devices/:id/enable          برگرداندنِ دستگاهِ پیداشده (فقط صاحب)
  *
  *   «برگهٔ امضاشده» (STF-02، بخشِ ۱۰.۱ — `lib/staff-approval.js`):
  *   POST   /api/shop/approver-keys             ثبتِ کلیدِ عمومیِ همین دستگاه (صاحب/مدیر)
  *   GET    /api/shop/approver-keys             کلیدهای خودم؛ صاحب: همه
  *   DELETE /api/shop/approver-keys/:id         باطل کردن (خودم یا صاحب)
- *   GET    /api/shop/approvals                 سابقهٔ تأییدهای پذیرفته (audit.view)
+ *
+ *   ⛔ برداشته (۱۴۰۵/۰۸/۲۲، هیچ برنامه‌ای صدایشان نمی‌زد): `PUT /permissions/roles/:role` (لایهٔ نقش از دکان؛
+ *   از پنلِ مرکزی همان `PUT /api/admin/shops/:id/staff-perms/roles/:role` ِ ارشد می‌ماند) و `GET /approvals`.
  */
 const express = require('express');
 const v = require('../lib/validate');
@@ -24,7 +26,7 @@ const audit = require('../lib/audit');
 const perms = require('../lib/staff-perms');
 const deviceBlock = require('../lib/device-block');
 const approvals = require('../lib/staff-approval');
-const { can } = require('../lib/permissions');
+const { can, legacyRole } = require('../lib/permissions');
 const { requireShop, requirePermission } = require('../middleware/auth');
 const { clientIp } = require('../middleware/ratelimit');
 const { requireRecentAuth } = require('../lib/reauth');
@@ -33,22 +35,12 @@ const router = express.Router();
 
 router.get('/permissions', requireShop, async (req, res) => {
   const { permissions, policy } = await perms.policyOf(req.shopId, req.member);
-  const out = { role: req.member.role, permissions, policy };
+  const out = { role: legacyRole(req.member.role), actualRole: req.member.role, permissions, policy };
   if (can(req.member.role, 'members.view')) out.shop = await perms.overview(req.shopId);
   res.json(out);
 });
 
 //  ⛔ تغییرِ مجوزها فقط از نشستِ تازه احراز‌شده (بندِ ۲۱.۱، `lib/reauth`)
-router.put('/permissions/roles/:role', requireShop, requirePermission('members.role'), requireRecentAuth, async (req, res) => {
-  const role = v.text(req.params.role, { max: 20, required: true, field: 'نقش' });
-  const layer = await perms.setRoleLayer(req.shopId, role, req.body?.perms, req.user.id);
-  await audit.log({
-    shopId: req.shopId, userId: req.user.id, action: 'perms.role_updated',
-    targetType: 'role', targetId: role, detail: { perms: layer }, ip: clientIp(req),
-  });
-  res.json({ role, perms: layer, shop: await perms.overview(req.shopId) });
-});
-
 router.put('/permissions/members/:id', requireShop, requirePermission('members.role'), requireRecentAuth, async (req, res) => {
   const id = v.id(req.params.id, { field: 'شناسه عضو' });
   const { member, layer } = await perms.setMemberLayer(req.shopId, id, req.body?.perms, req.user.id);
@@ -62,7 +54,9 @@ router.put('/permissions/members/:id', requireShop, requirePermission('members.r
 router.get('/devices', requireShop, requirePermission('members.view'), async (req, res) => {
   const devices = await deviceBlock.listForShop(req.shopId);
   const current = req.device?.id || null;
-  res.json({ devices: devices.map((d) => ({ ...d, current: d.id === current })) });
+  //  S44: دکمهٔ «بازیابی از پشتیبان» ِ دستگاهِ غیرفعال فقط با پرچمِ روشن (خاموش ⇒ پاسخ بایت‌به‌بایت همان پیشین)
+  const replay = (await require('../lib/lost-device-replay').isOn(req.shopId)) ? { replay: true } : {};
+  res.json({ devices: devices.map((d) => ({ ...d, current: d.id === current })), ...replay });
 });
 
 router.post('/devices/:id/disable', requireShop, requirePermission('members.manage'), async (req, res) => {
@@ -72,6 +66,17 @@ router.post('/devices/:id/disable', requireShop, requirePermission('members.mana
     byId: req.user.id, currentDeviceId: req.device?.id || null, reason, ip: clientIp(req),
   });
   res.json({ ok: true, ...out });
+});
+
+//  S44 (د۱۸): کارهای همگام‌نشدهٔ دستگاهِ گم‌شده از پشتیبانش (`lib/lost-device-replay.js`) — پرچمِ خاموش پیش از بدنه
+const replayLimit = require('../middleware/ratelimit').rateLimit({
+  max: 20, keyPrefix: 'lost-device-replay', key: (req) => (req.shopId ? `shop:${req.shopId}` : ''),
+});
+router.post('/devices/:id/replay', requireShop, replayLimit, requirePermission('members.manage'), async (req, res) => {
+  const lost = require('../lib/lost-device-replay');
+  await lost.requireOn(req.shopId);
+  const out = await lost.replay(req.shopId, { userId: req.user.id, role: req.role }, lost.parse(req.params.id, req.body), clientIp(req));
+  res.set('Cache-Control', 'no-store').json({ ok: true, ...out });
 });
 
 router.post('/devices/:id/enable', requireShop, requirePermission('members.manage'), async (req, res) => {
@@ -106,10 +111,6 @@ router.delete('/approver-keys/:id', requireShop, async (req, res) => {
     targetType: 'approver_key', targetId: key.id, detail: { owner: key.userId }, ip: clientIp(req),
   });
   res.json({ key });
-});
-
-router.get('/approvals', requireShop, requirePermission('audit.view'), async (req, res) => {
-  res.json({ approvals: await approvals.listApprovals(req.shopId, { limit: Number(req.query?.limit || 100) }) });
 });
 
 module.exports = router;

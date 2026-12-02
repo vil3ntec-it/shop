@@ -1,30 +1,24 @@
 /* ==========================================================
    فروشگاه من | هستهٔ Sync v1 — دفترِ تغییرات (Oplog)
    ----------------------------------------------------------
-   بخشِ ۲۰ی پرامپت، سمتِ برنامه. این فایل **هیچ چیزی از مرورگر
-   نمی‌خواهد**: نه DOM، نه fetch، نه localStorage. پس همان کدی که روی
-   گوشیِ آیفون می‌دود، در آزمونِ Node هم عیناً دویده می‌شود و ادعاهایش
-   سنجیده می‌شوند، نه باور.
+   بخشِ ۲۰ی پرامپت، سمتِ برنامه. این فایل **هیچ چیزی از مرورگر نمی‌خواهد**: نه DOM، نه fetch، نه localStorage. پس همان
+   کدی که روی گوشیِ آیفون می‌دود، در آزمونِ Node هم عیناً دویده می‌شود و ادعاهایش سنجیده می‌شوند، نه باور.
 
    ── قانونِ طلایی ─────────────────────────────────────────────────
-   هرگز کلِ دفتر به سرور نمی‌رود، فقط **تغییر**. پاک کردنِ یک اسم یک
-   رکوردِ چندصدبایتی است، نه کلِ فهرست.
+   هرگز کلِ دفتر به سرور نمی‌رود، فقط **تغییر**. پاک کردنِ یک اسم یک رکوردِ چندصدبایتی است، نه کلِ فهرست.
 
    ── چرا «تفاضلِ دفتر» و نه «هر تابع خودش op بنویسد» ──────────────
-   کلِ منطقِ دکان در `index.html` است و هر جا که چیزی عوض می‌شود، در
-   پایان `saveState()` صدا زده می‌شود — یک درِ واحد. اگر می‌خواستیم هر
-   یک از صدها جای نوشتن خودش op بسازد، کافی بود یکی‌شان فراموش شود تا
-   آن تغییر برای همیشه از همگام‌سازی بیفتد و هیچ‌کس نفهمد.
+   کلِ منطقِ دکان در `index.html` است و هر جا که چیزی عوض می‌شود، در پایان `saveState()` صدا زده می‌شود — یک درِ واحد.
+   اگر می‌خواستیم هر یک از صدها جای نوشتن خودش op بسازد، کافی بود یکی‌شان فراموش شود تا آن تغییر برای همیشه از
+   همگام‌سازی بیفتد و هیچ‌کس نفهمد.
 
-   پس op از **تفاضلِ دفترِ تازه با سایهٔ آخرین حالتِ همگام‌شده** ساخته
-   می‌شود، در همان یک در. یعنی «نوشتنِ مستقیمی که op نسازد» از نظرِ
-   ساختاری ممکن نیست — قویتر از قاعدهٔ «هیچ نوشتنی بیرونِ Repository».
+   پس op از **تفاضلِ دفترِ تازه با سایهٔ آخرین حالتِ همگام‌شده** ساخته می‌شود، در همان یک در. یعنی «نوشتنِ مستقیمی که op
+   نسازد» از نظرِ ساختاری ممکن نیست — قویتر از قاعدهٔ «هیچ نوشتنی بیرونِ Repository».
    ⛔ این را به «هر تابع خودش op بنویسد» برنگردانید.
 
    ── شناسه‌ها ────────────────────────────────────────────────────
-   ردیف‌های تازه ULID می‌گیرند (۲۶ نویسه، مرتب بر اساس زمان، ۸۰ بیت
-   تصادفیِ امن). ردیف‌های امروزِ مشتری شناسهٔ خودشان را نگه می‌دارند —
-   شرحِ کاملِ این تصمیم در `docs/SYNC-CLIENT-fa.md`.
+   ردیف‌های تازه ULID می‌گیرند (۲۶ نویسه، مرتب بر اساس زمان، ۸۰ بیت تصادفیِ امن). ردیف‌های امروزِ مشتری شناسهٔ خودشان را
+   نگه می‌دارند — شرحِ کاملِ این تصمیم در `docs/SYNC-CLIENT-fa.md`.
    ========================================================== */
 (function (factory) {
   'use strict';
@@ -38,60 +32,64 @@
   /* ==========================================================
      ۰) نسخهٔ Schema
      ----------------------------------------------------------
-     همان عددی که `server/src/lib/sync-v1-migrations.js` برای `shop`
-     می‌شناسد. پلهٔ ۲ یعنی ردیفِ فروش فیلدِ `channel` دارد.
+     همان عددی که `server/src/lib/sync-v1-migrations.js` برای `shop` می‌شناسد. پلهٔ ۲ یعنی ردیفِ فروش فیلدِ `channel`
+     دارد.
 
      پلهٔ ۳ (F0-04) یعنی سه فهرستِ تنظیماتی (بخشِ ۱-ب) هم می‌روند.
 
-     ⚠️ هر فیلد یا مجموعهٔ تازه = یک پله بالاتر، این‌جا **و** روی سرور.
-     برنامه‌ای که جلوتر از سرور باشد ۴۲۶ می‌گیرد و opهایش را نگه
-     می‌دارد — هیچ چیزی گم نمی‌شود.
+     پلهٔ ۴ (PAY-18) یعنی مجموعهٔ گاوصندوق (`safeEntries`) هم هست. وب آن را نمی‌سازد؛ فقط ردیفِ خام را نگه می‌دارد و
+     همان را پس می‌دهد.
+
+     ⚠️ هر فیلد یا مجموعهٔ تازه = یک پله بالاتر، این‌جا **و** روی سرور. برنامه‌ای که جلوتر از سرور باشد ۴۲۶ می‌گیرد و
+     opهایش را نگه می‌دارد — هیچ چیزی گم نمی‌شود.
      ========================================================== */
-  var SCHEMA_VERSION = 3;
+  var SCHEMA_VERSION = 4;
+  /**
+   *  پله‌ای که هر سرور می‌شناسد (main). پلهٔ ۴ روی سرور پشتِ پرچمِ `sync.safe_entries` ِ هر دکان است، پس برنامه همان
+   *  پله‌ای را می‌فرستد که سرور گفته (`wireSchema`) — نه بیشتر، تا روی دکانِ پرچم‌خاموش ۴۲۶ نگیرد. سرورِ ناشناخته (۰) ⇒
+   *  همین پایه.
+   */
+  var BASE_SCHEMA = 3;
+  function wireSchema(serverSchema) {
+    var s = Math.floor(Number(serverSchema) || 0);
+    return Math.max(BASE_SCHEMA, Math.min(SCHEMA_VERSION, s));
+  }
 
   /* ==========================================================
      ۱) مجموعه‌ها — فهرستِ سفید، همان نام‌هایی که سرور می‌شناسد
      ----------------------------------------------------------
-     `server/src/lib/sync.js → TABLES` کلیدهایش همین‌هاست و
-     `sync-v1.js` همان‌ها را به‌عنوان نامِ جدولِ مجاز می‌پذیرد (بی
-     حساسیت به حروفِ بزرگ و کوچک). نامِ بیرونِ این فهرست `rejected`
-     می‌گیرد.
+     `server/src/lib/sync.js → TABLES` کلیدهایش همین‌هاست و `sync-v1.js` همان‌ها را به‌عنوان نامِ جدولِ مجاز می‌پذیرد
+     (بی حساسیت به حروفِ بزرگ و کوچک). نامِ بیرونِ این فهرست `rejected` می‌گیرد.
 
-     ⚠️ `expenseCategories` · `productCategories` · `productUnits` این‌جا
-     نیستند چون ردیفِ شناسه‌دار نیستند، فهرستِ نام‌اند — جدا در بخشِ
-     ۱-ب می‌آیند. `nextInvoiceNo` اصلاً همگام نمی‌شود: عددِ هر دستگاه
-     مالِ خودش است.
+     ⚠️ `expenseCategories` · `productCategories` · `productUnits` این‌جا نیستند چون ردیفِ شناسه‌دار نیستند، فهرستِ
+     نام‌اند — جدا در بخشِ ۱-ب می‌آیند. `nextInvoiceNo` اصلاً همگام نمی‌شود: عددِ هر دستگاه مالِ خودش است.
      ========================================================== */
   var COLLECTIONS = [
     'products', 'warehouseEntries', 'sales', 'saleItems', 'returns',
     'debtors', 'transactions', 'expenses',
     'suppliers', 'purchases', 'supplierPayments',
     'stockMovements', 'priceHistory', 'auditLog',
+    'safeEntries',
   ];
   /**
-   *  ترتیبِ opهای یک ثبت (`diff`): ردیف‌های برگشت پیش از شمارنده‌هایشان (`debtSettled` ِ فاکتور،
-   *  `returnedQty` ِ قلم، اصلاحِ انبار). اگر ثبتِ بزرگ ناچار در دو دسته برود، سرِ برگشت در
-   *  دستهٔ اول داوری می‌شود و شمارنده‌ها پشتِ سرش — نه شمارندهٔ نشسته بی برگشت. همان `LedgerDiff`.
+   *  ترتیبِ opهای یک ثبت (`diff`): ردیف‌های برگشت پیش از شمارنده‌هایشان (`debtSettled` ِ فاکتور، `returnedQty` ِ قلم،
+   *  اصلاحِ انبار). اگر ثبتِ بزرگ ناچار در دو دسته برود، سرِ برگشت در دستهٔ اول داوری می‌شود و شمارنده‌ها پشتِ سرش — نه
+   *  شمارندهٔ نشسته بی برگشت. همان `LedgerDiff`.
    */
   var DIFF_ORDER = ['returns'].concat(COLLECTIONS.filter(function (c) { return c !== 'returns'; }));
 
   /* ==========================================================
      ۱-ب) فهرست‌های تنظیماتی — F0-04 (پلهٔ ۳)
      ----------------------------------------------------------
-     دسته‌های کالا، واحدها و دسته‌های مصارف در دفتر **فهرستِ نام**اند
-     (`['لبنیات', 'نوشیدنی']`)، نه ردیفِ شناسه‌دار. تا پلهٔ ۲ اصلاً
-     همگام نمی‌شدند: دسته‌ای که روی گوشی ساخته می‌شد روی کامپیوتر و
-     وب نبود.
+     دسته‌های کالا، واحدها و دسته‌های مصارف در دفتر **فهرستِ نام**اند (`['لبنیات', 'نوشیدنی']`)، نه ردیفِ شناسه‌دار. تا
+     پلهٔ ۲ اصلاً همگام نمی‌شدند: دسته‌ای که روی گوشی ساخته می‌شد روی کامپیوتر و وب نبود.
 
-     روی خط هر نام یک ردیف است: `row_id` = ‎sha256(نام)‎ (۳۲ نویسهٔ اول)
-     و `fields = {name}`. شناسه از خودِ نام ساخته می‌شود، پس دو دستگاه
-     که یک نام را جدا بسازند **یک** ردیف می‌سازند، نه دو تا. دفتر همان
-     فهرستِ نام می‌ماند؛ تبدیل فقط در تفاضل و اعمال است.
+     روی خط هر نام یک ردیف است: `row_id` = ‎sha256(نام)‎ (۳۲ نویسهٔ اول) و `fields = {name}`. شناسه از خودِ نام ساخته
+     می‌شود، پس دو دستگاه که یک نام را جدا بسازند **یک** ردیف می‌سازند، نه دو تا. دفتر همان فهرستِ نام می‌ماند؛ تبدیل
+     فقط در تفاضل و اعمال است.
 
-     ⚠️ سایهٔ پیش از پلهٔ ۳ این کلیدها را ندارد ⇒ نخستین تفاضل همهٔ
-     نام‌های این دستگاه را یک بار «درج» می‌فرستد (نه حذف). دفتری که
-     کلید را اصلاً ندارد هیچ چیزی را پاک نمی‌کند.
-     همان را `LedgerDiff.kt` در اندروید و کامپیوتر دارد.
+     ⚠️ سایهٔ پیش از پلهٔ ۳ این کلیدها را ندارد ⇒ نخستین تفاضل همهٔ نام‌های این دستگاه را یک بار «درج» می‌فرستد (نه
+     حذف). دفتری که کلید را اصلاً ندارد هیچ چیزی را پاک نمی‌کند. همان را `LedgerDiff.kt` در اندروید و کامپیوتر دارد.
      ========================================================== */
   var LIST_COLLECTIONS = ['productCategories', 'productUnits', 'expenseCategories'];
 
@@ -137,18 +135,15 @@
      ----------------------------------------------------------
      بندِ ۲۰.۴: «دو فروشِ هم‌زمان از دو دستگاه باید هر دو حساب شوند».
 
-     ⚠️ نکتهٔ راست‌گویانه: در دفترِ این دکان، **موجودیِ انبار اصلاً
-     ذخیره نمی‌شود** — از روی ردیف‌های ورود منهای ردیف‌های فروش حساب
-     می‌شود (`ShopStore.StockIndex`). پس دو فروشِ هم‌زمان از دو گوشی
-     دو ردیفِ جدا می‌سازند و هیچ‌کدام دیگری را نمی‌خورد؛ این مدل از
-     روزِ اول جمع‌پذیر بوده.
+     ⚠️ نکتهٔ راست‌گویانه: در دفترِ این دکان، **موجودیِ انبار اصلاً ذخیره نمی‌شود** — از روی ردیف‌های ورود منهای
+     ردیف‌های فروش حساب می‌شود (`ShopStore.StockIndex`). پس دو فروشِ هم‌زمان از دو گوشی دو ردیفِ جدا می‌سازند و هیچ‌کدام
+     دیگری را نمی‌خورد؛ این مدل از روزِ اول جمع‌پذیر بوده.
 
-     آن‌چه واقعاً روی خودِ ردیف «جمع می‌شود» همین چند فیلد است: مقدارِ
-     مرجوع‌شدهٔ یک قلم، و پولی که روی یک فاکتور یا یک خرید نشسته. دو
-     نفر که هم‌زمان قسط بگیرند، با «مقدارِ تازه» یکی‌شان گم می‌شد.
+     آن‌چه واقعاً روی خودِ ردیف «جمع می‌شود» همین چند فیلد است: مقدارِ مرجوع‌شدهٔ یک قلم، و پولی که روی یک فاکتور یا یک
+     خرید نشسته. دو نفر که هم‌زمان قسط بگیرند، با «مقدارِ تازه» یکی‌شان گم می‌شد.
 
-     ⛔ فیلدی را بی دلیل به این فهرست اضافه نکنید: دلتا روی فیلدی که
-     شمارنده نیست یعنی عددی که با هر همگام‌سازی دو برابر می‌شود.
+     ⛔ فیلدی را بی دلیل به این فهرست اضافه نکنید: دلتا روی فیلدی که شمارنده نیست یعنی عددی که با هر همگام‌سازی دو برابر
+     می‌شود.
      ========================================================== */
   var INC_FIELDS = {
     sales: ['paidAmount', 'remaining', 'debtGiven', 'debtSettled'],
@@ -164,13 +159,11 @@
   /* ==========================================================
      ۳) ULID — شناسهٔ ردیف و شناسهٔ op
      ----------------------------------------------------------
-     ۴۸ بیت زمان + ۸۰ بیت تصادفیِ امن، در الفبای Crockford. مرتب بر
-     اساس زمان است، پس opها به همان ترتیبی که ساخته شده‌اند مرتب
-     می‌مانند حتی وقتی سه روز در صف بوده‌اند.
+     ۴۸ بیت زمان + ۸۰ بیت تصادفیِ امن، در الفبای Crockford. مرتب بر اساس زمان است، پس opها به همان ترتیبی که ساخته
+     شده‌اند مرتب می‌مانند حتی وقتی سه روز در صف بوده‌اند.
 
-     ⚠️ در یک میلی‌ثانیه چند ULID: بخشِ تصادفی یکی بالا می‌رود
-     (monotonic)، نه اینکه دوباره تاس بیندازیم. بی این، دو ردیفِ یک
-     میلی‌ثانیه ترتیبشان تصادفی می‌شد.
+     ⚠️ در یک میلی‌ثانیه چند ULID: بخشِ تصادفی یکی بالا می‌رود (monotonic)، نه اینکه دوباره تاس بیندازیم. بی این، دو
+     ردیفِ یک میلی‌ثانیه ترتیبشان تصادفی می‌شد.
      ========================================================== */
   var B32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
@@ -181,7 +174,7 @@
     //  محیطی که تصادفِ امن ندارد وجود ندارد (Node ۲۰ به بالا و هر
     //  مرورگرِ امروزی دارند). ولی بی‌صدا به `Math.random` برگشتن یعنی
     //  شناسه‌ای که به نظر امن می‌آید و نیست — پس صریح می‌گوییم.
-    throw new Error('این محیط تصادفِ امن ندارد؛ ULID ساخته نمی‌شود');
+    throw new Error('این محیط تصادفِ امن ندارد؛ ULID ساخته نمی‌شود');  // داده: خطای محیط برای برنامه‌نویس
   }
 
   var lastUlidMs = -1;
@@ -222,11 +215,9 @@
      ----------------------------------------------------------
      سرور در `sync-v1.js → hashOf` این را می‌سازد:
          sha256("<table>|<row_id>|<type>|<canonical(fields)>")
-     و اگر برنامه `hash` بفرستد و نخواند، op را `hash_mismatch` رد
-     می‌کند. پس این دو تابع قرارداد مشترک‌اند.
+     و اگر برنامه `hash` بفرستد و نخواند، op را `hash_mismatch` رد می‌کند. پس این دو تابع قرارداد مشترک‌اند.
 
-     `canonical` یعنی JSON با کلیدهای **مرتب**، تا اثرِ انگشت روی هر
-     زبان و هر کتابخانه‌ای یکی دربیاید.
+     `canonical` یعنی JSON با کلیدهای **مرتب**، تا اثرِ انگشت روی هر زبان و هر کتابخانه‌ای یکی دربیاید.
      ========================================================== */
   function canonical(value) {
     if (value === null || typeof value !== 'object') return JSON.stringify(value);
@@ -262,7 +253,7 @@
 
   function utf8Bytes(str) {
     if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(str);
-    throw new Error('این محیط TextEncoder ندارد');
+    throw new Error('این محیط TextEncoder ندارد');  // داده: خطای محیط برای برنامه‌نویس
   }
 
   function sha256Hex(text) {
@@ -468,14 +459,13 @@
   /* ==========================================================
      ۶) اعمالِ opهای دستگاه‌های دیگر روی دفترِ محلی
      ----------------------------------------------------------
-     ⚠️ نتیجه **باید** هم روی دفتر بنشیند و هم روی سایه، در یک لحظه.
-     اگر فقط روی دفتر بنشیند، تفاضلِ بعدی همان را «تغییرِ تازهٔ خودم»
-     می‌بیند و به سرور پس می‌فرستد — حلقهٔ بی‌پایانِ رفت‌وبرگشت.
+     ⚠️ نتیجه **باید** هم روی دفتر بنشیند و هم روی سایه، در یک لحظه. اگر فقط روی دفتر بنشیند، تفاضلِ بعدی همان را
+     «تغییرِ تازهٔ خودم» می‌بیند و به سرور پس می‌فرستد — حلقهٔ بی‌پایانِ رفت‌وبرگشت.
      ========================================================== */
 
   /**
    *  @param data دفتر (همان شکلِ `tohid-shop-data-v1`)؛ دست‌نخورده می‌ماند
-   *  @param ops  opهایی که از `pull` آمده‌اند، به ترتیبِ `server_seq`
+   *  @param ops opهایی که از `pull` آمده‌اند، به ترتیبِ `server_seq`
    *  @returns {{data: object, applied: number, skipped: number, tables: object}}
    */
   function applyRemote(data, ops) {
@@ -506,8 +496,11 @@
         continue;
       }
 
-      var row = at >= 0 ? Object.assign({}, list[at]) : { id: op.row_id };
-      var keys = Object.keys(op.fields || {});
+      //  ردیفِ نبوده که این op زنده‌اش کرد (پرچمِ سرورِ `sync.revive_full_row`): ردیفِ کاملِ سرور پس از همین
+      //  op، نه نیمه‌ای فقط با فیلدهای op؛ فیلدهای op (و `$inc`) در آن هست ⇒ دوباره نشانده نمی‌شوند
+      var revived = at < 0 && op.row ? op.row : null;
+      var row = at >= 0 ? Object.assign({}, list[at]) : Object.assign({}, revived || {}, { id: op.row_id });
+      var keys = revived ? [] : Object.keys(op.fields || {});
       for (var k = 0; k < keys.length; k++) {
         var f = keys[k];
         var v = op.fields[f];
@@ -537,14 +530,80 @@
       table: table, row_id: rowId, type: type,
       fields: isPlainObject(raw.fields) ? raw.fields : {},
       server_seq: Number(raw.server_seq || 0) || 0,
+      row: type !== 'delete' && isPlainObject(raw.row) ? raw.row : null,
     };
+  }
+
+  /* ----------------------------------------------------------
+     opهای رسیده بی بازنویسیِ تغییرِ محلیِ «در صف» — پرچمِ دکانِ `sync.keep_pending` (سرور
+     `keep_pending: true` در پاسخِ pull). قاعده و شرح: core/…/core/sync/KeepPending.kt؛ بردار:
+     core/test-vectors/keep-pending-v1.json. حکمِ هر op: {v:'keep'} | {v:'drop'} |
+     {v:'trim', drop:[فیلد], rebase:{فیلد: دلتا}}.
+     ---------------------------------------------------------- */
+  function incOf(v) {
+    return isPlainObject(v) && typeof v.$inc === 'number' && Number.isFinite(v.$inc) ? v.$inc : null;
+  }
+
+  function keepPendingVerdicts(incoming, pending) {
+    var rows = Object.create(null);
+    var keyOf = function (o) { return String(o.table) + '\u0000' + String(o.row_id); };
+    for (var i = 0; i < (pending || []).length; i++) {
+      var p = normalizeIncoming(pending[i]);
+      if (!p) continue;
+      var r = rows[keyOf(p)] || (rows[keyOf(p)] = { live: false, set: {}, inc: {} });
+      if (p.type === 'delete') { r.live = false; r.set = {}; r.inc = {}; continue; }
+      r.live = true;
+      var pf = Object.keys(p.fields);
+      for (var a = 0; a < pf.length; a++) {
+        var d = incOf(p.fields[pf[a]]);
+        if (d === null) { r.set[pf[a]] = true; delete r.inc[pf[a]]; } else if (!r.set[pf[a]]) r.inc[pf[a]] = (r.inc[pf[a]] || 0) + d;
+      }
+    }
+    var out = [];
+    for (var j = 0; j < (incoming || []).length; j++) {
+      var x = normalizeIncoming(incoming[j]);
+      var row = x && rows[keyOf(x)];
+      if (!row) { out.push({ v: 'keep' }); continue; }
+      if (x.type === 'delete') { out.push({ v: row.live ? 'drop' : 'keep' }); continue; }
+      if (!row.live) { out.push({ v: 'drop' }); continue; }
+      var drop = [], rebase = {}, any = false;
+      var xf = Object.keys(x.fields);
+      for (var b = 0; b < xf.length; b++) {
+        var f = xf[b];
+        if (row.set[f]) drop.push(f);
+        else if (incOf(x.fields[f]) === null && f in row.inc) { rebase[f] = row.inc[f]; any = true; }
+      }
+      out.push(drop.length || any ? { v: 'trim', drop: drop, rebase: rebase } : { v: 'keep' });
+    }
+    return out;
+  }
+
+  /** opهای رسیده پس از صافیِ «در صف» — همان ترتیب، جز آنچه نباید بنشیند (قرینهٔ `LedgerDiff.keepPending`) */
+  function keepPending(ops, pending) {
+    if (!ops || !ops.length || !pending || !pending.length) return ops || [];
+    var verdicts = keepPendingVerdicts(ops, pending);
+    var out = [];
+    for (var i = 0; i < ops.length; i++) {
+      var v = verdicts[i];
+      if (v.v === 'drop') continue;
+      if (v.v === 'keep') { out.push(ops[i]); continue; }
+      var fields = {};
+      var src = isPlainObject(ops[i].fields) ? ops[i].fields : {};
+      var keys = Object.keys(src);
+      for (var k = 0; k < keys.length; k++) {
+        var f = keys[k];
+        if (v.drop.indexOf(f) !== -1) continue;
+        fields[f] = f in v.rebase ? (typeof src[f] === 'number' && Number.isFinite(src[f]) ? src[f] : 0) + v.rebase[f] : src[f];
+      }
+      out.push(Object.assign({}, ops[i], { fields: fields }));
+    }
+    return out;
   }
 
   /* ==========================================================
      ۷) Snapshot ⇒ دفتر — گوشیِ نو، یک بار
      ----------------------------------------------------------
-     پاسخِ `GET /api/sync/v1/snapshot` به شکلِ
-     `{tables: {products: [{id, data}], …}, cursor}` است.
+     پاسخِ `GET /api/sync/v1/snapshot` به شکلِ `{tables: {products: [{id, data}], …}, cursor}` است.
      ========================================================== */
   function fromSnapshot(snapshot, base) {
     var out = cloneLedger(base || {});
@@ -579,6 +638,36 @@
     return out;
   }
 
+  /* §۹.۵ «نگه‌دارِ محلی» پس از بازیابی — قرینهٔ `RestoreMerge` ِ `V1Restore.kt`: دفتر = Snapshot (جز بایگانی) + تنهاهای این‌جا (جز حذف‌شده‌های سرور)؛ سایه = بی تنهاها ⇒ تفاضل = «درج»ِ آن‌ها */
+  function idSet(list) { var o = Object.create(null); (list || []).forEach(function (x) { o[String(x)] = true; }); return o; }
+  function restoreLocalOnly(snapshot, local, archived) { return restoreMerge(snapshot, local, [], archived).alone; } // سرور می‌سنجد کدام حذف‌شده است
+  function restoreMerge(snapshot, local, gone, archived) {
+    var t = (snapshot && snapshot.tables) || {};
+    var dead = idSet((gone || []).map(function (g) { return g.table + '\u0000' + g.row_id; }));
+    var out = { ledger: cloneLedger(local || {}), shadow: {}, alone: [] };
+    var lone = function (key, id) { out.alone.push({ table: key, row_id: id }); return !dead[key + '\u0000' + id]; };
+    COLLECTIONS.forEach(function (key) {
+      var skip = idSet(archived && archived[key]);
+      var server = (Array.isArray(t[key]) ? t[key] : []).filter(function (r) { return isPlainObject(r) && r.id != null && !skip[r.id]; })
+        .map(function (r) { return Object.assign({}, isPlainObject(r.data) ? r.data : {}, { id: String(r.id) }); });
+      var ids = idSet(server.map(function (r) { return r.id; }));
+      var mine = (Array.isArray(local && local[key]) ? local[key] : []).filter(function (r) {
+        return isPlainObject(r) && r.id != null && !ids[r.id] && !skip[r.id] && lone(key, String(r.id));
+      });
+      out.ledger[key] = server.concat(JSON.parse(JSON.stringify(mine)));
+      out.shadow[key] = JSON.parse(JSON.stringify(server));
+    });
+    LIST_COLLECTIONS.forEach(function (key) {
+      if (!Array.isArray(t[key]) && !Array.isArray(local && local[key])) { delete out.ledger[key]; return; }
+      var srv = listRows((t[key] || []).map(function (r) { return isPlainObject(r) ? r.data : null; })).map(function (r) { return r.name; });
+      var names = listRows(local && local[key]).map(function (r) { return r.name; });
+      var keep = names.filter(function (n) { return srv.indexOf(n) !== -1; });
+      var mine = names.filter(function (n) { return srv.indexOf(n) === -1 && lone(key, listRowId(n)); });
+      out.ledger[key] = keep.concat(srv.filter(function (n) { return keep.indexOf(n) === -1; }), mine);
+      out.shadow[key] = out.ledger[key].filter(function (n) { return srv.indexOf(n) !== -1; });
+    });
+    return out;
+  }
   /** فقط مجموعه‌های همگام‌شدنی — سایه چیزِ دیگری لازم ندارد. */
   function shadowOf(data) {
     var out = {};
@@ -609,16 +698,35 @@
   /* ==========================================================
      ۸) صفِ op — سه روز آفلاین هم گم نمی‌شود
      ----------------------------------------------------------
-     صف روی همان حافظه‌ای می‌نشیند که دفتر می‌نشیند، پس بستنِ برنامه
-     چیزی را نمی‌برد. `io` بیرون داده می‌شود تا آزمون بتواند حافظهٔ
-     ساده بدهد و مرورگر `localStorage`.
+     صف روی همان حافظه‌ای می‌نشیند که دفتر می‌نشیند، پس بستنِ برنامه چیزی را نمی‌برد. `io` بیرون داده می‌شود تا آزمون
+     بتواند حافظهٔ ساده بدهد و مرورگر `localStorage`.
 
-     ⛔ opی که سرور `applied` یا `duplicate` نگفته، **از صف بیرون
-     نمی‌رود**. `rejected` هم بیرون می‌رود ولی در دفترِ کنار می‌نشیند
-     (`dropped`) تا معلوم باشد چه شد — بی‌صدا دور ریختن یعنی دادهٔ
-     گم‌شده‌ای که هیچ‌کس نمی‌فهمد.
+     ⛔ opی که سرور `applied` یا `duplicate` نگفته، **از صف بیرون نمی‌رود**. `rejected` هم بیرون می‌رود ولی در دفترِ کنار
+     می‌نشیند (`dropped`) تا معلوم باشد چه شد — بی‌صدا دور ریختن یعنی دادهٔ گم‌شده‌ای که هیچ‌کس نمی‌فهمد.
      ========================================================== */
-  var QUEUE_MAX = 50000;
+  /*
+   *  ⛔ صف سقفی ندارد که کهنه‌ترین‌ها را دور بریزد (پیش‌تر بالای ۵۰٬۰۰۰ op `queue_overflow` می‌شدند و هرگز
+   *  به سرور نمی‌رسیدند). از `QUEUE_WARN` به بالا پیامِ «X تغییر هنوز به سرور نرسیده» (`backlogWarning`)؛
+   *  حافظهٔ پر ⇒ `push` ‏-1 و صدازننده سایه را جلو نمی‌برد («حافظهٔ مرورگر پر است»). قرینهٔ
+   *  core/…/core/sync/OpBacklog.kt — بردار: core/test-vectors/op-backlog-v1.json
+   */
+  var QUEUE_WARN = 10000;
+
+  function faCount(n) {
+    var d = String(Math.max(0, Math.floor(Number(n) || 0)));
+    var out = '';
+    for (var i = 0; i < d.length; i++) {
+      if (i > 0 && (d.length - i) % 3 === 0) out += '\u066C';
+      out += String.fromCharCode(0x06F0 + d.charCodeAt(i) - 48);
+    }
+    return out;
+  }
+
+  function backlogWarning(queued) {
+    var n = Number(queued) || 0;
+    return n < QUEUE_WARN ? ''
+      : faCount(n) + ' تغییر هنوز به سرور نرسیده؛ روی همین دستگاه نگه داشته شده‌اند — به اینترنت وصل بمانید تا برسند';
+  }
 
   function OpQueue(io, key) {
     this.io = io;
@@ -634,13 +742,8 @@
 
   OpQueue.prototype.push = function (ops) {
     if (!ops || !ops.length) return 0;
+    //  ⛔ بی سقف: هیچ opی دور ریخته نمی‌شود (شرح سرِ `QUEUE_WARN`)
     var list = this.all().concat(ops);
-    //  سقفِ ایمنی: دفترِ صف نباید حافظهٔ مرورگر را پر کند. کهنه‌ترین
-    //  می‌رود **و در دفترِ کنار ثبت می‌شود**، نه بی‌صدا.
-    if (list.length > QUEUE_MAX) {
-      var cut = list.splice(0, list.length - QUEUE_MAX);
-      this.drop(cut, 'queue_overflow');
-    }
     //  نوشتنی که نگرفت (حافظهٔ مرورگر پر) گفته می‌شود، نه بی‌صدا رد —
     //  صدازننده سایه را جلو نمی‌برد تا تغییر دفعهٔ بعد دوباره op شود
     if (this.io.write(this.key, list) === false) return -1;
@@ -655,17 +758,13 @@
   /**
    *  دستهٔ بعدی — با سقفِ خودِ سرور: ۲۰۰ op یا ۲۵۶ کیلوبایت.
    *
-   *  ⚠️ سقف بر حسبِ **بایت** است نه نویسه. `'ن'` در UTF-8 دو بایت
-   *  است، پس شمردنِ `String.length` روی دفترِ فارسی نزدیک به نصفِ
-   *  اندازهٔ واقعی را می‌شمرد و دسته‌ای می‌ساخت که سرور پسش می‌زد.
-   *  (سنجهٔ «دستهٔ سنگین» همین را گرفت.)
+   *  ⚠️ سقف بر حسبِ **بایت** است نه نویسه. `'ن'` در UTF-8 دو بایت است، پس شمردنِ `String.length` روی دفترِ فارسی نزدیک
+   *  به نصفِ اندازهٔ واقعی را می‌شمرد و دسته‌ای می‌ساخت که سرور پسش می‌زد. (سنجهٔ «دستهٔ سنگین» همین را گرفت.)
    *
-   *  ⚠️ و اگر خودِ یک op از سقف بزرگ‌تر باشد، باز هم تنها می‌رود:
-   *  دستهٔ خالی یعنی صفی که تا ابد گیر کرده.
+   *  ⚠️ و اگر خودِ یک op از سقف بزرگ‌تر باشد، باز هم تنها می‌رود: دستهٔ خالی یعنی صفی که تا ابد گیر کرده.
    *
-   *  ⚠️ یک ثبت (همهٔ opهای یک diff، یک `ts`) وسطِ دو دسته بریده نمی‌شود — همان
-   *  `OpQueue.cut`ِ برنامه: سرِ سند (فاکتور، برگشت) و همراه‌هایش (شمارنده‌ها، قلم،
-   *  تراکنش) اگر جدا بروند، سرور ممکن بود سند را رد کند ولی شمارنده‌های دستهٔ پیش
+   *  ⚠️ یک ثبت (همهٔ opهای یک diff، یک `ts`) وسطِ دو دسته بریده نمی‌شود — همان `OpQueue.cut`ِ برنامه: سرِ سند (فاکتور،
+   *  برگشت) و همراه‌هایش (شمارنده‌ها، قلم، تراکنش) اگر جدا بروند، سرور ممکن بود سند را رد کند ولی شمارنده‌های دستهٔ پیش
    *  نشسته باشند. مگر کلِ دسته همان یک ثبت باشد.
    */
   OpQueue.prototype.batch = function (maxOps, maxBytes) {
@@ -727,29 +826,22 @@
   /* ==========================================================
      ۹) حالِ همگام‌سازی — چراغِ نوارِ بالا
      ----------------------------------------------------------
-     سبز = همگام · زرد = در صف · خاکستری = آفلاین/بی‌حساب · قرمز = خطا
-     یک تابعِ خالص، تا هم وب و هم اندروید و هم آزمون یک تصمیم بگیرند.
+     سبز = همگام · زرد = در صف · خاکستری = آفلاین/بی‌حساب · قرمز = خطا یک تابعِ خالص، تا هم وب و هم اندروید و هم آزمون
+     یک تصمیم بگیرند. SYN-12: `alarm: false` (حکمِ `outageFrom`) ⇒ شکست سرخ نمی‌کند ولی هرگز سبز هم نیست؛ بی `alarm`
+     همان پیشین.
      ========================================================== */
   function dotOf(state) {
     var s = state || {};
-    if (s.error) return 'red';
+    if (s.error && s.alarm !== false) return 'red';
     if (!s.online || !s.signedIn || !s.configured) return 'grey';
-    if (s.queued > 0 || s.busy) return 'yellow';
+    if (s.error || s.queued > 0 || s.busy) return 'yellow';
     return 'green';
   }
 
-  var DOT_LABEL = {
-    green: 'همگام با سرور',
-    yellow: 'در صف ارسال',
-    grey: 'آفلاین',
-    red: 'خطای همگام‌سازی',
-  };
+  var DOT_LABEL = { green: 'همگام با سرور', yellow: 'در صف ارسال', grey: 'آفلاین', red: 'خطای همگام‌سازی' };
 
-  /* ==========================================================
-     ۱۰) عقب‌نشینیِ نمایی — ۲، ۴، ۸ … تا پنج دقیقه، بی‌نهایت تلاش
-     ========================================================== */
-  var BACKOFF_MIN_MS = 2000;
-  var BACKOFF_MAX_MS = 5 * 60 * 1000;
+  /* ۱۰) عقب‌نشینیِ نمایی — ۲، ۴، ۸ … تا پنج دقیقه، بی‌نهایت تلاش */
+  var BACKOFF_MIN_MS = 2000, BACKOFF_MAX_MS = 5 * 60 * 1000;
 
   function backoffMs(attempt, jitter) {
     var n = Math.max(0, Number(attempt) || 0);
@@ -759,28 +851,76 @@
     return Math.round(ms * (0.75 + j * 0.5));
   }
 
+  /* ۱۱) `since` ِ push (#481): یادداشت = cursor ِ لحظه‌ای که صفِ خالی نخستین op را گرفت، تا خالی شدنِ صف فقط پایین؛ push
+     کم‌ترینِ آن و cursor. قرینهٔ core/…/core/sync/PushSince.kt (core/test-vectors/push-since-v1.json)؛ نادرست = -1 ⇒ cursor. */
+  function sinceNumber(v) {
+    var n = typeof v === 'number' ? v : (typeof v === 'string' && /^\d{1,16}$/.test(v) ? Number(v) : NaN);
+    return Number.isSafeInteger(n) && n >= 0 ? n : -1;
+  }
+  function pushSinceNote(previous, empty, cursor) { var c = Math.max(0, sinceNumber(cursor)), p = sinceNumber(previous); return empty || p < 0 ? c : Math.min(p, c); }
+  function pushSince(noted, cursor) { var c = Math.max(0, sinceNumber(cursor)), n = sinceNumber(noted); return n < 0 ? c : Math.min(n, c); }
+
+  /* ۱۲) SYN-12: چرا نرسید — شبکهٔ دستگاه، سرور، راهِ میان (قطعیِ سراسری) یا نشست. قرینهٔ core/…/core/sync/SyncOutage.kt
+     (core/test-vectors/sync-outage-v1.json): کوتاه «دوباره می‌کوشد» (بی هشدار)، ماندگار «اعلان» (نوارِ آرام)، سرخ فقط نشست و خطای
+     واقعی. status: کدِ HTTP، 0 = بی پاسخ، -1 = محلی/ناشناخته. صف، فاصلهٔ تلاش و Retry-After دست نمی‌خورند. */
+  var OUTAGE_SUSTAIN_FAILURES = 2, OUTAGE_SUSTAIN_MS = 60000, OUTAGE_AUTH = ['session_expired', 'no_session', 'session_required'];
+  var OUTAGE_LEVEL = { ok: 'none', offline: 'none', retrying: 'none', unreachable: 'notice', server: 'notice', auth: 'alarm', error: 'alarm' };
+  function outageOf(o) {
+    var s = o || {}, online = !!s.online, code = String(s.code || ''), off = code === 'offline';
+    var st = typeof s.status === 'number' && isFinite(s.status) ? s.status : -1;
+    var net = st === 0 || st === 408, server = st === 429 || (st >= 500 && st <= 599);
+    var kind = !s.failed ? (online ? 'ok' : 'offline')
+      : OUTAGE_AUTH.indexOf(code) !== -1 || st === 401 || st === 403 ? 'auth'
+        : !(off || net || server) ? 'error'
+          : !online || off ? 'offline'
+            : (Number(s.failures) || 0) < OUTAGE_SUSTAIN_FAILURES || (Number(s.streakMs) || 0) < OUTAGE_SUSTAIN_MS ? 'retrying'
+              : net ? 'unreachable' : 'server';
+    return { kind: kind, level: OUTAGE_LEVEL[kind] };
+  }
+  /** شکستِ تازه ⇒ رشتهٔ تازه، یا ادامهٔ همان وقتی `lastError` ِ پیش از این شکست خطای همان رشته بود */
+  function outageStreak(prev, lastErrorBefore, status, code, error, now) {
+    var b = String(lastErrorBefore || ''), keep = !!(prev && b.trim() && prev.error === b);
+    return { status: typeof status === 'number' && isFinite(status) ? status : -1, code: String(code || ''), error: String(error || ''), since: keep ? prev.since : now };
+  }
+  /** حکمِ همین حالا از رشتهٔ در حافظه و `lastError` ِ ماندگار؛ رشتهٔ ناهم‌خطا ⇒ ناشناخته (سرخِ پیشین) */
+  function outageFrom(streak, lastError, online, failures, now) {
+    var err = String(lastError || ''), s = err.trim() && streak && streak.error === err ? streak : null;
+    return outageOf({ online: online, failed: !!err.trim(), status: s ? s.status : -1, code: s ? s.code : '', failures: failures, streakMs: s ? Math.max(0, now - s.since) : 0 });
+  }
+  /** سرخطِ نقطه برای شکستِ بی هشدار (`quietFailure`؛ sync-core ِ کهنه یا بی `outage` ⇒ همان پیشین)، و نوارِ آرامِ قطعیِ ماندگار */
+  var OUTAGE_LABEL = { retrying: 'دوباره می‌کوشد', offline: 'آفلاین', unreachable: 'به سرور نمی‌رسیم', server: 'سرور الان جواب نمی‌دهد' };
+  var OUTAGE_BODY = {
+    unreachable: 'این دستگاه به شبکه وصل است ولی سرور جواب نمی‌دهد؛ شاید اینترنتِ بیرون (قطعیِ سراسری) یا خودِ سرور قطع باشد. کارها روی همین دستگاه می‌مانند و با برگشتنِ اتصال خودشان می‌روند؛ چیزی گم نمی‌شود.',
+    server: 'گره در سرور است، نه در این دستگاه یا اینترنتِ شما. کارها روی همین دستگاه می‌مانند و با برگشتنِ سرور خودشان می‌روند؛ چیزی گم نمی‌شود.',
+  };
+  function quietFailure(st) { return !!(st && st.lastError && st.outage && st.outage.level !== 'alarm' && OUTAGE_LABEL[st.outage.kind]); }
+  function dotHead(st) { return quietFailure(st) ? OUTAGE_LABEL[st.outage.kind] : (DOT_LABEL[st && st.dot] || ''); }
+  function outageNotice(st) { return quietFailure(st) && st.outage.level === 'notice' && OUTAGE_BODY[st.outage.kind] ? st.outage.kind : ''; }
+
+  /* ۱۳) SYN-12: هجومِ پس از وصلِ دوباره — قرینهٔ core/…/core/sync/SyncReconnect.kt (بخش‌های reconnectDelay/reconnectHold ِ همان بردار):
+     دورِ نخستِ پس از `online` با درنگِ یکنواختِ ۰ تا RECONNECT_SPREAD_MS؛ دورهای زمان‌دار (`timer`) تا پایانِ درنگ صبر می‌کنند؛ کاربر،
+     تغییر و تلاشِ پس از شکست (`user`/`change`/`retry`) هرگز منتظر نمی‌مانند و درنگ را پایان می‌دهند. random ِ نادرست ⇒ بی درنگ. */
+  var RECONNECT_SPREAD_MS = 15000;
+  function reconnectDelayMs(random) {
+    return typeof random === 'number' && isFinite(random) ? Math.floor(Math.min(1, Math.max(0, random)) * RECONNECT_SPREAD_MS) : 0;
+  }
+  function reconnectHold(until, cause, now, random) {
+    var u = Number(until) || 0, t = Number(now) || 0;
+    if (u > t && (cause === 'reconnect' || cause === 'timer')) return { until: u, waitMs: u - t };
+    var w = cause === 'reconnect' ? reconnectDelayMs(random) : 0;
+    return w > 0 ? { until: t + w, waitMs: w } : { until: 0, waitMs: 0 };
+  }
+
   return {
-    SCHEMA_VERSION: SCHEMA_VERSION,
-    COLLECTIONS: COLLECTIONS,
-    LIST_COLLECTIONS: LIST_COLLECTIONS,
-    listRowId: listRowId,
-    INC_FIELDS: INC_FIELDS,
-    QUEUE_MAX: QUEUE_MAX,
-    BACKOFF_MIN_MS: BACKOFF_MIN_MS,
-    BACKOFF_MAX_MS: BACKOFF_MAX_MS,
-    DOT_LABEL: DOT_LABEL,
-    ulid: ulid,
-    canonical: canonical,
-    sha256Hex: sha256Hex,
-    hashOf: hashOf,
-    diff: diff,
-    applyRemote: applyRemote,
-    fromSnapshot: fromSnapshot,
-    shadowOf: shadowOf,
-    cloneLedger: cloneLedger,
-    isIncField: isIncField,
-    OpQueue: OpQueue,
-    dotOf: dotOf,
-    backoffMs: backoffMs,
+    SCHEMA_VERSION: SCHEMA_VERSION, BASE_SCHEMA: BASE_SCHEMA, wireSchema: wireSchema, COLLECTIONS: COLLECTIONS,
+    LIST_COLLECTIONS: LIST_COLLECTIONS, listRowId: listRowId, INC_FIELDS: INC_FIELDS, QUEUE_WARN: QUEUE_WARN,
+    BACKOFF_MIN_MS: BACKOFF_MIN_MS, BACKOFF_MAX_MS: BACKOFF_MAX_MS, DOT_LABEL: DOT_LABEL,
+    ulid: ulid, canonical: canonical, sha256Hex: sha256Hex, hashOf: hashOf, pushSinceNote: pushSinceNote, pushSince: pushSince,
+    diff: diff, applyRemote: applyRemote, fromSnapshot: fromSnapshot, restoreLocalOnly: restoreLocalOnly, restoreMerge: restoreMerge,
+    shadowOf: shadowOf, cloneLedger: cloneLedger, isIncField: isIncField, OpQueue: OpQueue, faCount: faCount,
+    backlogWarning: backlogWarning, keepPendingVerdicts: keepPendingVerdicts, keepPending: keepPending, dotOf: dotOf, backoffMs: backoffMs,
+    OUTAGE_SUSTAIN_FAILURES: OUTAGE_SUSTAIN_FAILURES, OUTAGE_SUSTAIN_MS: OUTAGE_SUSTAIN_MS, OUTAGE_LABEL: OUTAGE_LABEL, OUTAGE_BODY: OUTAGE_BODY,
+    outageOf: outageOf, outageStreak: outageStreak, outageFrom: outageFrom, quietFailure: quietFailure, dotHead: dotHead, outageNotice: outageNotice,
+    RECONNECT_SPREAD_MS: RECONNECT_SPREAD_MS, reconnectDelayMs: reconnectDelayMs, reconnectHold: reconnectHold,
   };
 });

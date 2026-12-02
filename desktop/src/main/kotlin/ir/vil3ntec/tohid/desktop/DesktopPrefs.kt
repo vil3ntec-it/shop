@@ -1,6 +1,7 @@
 package ir.vil3ntec.tohid.desktop
 
 import android.content.SharedPreferences
+import ir.vil3ntec.tohid.data.DiskWrite
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -12,8 +13,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.File
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.util.concurrent.Executors
 
 /**
@@ -109,7 +108,9 @@ class DesktopPrefs(private val file: File) : SharedPreferences {
     for (k in keys) for (l in ls) runCatching { l.onSharedPreferenceChanged(this, k) }
   }
 
-  private fun encode(): String = buildJsonObject {
+  //  PERF-LEDGER: همان `toString()` ِ kotlinx نویسه‌به‌نویسه (`LedgerDiff.text`)، بی رونوشت‌های تودرتو — سایهٔ همگام‌سازی
+  //  (کلِ دفتر) در همین فایل است و هر `apply`/`commit` همه را از نو می‌نویسد (`docs/PERF-LEDGER-fa.md`)
+  private fun encode(): String = ir.vil3ntec.tohid.sync.v1.LedgerDiff.text(buildJsonObject {
     for ((k, v) in map) {
       put(k, buildJsonObject {
         when (v) {
@@ -122,25 +123,37 @@ class DesktopPrefs(private val file: File) : SharedPreferences {
         }
       })
     }
-  }.toString()
+  })
 
   private val lock = Any()
 
+  /**
+   *  ⛔ DATA-SAFETY: فایلِ کناری **`fsync`** می‌شود و نسخهٔ پیشین (`.bak`) پیش از جابه‌جایی می‌ماند. پیش‌تر
+   *  کناری بی `fsync` جابه‌جا می‌شد: قطعِ برق پس از جابه‌جایی فایلِ صفربایتی یا نیمه جا می‌گذاشت، [load]
+   *  آن را بی‌صدا «هیچ تنظیمی» می‌خواند و نخستین `apply` رویش می‌نوشت — سایه و cursor ِ همگام‌سازی، حساب و
+   *  همهٔ تنظیم‌های دکان با هم می‌رفتند.
+   *
+   *  ⛔ همان `DiskWrite` ِ دفتر (F0-01)، نه جابه‌جاییِ جدا: روی ویندوز قفلِ لحظه‌ایِ ضدویروس با چند دورِ درنگ،
+   *  دیسکِ بی پیوندِ سخت با رونوشتِ `.bak`، و `fsync` ِ پوشه که ویندوز نمی‌دهد بی خطا (`WindowsDiskFaultsTest`).
+   */
   private fun write(text: String): Boolean = synchronized(lock) {
-    runCatching {
-      file.parentFile?.mkdirs()
-      val tmp = File(file.parentFile, file.name + ".tmp")
-      tmp.writeText(text, Charsets.UTF_8)
-      Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-    }.recoverCatching {
-      val tmp = File(file.parentFile, file.name + ".tmp")
-      Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
-    }.isSuccess
+    runCatching { DiskWrite.bytesKeeping(file, text.toByteArray(Charsets.UTF_8), backup) }.isSuccess
   }
 
+  /** نسخهٔ پیشینِ همین فایل — [write] می‌گذارد، [load] اگر اصل خراب بود می‌خواند */
+  private val backup: File get() = File(file.parentFile, file.name + ".bak")
+
+  /**
+   *  ⛔ DATA-SAFETY: فایلِ خراب دیگر «هیچ تنظیمی» نیست: کنار گذاشته می‌شود (`.corrupt-<زمان>`، پاک نه) و
+   *  نسخهٔ پیشین ([backup]) یا فایلِ کناریِ کامل (`.tmp`) جایش خوانده می‌شود.
+   */
   private fun load() {
-    if (!file.isFile) return
-    val root = runCatching { Json.parseToJsonElement(file.readText(Charsets.UTF_8)).jsonObject }.getOrNull() ?: return
+    val root = parse(file) ?: run {
+      if (!file.isFile && !backup.isFile) return
+      val alt = parse(File(file.parentFile, file.name + ".tmp")) ?: parse(backup)
+      if (file.isFile) runCatching { file.copyTo(File(file.parentFile, "${file.name}.corrupt-${System.currentTimeMillis()}")) }
+      alt ?: return
+    }
     for ((k, e) in root) {
       val o = e as? JsonObject ?: continue
       val t = o["t"]?.jsonPrimitive?.contentOrNull
@@ -159,6 +172,10 @@ class DesktopPrefs(private val file: File) : SharedPreferences {
       if (value != null) map[k] = value
     }
   }
+
+  private fun parse(f: File): JsonObject? =
+    if (!f.isFile || f.length() == 0L) null
+    else runCatching { Json.parseToJsonElement(f.readText(Charsets.UTF_8)).jsonObject }.getOrNull()
 
   private companion object {
     /** یک رشته برای همهٔ نوشتن‌ها — ترتیبِ `apply`ها حفظ می‌شود */

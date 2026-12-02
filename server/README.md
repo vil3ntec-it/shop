@@ -130,7 +130,7 @@ POST /api/auth/otp/verify      ورود با کد
 POST /api/auth/google          ورود با حساب گوگل
 POST /api/auth/refresh         تازه‌سازی نشست
 POST /api/auth/logout          خروج
-GET  /api/terms                متن شرایط و ضوابط (بدون نیاز به حساب)
+GET  /api/auth/terms           متن شرایط و ضوابط (بدون نیاز به حساب)
 POST /api/location             ثبت لوکیشن دستگاه — با حساب یا بدون حساب
 GET  /api/location/mine        لوکیشن‌های همین حساب
 GET  /api/me                   حساب، دکان، نقش، دسترسی‌ها
@@ -153,10 +153,9 @@ DELETE /api/shop/members/:id   حذف عضو
 ```
 GET  /api/sync?since=<rev>     گرفتن تغییرات تازه
 POST /api/sync                 فرستادن تغییرات (با operationId)
-GET/POST/PUT/DELETE /api/products  /api/debtors  /api/sales
-                    /api/inventory /api/expenses /api/payments
-POST /api/sales/full           ثبت فروش + اقلام + انبار + پرداخت در یک تراکنش
+POST /api/sync/v1/push · GET /api/sync/v1/pull   همگام‌سازیِ برنامه‌ها (v3: /api/sync/v3)
 ```
+(درِ مستقیمِ `/api/products`، `/api/sales/full`… ۱۴۰۵/۰۸/۲۲ برداشته شد: هیچ برنامه‌ای صدایش نمی‌زد؛ نوشتن فقط از همگام‌سازی.)
 
 **مدیریت**
 ```
