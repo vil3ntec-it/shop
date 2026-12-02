@@ -20,17 +20,17 @@
     "shape": "extracted | empty | unresolved — شکلِ درخواست/پاسخ تقریبی است: فیلدی که به تابعِ کمکی می‌رود دیده نمی‌شود"
   },
   "counts": {
-    "routes": 1045,
+    "routes": 1044,
     "byAuth": {
       "none-detected": 202,
       "admin": 301,
       "inline": 2,
-      "user": 497,
+      "user": 496,
       "device": 42,
       "optional": 1
     },
     "byShape": {
-      "extracted": 685,
+      "extracted": 684,
       "empty": 358,
       "unresolved": 2
     }
@@ -61,9 +61,9 @@
     {"method":"GET","path":"/api/admin/admins/:id/sessions","area":"admin","source":"server/src/routes/admin-admins.js","auth":"admin","guards":["requireAdmin","requireSuperAdmin"],"params":["id"],"query":[],"body":[],"response":{"statuses":[200],"keys":["serverTime","sessions"]},"errors":["404 not_found"],"shape":"extracted"},
     {"method":"POST","path":"/api/admin/admins/:id/sessions/revoke","area":"admin","source":"server/src/routes/admin-admins.js","auth":"admin","guards":["requireAdmin","requireSuperAdmin"],"params":["id"],"query":[],"body":["sessionId"],"response":{"statuses":[200],"keys":["ok","revoked","serverTime"]},"errors":["400 bad_session_id","403 owner_protected","404 not_found","404 session_not_found"],"shape":"extracted"},
     {"method":"GET","path":"/api/admin/apps","area":"admin","source":"server/src/routes/admin-platform.js","auth":"admin","guards":["requireAdmin"],"params":[],"query":["archived"],"body":[],"response":{"statuses":[200],"keys":["apps"]},"errors":[],"shape":"extracted"},
-    {"method":"POST","path":"/api/admin/apps","area":"admin","source":"server/src/routes/admin-platform.js","auth":"admin","guards":["requireAdmin"],"params":[],"query":[],"body":[],"response":{"statuses":[201],"keys":["app"]},"errors":[],"shape":"extracted"},
+    {"method":"POST","path":"/api/admin/apps","area":"admin","source":"server/src/routes/admin-platform.js","auth":"admin","guards":["requireAdmin","requireSuperAdmin"],"params":[],"query":[],"body":[],"response":{"statuses":[201],"keys":["app"]},"errors":[],"shape":"extracted"},
     {"method":"DELETE","path":"/api/admin/apps/:id","area":"admin","source":"server/src/routes/admin-platform.js","auth":"admin","guards":["requireAdmin"],"params":["id"],"query":[],"body":[],"response":{"statuses":[200],"keys":["app"]},"errors":[],"shape":"extracted"},
-    {"method":"PUT","path":"/api/admin/apps/:id","area":"admin","source":"server/src/routes/admin-platform.js","auth":"admin","guards":["requireAdmin"],"params":["id"],"query":[],"body":[],"response":{"statuses":[200],"keys":["app"]},"errors":[],"shape":"extracted"},
+    {"method":"PUT","path":"/api/admin/apps/:id","area":"admin","source":"server/src/routes/admin-platform.js","auth":"admin","guards":["requireAdmin","requireSuperAdmin"],"params":["id"],"query":[],"body":[],"response":{"statuses":[200],"keys":["app"]},"errors":[],"shape":"extracted"},
     {"method":"POST","path":"/api/admin/apps/:id/key","area":"admin","source":"server/src/routes/admin-platform.js","auth":"admin","guards":["requireAdmin","requireSuperAdmin"],"params":["id"],"query":[],"body":[],"response":{"statuses":[200],"keys":[]},"errors":[],"shape":"empty"},
     {"method":"POST","path":"/api/admin/apps/health","area":"admin","source":"server/src/routes/admin-platform.js","auth":"admin","guards":["requireAdmin"],"params":[],"query":[],"body":[],"response":{"statuses":[200],"keys":["apps","checked"]},"errors":[],"shape":"extracted"},
     {"method":"GET","path":"/api/admin/audit","area":"admin","source":"server/src/routes/admin.js","auth":"admin","guards":["requireAdmin"],"params":[],"query":["limit","shopId"],"body":[],"response":{"statuses":[200],"keys":["entries"]},"errors":[],"shape":"extracted"},
@@ -426,7 +426,6 @@
     {"method":"DELETE","path":"/api/me/devices/:id","area":"me","source":"server/src/routes/me.js","auth":"user","guards":["requireUser","optionalShop"],"params":["id"],"query":[],"body":[],"response":{"statuses":[200],"keys":["ok"]},"errors":[],"shape":"extracted"},
     {"method":"POST","path":"/api/me/email/code","area":"me","source":"server/src/routes/me.js","auth":"user","guards":["requireUser","optionalShop"],"params":[],"query":[],"body":["email"],"response":{"statuses":[200],"keys":["...","email","expiresAt","ok","resendSeconds","sent"]},"errors":[],"shape":"extracted"},
     {"method":"GET","path":"/api/me/heartbeat","area":"me","source":"server/src/routes/me.js","auth":"user","guards":["requireUser","optionalShop"],"params":[],"query":[],"body":[],"response":{"statuses":[],"keys":[]},"errors":[],"shape":"empty"},
-    {"method":"GET","path":"/api/me/heartbeat","area":"me","source":"server/src/routes/me.js","auth":"user","guards":["requireUser","optionalShop"],"params":[],"query":[],"body":[],"response":{"statuses":[200],"keys":["features","ok","server_time","subscription","user"]},"errors":[],"shape":"extracted","duplicateOfEarlier":true},
     {"method":"GET","path":"/api/me/notices","area":"me","source":"server/src/routes/me.js","auth":"user","guards":["requireUser","optionalShop"],"params":[],"query":[],"body":[],"response":{"statuses":[],"keys":[]},"errors":[],"shape":"empty"},
     {"method":"POST","path":"/api/me/notices/:id/read","area":"me","source":"server/src/routes/me.js","auth":"user","guards":["requireUser","optionalShop"],"params":["id"],"query":[],"body":[],"response":{"statuses":[],"keys":[]},"errors":[],"shape":"empty"},
     {"method":"GET","path":"/api/me/payments","area":"me","source":"server/src/routes/me.js","auth":"user","guards":["requireUser","optionalShop"],"params":[],"query":[],"body":[],"response":{"statuses":[],"keys":[]},"errors":[],"shape":"empty"},
