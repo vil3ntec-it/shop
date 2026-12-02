@@ -85,8 +85,8 @@ internal fun WelcomeChoices(ui: AuthUi, env: AuthEnv, act: AuthActions, onBack: 
         verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
         val available = !ui.busy && !env.done
-        if (env.showGoogle) {
-          GoogleButton(enabled = env.google && available, onClick = act::google)
+        if (env.google) {
+          GoogleButton(enabled = available, onClick = act::google)
         }
         if (env.showApple) AppleButton(enabled = env.apple && available, onClick = act::apple)
         V3Button(StrAuth.continueEmail, { act.edit { it.backToForm() } }, Modifier.fillMaxWidth(),

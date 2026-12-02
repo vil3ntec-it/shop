@@ -54,7 +54,6 @@ data class AuthEnv(
   val apple: Boolean = false,
   val showApple: Boolean = false,
   val google: Boolean = false,
-  val showGoogle: Boolean = !ir.vil3ntec.tohid.ui.Platform.DESKTOP,
 )
 
 /**
