@@ -8,6 +8,7 @@ import ir.vil3ntec.tohid.core.atrest.AtRestFiles
 import ir.vil3ntec.tohid.core.atrest.AtRestKeyring
 import ir.vil3ntec.tohid.core.atrest.AtRestMigration
 import ir.vil3ntec.tohid.core.atrest.AtRestScope
+import ir.vil3ntec.tohid.core.i18n.StrAppData
 import java.io.File
 import java.io.FileOutputStream
 
@@ -67,7 +68,8 @@ object AtRest {
     ).also { ring = it }
   }
 
-  private fun codec(context: Context): AtRestCodec = codecOnce ?: synchronized(this) {
+  /** همان رمزگشای دفتر؛ `internal` برای ترجیحاتِ رمزدارِ پیک (DLV-10، `CourierStore` ⇐ `CourierSeal`) */
+  internal fun codec(context: Context): AtRestCodec = codecOnce ?: synchronized(this) {
     codecOnce ?: AtRestCodec(keyring(context)).also { codecOnce = it }
   }
 
@@ -89,14 +91,15 @@ object AtRest {
     return try {
       codec(context).seal(plain).also { sealError = null }
     } catch (e: AtRestException) {
-      sealError = e.message ?: "کلیدِ رمز در دسترس نیست"
+      sealError = e.message ?: StrAppData.keyUnavailable
       plain
     }
   }
 
   /** همان `DiskWrite.text`، با رمز اگر روشن است */
-  fun writeText(context: Context, f: File, text: String) =
-    DiskWrite.bytes(f, encode(context, text.toByteArray(Charsets.UTF_8)))
+  /** @param keepPrevious نسخهٔ پیشین به نامِ `<نام>.prev` می‌ماند (`DiskWrite.bytes`) — برای دفترِ روی میز */
+  fun writeText(context: Context, f: File, text: String, keepPrevious: Boolean = false) =
+    DiskWrite.bytes(f, encode(context, text.toByteArray(Charsets.UTF_8)), keepPrevious)
 
   /** فایل‌هایی که فاز ۱ پوشش می‌دهد — دفترِ روی میز اول */
   fun files(context: Context): List<File> {
@@ -104,8 +107,10 @@ object AtRest {
     val vaults = dir.listFiles().orEmpty().filter {
       it.isFile && it.name.startsWith("ledger-") && it.name.endsWith(".json") && it.name != "ledger-summary.json"
     }.sortedBy { it.name }
-    val snaps = runCatching { AutoBackup.list(context).map { it.file } }.getOrDefault(emptyList())
-    return listOf(File(dir, "shop-data.json"), File(dir, "before-restore.json")) + vaults + snaps
+    //  OPS-02: نسخهٔ رمزدار با عبارتِ بازیابی (`SnapshotSeal`) مالِ کوچِ کلیدِ دستگاه نیست — هرگز به کلیدِ دستگاه برنمی‌گردد
+    val snaps = runCatching { AutoBackup.list(context).map { it.file }.filterNot { SnapshotSeal.isPhraseSealed(it) } }.getOrDefault(emptyList())
+    //  DATA-SAFETY: نسخهٔ پیشینِ دفتر (`shop-data.json.prev`) همان رمزِ دفتر را می‌گیرد
+    return listOf(File(dir, "shop-data.json"), File(dir, "before-restore.json"), File(dir, "shop-data.json.prev")) + vaults + snaps
   }
 
   /**

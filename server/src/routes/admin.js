@@ -6,12 +6,14 @@
  * حتی با توکن معتبر خودش — نمی‌تواند به این مسیرها برسد.
  */
 const express = require('express');
-const { query, one, many, newId, now } = require('../db');
+const { randomBytes } = require('node:crypto');
+const { query, one, many, newId, now, tx } = require('../db');
 const config = require('../config');
 const v = require('../lib/validate');
 const pw = require('../lib/password');
 const tokens = require('../lib/tokens');
 const audit = require('../lib/audit');
+const dossier = require('../lib/admin-dossier');
 const subs = require('../lib/subscriptions');
 const idempotency = require('../lib/idempotency');
 const plans = require('../lib/plans');
@@ -21,9 +23,12 @@ const { entitlementOf } = require('../lib/entitlement');
 const { FEATURES, sanitizeFeatures } = require('../lib/features');
 const { requireAdmin, requireSuperAdmin } = require('../middleware/auth');
 const { checkSecondFactor } = require('../lib/admin-2fa');
+const guard = require('../lib/admin-guard');
+const reauth = require('../lib/reauth');
+const hardening = require('../lib/auth-session-hardening');
 const { reasonOf } = require('../lib/admin-access');
 const { rateLimit, clientIp } = require('../middleware/ratelimit');
-const { badRequest, unauthorized, notFound, forbidden, tooMany } = require('../middleware/errors');
+const { badRequest, unauthorized, notFound } = require('../middleware/errors');
 
 const router = express.Router();
 const adminLimit = rateLimit({ max: config.rateLimit.authMax, keyPrefix: 'admin-auth' });
@@ -33,17 +38,22 @@ router.post('/login', adminLimit, async (req, res, next) => {
   const username = v.text(req.body?.username, { max: 60, required: true, field: 'نام کاربری' }).toLowerCase();
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
-  const since = now() - config.rateLimit.lockoutMs;
-  const fails = await one(
-    `SELECT COUNT(*)::int AS n FROM login_attempts WHERE scope='admin' AND identifier=$1 AND ok=false AND created_at>$2`,
-    [username, since]
-  );
-  if (fails.n >= config.rateLimit.lockoutTries) {
-    return next(tooMany('تلاش ناموفق زیاد بود، بعداً امتحان کنید', 'locked_out'));
-  }
+  /*
+   *  SEC-AUTH-03 (S17ِ ممیزی، نیمهٔ «قفلِ سراسری»): تا ۲.۱۴.۴ هر هشت رمزِ غلط برای
+   *  یک نامِ کاربری، **از هر جا**، همان مدیر را یک ربع می‌بست — هر کسی که نامِ
+   *  مدیرِ ارشد را می‌دانست، صاحبِ سامانه را از پنل بیرون نگه می‌داشت. حالا همان
+   *  دو شمارندهٔ ورودِ کاربران: «نام + IP» (هشت) فقط حدس‌زننده را می‌بندد و
+   *  «نام، از همه‌جا» (`lockoutGlobalTries`، چهل) فقط حملهٔ پخش‌شده را.
+   */
+  const ip = clientIp(req);
+  await require('./auth').assertNotLocked('admin', username, ip);
 
   const admin = await one('SELECT * FROM admins WHERE username=$1', [username]);
-  const passOk = admin && admin.status === 'active' && await pw.verifyPassword(password, admin.password_hash);
+  //  SEC-AUTH-04: نامِ ناموجود یا مدیرِ غیرفعال همان‌قدر وقت بگیرد (شمارش‌پذیریِ نامِ مدیر)
+  const usable = !!(admin && admin.status === 'active');
+  const passOk = usable && await pw.verifyPassword(password, admin.password_hash);
+  if (!usable) await pw.burnTime(password);
+  else if (!passOk && pw.needsRehash(admin.password_hash)) await pw.burnTime(password);
 
   //  F0-15: مرحلهٔ دوم فقط برای مدیری که خودش روشنش کرده (اجباری نیست).
   //  رمزِ درست بی کد = گامِ اولِ ورود، نه شکست؛ کدِ نادرست = شکست (در قفل
@@ -58,13 +68,17 @@ router.post('/login', adminLimit, async (req, res, next) => {
   const ok = passOk && (!twoStep || !!second);
   await query(
     `INSERT INTO login_attempts (scope, identifier, ip, ok, created_at) VALUES ('admin',$1,$2,$3,$4)`,
-    [username, clientIp(req), !!ok, now()]
+    [username, ip, !!ok, now()]
   );
   if (!passOk) return next(unauthorized('نام کاربری یا رمز درست نیست', 'bad_credentials'));
   if (!ok) return next(unauthorized('کدِ تأیید درست نیست', 'totp_invalid'));
+  //  SEC-AUTH-01: هشِ کهنهٔ مدیر هم پس از ورودِ درست به هزینهٔ امروز می‌رسد
+  await hardening.upgradeHash('admins', admin, password);
 
   const t = await tokens.issue({ kind: 'admin', subjectId: admin.id, ttlMs: config.tokens.adminTtlMs });
   await query('UPDATE admins SET last_login_at=$2 WHERE id=$1', [admin.id, now()]);
+  //  SEC-AUTH-13: ورود خودش احراز است — تا چند دقیقه کارِ حساسِ ارشد بی پرسشِ دوباره
+  await reauth.markFresh({ accessToken: t.token, ip });
   await audit.log({
     actorType: 'admin', userId: admin.id, action: 'admin.login', ip: clientIp(req),
     ...(second ? { detail: { second_factor: second } } : {}),
@@ -72,10 +86,27 @@ router.post('/login', adminLimit, async (req, res, next) => {
   res.json({
     token: t.token, expiresAt: t.expiresAt,
     admin: { id: admin.id, username: admin.username, name: admin.name, role: admin.role },
+    //  SEC-AUTH-12: پنل از روی این، مدیرِ بی TOTP را (وقتی اجباری است) یک‌راست به «روشن کردن» می‌برد
+    twoFactor: { enabled: !!admin.totp_enabled_at, required: guard.twoFactorRequired() },
   });
 });
 
+//  OPS-09: «مصرفِ پیام» چند جدول را می‌شمارد ⇒ سطلِ IP ِ خودش پیش از احراز (CodeQL ِ js/missing-rate-limiting)
+router.use('/system/notify-usage', rateLimit({ max: 30, windowMs: 60 * 1000, keyPrefix: 'admin-notify-usage-ip' }));
+//  دو درِ قراردادِ پل (`routes/admin-bridge.js`، S15 و S18) — سقفِ IP پیش از احراز؛ پل همه از یک IP است، پس گشاد
+router.use('/contract', rateLimit({ max: 60, windowMs: 60 * 1000, keyPrefix: 'admin-contract-ip' }));
+router.use('/subscriptions/period-end', rateLimit({ max: 240, windowMs: 60 * 1000, keyPrefix: 'admin-period-end-ip' }));
+router.use('/shops/:id/staff-perms/devices', rateLimit({ max: 60, windowMs: 60 * 1000, keyPrefix: 'admin-device-state-ip' }));
+router.use('/calendar', rateLimit({ max: 60, windowMs: 60 * 1000, keyPrefix: 'admin-calendar-ip' }));   //  سقفِ IP پیش از `requireAdmin`: LOC-04 (`admin-calendar.js`)
+router.use('/search/synonyms', rateLimit({ max: 60, windowMs: 60 * 1000, keyPrefix: 'admin-synonyms-ip' }));   //  ۴-۱ «ب» (`admin-synonyms.js`)
+router.use('/shops/:id/access-grants', rateLimit({ max: 60, windowMs: 60 * 1000, keyPrefix: 'admin-access-grants-ip' }));   //  ۲-۹ (`admin-access-grants.js`)
+router.use('/shops/:id/images/changes', rateLimit({ max: 60, windowMs: 60 * 1000, keyPrefix: 'admin-image-changes-ip' }));   //  IMG-PRO-17 (`admin-image-changes.js`)
+router.use('/support-requests', rateLimit({ max: 120, windowMs: 60 * 1000, keyPrefix: 'admin-support-requests-ip' }));   //  «از پشتیبانی بخواه» (`admin-support-requests.js`)
+
 router.use(requireAdmin);
+
+//  SEC-AUTH-13: تأییدِ دوبارهٔ نشستِ مدیر — بدنه در `lib/auth-session-hardening.js`
+router.post('/reauth', adminLimit, hardening.adminReauth);
 
 router.post('/logout', async (req, res) => {
   const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
@@ -85,12 +116,16 @@ router.post('/logout', async (req, res) => {
 
 router.get('/me', (req, res) => {
   res.json({
-    admin: { id: req.admin.id, username: req.admin.username, name: req.admin.name, role: req.admin.role },
+    admin: { id: req.admin.id, username: req.admin.username, name: req.admin.name, role: req.admin.role, isOwner: req.admin.is_owner === true },
+    //  فاز ۳: درخواستِ پلِ پنل با کلیدِ سرویس ⇒ «انجام‌دهنده» و نقشِ مؤثرش (نه خودِ کلید)
+    ...(req.actor ? { actor: req.actor, service: { keyId: req.service.keyId, name: req.service.keyName, roleCap: req.service.roleCap } } : {}),
+    capabilities: require('../lib/admin-capabilities').CAPABILITIES,
     serverTime: now(),
   });
 });
 
 router.get('/features', (req, res) => res.json({ features: FEATURES }));
+router.use(require('./admin-bridge'));
 
 //  F0-15: تأییدِ دومرحله‌ایِ اختیاری — هر مدیر برای خودش
 router.use('/2fa', require('./admin-2fa'));
@@ -145,17 +180,11 @@ router.get('/users/:id', async (req, res, next) => {
     `SELECT m.*, s.name AS shop_name FROM shop_members m JOIN shops s ON s.id=m.shop_id WHERE m.user_id=$1`,
     [id]
   );
-  const devices = await many('SELECT * FROM devices WHERE user_id=$1 ORDER BY last_seen_at DESC NULLS LAST', [id]);
-  //  لوکیشن‌های همین حساب — تازه‌ترین اول. اگر دکان جابه‌جا شده باشد،
-  //  از همین فهرست پیداست از کِی.
-  const locations = await many(
-    `SELECT lat, lng, accuracy, source, label, created_at
-       FROM device_locations WHERE user_id=$1 ORDER BY created_at DESC LIMIT 10`,
-    [id]
-  );
+  //  دستگاه‌ها و لوکیشنِ دقیق: پرچمِ `security / admin.support_grant` ⇒ فقط با اجازهٔ یکی از دکان‌هایش (TEN-04، `lib/admin-dossier.js`)
+  const view = await dossier.user(req, user, memberships);
   //  پروندهٔ کاربر لوکیشنِ دقیق و دستگاه‌هایش را دارد ⇒ هر بار دیدنش سابقه دارد
   //  (ADMIN-CONTROL-PLANE.md، v3 ۲۹.۴ بندِ ۴ و ۵)
-  await audit.log({ actorType: 'admin', userId: req.admin.id, action: 'admin.user_viewed', targetType: 'user', targetId: id, ip: clientIp(req) });
+  await audit.log({ actorType: 'admin', userId: req.admin.id, action: 'admin.user_viewed', targetType: 'user', targetId: id, ip: clientIp(req), ...view.audit });
   res.json({
     user: {
       id: user.id, name: user.name, email: user.email, phone: user.phone,
@@ -163,15 +192,9 @@ router.get('/users/:id', async (req, res, next) => {
       lastLoginAt: user.last_login_at ? Number(user.last_login_at) : null,
       termsVersion: user.terms_version || '',
       termsAcceptedAt: user.terms_accepted_at ? Number(user.terms_accepted_at) : null,
-      lastLocation: user.last_location_at
-        ? { lat: Number(user.last_lat), lng: Number(user.last_lng), at: Number(user.last_location_at) }
-        : null,
+      lastLocation: view.lastLocation,
     },
-    memberships, devices,
-    locations: locations.map(r => ({
-      lat: Number(r.lat), lng: Number(r.lng), accuracy: Number(r.accuracy),
-      source: r.source, label: r.label, at: Number(r.created_at),
-    })),
+    memberships, devices: view.devices, locations: view.locations, restricted: view.restricted,
   });
 });
 
@@ -195,6 +218,8 @@ router.get('/users/:id/delete-preview', async (req, res, next) => {
   const id = v.id(req.params.id);
   const out = await require('../lib/user-delete').preview(id);
   if (!out) return next(notFound('کاربر پیدا نشد'));
+  //  TEN-04: پیش‌نمایش همهٔ دادهٔ یک حساب را می‌شمارد — مثلِ پروندهٔ کاربر، سابقه دارد
+  await audit.log({ actorType: 'admin', userId: req.admin.id, action: 'admin.user_delete_previewed', targetType: 'user', targetId: id, ip: clientIp(req) });
   res.json(out);
 });
 
@@ -223,26 +248,27 @@ router.get('/shops', async (req, res) => {
   const offset = v.integer(req.query?.offset, { min: 0, max: 1e6, def: 0 });
   const q = v.text(req.query?.q, { max: 60 });
   const like = `%${q.toLowerCase()}%`;
+  //  فاز ۳: حالت‌های مدیریتیِ باز (`lib/shop-holds.js`) کنارِ هر دکان، و پالایشِ سمتِ سرور با `?hold=`
+  const hold = req.query?.hold ? v.oneOf(req.query.hold, [...require('../lib/shop-holds').KINDS, 'none'], { field: 'حالت' }) : '';
+  const where = require('../lib/admin-capabilities').SHOP_WHERE;   //  یک WHERE برای ردیف‌ها و `total` (بندِ ۱۲.۶)
   const rows = await many(
     `SELECT s.id, s.name, s.status, s.created_at, s.owner_user_id,
             u.name AS owner_name, u.phone AS owner_phone, u.email AS owner_email,
             (SELECT COUNT(*)::int FROM shop_members m WHERE m.shop_id=s.id AND m.status='active') AS members,
-            sub.id AS subscription_id, sub.plan, sub.status AS sub_status, sub.starts_at, sub.ends_at
+            sub.id AS subscription_id, sub.plan, sub.status AS sub_status, sub.starts_at, sub.ends_at,
+            COALESCE((SELECT array_agg(DISTINCT h.kind) FROM shop_holds h WHERE h.shop_id=s.id AND h.lifted_at IS NULL),
+                     ARRAY[]::text[]) AS holds
        FROM shops s
        JOIN users u ON u.id = s.owner_user_id
        LEFT JOIN LATERAL (
          SELECT * FROM subscriptions x WHERE x.shop_id = s.id
           ORDER BY (x.status IN ('active','suspended','pending')) DESC, x.created_at DESC LIMIT 1
        ) sub ON true
-      --  ⛔ ایمیل هم گشته می‌شود — همان قاعدهٔ admin-pump.js: صاحبِ
-      --  سامانه معمولاً فقط ایمیلِ طرف را دارد، نه نامِ دکانش.
-      WHERE ($1 = '' OR lower(s.name) LIKE $2 OR lower(u.name) LIKE $2
-             OR lower(coalesce(u.email,'')) LIKE $2
-             OR coalesce(u.phone,'') LIKE $2)
-      ORDER BY s.created_at DESC LIMIT $3 OFFSET $4`,
-    [q, like, limit, offset]
+      ${where}
+      ORDER BY s.created_at DESC LIMIT $4 OFFSET $5`,
+    [q, like, hold, limit, offset]
   );
-  const total = await one('SELECT COUNT(*)::int n FROM shops');
+  const total = await one(`SELECT COUNT(*)::int n FROM shops s JOIN users u ON u.id = s.owner_user_id ${where}`, [q, like, hold]);
   // دکانی که هنوز اشتراک نخریده ولی در دوره‌ی آزمایشی است، «آزمایشی» نشان داده شود
   const trialDays = await plans.trialDaysOf('shop');
   const t = now();
@@ -272,7 +298,10 @@ router.get('/shops/:id', async (req, res, next) => {
    *  UNION بر شناسه: ردیفی که در هر دو دفتر هست (کوچ) یک بار شمرده می‌شود.
    */
   const counts = {};
-  for (const [col, table] of Object.entries(require('../lib/sync').TABLES)) {
+  //  مجموعه‌های فقط‌v1 (گاوصندوق، `V1_ONLY`) این‌جا شمرده نمی‌شوند — همان فهرستِ راهِ قدیم
+  const { TABLES, LEGACY_COLLECTIONS } = require('../lib/sync');
+  for (const col of LEGACY_COLLECTIONS) {
+    const table = TABLES[col];
     const r = await one(
       `SELECT COUNT(*)::int n FROM (
          SELECT id FROM ${table} WHERE shop_id=$1 AND deleted=false
@@ -284,34 +313,14 @@ router.get('/shops/:id', async (req, res, next) => {
     );
     counts[col] = r.n;
   }
-  /*
-   *  لوکیشنِ دکان — آخرین نقطه‌ای که از صاحبش رسیده.
-   *
-   *  دکان خودش ستونِ لوکیشن ندارد؛ نقطه‌ها به کاربر بسته‌اند (همان‌هایی
-   *  که هنگام ثبت‌نام و بعدش فرستاده می‌شوند). پس آخرینِ صاحبِ دکان را
-   *  می‌دهیم — همان چیزی که مدیر می‌خواهد بداند: این دکان کجاست.
-   */
-  const place = await one(
-    `SELECT lat, lng, accuracy, source, label, created_at
-       FROM device_locations WHERE user_id=$1 ORDER BY created_at DESC LIMIT 1`,
-    [shop.owner_user_id]
-  );
-
+  //  جای دکان (آخرین نقطهٔ صاحبش): پرچمِ `security / admin.support_grant` ⇒ فقط با اجازهٔ همین دکان (TEN-04، `lib/admin-dossier.js`)
+  const view = await dossier.shop(req, shop);
   //  تماسِ اعضا و جای دکان ⇒ دیدنش سابقه دارد (ADMIN-CONTROL-PLANE.md)
-  await audit.log({ shopId: id, actorType: 'admin', userId: req.admin.id, action: 'admin.shop_viewed', targetType: 'shop', targetId: id, ip: clientIp(req) });
+  await audit.log({ shopId: id, actorType: 'admin', userId: req.admin.id, action: 'admin.shop_viewed', targetType: 'shop', targetId: id, ip: clientIp(req), ...view.audit });
   res.json({
     shop: { id: shop.id, name: shop.name, status: shop.status, createdAt: Number(shop.created_at), ownerUserId: shop.owner_user_id },
-    location: place
-      ? {
-        lat: Number(place.lat),
-        lng: Number(place.lng),
-        accuracy: place.accuracy === null ? null : Number(place.accuracy),
-        source: place.source,
-        label: place.label,
-        at: Number(place.created_at),
-      }
-      : null,
-    members, entitlement: ent, subscriptions: history, counts,
+    location: view.location,
+    members, entitlement: ent, subscriptions: history, counts, restricted: view.restricted,
   });
 });
 
@@ -353,7 +362,7 @@ router.post('/subscriptions', async (req, res, next) => {
   const features = sanitizeFeatures(req.body?.features);
   const maxDevices = v.integer(req.body?.maxDevices, { field: 'تعداد دستگاه', min: 1, max: 100, def: 10 });
   const graceDays = v.integer(req.body?.graceDays, { field: 'مهلت', min: 0, max: 90, def: 0 });
-  const note = v.text(req.body?.note, { max: 300 });
+  const note = require('../lib/ops-errors').maskCards(v.text(req.body?.note, { max: 300 }));   //  S117: بی شمارهٔ کاملِ کارت
 
   /*
    *  ⛔ F0-14 — کلیدِ یکتایی. پنل برای هر ثبت یک `Idempotency-Key`
@@ -423,7 +432,7 @@ router.put('/subscriptions/:id', async (req, res, next) => {
   if (endsAt <= startsAt) return next(badRequest('تاریخ پایان باید بعد از شروع باشد'));
   const features = req.body?.features ? sanitizeFeatures(req.body.features) : current.features;
   const plan = v.text(req.body?.plan, { max: 20 }) || current.plan;
-  const note = req.body?.note === undefined ? current.note : v.text(req.body.note, { max: 300 });
+  const note = req.body?.note === undefined ? current.note : require('../lib/ops-errors').maskCards(v.text(req.body.note, { max: 300 }));
   const graceDays = v.integer(req.body?.graceDays, { min: 0, max: 90, def: current.grace_days });
   const maxDevices = v.integer(req.body?.maxDevices, { min: 1, max: 100, def: current.max_devices });
 
@@ -518,7 +527,7 @@ router.post('/sms/test', requireSuperAdmin, rateLimit({ max: 10, keyPrefix: 'adm
   const send = otp.senders[cfg.provider] || otp.senders.log;
 
   const code = String(Math.floor(100000 + Math.random() * 900000));
-  const message = cfg.template ? cfg.template.replace(/\{code\}/g, code) : `کد آزمایشی فروشگاه من: ${code}`;
+  const message = cfg.template ? cfg.template.replace(/\{code\}/g, code) : `کد آزمایشی Daily Shop: ${code}`;
 
   try {
     const out = await send(to, code, message);
@@ -549,6 +558,47 @@ router.get('/plans', async (req, res) => {
     app: appOf(req),
     config: await plans.publicConfig(),
   });
+});
+
+router.post('/plans', requireSuperAdmin, async (req, res) => {
+  if (appOf(req) !== 'shop') throw badRequest('ساخت پلن تازه در بخش فروشگاه انجام می‌شود');
+  const input = req.body || {};
+  const title = v.text(input.title, { max: 60, field: 'عنوان پلن', required: true });
+  const amount = v.integer(input.amount, { min: 1, max: 120, field: 'مدت', def: null });
+  const unit = v.oneOf(input.unit, ['day', 'week', 'month', 'year'], { field: 'واحد' });
+  if (amount === null) throw badRequest('مدت پلن لازم است');
+  if (!Number.isInteger(input.price)) throw badRequest('قیمت پلن را به عدد صحیح بنویسید');
+  const price = v.integer(input.price, { min: 0, max: 1e7, field: 'قیمت' });
+  const maxDevices = v.integer(input.maxDevices, { min: 1, max: 100, field: 'بیشینهٔ دستگاه', def: 10 });
+  const badge = v.text(input.badge, { max: 30 });
+  const active = v.bool(input.active, true);
+  const idem = idempotency.fromRequest(req, `plan-create:shop:${req.admin.id}:${req.actor?.id || ''}`);
+  if (!idem) throw badRequest('کلید یکتایی لازم است', 'idempotency_key_required');
+
+  const out = await tx(async (client) => {
+    await idempotency.lock(client, idem);
+    const prior = await idempotency.find(idem, idempotency.viaClient(client));
+    if (prior) return { response: prior.response, replayed: true };
+
+    const code = `p-${randomBytes(8).toString('hex')}`;
+    const row = (await client.query(
+      `INSERT INTO plans (id, app, code, title, amount, unit, price_afn, max_devices, badge, active,
+                          sort_order, created_at, updated_at)
+       VALUES ($1,'shop',$2,$3,$4,$5,$6,$7,$8,$9,999,$10,$10) RETURNING *`,
+      [newId('plan'), code, title, amount, unit, price, maxDevices, badge, active, now()]
+    )).rows[0];
+    await require('../lib/discounts').recordPrice({ app: 'shop', plan: code, price, changedBy: req.admin.id }, client);
+    const logged = await audit.logIn(client, {
+      actorType: 'admin', userId: req.admin.id, action: 'admin.plan_created',
+      targetType: 'plan', targetId: `shop:${code}`, detail: { price, active },
+    });
+    const response = { plan: plans.shapePlan(row) };
+    await idempotency.save(client, idem, { resultId: code, response });
+    return { response, logged };
+  });
+  if (out.replayed) res.set('Idempotent-Replayed', 'true');
+  else await out.logged.afterCommit();
+  res.status(201).json(out.response);
 });
 
 router.patch('/plans/:code', requireSuperAdmin, async (req, res, next) => {
@@ -603,10 +653,20 @@ router.patch('/config', requireSuperAdmin, async (req, res) => {
     'trial_days', 'whatsapp_number', 'whatsapp_message', 'currency',
     'pump_trial_days', 'pump_currency',
   ];
+  //  پوستهٔ کنسول (۴.۱۲): سابقه «پیشین ⇒ تازه» و دلیل را هم دارد — بی آن «تاریخچهٔ تنظیمات» فقط می‌گفت «چیزی عوض شد»
+  const before = await plans.allConfig();
+  const changes = {};
   for (const key of allowed) {
-    if (req.body?.[key] !== undefined) await plans.setConfig(key, v.text(req.body[key], { max: 300 }));
+    if (req.body?.[key] === undefined) continue;
+    const next = v.text(req.body[key], { max: 300 });
+    await plans.setConfig(key, next);
+    if (String(before?.[key] ?? '') !== next) changes[key] = { from: before?.[key] ?? null, to: next };
   }
-  await audit.log({ actorType: 'admin', userId: req.admin.id, action: 'admin.config_updated' });
+  const reason = reasonOf(req);
+  await audit.log({
+    actorType: 'admin', userId: req.admin.id, action: 'admin.config_updated',
+    detail: { changes, ...(reason ? { reason } : {}) },
+  });
   res.json({ config: await plans.publicConfig() });
 });
 
@@ -624,16 +684,23 @@ router.get('/purchase-requests', async (req, res) => {
   res.json({ requests: rows });
 });
 
+/*
+ *  ⛔ SUB-06: گرفتنِ درخواست (`pending ⇒ approved`) و اعطا یک تراکنش‌اند (`subs.grantClaimed`).
+ *  تا ۲.۱۴.۴ این‌جا اول `pending` خوانده، بعد اعطا و بعد بی شرط `approved` نوشته می‌شد؛ دو کلیک یا تکرار
+ *  پس از قطعِ شبکه در فاصلهٔ خبرِ «تمدید شد» (SMTP) هر دو `pending` می‌دیدند و یک پرداخت دو دوره می‌نشاند.
+ *  تکرار همان ۴۰۴ ِ پیشین را می‌گیرد؛ شکستِ اعطا درخواست را `pending` نگه می‌دارد.
+ */
 router.post('/purchase-requests/:id/approve', async (req, res, next) => {
   const id = v.id(req.params.id);
   const reqRow = await one(`SELECT * FROM purchase_requests WHERE id=$1 AND status='pending'`, [id]);
   if (!reqRow) return next(notFound('درخواست پیدا نشد'));
   const days = req.body?.days ? v.integer(req.body.days, { min: 1, max: 3650 }) : null;
-  const sub = await subs.grant(reqRow.shop_id, {
+  const { row: sub, claimed } = await subs.grantClaimed(reqRow.shop_id, {
     plan: reqRow.plan_code, days, createdBy: req.admin.id, note: reqRow.note, allowUnsuspend: true,
-  });
-  await query(`UPDATE purchase_requests SET status='approved', handled_at=$2, handled_by=$3 WHERE id=$1`,
-    [id, now(), req.admin.id]);
+  }, async (c) => (await c.query(
+    `UPDATE purchase_requests SET status='approved', handled_at=$2, handled_by=$3
+      WHERE id=$1 AND status='pending' RETURNING id`, [id, now(), req.admin.id])).rows.length > 0);
+  if (!claimed) return next(notFound('درخواست پیدا نشد'));
   const reason = reasonOf(req);   // اختیاری — فقط در سابقه (ADMIN-CONTROL-PLANE.md G2)
   await audit.log({ shopId: reqRow.shop_id, actorType: 'admin', userId: req.admin.id, action: 'admin.request_approved', targetId: id, detail: reason ? { reason } : {} });
   res.json({ subscription: sub, state: subs.stateOf(sub) });
@@ -665,67 +732,37 @@ router.get('/audit', async (req, res) => {
   res.json({ entries: rows });
 });
 
-// ---------- مدیران ----------
-router.post('/admins', requireSuperAdmin, async (req, res, next) => {
-  const username = v.text(req.body?.username, { max: 40, required: true, field: 'نام کاربری' }).toLowerCase();
-  const password = typeof req.body?.password === 'string' ? req.body.password : '';
-  const weak = pw.checkStrength(password);
-  if (weak) return next(badRequest(weak, 'weak_password'));
-  const exists = await one('SELECT 1 FROM admins WHERE username=$1', [username]);
-  if (exists) return next(badRequest('این نام کاربری گرفته شده است'));
-  const row = await one(
-    `INSERT INTO admins (id, username, name, password_hash, role, status, created_at)
-     VALUES ($1,$2,$3,$4,$5,'active',$6) RETURNING id, username, name, role`,
-    [newId('adm'), username, v.text(req.body?.name, { max: 60 }), await pw.hashPassword(password),
-      v.oneOf(req.body?.role, ['admin', 'superadmin'], { field: 'نقش', def: 'admin' }), now()]
-  );
-  await audit.log({ actorType: 'admin', userId: req.admin.id, action: 'admin.admin_created', targetType: 'admin', targetId: row.id, detail: { username, role: row.role } });
-  res.status(201).json({ admin: row });
-});
-
-router.get('/admins', requireSuperAdmin, async (req, res) => {
-  res.json({ admins: await many('SELECT id, username, name, role, status, created_at FROM admins ORDER BY created_at') });
-});
-
-/**
- *  غیرفعال کردن یا عوض کردنِ نقشِ یک مدیر — فقط مدیرِ ارشد.
- *  ⚠️ نه خودش (قفل شدنِ ناخواسته) و نه آخرین مدیرِ ارشدِ فعال (پنلِ بی‌صاحب).
- *  غیرفعال ⇒ همهٔ نشست‌هایش همان دم بسته می‌شود.
- */
-router.patch('/admins/:id', requireSuperAdmin, async (req, res, next) => {
-  const id = String(req.params.id);
-  if (id === req.admin.id) return next(badRequest('نقش یا وضعیتِ خودتان را نمی‌توانید عوض کنید', 'admin_self'));
-  const target = await one('SELECT id, role, status FROM admins WHERE id=$1', [id]);
-  if (!target) return next(notFound('مدیر پیدا نشد'));
-  const status = req.body?.status === undefined ? target.status : v.oneOf(req.body.status, ['active', 'disabled'], { field: 'وضعیت' });
-  const role = req.body?.role === undefined ? target.role : v.oneOf(req.body.role, ['admin', 'superadmin'], { field: 'نقش' });
-  const losesSuper = target.role === 'superadmin' && target.status === 'active' && (role !== 'superadmin' || status !== 'active');
-  if (losesSuper) {
-    const left = await one(`SELECT COUNT(*)::int AS n FROM admins WHERE role='superadmin' AND status='active' AND id<>$1`, [id]);
-    if (!left || left.n < 1) return next(badRequest('آخرین مدیرِ ارشدِ فعال نمی‌تواند کنار برود', 'last_superadmin'));
-  }
-  const row = await one('UPDATE admins SET status=$2, role=$3 WHERE id=$1 RETURNING id, username, name, role, status', [id, status, role]);
-  if (status === 'disabled') await tokens.revokeAllForSubject(id);
-  await audit.log({ actorType: 'admin', userId: req.admin.id, action: 'admin.admin_updated', targetType: 'admin', targetId: id, detail: { status, role } });
-  res.json({ admin: row });
-});
+// ---------- مدیران (ساختن، نقش/وضعیت، نشست‌ها) — `routes/admin-admins.js` ----------
+router.use('/admins', require('./admin-admins'));
 
 // ---------- پشتیبان‌گیری ----------
 router.get('/backups', async (req, res) => {
   const backup = require('../lib/backup');
   //  F0-08: بی رمز ⇒ پنل هشدارِ قرمز می‌دهد (خودِ رمز هرگز این‌جا نمی‌آید)
   const configured = !!config.backup.passphrase;
+  //  SEC-07: `required` = پرچمِ `security / backup.require_encryption` (بی رمز ⇒ پشتیبان نمی‌سازد)
+  const required = await backup.encryptionRequired();
   res.json({
     backups: await backup.list(), dir: config.backup.dir, enabled: config.backup.enabled,
-    encryption: { configured, warning: configured ? '' : backup.UNENCRYPTED_WARNING },
+    encryption: {
+      configured, required,
+      warning: configured ? '' : (required ? backup.REFUSED_WARNING : backup.UNENCRYPTED_WARNING),
+    },
+    //  OPS-02@29: تمرین‌های بازیابیِ ثبت‌شده با RTO/RPO ِ اندازه‌گرفته (فقط عدد؛ `npm run restore-drill`)
+    drill: await require('../lib/restore-drill').history().catch(() => null),
   });
 });
 
+//  `Idempotency-Key` (پنلِ مرکزی، `idempotent-writes.v1`) ⇒ یک pg_dump برای یک کلید، هم‌زمان ۴۰۹ (`lib/admin-write-once.js`)
 router.post('/backups', requireSuperAdmin, async (req, res, next) => {
   const backup = require('../lib/backup');
-  const out = await backup.run({ kind: v.oneOf(req.body?.kind, ['daily', 'weekly', 'monthly', 'manual'], { field: 'نوع', def: 'manual' }) });
-  await audit.log({ actorType: 'admin', userId: req.admin.id, action: 'admin.backup_created', detail: { file: out.file } });
-  res.status(201).json(out);
+  const kind = v.oneOf(req.body?.kind, ['daily', 'weekly', 'monthly', 'manual'], { field: 'نوع', def: 'manual' });
+  const once = require('../lib/admin-write-once');
+  once.send(res, await once.writeOnce(req, {}, async () => {
+    const out = await backup.run({ kind });
+    await audit.log({ actorType: 'admin', userId: req.admin.id, action: 'admin.backup_created', detail: { file: out.file } });
+    return out;
+  }), 201);
 });
 
 /* ==========================================================
@@ -739,8 +776,7 @@ router.use('/logins', require('./admin-logins'));
 //  میزِ «فروشگاه» — بندهای ۴.۲ و ۴.۳ سندِ ریمیک. فقط می‌خواند.
 router.use('/shop-desk', require('./admin-shop-desk'));
 router.use('/shop-offline-codes', require('./admin-shop-offline'));
-//  میزِ «کدِ شاگرد» — بندِ ۴.۴ سندِ ریمیک. ⛔ زیرِ `/shops/:id` می‌نشیند تا
-//  همان `v.id` و همان مرزِ دکان را داشته باشد، نه یک درِ موازی.
+//  میزِ «کدِ شاگرد» — بندِ ۴.۴ سندِ ریمیک. ⛔ زیرِ `/shops/:id` می‌نشیند تا همان `v.id` و همان مرزِ دکان را داشته باشد، نه یک درِ موازی.
 router.use('/shops/:id/staff-codes', require('./admin-staff-codes'));
 //  مجوزهای کارمندان و دستگاه‌های یک دکان (STF-01..03، STF-10)
 router.use('/shops/:id/staff-perms', require('./admin-staff-perms'));
@@ -751,13 +787,23 @@ router.use('/shops/:id/staff-perms', require('./admin-staff-perms'));
  *  نداشت و کدِ ثبت‌نامِ کاربرِ تازه هیچ‌جا دیده نمی‌شد.
  *
  *  ⛔ **این دو یکی نمی‌شوند**: دو جدول با دو قرارداد و دو عمرِ متفاوت.
- *  کارِ یکی کردنشان دستِ پنل است، که هر دو را می‌خواند و یک فهرست نشان
- *  می‌دهد.
+ *  کارِ یکی کردنشان دستِ پنل است، که هر دو را می‌خواند و یک فهرست نشان می‌دهد.
  */
 router.use('/otp', require('./admin-otp'));
 router.use('/sync', require('./admin-sync'));
+//  پنلِ مرکزی، فاز ۳: سلامت و حالت‌های مدیریتیِ دکان، پرچم‌ها با تاریخچه، کلیدِ سرویسِ پلِ پنل
+router.use('/shops/:id', require('./admin-shop-state'), require('./admin-access-grants'), require('./admin-image-changes'));   //  + ۲-۹ دسترسیِ پشتیبانی، IMG-PRO-17
+router.use('/flags', require('./admin-flags'));
+router.use('/support-requests', require('./admin-support-requests'));   //  صفِ «از پشتیبانی بخواه» و «درستش کن» (مهاجرتِ ۹۶۰)
+//  پوستهٔ کنسول — جست‌وجوی سراسریِ بخشِ «فروشگاه» ِ پنل (توانایی `search.v1`)
+router.use('/search', require('./admin-synonyms'), require('./admin-search'));   //  + ۴-۱ «ب» فهرستِ مرکزیِ مترادف
+router.use('/service-keys', require('./admin-service-keys'));
 //  سلامتِ سرور (§۳۸.۸، OPS-01@38) — فقط عدد و وضعیت، بی هیچ راز
 router.use('/system', require('./admin-system'));
+//  پنلِ مرکزی ۴.۶ و ۴.۷: مدیریتِ بازار و نظارت بر پیک — فقط خواندن (+ آستانه‌های «گیر کرده»، فقط ارشد)
+router.use('/market', require('./admin-market'));
+router.use('/delivery', require('./admin-delivery'));
+router.use('/ops', require('./admin-ops'));         //  پنلِ مرکزی ۴.۸–۴.۱۱، ۴.۱۳: نسخه، سلامت، رخداد، هشدار، یکپارچه‌سازی
 //  F0-27: کانالِ آزمایشیِ نسخه‌ها (فقط مدیرِ ارشد) — درِ خودش، نه `/pump/live-config`
 router.use('/release', require('./admin-release'));
 router.use('/', require('./admin-platform'));

@@ -24,18 +24,19 @@
  *           برای دکانی که امضای کالاهایش عوض شده، تازه می‌کند؛ با `pg_trgm` نمایهٔ
  *           GIN دارد، بی آن (PGlite) پیمایشِ همان جدولِ باریک. هر نتیجه دوباره
  *           با دادهٔ زنده (منتشرشده، فعال، همان نام) سنجیده می‌شود.
- *   کالا ── فقط از راهِ `PRODUCT_FROM` و `LIVE_PRODUCT` ِ خودِ ویترین (منتشرشده،
+ *   کالا ── فقط از راهِ `productFrom()` (`PRODUCT_FROM`، یا با پرچمِ S1 کاتالوگ) و `LIVE_PRODUCT` ِ خودِ ویترین (منتشرشده،
  *           حذف‌نشده، فعال، قیمت‌دار) — همان چیزی که ثبتِ سفارش می‌پذیرد.
  *   حریم ── هیچ شناسهٔ داخلی، شماره، ایمیل، نامِ صاحب یا مختصات در پاسخ نیست؛
  *           «نزدیکِ من» فقط فاصلهٔ گردشده می‌دهد و مکانِ مشتری ذخیره یا لاگ نمی‌شود
  *           (لاگِ درخواست بی querystring است).
  */
-const { one, many, now, tx } = require('../db');
+const { one, many, now, tx } = require('../db'), rr = require('./read-replica');   //  نسخهٔ خواندنی (پیش‌فرض خاموش): جست‌وجو و قفسه‌ها؛ نه برش و نه سنجشِ زنده
 const config = require('../config');
 const sf = require('./storefront');
 const orders = require('./orders');
+const views = require('./public-views');
 const { stripControl } = require('./validate');
-const { badRequest, notFound, forbidden, ApiError } = require('../middleware/errors');
+const { badRequest, notFound, forbidden } = require('../middleware/errors'), region = require('./af-provinces');   //  S109
 
 const FLAG_KEY = 'market.directory';
 
@@ -67,16 +68,32 @@ const REINDEX_PER_PASS = 25;
 const str = (v) => (typeof v === 'string' ? v.trim() : '');
 const text = (v, max) => stripControl(str(v)).slice(0, max);
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+//  کارتِ عمومیِ دکان، مختصاتِ درشت، فاصله و ترتیب — `lib/market-cards.js` (شرح همان‌جا)
+const { geoOf, distanceKm, categoryOf, cardOf, rank, matchesShop } = require('./market-cards')({ CATEGORIES });
+const m4 = require('./market-details')({ eligible, cardOf, rank, geoOf, str, CATEGORY_KEYS, MAX_PRODUCTS, MAX_CANDIDATES });   // بازار M4
+const mine = require('./market-orders')({ storeOpen, filterAsync });   // «سفارش‌های من» (S138، S9)
 
 // ════════════════════════════════════════════════════════════════════
 //  روشن یا خاموش
 // ════════════════════════════════════════════════════════════════════
 
-async function directoryOn() {
-  const r = await one("SELECT value FROM live_config WHERE key = $1 AND scope = 'all'", [FLAG_KEY]);
-  if (!r) return false;
-  try { return JSON.parse(r.value) === true; } catch { return false; }
+async function globalFlag(key) {
+  //  حافظهٔ کوتاهِ `HOT_CACHE_MS` (پیش‌فرض خاموش؛ `lib/hot-cache.js`)؛ نوشتنِ `all` همه را باطل می‌کند
+  return require('./hot-cache').get('flag', `all\u0000${key}\u0000g`, async () => {
+    const r = await one("SELECT value FROM live_config WHERE key = $1 AND scope = 'all'", [key]);
+    if (!r) return false;
+    try { return JSON.parse(r.value) === true; } catch { return false; }
+  });
 }
+
+const directoryOn = () => globalFlag(FLAG_KEY);
+
+/**
+ * S9: گرهِ گفت‌وگوی ویترین به حسابِ مشتری (نشستِ `X-Store-Session` ِ `/api/store/:slug/account` در چت ⇒ `customer_id`).
+ * پرچمِ سراسریِ `market.account`، پیش‌فرض خاموش. (درهای `/api/market/account/*` نامِ دومِ حسابِ ویترین بودند و رفتند.)
+ */
+const ACCOUNT_FLAG = 'market.account';
+const accountOn = () => globalFlag(ACCOUNT_FLAG);
 
 /** «بازارچه نیست» — همان جوابِ نشانیِ ناموجود. */
 async function requireOn() {
@@ -89,21 +106,21 @@ const gates = new Map();
 
 async function storeOpen(slug) {
   try {
-    await sf.open(slug);
-    return true;
+    return await sf.open(slug);   //  ردیفِ باز (راست): «سفارش‌های من» فقط راستی‌اش را می‌خواهد، حتی اگر سفارش نگیرد
   } catch (err) {
     if (err && err.status === 404) return false;
     throw err;
   }
 }
 
-/** ویترینِ باز + پرچمِ بازارچهٔ همین دکان. */
+/** ویترینِ باز **که سفارش می‌گیرد** (#467: `accepting` ِ `shop.orders.subscribers_only`؛ نمی‌پذیرد ⇒ مثلِ دروازهٔ بسته دیده نمی‌شود) + پرچمِ بازارچهٔ همین دکان. */
 async function gateOf(row) {
   const ttl = config.market.gateCacheMs;
   const t = Date.now();
   const hit = gates.get(row.shop_id);
   if (ttl > 0 && hit && hit.slug === row.slug && t - hit.at < ttl) return hit.ok;
-  const ok = (await storeOpen(row.slug)) && (await orders.flagOf(row.shop_id, FLAG_KEY));
+  const open = await storeOpen(row.slug);
+  const ok = Boolean(open && open.accepting !== false) && (await orders.flagOf(row.shop_id, FLAG_KEY));
   if (gates.size > 10_000) gates.clear();
   gates.set(row.shop_id, { ok, at: t, slug: row.slug });
   return ok;
@@ -135,7 +152,7 @@ const LISTED_WHERE = "sf.enabled AND s.status = 'active' AND COALESCE(ml.listed,
  * `market_search` ِ دکان‌هایی که امضای کالاهایشان عوض شده، از نو؛ ردیفِ دکانِ
  * بیرون‌رفته پاک. هر دکان در تراکنشِ خودش.
  */
-async function reindex(sigs, ids) {
+async function reindex(sigs, ids, from) {
   const known = new Map((await many('SELECT shop_id, sig FROM market_search_shops')).map((r) => [r.shop_id, r.sig]));
   const keep = new Set(ids);
   const gone = [...known.keys()].filter((id) => !keep.has(id));
@@ -148,13 +165,12 @@ async function reindex(sigs, ids) {
   const stale = [...sigs].filter(([id, sig]) => known.get(id) !== sig).slice(0, REINDEX_PER_PASS);
   for (const [id, sig] of stale) {
     await tx(async (c) => {
+      //  دو نمونهٔ سرور (یا برشِ باطل‌شده و برشِ تازه) همان دکان را با هم از نو می‌نویسند: بی این قفل هر دو
+      //  پیش از کامیتِ دیگری DELETE می‌زدند و INSERT ِ دومی به کلیدِ `(shop_id, product_id)` می‌خورد (23505 ⇒
+      //  بازارِ ۵۰۰) — فقط روی PostgreSQL؛ PGlite تراکنش‌ها را پشتِ هم می‌گذارد. دومی پس از کامیتِ اولی می‌خواند.
+      await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`market-search:${id}`]);
       await c.query('DELETE FROM market_search WHERE shop_id = $1', [id]);
-      await c.query(
-        `INSERT INTO market_search (shop_id, product_id, name_norm)
-         SELECT sp.shop_id, sp.product_id, ${sf.SQL_NAME} FROM ${sf.PRODUCT_FROM}
-          WHERE sp.shop_id = $1 AND sp.published AND ${sf.LIVE_PRODUCT} AND COALESCE(r.data->>'name', '') <> ''`,
-        [id]
-      );
+      await m4.indexShop(c, id, from);   // M4: برند، بارکد و `bank_product_id` کنارِ نام؛ S1: از همان منبعِ کالا
       await c.query(
         `INSERT INTO market_search_shops (shop_id, sig, indexed_at) VALUES ($1,$2,$3)
          ON CONFLICT (shop_id) DO UPDATE SET sig = EXCLUDED.sig, indexed_at = EXCLUDED.indexed_at`,
@@ -164,7 +180,7 @@ async function reindex(sigs, ids) {
   }
 }
 
-const counters = { builds: 0, shelves: 0, popular: 0, deals: 0 };
+const counters = { builds: 0, shelves: 0, popular: 0, deals: 0, changes: 0 };
 
 /** برای پایش و آزمون: چند بار برش از نو ساخته شد. */
 function stats() { return { ...counters }; }
@@ -180,12 +196,12 @@ async function buildSnapshot() {
       ORDER BY sf.slug LIMIT ${MAX_CANDIDATES}`
   );
   const open = await filterAsync(rows, gateOf);
-  const ids = open.map((r) => r.shop_id);
+  const ids = open.map((r) => r.shop_id);   //  S1: کاتالوگ منبع ⇒ `productFrom(ids)` کاتالوگِ هر دکانِ باز را پیش از شمردن تازه می‌کند
   const [counts, seen] = ids.length ? await Promise.all([
     many(
       `SELECT sp.shop_id, COUNT(*)::int AS n,
-              md5(string_agg(sp.product_id || chr(31) || ${sf.SQL_NAME}, chr(30) ORDER BY sp.product_id)) AS sig
-         FROM ${sf.PRODUCT_FROM}
+              md5(string_agg(sp.product_id || chr(31) || ${sf.SQL_NAME} || chr(31) || ${m4.DETAIL_SIG}, chr(30) ORDER BY sp.product_id)) AS sig
+         FROM ${await sf.productFrom(ids)} ${m4.JOINS}
         WHERE sp.shop_id = ANY($1::text[]) AND sp.published AND ${sf.LIVE_PRODUCT}
           AND COALESCE(r.data->>'name', '') <> ''
         GROUP BY sp.shop_id`,
@@ -198,7 +214,7 @@ async function buildSnapshot() {
       [ids]
     ),
   ]) : [[], []];
-  await reindex(new Map(counts.map((r) => [r.shop_id, r.sig])), counts.map((r) => r.shop_id));
+  await reindex(new Map(counts.map((r) => [r.shop_id, r.sig])), counts.map((r) => r.shop_id), await sf.productFrom());
   const n = new Map(counts.map((r) => [r.shop_id, Number(r.n)]));
   const last = new Map(seen.map((r) => [r.account_id, r.t === null || r.t === undefined ? 0 : Number(r.t)]));
   const out = new Map();
@@ -232,7 +248,7 @@ function invalidate() { snapGen++; snap = null; }
  * `listed` با یک پرسشِ باریک در همین درخواست (بیرون رفتن همان دم است).
  */
 async function eligible(at = now()) {
-  const data = await snapshot();
+  const data = await require('./market-changes').sync({ all: clearCache, forget: [gates, shelves, stocks], reset: () => { deals = null; invalidate(); } }, counters).then(snapshot);   //  S6: دکانِ تغییرکرده (seq) پیش از برش از حافظه بیرون
   if (!data.size) return [];
   const live = new Set((await many(
     `SELECT sf.shop_id FROM ${LISTED_FROM} WHERE sf.shop_id = ANY($1::text[]) AND ${LISTED_WHERE}`,
@@ -243,82 +259,7 @@ async function eligible(at = now()) {
     .map((e) => ({ row: e.row, productCount: e.productCount, status: sf.presenceOf(e.row, at, e.lastSeen) }));
 }
 
-const ACCEPT_RANK = { accepting: 0, delayed: 1, later: 2 };
-const NEW_MS = 30 * 24 * 60 * 60 * 1000;
 const FIRST_MAX = 20;
-
-/** مختصاتِ درشت (یک‌صدمِ درجه) از ورودی — یا null. */
-function geoOf(lat, lng) {
-  if ((lat === undefined || lat === '' || lat === null) && (lng === undefined || lng === '' || lng === null)) return null;
-  const a = Number(lat);
-  const b = Number(lng);
-  if (!Number.isFinite(a) || !Number.isFinite(b) || Math.abs(a) > 90 || Math.abs(b) > 180) {
-    throw badRequest('موقعیت معتبر نیست', 'bad_location');
-  }
-  return { lat: Math.round(a * 100), lng: Math.round(b * 100) };
-}
-
-/** فاصلهٔ دو نقطهٔ درشت به کیلومتر، گردشده به نیم کیلومتر (کمینه ۰٫۵). */
-function distanceKm(a, b) {
-  const rad = (x) => (x / 100) * Math.PI / 180;
-  const dLat = rad(b.lat - a.lat);
-  const dLng = rad(b.lng - a.lng);
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
-  const km = 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
-  return Math.max(0.5, Math.round(km * 2) / 2);
-}
-
-function categoryOf(key) {
-  return CATEGORIES.find((c) => c.key === key) || null;
-}
-
-/** کارتِ عمومیِ دکان — بی شناسهٔ داخلی، شماره، صاحب یا مختصات. */
-function cardOf(e, near, at = now()) {
-  const r = e.row;
-  const s = e.status;
-  const cat = categoryOf(r.m_category);
-  const hasGeo = near && r.m_lat !== null && r.m_lat !== undefined && r.m_lng !== null && r.m_lng !== undefined;
-  return {
-    slug: r.slug,
-    title: r.title,
-    tagline: r.tagline,
-    accent: r.accent,
-    category: cat ? cat.key : '',
-    categoryLabel: cat ? cat.label : '',
-    area: r.m_area || '',
-    status: {
-      badge: s.badge, orderAcceptance: s.orderAcceptance, connection: s.connection,
-      lastConfirmedAt: s.lastConfirmedAt, declaredUntil: s.declaredUntil, timezone: s.timezone,
-      localTime: s.localTime, hoursSet: s.hoursSet, holiday: s.holiday, today: s.today, notice: s.notice,
-    },
-    fulfillment: { delivery: r.accept_delivery === true, pickup: r.accept_pickup === true },
-    deliveryFeeMinor: Number(r.delivery_fee_minor),
-    minOrderMinor: Number(r.min_order_minor),
-    currency: 'AFN',
-    productCount: e.productCount,
-    distanceKm: hasGeo ? distanceKm(near, { lat: Number(r.m_lat), lng: Number(r.m_lng) }) : null,
-    //  «تازه» فقط از تاریخِ واقعیِ ساختِ ویترین (بی امتیازِ ساختگی؛ امتیازِ واقعی هنوز نیست)
-    isNew: Number(r.created_at) > at - NEW_MS,
-  };
-}
-
-function rank(near) {
-  return (a, b) => {
-    const x = (ACCEPT_RANK[a.status.orderAcceptance] ?? 3) - (ACCEPT_RANK[b.status.orderAcceptance] ?? 3);
-    if (x) return x;
-    if (near) {
-      const da = a.distanceKm === null ? Infinity : a.distanceKm;
-      const db = b.distanceKm === null ? Infinity : b.distanceKm;
-      if (da !== db) return da - db;
-    }
-    return String(a.title).localeCompare(String(b.title), 'fa') || String(a.slug).localeCompare(String(b.slug));
-  };
-}
-
-function matchesShop(c, needle) {
-  if (!needle) return true;
-  return [c.title, c.tagline, c.area, c.categoryLabel].some((v) => sf.normalize(v).includes(needle));
-}
 
 /** نمای اولِ بازارچه: دسته‌ها با شمارِ دکانِ هر کدام. */
 async function overview(at = now()) {
@@ -333,6 +274,12 @@ async function overview(at = now()) {
     categories: CATEGORIES.map((c) => ({ ...c, count: count.get(c.key) || 0 })).filter((c) => c.count > 0),
     verification: { available: await sf.verificationAvailable() },
   };
+}
+
+/** WEB-01 (ممیزیِ ۱۴۰۵/۰۸/۱۷): لوگوی خودِ دکان روی کارت (پرچمِ `shop.storefront.media`)، پیش از جلدِ کالا ⇒ `{ logo }` یا {} */
+async function logosOf(list) {
+  const m = await require('./storefront-media').logoUrls(list.map((x) => ({ id: x.id, slug: x.c.slug })));
+  return (x) => (m.has(x.id) ? { logo: m.get(x.id) } : {});
 }
 
 /**
@@ -357,8 +304,9 @@ async function shops({ q, category, lat, lng, limit, offset, first } = {}, at = 
   //  ⛔ جلد هم زنده سنجیده می‌شود (منتشرشده، زنده، بی جریمه)
   const cand = page.map((x, j) => ({ shopId: x.id, ids: sh[j].filter((p) => p.photo).slice(0, 2).map((p) => p.id) }));
   const live = await liveViews(cand.flatMap((c) => c.ids.map((id) => ({ shopId: c.shopId, id }))));
+  const logos = await logosOf(page);
   return {
-    shops: page.map((x, j) => ({ ...x.c, cover: cand[j].ids.find((id) => live.has(pairKey(x.id, id))) || null })),
+    shops: page.map((x, j) => views.pub('shopCard', { ...x.c, cover: cand[j].ids.find((id) => live.has(pairKey(x.id, id))) || null, ...logos(x) })),
     total: cards.length, nextOffset: off + lim < cards.length ? off + lim : null,
   };
 }
@@ -383,27 +331,27 @@ async function search({ q, lat, lng, limit } = {}, at = now()) {
     const bySlug = new Map(cards.map((c) => [c.slug, c]));
     const slugOfShop = new Map(list.map((e) => [e.row.shop_id, e.row.slug]));
     const like = `%${needle.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    //  M4 (پرچمِ `market.product_details`): برند (بخشی از نام) و بارکد (برابرِ کامل) هم
+    const { more, code } = await m4.searchMode(raw);
     //  نامزد از `market_search` ِ باریک (با pg_trgm نمایه‌دار)؛ بعد سنجشِ زنده
-    const rows = await many(
+    const rows = await rr.many(
       `SELECT sp.shop_id, ${sf.PRODUCT_COLS}
-         FROM market_search ms JOIN (${sf.PRODUCT_FROM}) ON sp.shop_id = ms.shop_id AND sp.product_id = ms.product_id
-        WHERE ms.shop_id = ANY($1::text[]) AND ms.name_norm LIKE $2
-          AND sp.published AND ${sf.LIVE_PRODUCT} AND ${sf.SQL_NAME} LIKE $2
+         FROM market_search ms JOIN (${await sf.productFrom()}) ON sp.shop_id = ms.shop_id AND sp.product_id = ms.product_id
+        WHERE ms.shop_id = ANY($1::text[])
+          AND (ms.name_norm LIKE $2 OR ($4::boolean AND (ms.brand_norm LIKE $2 OR ms.barcodes @> ARRAY[$5::text])))
+          AND sp.published AND ${sf.LIVE_PRODUCT} AND ($4::boolean OR ${sf.SQL_NAME} LIKE $2)
         ORDER BY COALESCE(r.data->>'name', ''), sp.shop_id, r.row_id LIMIT $3`,
-      [list.map((e) => e.row.shop_id), like, lim * 2]
+      [list.map((e) => e.row.shop_id), like, lim * 2, more, code]
     );
-    products = rows
-      .map((r) => ({ shop: bySlug.get(slugOfShop.get(r.shop_id)), p: sf.productView(r) }))
-      .filter((x) => x.shop && x.p.priceMinor !== null && x.p.name)
+    const found = rows
+      .map((r) => ({ shop: bySlug.get(slugOfShop.get(r.shop_id)), shopId: r.shop_id, p: sf.productView(r) }))
+      .filter((x) => x.shop && x.p.priceMinor !== null && x.p.name);
+    //  ⛔ نمایه فقط نامزد است: با پرچم، نام/برند/بارکد دوباره با دادهٔ زنده
+    const live = more ? await m4.liveMatch(found, needle, code) : { found, extra: new Map() };
+    products = live.found
       .sort((a, b) => rank(near)(a.shop, b.shop) || a.p.name.localeCompare(b.p.name, 'fa'))
       .slice(0, lim)
-      .map(({ shop, p }) => ({
-        id: p.id, name: p.name, unit: p.unit, category: p.category, priceMinor: p.priceMinor, photo: p.photo,
-        shop: {
-          slug: shop.slug, title: shop.title, accent: shop.accent,
-          badge: shop.status.badge, orderAcceptance: shop.status.orderAcceptance, distanceKm: shop.distanceKm,
-        },
-      }));
+      .map((x) => views.pub('searchProduct', m4.offerView(x, live.extra)));
   }
   return { q: raw, category: matched ? matched.key : '', shops: shopHits, products };
 }
@@ -485,8 +433,8 @@ function shelfOf(shopId) {
 
 async function loadShelf(shopId) {
   counters.shelves++;
-  const rows = await many(
-    `SELECT ${sf.PRODUCT_COLS} FROM ${sf.PRODUCT_FROM}
+  const rows = await rr.many(
+    `SELECT ${sf.PRODUCT_COLS} FROM ${await sf.productFrom(shopId)}
       WHERE sp.shop_id = $1 AND sp.published AND ${sf.LIVE_PRODUCT} AND COALESCE(r.data->>'name', '') <> ''
       ORDER BY has_photo DESC, COALESCE(r.data->>'name', ''), r.row_id LIMIT $2`,
     [shopId, SHELF * 2]
@@ -504,7 +452,7 @@ async function liveViews(pairs) {
   const uniq = [...new Map(pairs.map((x) => [pairKey(x.shopId, x.id), x])).values()];
   if (!uniq.length) return out;
   const rows = await many(
-    `SELECT sp.shop_id, ${sf.PRODUCT_COLS} FROM ${sf.PRODUCT_FROM}
+    `SELECT sp.shop_id, ${sf.PRODUCT_COLS} FROM ${await sf.productFrom()}
       WHERE (sp.shop_id, sp.product_id) IN (SELECT * FROM unnest($1::text[], $2::text[]))
         AND sp.published AND ${sf.LIVE_PRODUCT} AND COALESCE(r.data->>'name', '') <> ''`,
     [uniq.map((x) => x.shopId), uniq.map((x) => x.id)]
@@ -551,7 +499,7 @@ function seeded(day, s) {
 async function loadPopular(ids, day) {
   counters.popular++;
   const end = day * DAY_MS;
-  const rows = await many(
+  const rows = await rr.many(
     `SELECT shop_id, product_id FROM (
        SELECT l.shop_id, l.product_id,
               ROW_NUMBER() OVER (PARTITION BY l.shop_id ORDER BY COUNT(DISTINCT l.order_id) DESC, l.product_id) AS n
@@ -587,12 +535,12 @@ async function popularOf(ids, at) {
 /** «ارزان‌تر» ِ دکان‌هایی که صاحبشان خواسته (`market_listings.show_deals`)، تا PER_SHOP از هر دکان. */
 async function loadDeals(ids) {
   counters.deals++;
-  const rows = ids.length ? await many(
+  const rows = ids.length ? await rr.many(
     `SELECT shop_id, id FROM (
        SELECT sp.shop_id, r.row_id AS id,
               ROW_NUMBER() OVER (PARTITION BY sp.shop_id
                 ORDER BY sp.online_price_minor::numeric / ROUND((r.data->>'salePrice')::numeric * 100), r.row_id) AS n
-         FROM ${sf.PRODUCT_FROM}
+         FROM ${await sf.productFrom()}
          JOIN market_listings ml ON ml.shop_id = sp.shop_id AND ml.show_deals
         WHERE sp.shop_id = ANY($1::text[]) AND sp.published AND ${sf.LIVE_PRODUCT}
           AND COALESCE(r.data->>'name', '') <> '' AND sp.online_price_minor IS NOT NULL
@@ -646,7 +594,7 @@ function capPerShop(list, max) {
 const withoutLedger = ({ regularPriceMinor: _r, ...rest }) => rest;
 
 function feedItem(card, p) {
-  return {
+  return views.pub('marketProduct', {
     id: p.id, name: p.name, unit: p.unit, category: p.category, priceMinor: p.priceMinor,
     ...(p.regularPriceMinor ? { regularPriceMinor: p.regularPriceMinor } : {}),
     maxQtyMilli: p.maxQtyMilli, photo: p.photo, stock: p.stock,
@@ -654,7 +602,7 @@ function feedItem(card, p) {
       slug: card.slug, title: card.title, accent: card.accent,
       badge: card.status.badge, orderAcceptance: card.status.orderAcceptance, distanceKm: card.distanceKm,
     },
-  };
+  });
 }
 
 /**
@@ -706,48 +654,22 @@ async function feed({ category, lat, lng, limit, only } = {}, at = now()) {
     popular: popular.map(out),
     deals: dealList.map(out),
     windowDays: POPULAR_DAYS,
-    shops: top.slice(0, 6).map((x, j) => ({
-      ...x.c, cover: covers[j].ids.find((id) => live.has(pairKey(x.id, id))) || null,
-    })),
+    shops: await logosOf(top.slice(0, 6)).then((logos) => top.slice(0, 6).map((x, j) => views.pub('shopCard', {
+      ...x.c, cover: covers[j].ids.find((id) => live.has(pairKey(x.id, id))) || null, ...logos(x) }))),
     shopTotal: inCat.length,
   };
-}
-
-// ════════════════════════════════════════════════════════════════════
-//  «سفارش‌های من» از همهٔ ویترین‌ها (S138)
-// ════════════════════════════════════════════════════════════════════
-
-async function myOrders(ticket) {
-  //  ناهم‌گام: نسلِ بلیتِ شماره (خروج از همه‌جا / پاک کردنِ حساب) هم سنجیده می‌شود
-  const phone = await sf.verifiedPhoneOfTicket(ticket);
-  if (!phone) throw new ApiError(401, 'verification_required', 'برای دیدنِ سفارش‌ها، شمارهٔ خود را تأیید کنید');
-  const rows = await many(
-    `SELECT o.id, o.shop_id, o.order_no, o.status, o.total_minor, o.items_count, o.fulfillment, o.created_at,
-            sf.slug, sf.title, sf.accent
-       FROM online_orders o JOIN storefronts sf ON sf.shop_id = o.shop_id
-      WHERE o.source = 'storefront' AND o.customer_phone = $1
-      ORDER BY o.created_at DESC, o.id DESC LIMIT 50`,
-    [phone]
-  );
-  const slugs = [...new Set(rows.map((r) => r.slug))];
-  const open = new Set(await filterAsync(slugs, storeOpen));
-  return rows.filter((r) => open.has(r.slug)).map((r) => ({
-    orderNo: Number(r.order_no), status: r.status, totalMinor: Number(r.total_minor),
-    itemsCount: Number(r.items_count), fulfillment: r.fulfillment, createdAt: Number(r.created_at),
-    token: sf.tokenOf(r.shop_id, r.id),
-    store: { slug: r.slug, title: r.title, accent: r.accent },
-  }));
 }
 
 // ════════════════════════════════════════════════════════════════════
 //  سمتِ دکان: «در بازارچه چگونه دیده شوم»
 // ════════════════════════════════════════════════════════════════════
 
-function listingView(row) {
+function listingView(row, withMap = false) {
   return {
+    ...m4.mapView(row, withMap),   // M4: نگاشتِ دسته — فقط با `market.product_details`
     listed: row ? row.listed === true : false,
     category: row ? row.category : '',
-    area: row ? row.area : '',
+    area: row ? row.area : '', ...region.viewOf(row),   //  S109: ولایت و ولسوالی (فقط شمارشِ منطقه‌ای)، با فهرستِ ولایت‌ها
     //  «ارزان‌تر از قیمتِ دکان»: قیمتِ فروشِ دفتر در بازارچه — پیش‌فرض خاموش، فقط صاحبِ دکان
     showDeals: row ? row.show_deals === true : false,
     //  به صاحبِ دکان خودش برمی‌گردد (درشت)، هرگز به مشتری
@@ -759,7 +681,7 @@ function listingView(row) {
 }
 
 async function listingOf(shopId) {
-  return listingView(await one('SELECT * FROM market_listings WHERE shop_id = $1', [shopId]));
+  return listingView(await one('SELECT * FROM market_listings WHERE shop_id = $1', [shopId]), await m4.on());
 }
 
 /** فقط فیلدهای آمده عوض می‌شوند. `showDeals` را فقط صاحبِ دکان عوض می‌کند. */
@@ -770,11 +692,12 @@ async function saveListing(shopId, body, userId, { owner = false } = {}) {
   const v = {
     listed: cur ? cur.listed === true : false,
     category: cur ? cur.category : '',
-    area: cur ? cur.area : '',
+    area: cur ? cur.area : '', ...region.inputOf(b, has, cur),   //  S109: ولایت و ولسوالی (ولایتِ ناشناس ⇒ ۴۰۰ `bad_province`)
     lat: cur && cur.geo_lat !== null ? Number(cur.geo_lat) : null,
     lng: cur && cur.geo_lng !== null ? Number(cur.geo_lng) : null,
     showDeals: cur ? cur.show_deals === true : false,
   };
+  const { withMap, catMap } = await m4.listingInput(b, has, cur);   // M4: نگاشتِ دسته
   if (has('listed')) {
     if (typeof b.listed !== 'boolean') throw badRequest('«در فهرست» باید بله یا نه باشد', 'bad_listed');
     v.listed = b.listed;
@@ -799,19 +722,20 @@ async function saveListing(shopId, body, userId, { owner = false } = {}) {
       v.lat = g.lat; v.lng = g.lng;
     }
   }
-  const row = await one(
-    `INSERT INTO market_listings (shop_id, listed, category, area, geo_lat, geo_lng, show_deals, updated_by, updated_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-     ON CONFLICT (shop_id) DO UPDATE SET listed = EXCLUDED.listed, category = EXCLUDED.category,
-       area = EXCLUDED.area, geo_lat = EXCLUDED.geo_lat, geo_lng = EXCLUDED.geo_lng,
+  const row = await require('./market-changes').within(shopId, { entity: 'listing', kind: 'update', state: v }, async (c) => (await c.query(   //  S6: همان تراکنش
+    `INSERT INTO market_listings (shop_id, listed, category, area, geo_lat, geo_lng, show_deals, updated_by, updated_at, province, district)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+     ON CONFLICT (shop_id) DO UPDATE SET listed = EXCLUDED.listed, category = EXCLUDED.category, province = EXCLUDED.province,
+       area = EXCLUDED.area, geo_lat = EXCLUDED.geo_lat, geo_lng = EXCLUDED.geo_lng, district = EXCLUDED.district,
        show_deals = EXCLUDED.show_deals, updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at
      RETURNING *`,
-    [shopId, v.listed, v.category, v.area, v.lat, v.lng, v.showDeals, userId || '', now()]
-  );
+    [shopId, v.listed, v.category, v.area, v.lat, v.lng, v.showDeals, userId || '', now(), v.province, v.district]
+  )).rows[0]);
+  if (catMap) row.category_map = await m4.saveMap(shopId, catMap);
   gates.delete(shopId);
   deals = null;   // خاموش کردنِ «ارزان‌تر» همان دم
   invalidate();   // «در فهرست باشم» ِ صاحب دکان همان دم دیده شود
-  return listingView(row);
+  return listingView(row, withMap);
 }
 
 /** برای مسیرِ دکان: بی ویترینِ روشن (پرچم) تنظیمِ بازارچه معنا ندارد. */
@@ -822,7 +746,8 @@ async function requireStorefrontFlag(shopId) {
 }
 
 module.exports = {
-  FLAG_KEY, CATEGORIES,
-  directoryOn, requireOn, clearCache, stats, eligible, overview, shops, search, feed, myOrders,
+  FLAG_KEY, ACCOUNT_FLAG, CATEGORIES,
+  directoryOn, accountOn, requireOn, clearCache, stats, eligible, overview, shops, search,
+  sameProduct: m4.sameProduct, feed, myOrders: mine.myOrders,
   geoOf, distanceKm, listingOf, saveListing, requireStorefrontFlag,
 };

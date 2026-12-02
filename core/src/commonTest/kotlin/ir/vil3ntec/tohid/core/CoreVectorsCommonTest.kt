@@ -28,7 +28,8 @@ import kotlin.test.assertTrue
  *  با همان بردارهای مرجع — `core/test-vectors/{calendar,locale-format,text-normalize,
  *  receipt-v1}.json` و `license/test-vectors/money-v1.json`. سطرها عیناً از همان فایل‌ها
  *  برداشته شده‌اند (ساخته‌شده با یک اسکریپت از JSON)؛ آزمونِ کاملِ JVM ِ همین‌ها همچنان در
- *  `android-native/app/src/test` است. بردار عوض شد ⇒ این فایل هم.
+ *  `android-native/app/src/test` است. بردار عوض شد ⇒ این فایل هم؛ هم‌خوانی‌اش با JSON را
+ *  `jvmTest/…/CoreVectorsCommonParityTest` سطربه‌سطر می‌سنجد.
  */
 class CoreVectorsCommonTest {
 
@@ -775,6 +776,10 @@ class CoreVectorsCommonTest {
     assertEquals("2026-10-03", BusinessDay.weekStartOf("2026-10-09", WeekRules()))
     assertEquals("2026-10-12", BusinessDay.weekStartOf("2026-10-14", WeekRules(weekStart = 1)))
     assertEquals("2026-10-11", BusinessDay.weekStartOf("2026-10-14", WeekRules(weekStart = 7)))
+    assertEquals("2026-10-11", BusinessDay.weekStartOf("2026-10-11", WeekRules(weekStart = 7)))
+    assertEquals("2026-10-11", BusinessDay.weekStartOf("2026-10-17", WeekRules(weekStart = 7)))
+    assertEquals("2026-10-05", BusinessDay.weekStartOf("2026-10-11", WeekRules(weekStart = 1)))
+    assertEquals("2026-10-12", BusinessDay.weekStartOf("2026-10-17", WeekRules(weekStart = 1)))
     assertEquals("2026-10-13", BusinessDay.businessDate("2026-10-14T01:30", 120))
     assertEquals("2026-10-14", BusinessDay.businessDate("2026-10-14T02:00", 120))
     assertEquals("2026-10-14", BusinessDay.businessDate("2026-10-14T01:30", 0))

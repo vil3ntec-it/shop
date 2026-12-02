@@ -4,18 +4,20 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PointOfSale
+import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.Compress
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.Compress
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
@@ -28,9 +30,9 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material.icons.filled.TableChart
-import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -74,11 +76,11 @@ import ir.vil3ntec.tohid.sync.SyncStore
 import ir.vil3ntec.tohid.sync.Syncer
 import ir.vil3ntec.tohid.todayIso
 import ir.vil3ntec.tohid.ui.theme.Shop
-import ir.vil3ntec.tohid.ui.theme.ThemeChoice
-import kotlinx.coroutines.launch
 import ir.vil3ntec.tohid.core.i18n.StrSettings
 import ir.vil3ntec.tohid.core.i18n.Str
 import ir.vil3ntec.tohid.core.i18n.StrShell
+import ir.vil3ntec.tohid.ui.theme.ThemeChoice
+import kotlinx.coroutines.launch
 
 /**
  *  تنظیمات.
@@ -97,6 +99,8 @@ fun SettingsScreen(
   snackbar: SnackbarHostState,
   theme: ThemeChoice,
   onTheme: (ThemeChoice) -> Unit,
+  /** گوشی: برگشت از ریشهٔ تنظیمات؛ null ⇒ همان صفحه‌ای که تنظیمات را باز کرد (`SettingsNav.origin`) */
+  onBack: (() -> Unit)? = null,
   onUpdates: () -> Unit,
 ) {
   val context = LocalContext.current
@@ -126,12 +130,14 @@ fun SettingsScreen(
    *
    *  نشانی فقط در زمانِ **ساخت** داخلِ برنامه می‌نشیند
    *  (`tohid.apiBase` در `gradle.properties`) و از آن به بعد قفل است.
+   *  ⚠️ تنها استثنا بخشِ «سرورها» (`ServersSettings`) پشتِ پرچمِ خاموشِ `app.multi_server` است — فقط صاحبِ دکان،
+   *  با سنجاقِ هویت و دادهٔ جدا برای هر سرور (`docs/SERVERS-fa.md`).
    */
   val serverReady = AppConfig.isConfigured(context)
   var busy by remember { mutableStateOf(false) }
   var signedIn by remember { mutableStateOf(state.accessToken != null) }
   val lockStore = remember { ir.vil3ntec.tohid.data.LockStore(context) }
-  var lockOn by remember { mutableStateOf(lockStore.enabled) }
+  var lockOn by remember { mutableStateOf(SettingsShot.lockOn ?: lockStore.enabled) }
   var askPin by remember { mutableStateOf(false) }
   var confirmClear by remember { mutableStateOf(false) }
   var confirmRotate by remember { mutableStateOf(false) }
@@ -286,10 +292,10 @@ fun SettingsScreen(
         val now = System.currentTimeMillis()
         val cur = store.data.value
         store.save(
-          cur.copy(
+          cur, cur.copy(
             auditLog = cur.auditLog + ir.vil3ntec.tohid.data.AuditEntry(
               id = ir.vil3ntec.tohid.data.auditId(), type = "data_export", date = todayIso(),
-              notes = if (excel) "خروجی کامل داده — اکسل" else "خروجی کامل داده — JSON", createdAt = now,
+              notes = if (excel) "خروجی کامل داده — اکسل" else "خروجی کامل داده — JSON", createdAt = now, // داده: یادداشتِ سابقه (ذخیره می‌شود)
             ),
           ),
         )
@@ -312,7 +318,7 @@ fun SettingsScreen(
         runCatching {
           val input = context.contentResolver.openInputStream(uri)
             ?: error(StrSettings.fileNotOpened)
-          input.use { BackupBundle.read(context, it) { text -> store.parseBackup(text) }.getOrThrow() }
+          input.use { ir.vil3ntec.tohid.data.BackupRestore.open(context, store, it).getOrThrow() }
         }
       }
       opened
@@ -336,19 +342,17 @@ fun SettingsScreen(
     toast(if (granted) StrSettings.cameraReady else StrSettings.cameraDenied)
   }
 
-  LazyColumn(
-    Modifier.fillMaxSize(),
-    contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 32.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
-  ) {
-    item {
-      Text(
-        StrSettings.settingsIntro,
-        style = MaterialTheme.typography.bodySmall,
-        color = Shop.colors.muted,
-      )
-      Spacer(Modifier.height(4.dp))
-    }
+  //  همگام‌سازی (از «حساب من» به این‌جا آمد) — همان موتورِ v1 و همان دکمه
+  val v1 by ir.vil3ntec.tohid.sync.v1.SyncV1Engine.of(context).status.collectAsState()
+  val lastSyncOk = maxOf(state.lastSyncAt, v1.lastOkAt)
+  val syncNow = System.currentTimeMillis()
+  val plainSync = ir.vil3ntec.tohid.ui.v3.settings.sections.SyncModel.reason(v1.lastError)   //  ⛔ خطای خام نه (`docs/RULES-fa.md`)
+
+  /*
+   *  بدنهٔ تنظیمات — یک بار نوشته شده و سه جا کشیده می‌شود: فهرستِ گوشی،
+   *  صفحهٔ یک بخشِ گوشی، و ستونِ وسطِ کامپیوتر (شرح سرِ `SettingsParts.kt`).
+   */
+  val body: LazyListScope.() -> Unit = {
 
     /*
      *  حساب و نامِ فروشگاه اینجا نیستند — عمداً.
@@ -365,621 +369,723 @@ fun SettingsScreen(
      *  تنظیماتِ خودِ برنامه را دارد.
      */
 
-    /* ============================== زبان ============================== */
-    item { ir.vil3ntec.tohid.ui.LanguageSection() }
-
-    /* ============================== هشدارها ============================== */
+    /*
+     *  گوشی (phone-ui، تصویرِ مرجعِ ۴): بخش‌ها زیرِ شش سرخط در کارت‌های گرد
+     *  (`SettingsLayout`). هیچ تنظیمی برداشته یا نام‌عوض نشده و کارِ هیچ‌کدام
+     *  عوض نشده — فقط جایشان. کامپیوتر گروه نمی‌بیند (`SettingsGroup`).
+     */
+    /* ============================ عمومی ============================ */
     item {
-      SettingsSection(
-        icon = Icons.Filled.NotificationsActive,
-        title = Str.alerts,
-        subtitle = StrSettings.debtFrom(money(debtLimit)),
-        tint = Shop.colors.warning,
-      ) {
-        Text(
-          StrSettings.alertsNote,
-          style = MaterialTheme.typography.bodySmall,
-          color = Shop.colors.muted,
-        )
-        Spacer(Modifier.height(10.dp))
-        TohidTextField(
-          value = debtLimitText,
-          onValueChange = { entered ->
-            //  فقط رقم؛ خالی یعنی «هشدارِ قرض را نمی‌خواهم»
-            val digits = ir.vil3ntec.tohid.normalizeDigits(entered).filter { it in '0'..'9' }
-            debtLimitText = digits
-            val value = digits.toDoubleOrNull() ?: 0.0
-            debtLimit = value
-            ir.vil3ntec.tohid.data.Watchman.setDebtLimit(context, value)
-          },
-          label = StrSettings.debtAlertLabel,
-          keyboardOptions = KeyboardOptions(
-            keyboardType = KeyboardType.Number,
-            imeAction = ImeAction.Done,
-          ),
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-          StrSettings.zeroOff,
-          style = MaterialTheme.typography.labelSmall,
-          color = Shop.colors.muted2,
-        )
-      }
-    }
-
-    /* ============================== ظاهر ============================== */
-    item {
-      SettingsSection(
-        icon = Icons.Filled.Palette,
-        title = Str.appearance,
-        subtitle = when (theme) {
-          ThemeChoice.LIGHT -> StrSettings.light
-          ThemeChoice.DARK -> StrSettings.dark
-          ThemeChoice.SYSTEM -> StrSettings.likePhone
-        },
-        tint = Shop.colors.primary,
-      ) {
-        SegmentedChoice(
-          options = listOf(
-            ThemeChoice.LIGHT.name to StrSettings.light,
-            ThemeChoice.DARK.name to StrSettings.dark,
-            ThemeChoice.SYSTEM.name to StrSettings.likePhone,
-          ),
-          selected = theme.name,
-          onSelect = { onTheme(ThemeChoice.valueOf(it)) },
-        )
-        Spacer(Modifier.height(14.dp))
-        Text(
-          StrSettings.reduceMotionNote,
-          style = MaterialTheme.typography.labelSmall,
-          color = Shop.colors.muted2,
-        )
-        Spacer(Modifier.height(8.dp))
-        SegmentedChoice(
-          options = listOf("full" to StrSettings.animationsOn, "auto" to StrSettings.likePhoneSetting),
-          selected = Motion.choice,
-          onSelect = { Motion.set(context, it) },
-        )
-      }
-    }
-
-    /* ======================== رقم و نامِ ماه (LOC-01، LOC-05) ======================== */
-    item { LocaleSection() }
-
-    /* ============================ انقضا ============================ */
-    item {
-      var blockExpired by remember { mutableStateOf(ir.vil3ntec.tohid.data.ShopPolicy.blockExpired(context)) }
-      SettingsSection(
-        icon = Icons.Filled.Lock,
-        title = Str.expiredGoods,
-        subtitle = if (blockExpired) StrSettings.notSold else StrSettings.warnOnly,
-        tint = if (blockExpired) Shop.colors.danger else Shop.colors.warning,
-      ) {
-        Text(
-          StrSettings.expiryNote,
-          style = MaterialTheme.typography.labelSmall,
-          color = Shop.colors.muted2,
-        )
-        Spacer(Modifier.height(8.dp))
-        SegmentedChoice(
-          options = listOf("warn" to StrSettings.warnOnly, "block" to StrSettings.dontSell),
-          selected = if (blockExpired) "block" else "warn",
-          onSelect = {
-            blockExpired = it == "block"
-            ir.vil3ntec.tohid.data.ShopPolicy.setBlockExpired(context, blockExpired)
-          },
-        )
-      }
-    }
-
-    /* ============== قاعده‌های پیش از پایانِ فاکتور (POS-24، پیش‌فرض خاموش) ============== */
-    item {
-      var rules by remember { mutableStateOf(ir.vil3ntec.tohid.data.CheckoutRulesPref.get(context)) }
-      CheckoutRulesSection(rules) { rules = it; ir.vil3ntec.tohid.data.CheckoutRulesPref.set(context, it) }
-    }
-
-    /* ===================== چند فاکتورِ هم‌زمان (POS-12) ===================== */
-    item { ir.vil3ntec.tohid.ui.components.pos.HeldInvoiceSettings() }
-    /* ============ قیمت و تخفیفِ ردیف (POS-08/10/20/21، پیش‌فرض خاموش) ============ */
-    item { ir.vil3ntec.tohid.ui.components.pos.LinePricingSettingsWired(context) }
-    /* ======================== برگشت و تعویض (RET، پیش‌فرض خاموش) ======================== */
-    item { ReturnSettingsSection() }
-    /* =============== جست‌وجوی مقاومِ صندوق (POS-04، فقط کامپیوتر، پیش‌فرض خاموش) =============== */
-    if (ir.vil3ntec.tohid.ui.Platform.DESKTOP) item { ir.vil3ntec.tohid.ui.components.pos.PosSearchSettingsWired(context) }
-    /* =================== پرداخت و صندوق (PAY، v3 A4) =================== */
-    item {
-      var payV2 by remember { mutableStateOf(ir.vil3ntec.tohid.data.ShopPolicy.payV2(context)) }
-      SettingsSection(
-        icon = Icons.Filled.PointOfSale,
-        title = StrShell.payAndRegister,
-        subtitle = if (payV2) StrShell.payMixed else StrShell.payLegacy,
-        tint = if (payV2) Shop.colors.primary else Shop.colors.muted,
-      ) {
-        Text(
-          StrShell.payNote,
-          style = MaterialTheme.typography.labelSmall,
-          color = Shop.colors.muted2,
-        )
-        Spacer(Modifier.height(8.dp))
-        SegmentedChoice(
-          options = listOf("legacy" to StrShell.payLegacy, "v2" to StrShell.payMixed),
-          selected = if (payV2) "v2" else "legacy",
-          onSelect = {
-            payV2 = it == "v2"
-            ir.vil3ntec.tohid.data.ShopPolicy.setPayV2(context, payV2)
-          },
-        )
-      }
-    }
-
-    /* ============== سقفِ اعتبار در صندوق (CRM-03، S07، پیش‌فرض خاموش) ============== */
-    item {
-      var creditGate by remember { mutableStateOf(ir.vil3ntec.tohid.data.ShopPolicy.creditGate(context)) }
-      SettingsSection(
-        icon = Icons.Filled.Lock,
-        title = StrShell.creditGate,
-        subtitle = if (creditGate) StrShell.creditGateOn else StrSettings.off,
-        tint = if (creditGate) Shop.colors.warning else Shop.colors.muted,
-      ) {
-        Text(
-          StrShell.creditGateNote,
-          style = MaterialTheme.typography.labelSmall,
-          color = Shop.colors.muted2,
-        )
-        Spacer(Modifier.height(8.dp))
-        SegmentedChoice(
-          options = listOf("off" to StrShell.switchOff, "on" to StrShell.switchOn),
-          selected = if (creditGate) "on" else "off",
-          onSelect = {
-            creditGate = it == "on"
-            ir.vil3ntec.tohid.data.ShopPolicy.setCreditGate(context, creditGate)
-          },
-        )
-      }
-    }
-
-    /* ================= گزارش‌های مشتری (CRM-04/06/10/14) — فقط کامپیوتر ================= */
-    //  فقط زبانه‌های «گزارش‌ها»ی کامپیوتر را نشان/پنهان می‌کند؛ گوشی هنوز این زبانه‌ها را ندارد،
-    //  پس این‌جا دکمهٔ بی‌اثر نمی‌گذاریم. پیش‌فرض خاموش.
-    if (ir.vil3ntec.tohid.ui.Platform.DESKTOP) item {
-      var crmReports by remember { mutableStateOf(ir.vil3ntec.tohid.data.ShopPolicy.crmReports(context)) }
-      SettingsSection(
-        icon = Icons.Filled.TableChart,
-        title = StrShell.crmReports,
-        subtitle = if (crmReports) StrShell.crmShownInReports else StrSettings.off,
-        tint = if (crmReports) Shop.colors.success else Shop.colors.muted,
-      ) {
-        Text(
-          StrShell.crmNote,
-          style = MaterialTheme.typography.labelSmall,
-          color = Shop.colors.muted2,
-        )
-        Spacer(Modifier.height(8.dp))
-        SegmentedChoice(
-          options = listOf("off" to StrShell.switchOff, "on" to StrShell.switchOn),
-          selected = if (crmReports) "on" else "off",
-          onSelect = {
-            crmReports = it == "on"
-            ir.vil3ntec.tohid.data.ShopPolicy.setCrmReports(context, crmReports)
-          },
-        )
-      }
-    }
-
-    /* ============================== دوربین ============================== */
-    item {
-      SettingsSection(
-        icon = Icons.Filled.PhotoCamera,
-        title = StrSettings.cameraScanner,
-        subtitle = if (cameraGranted) StrSettings.permitted else StrSettings.notPermitted,
-        tint = if (cameraGranted) Shop.colors.success else Shop.colors.warning,
-      ) {
-        Text(
-          StrSettings.cameraNeeded,
-          style = MaterialTheme.typography.bodySmall,
-          color = Shop.colors.muted,
-        )
-        Spacer(Modifier.height(12.dp))
-        TohidSecondaryButton(
-          text = if (cameraGranted) StrSettings.testCamera else StrSettings.requestCamera,
-          onClick = {
-            if (cameraGranted) toast(StrSettings.cameraReady)
-            else askCamera.launch(android.Manifest.permission.CAMERA)
-          },
-          modifier = Modifier.fillMaxWidth(),
-        )
-      }
-    }
-
-    /* ========================= قفل برنامه ========================= */
-    item {
-      SettingsSection(
-        icon = Icons.Filled.Lock,
-        title = Str.appLock,
-        subtitle = if (lockOn) StrSettings.lockOnPin else StrSettings.off,
-        tint = if (lockOn) Shop.colors.success else Shop.colors.muted,
-      ) {
-        Text(
-          StrSettings.lockNote,
-          style = MaterialTheme.typography.bodySmall,
-          color = Shop.colors.muted,
-        )
-        Spacer(Modifier.height(12.dp))
-        if (lockOn) {
-          /*
-           *  «عوض کردن رمز» تا دیروز نبود: یا رمز داشتی یا برش می‌داشتی.
-           *  حالا لازم است — رمزِ تازه شش‌رقمی است و کسی که از نسخهٔ قبل
-           *  رمزِ چهاررقمی دارد باید راهی برای بالا بردنش داشته باشد.
-           */
-          if (lockStore.isLegacyLength) {
-            Text(
-              StrSettings.oldPin4,
-              style = MaterialTheme.typography.labelSmall,
-              color = Shop.colors.warning,
-            )
-            Spacer(Modifier.height(10.dp))
-          }
-          TohidButton(
-            text = StrSettings.changePin,
-            onClick = { askPin = true },
-            modifier = Modifier.fillMaxWidth(),
+      SettingsGroup(SettingsLayout.GENERAL) {
+        /* ============================== هشدارها ============================== */
+        SettingsSection(
+          icon = Icons.Filled.NotificationsActive,
+          title = Str.alerts,
+          subtitle = StrSettings.debtFrom(money(debtLimit)),
+          tint = Shop.colors.warning,
+        ) {
+          Text(
+            StrSettings.alertsNote,
+            style = MaterialTheme.typography.bodySmall,
+            color = Shop.colors.muted,
+          )
+          Spacer(Modifier.height(10.dp))
+          TohidTextField(
+            value = debtLimitText,
+            onValueChange = { entered ->
+              //  فقط رقم؛ خالی یعنی «هشدارِ قرض را نمی‌خواهم»
+              val digits = ir.vil3ntec.tohid.normalizeDigits(entered).filter { it in '0'..'9' }
+              debtLimitText = digits
+              val value = digits.toDoubleOrNull() ?: 0.0
+              debtLimit = value
+              ir.vil3ntec.tohid.data.Watchman.setDebtLimit(context, value)
+            },
+            label = StrSettings.debtAlertLabel,
+            keyboardOptions = KeyboardOptions(
+              keyboardType = KeyboardType.Number,
+              imeAction = ImeAction.Done,
+            ),
           )
           Spacer(Modifier.height(8.dp))
-          TohidSecondaryButton(
-            text = StrSettings.removePin,
-            onClick = { lockStore.set(""); lockOn = false; toast(StrSettings.lockRemoved) },
-            modifier = Modifier.fillMaxWidth(),
-          )
-          IdleLockChoice(lockStore)   // STF-05
-        } else {
-          TohidButton(
-            text = StrSettings.setPin,
-            onClick = { askPin = true },
-            modifier = Modifier.fillMaxWidth(),
+          Text(
+            StrSettings.zeroOff,
+            style = MaterialTheme.typography.labelSmall,
+            color = Shop.colors.muted2,
           )
         }
+
+        /* ============================== ظاهر ============================== */
+        SettingsSection(
+          icon = Icons.Filled.Palette,
+          title = Str.appearance,
+          subtitle = ir.vil3ntec.tohid.core.i18n.StrShellPages.themeHint,
+          tint = Shop.colors.primary,
+          value = themeLabel(theme),
+        ) {
+          SegmentedChoice(
+            options = listOf(
+              ThemeChoice.LIGHT.name to themeLabel(ThemeChoice.LIGHT),
+              ThemeChoice.DARK.name to themeLabel(ThemeChoice.DARK),
+              ThemeChoice.SYSTEM.name to themeLabel(ThemeChoice.SYSTEM),
+            ),
+            selected = theme.name,
+            onSelect = { onTheme(ThemeChoice.valueOf(it)) },
+          )
+          Spacer(Modifier.height(14.dp))
+          Text(
+            StrSettings.reduceMotionNote,
+            style = MaterialTheme.typography.labelSmall,
+            color = Shop.colors.muted2,
+          )
+          Spacer(Modifier.height(8.dp))
+          SegmentedChoice(
+            options = listOf("full" to StrSettings.animationsOn, "auto" to StrSettings.likePhoneSetting),
+            selected = Motion.choice,
+            onSelect = { Motion.set(context, it) },
+          )
+        }
+
+        /* ===================== نوارِ پایین (F2) — ویرایشگرش مالِ بخشِ نوار است ===================== */
+        SettingsLink(SettingsLayout.NAV_BAR) { ir.vil3ntec.tohid.ui.AppNav.go(SettingsLayout.LINKS.getValue(SettingsLayout.NAV_BAR)) }
+
+        /* ======================== زبانِ ماه‌ها، رقم و نماد (LOC-01، LOC-05، LOC-07) ======================== */
+        ir.vil3ntec.tohid.ui.LanguageSection()
+        LocaleSection()
       }
     }
 
-    /* ===================== امنیت (SEC-01) ===================== */
-    item { SecuritySection(store, ::toast) }
-
-    /* ========================= رمز حساب ========================= */
-    if (signedIn) {
-      item {
+    /* ============================ امنیت ============================ */
+    item {
+      SettingsGroup(SettingsLayout.SECURITY) {
+        /* ========================= قفل برنامه ========================= */
         SettingsSection(
-          icon = Icons.Filled.Password,
-          title = Str.changeAccountPassword,
-          subtitle = StrSettings.serverPassword,
-          tint = Shop.colors.primary,
+          icon = Icons.Filled.Lock,
+          title = Str.appLock,
+          subtitle = if (lockOn) StrSettings.lockOnPin else StrSettings.off,
+          tint = if (lockOn) Shop.colors.success else Shop.colors.muted,
+          //  کلیدِ سبزِ ردیف (r5): روشن ⇐ همان پنجرهٔ گذاشتنِ رمز؛ خاموش ⇐ همان «برداشتن رمز»
+          toggle = lockOn,
+          onToggle = { on ->
+            if (on) askPin = true
+            else { lockStore.set(""); lockOn = false; toast(StrSettings.lockRemoved) }
+          },
         ) {
-          PasswordChange(state = state, snackbarToast = ::toast)
+          Text(
+            StrSettings.lockNote,
+            style = MaterialTheme.typography.bodySmall,
+            color = Shop.colors.muted,
+          )
+          Spacer(Modifier.height(12.dp))
+          if (lockOn) {
+            /*
+             *  «عوض کردن رمز» تا دیروز نبود: یا رمز داشتی یا برش می‌داشتی.
+             *  حالا لازم است — رمزِ تازه شش‌رقمی است و کسی که از نسخهٔ قبل
+             *  رمزِ چهاررقمی دارد باید راهی برای بالا بردنش داشته باشد.
+             */
+            if (lockStore.isLegacyLength) {
+              Text(
+                StrSettings.oldPin4,
+                style = MaterialTheme.typography.labelSmall,
+                color = Shop.colors.warning,
+              )
+              Spacer(Modifier.height(10.dp))
+            }
+            TohidButton(
+              text = StrSettings.changePin,
+              onClick = { askPin = true },
+              modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(8.dp))
+            TohidSecondaryButton(
+              text = StrSettings.removePin,
+              onClick = { lockStore.set(""); lockOn = false; toast(StrSettings.lockRemoved) },
+              modifier = Modifier.fillMaxWidth(),
+            )
+            IdleLockChoice(lockStore)   // STF-05
+          } else {
+            TohidButton(
+              text = StrSettings.setPin,
+              onClick = { askPin = true },
+              modifier = Modifier.fillMaxWidth(),
+            )
+          }
         }
-      }
 
-      /* ======================== دستگاه‌ها ======================== */
-      item {
+        /* ===================== امنیت (SEC-01) ===================== */
+        SecuritySection(store, ::toast)
+
+        /* ============================ کلیدها ============================ */
+        SettingsSection(
+          icon = Icons.Filled.Key,
+          title = Str.staffCode,
+          subtitle = StrSettings.staffCodeSub,
+          tint = Shop.colors.accent,
+        ) {
+          if (staffCode.isNotBlank()) {
+            KeyLine(Str.staffCode, staffCode) {
+              copyToClipboard(context, Str.staffCode, staffCode)
+              toast(StrSettings.staffCodeCopied)
+            }
+            Text(
+              StrSettings.staffCodeNote,
+              style = MaterialTheme.typography.labelSmall,
+              color = Shop.colors.muted2,
+            )
+            Spacer(Modifier.height(12.dp))
+            TohidSecondaryButton(
+              text = if (staffCodeBusy) StrSettings.creating else StrSettings.newCode,
+              onClick = { if (!staffCodeBusy) confirmRotate = true },
+            )
+          } else {
+            Text(
+              if (!signedIn)
+                StrSettings.staffCodeNeedsAccount
+              else
+                StrSettings.staffCodeOffline,
+              style = MaterialTheme.typography.labelSmall,
+              color = Shop.colors.muted2,
+            )
+          }
+        }
+
+        /* ======================== دستگاه‌های وارد شده ======================== */
+        //  همیشه در فهرست (بندِ C «دستگاه‌های وصل»)؛ فهرستِ واقعی روی سرور است و
+        //  بیرون از حساب فقط همین را می‌گوید
         SettingsSection(
           icon = Icons.Filled.Devices,
           title = Str.signedInDevices,
-          subtitle = StrSettings.lostPhone,
+          subtitle = if (signedIn) StrSettings.lostPhone else StrSettings.signedInDevicesHint,
           tint = Shop.colors.warning,
+          value = if (signedIn) null else StrSettings.notSignedIn,
         ) {
-          DeviceList(state = state, snackbarToast = ::toast)
-        }
-      }
-    }
-
-    /* ============================ کلیدها ============================ */
-    item {
-      SettingsSection(
-        icon = Icons.Filled.Key,
-        title = Str.staffCode,
-        subtitle = StrSettings.staffCodeSub,
-        tint = Shop.colors.accent,
-      ) {
-        if (staffCode.isNotBlank()) {
-          KeyLine(Str.staffCode, staffCode) {
-            copyToClipboard(context, Str.staffCode, staffCode)
-            toast(StrSettings.staffCodeCopied)
+          if (signedIn) {
+            DeviceList(state = state, snackbarToast = ::toast)
+          } else {
+            Text(
+              StrSettings.sessionsSignedOutNote,
+              style = MaterialTheme.typography.labelSmall,
+              color = Shop.colors.muted2,
+            )
           }
-          Text(
-            StrSettings.staffCodeNote,
-            style = MaterialTheme.typography.labelSmall,
-            color = Shop.colors.muted2,
-          )
-          Spacer(Modifier.height(12.dp))
-          TohidSecondaryButton(
-            text = if (staffCodeBusy) StrSettings.creating else StrSettings.newCode,
-            onClick = { if (!staffCodeBusy) confirmRotate = true },
-          )
-        } else {
-          Text(
-            if (!signedIn)
-              StrSettings.staffCodeNeedsAccount
-            else
-              StrSettings.staffCodeOffline,
-            style = MaterialTheme.typography.labelSmall,
-            color = Shop.colors.muted2,
-          )
+        }
+
+        /* ========================= رمز حساب ========================= */
+        if (signedIn) {
+          SettingsSection(
+            icon = Icons.Filled.Password,
+            title = Str.changeAccountPassword,
+            subtitle = StrSettings.serverPassword,
+            tint = Shop.colors.primary,
+          ) {
+            PasswordChange(state = state, snackbarToast = ::toast)
+          }
         }
       }
     }
 
-    /* ============================== داده‌ها ============================== */
+    /* ============================ فروش و پرداخت ============================ */
     item {
-      SettingsSection(
-        icon = Icons.Filled.Storage,
-        title = Str.data,
-        subtitle = BackupClock.text(context),
-        tint = if (BackupClock.isStale(context)) Shop.colors.warning else Shop.colors.success,
-      ) {
-        Text(
-          StrSettings.dataSummary(plain(d.products.size), plain(d.sales.size), plain(d.debtors.size)),
-          style = MaterialTheme.typography.labelSmall,
-          color = Shop.colors.muted2,
-        )
-        Spacer(Modifier.height(12.dp))
-        SettingsRow(
-          icon = Icons.Filled.CloudUpload,
-          title = StrSettings.fullBackup,
-          description = StrSettings.fullBackupDesc,
-          tint = Shop.colors.success,
-          onClick = { exportFile.launch("tohid-backup-${todayIso()}.zip") },
-        )
-        SettingsRow(
-          icon = Icons.Filled.Description,
-          title = StrSettings.ledgerOnly,
-          description = StrSettings.ledgerOnlyDesc,
-          tint = Shop.colors.muted,
-          onClick = { exportJson.launch("tohid-shop-backup-${todayIso()}.json") },
-        )
-        SettingsRow(
-          icon = Icons.Filled.TableChart,
-          title = StrSettings.exportExcel,
-          description = StrSettings.exportExcelDesc,
-          tint = Shop.colors.success,
-          onClick = { exportAllXlsx.launch("tohid-export-${todayIso()}.xlsx") },
-        )
-        SettingsRow(
-          icon = Icons.Filled.Description,
-          title = StrSettings.exportJson,
-          description = StrSettings.exportJsonDesc,
-          tint = Shop.colors.muted,
-          onClick = { exportAllJson.launch("tohid-export-${todayIso()}.json") },
-        )
-        SettingsRow(
-          icon = Icons.Filled.CloudDownload,
-          title = StrSettings.restoreFromFile,
-          description = StrSettings.restoreDesc,
-          tint = Shop.colors.primary,
-          onClick = { pickFile.launch("*/*") },
-        )
-
-        /*
-         *  نسخه‌های خودکار (نیم‌ساعته و پایانِ روز — OPS-02، `AutoBackup`).
-         *
-         *  روی خودِ گوشی می‌مانند، پس گوشی که گم شود این‌ها هم می‌روند —
-         *  برای آن، همان پشتیبانِ کامل بالا لازم است. این‌ها جلوی
-         *  چیزهای دیگری را می‌گیرند: پاک شدنِ اشتباهیِ کالا یا فاکتور،
-         *  بازیابیِ فایلِ غلط، خرابیِ دفتر.
-         */
-        if (autoBackups.isNotEmpty()) {
-          Spacer(Modifier.height(12.dp))
+      SettingsGroup(SettingsLayout.SALES) {
+        /* ============================ انقضا ============================ */
+        var blockExpired by remember { mutableStateOf(ir.vil3ntec.tohid.data.ShopPolicy.blockExpired(context)) }
+        SettingsSection(
+          icon = Icons.Filled.Lock,
+          title = Str.expiredGoods,
+          subtitle = if (blockExpired) StrSettings.notSold else StrSettings.warnOnly,
+          tint = if (blockExpired) Shop.colors.danger else Shop.colors.warning,
+          value = if (blockExpired) StrSettings.notSold else StrSettings.warnOnly,
+        ) {
           Text(
-            StrSettings.autoSnapshots,
-            style = MaterialTheme.typography.labelMedium,
-            color = Shop.colors.muted,
+            StrSettings.expiryNote,
+            style = MaterialTheme.typography.labelSmall,
+            color = Shop.colors.muted2,
           )
-          autoBackups.forEach { snap ->
-            SettingsRow(
-              icon = Icons.Filled.History,
-              title = ir.vil3ntec.tohid.formatMillis(snap.at),
-              description = StrSettings.snapshotDesc(plain((snap.bytes / 1024).toInt())),
-              tint = Shop.colors.muted,
-              onClick = {
-                scope.launch {
-                  val opened = withContext(Dispatchers.IO) {
-                    //  نسخهٔ خودکار رونوشتِ دفتر است؛ اگر دفتر رمزدار بود، این هم (SEC-01)
-                    runCatching { store.parseBackup(ir.vil3ntec.tohid.data.AtRest.readText(context, snap.file)).getOrThrow() }
-                  }
-                  opened
-                    .onSuccess { pendingRestore = it; restorePhotos = 0; restoreError = null }
-                    .onFailure { restoreError = StrSettings.snapshotUnreadable }
-                }
+          Spacer(Modifier.height(8.dp))
+          SegmentedChoice(
+            options = listOf("warn" to StrSettings.warnOnly, "block" to StrSettings.dontSell),
+            selected = if (blockExpired) "block" else "warn",
+            onSelect = {
+              blockExpired = it == "block"
+              ir.vil3ntec.tohid.data.ShopPolicy.setBlockExpired(context, blockExpired)
+            },
+          )
+        }
+
+        /* ============== قاعده‌های پیش از پایانِ فاکتور (POS-24، پیش‌فرض خاموش) ============== */
+        var rules by remember { mutableStateOf(ir.vil3ntec.tohid.data.CheckoutRulesPref.get(context)) }
+        CheckoutRulesSection(rules) { rules = it; ir.vil3ntec.tohid.data.CheckoutRulesPref.set(context, it) }
+
+        /* ============ قیمت و تخفیفِ ردیف (POS-08/10/20/21، پیش‌فرض خاموش) ============ */
+        ir.vil3ntec.tohid.ui.components.pos.LinePricingSettingsWired(context)
+        /* ======================== برگشت و تعویض (RET، پیش‌فرض خاموش) ======================== */
+        ReturnSettingsSection()
+        /* =============== جست‌وجوی مقاومِ صندوق (POS-04، فقط کامپیوتر، پیش‌فرض خاموش) =============== */
+        if (ir.vil3ntec.tohid.ui.Platform.DESKTOP) ir.vil3ntec.tohid.ui.components.pos.PosSearchSettingsWired(context)
+        /* =================== پرداخت و صندوق (PAY، v3 A4) =================== */
+        var payV2 by remember { mutableStateOf(ir.vil3ntec.tohid.data.ShopPolicy.payV2(context)) }
+        SettingsSection(
+          icon = Icons.Filled.PointOfSale,
+          title = StrShell.payAndRegister,
+          subtitle = if (payV2) StrShell.payMixed else StrShell.payLegacy,
+          tint = if (payV2) Shop.colors.primary else Shop.colors.muted,
+        ) {
+          Text(
+            StrShell.payNote,
+            style = MaterialTheme.typography.labelSmall,
+            color = Shop.colors.muted2,
+          )
+          Spacer(Modifier.height(8.dp))
+          SegmentedChoice(
+            options = listOf("legacy" to StrShell.payLegacy, "v2" to StrShell.payMixed),
+            selected = if (payV2) "v2" else "legacy",
+            onSelect = {
+              payV2 = it == "v2"
+              ir.vil3ntec.tohid.data.ShopPolicy.setPayV2(context, payV2)
+            },
+          )
+          //  PAY-09: گردکردنِ نقدی (۵/۱۰ افغانی، ردیفِ جدا) — پیش‌فرض خاموش، فقط همین دستگاه
+          var cashStep by remember { mutableStateOf(ir.vil3ntec.tohid.data.CashRoundPref.step(context)) }
+          Spacer(Modifier.height(12.dp))
+          Text(ir.vil3ntec.tohid.core.i18n.StrRounding.line, style = MaterialTheme.typography.labelMedium, color = Shop.colors.muted)
+          Spacer(Modifier.height(6.dp))
+          SegmentedChoice(
+            options = listOf("0" to ir.vil3ntec.tohid.core.i18n.StrRounding.off, "500" to ir.vil3ntec.tohid.core.i18n.StrRounding.five, "1000" to ir.vil3ntec.tohid.core.i18n.StrRounding.ten),
+            selected = cashStep.toString(),
+            onSelect = { cashStep = it.toLong(); ir.vil3ntec.tohid.data.CashRoundPref.set(context, cashStep) },
+          )
+          Text(ir.vil3ntec.tohid.core.i18n.StrRounding.note, style = MaterialTheme.typography.labelSmall, color = Shop.colors.muted2)
+        }
+        SafeBookSettingsWired(context) // گاوصندوق (PAY-18)، پیش‌فرض خاموش؛ همان رابطِ امروز
+        /* ============== سقفِ اعتبار در صندوق (CRM-03، S07، پیش‌فرض خاموش) ============== */
+        var creditGate by remember { mutableStateOf(ir.vil3ntec.tohid.data.ShopPolicy.creditGate(context)) }
+        SettingsSection(
+          icon = Icons.Filled.Lock,
+          title = StrShell.creditGate,
+          subtitle = if (creditGate) StrShell.creditGateOn else StrSettings.off,
+          tint = if (creditGate) Shop.colors.warning else Shop.colors.muted,
+        ) {
+          Text(
+            StrShell.creditGateNote,
+            style = MaterialTheme.typography.labelSmall,
+            color = Shop.colors.muted2,
+          )
+          Spacer(Modifier.height(8.dp))
+          SegmentedChoice(
+            options = listOf("off" to StrShell.switchOff, "on" to StrShell.switchOn),
+            selected = if (creditGate) "on" else "off",
+            onSelect = {
+              creditGate = it == "on"
+              ir.vil3ntec.tohid.data.ShopPolicy.setCreditGate(context, creditGate)
+            },
+          )
+        }
+
+        /* ===================== چاپگر و رسید ⇐ صفحهٔ «دستگاه‌های جانبی» ===================== */
+        /* ===================== چند فاکتورِ هم‌زمان (POS-12) ===================== */
+        ir.vil3ntec.tohid.ui.components.pos.HeldInvoiceSettings()
+        //  پیش‌فاکتور (POS-25)، اصلاحِ روشِ پرداخت (POS-40) و لیستِ قیمت (POS-18) — هر سه پیش‌فرض خاموش؛ همان رابطِ امروز
+        ir.vil3ntec.tohid.ui.components.pos.QuoteSettingsWired(context); ir.vil3ntec.tohid.ui.components.pos.SpecialOrderSettingsWired(context) // و سفارشِ ویژه (POS-26)
+        PayFixSettingsWired(context)
+        ir.vil3ntec.tohid.ui.components.pos.GiftCardSettingsWired(context); ir.vil3ntec.tohid.ui.components.pos.LayawaySettingsWired(context) // کارتِ هدیه (PAY-24) و فروشِ امانی (POS-27)
+        ir.vil3ntec.tohid.ui.components.pos.PriceListSettingsWired(context)
+
+        /* ================= گزارش‌های مشتری (CRM-04/06/10/14) — فقط کامپیوتر ================= */
+        //  فقط زبانه‌های «گزارش‌ها»ی کامپیوتر را نشان/پنهان می‌کند؛ گوشی هنوز این زبانه‌ها را ندارد،
+        //  پس این‌جا دکمهٔ بی‌اثر نمی‌گذاریم. پیش‌فرض خاموش.
+        if (ir.vil3ntec.tohid.ui.Platform.DESKTOP) {
+          var crmReports by remember { mutableStateOf(ir.vil3ntec.tohid.data.ShopPolicy.crmReports(context)) }
+          SettingsSection(
+            icon = Icons.Filled.TableChart,
+            title = StrShell.crmReports,
+            subtitle = if (crmReports) StrShell.crmShownInReports else StrSettings.off,
+            tint = if (crmReports) Shop.colors.success else Shop.colors.muted,
+          ) {
+            Text(
+              StrShell.crmNote,
+              style = MaterialTheme.typography.labelSmall,
+              color = Shop.colors.muted2,
+            )
+            Spacer(Modifier.height(8.dp))
+            SegmentedChoice(
+              options = listOf("off" to StrShell.switchOff, "on" to StrShell.switchOn),
+              selected = if (crmReports) "on" else "off",
+              onSelect = {
+                crmReports = it == "on"
+                ir.vil3ntec.tohid.data.ShopPolicy.setCrmReports(context, crmReports)
               },
             )
           }
         }
 
-        /*
-         *  ── پشتیبانِ ابری ───────────────────────────────────────────
-         *
-         *  ⛔ **این تا امروز نبود.** نسخه‌های شبانه روی خودِ گوشی‌اند و
-         *  پشتیبانِ دستی هم به حافظهٔ آدمی بسته بود که سرش شلوغ است.
-         *  گوشی که گم یا آب می‌شد، کارِ چند سال با آن می‌رفت.
-         *
-         *  ⚠️ فهرست مالِ **همین دکان** است؛ شناسه‌اش از توکن می‌آید،
-         *  نه از درخواست، پس هیچ دکانی پشتیبانِ دکانِ دیگری را نمی‌بیند.
-         */
-        Spacer(Modifier.height(12.dp))
-        Text(
-          StrSettings.cloudBackup,
-          style = MaterialTheme.typography.labelMedium,
-          color = Shop.colors.muted,
-        )
-        val cloud = cloudBackups
-        SettingsRow(
-          icon = Icons.Filled.CloudUpload,
-          title = if (cloudBusy) Str.sending else StrSettings.sendToServerNow,
-          description = when {
-            !signedIn -> StrSettings.needSignIn
-            cloud == null -> StrSettings.nothingSentOrOffline
-            cloud.stats.count == 0 -> StrSettings.nothingSent
-            else -> StrSettings.cloudStats(
-              plain(cloud.stats.count),
-              plain((cloud.stats.usedBytes / 1024 / 1024).toInt()),
-              plain((cloud.stats.quotaBytes / 1024 / 1024).toInt()),
-            )
-          },
-          tint = Shop.colors.primary,
-          onClick = {
-            if (cloudBusy) return@SettingsRow
-            if (!signedIn) { toast(StrSettings.signInFirst); return@SettingsRow }
-            scope.launch {
-              cloudBusy = true
-              cloudNote = null
-              val sent = AutoBackup.push(context, manual = true)
-              cloudBusy = false
-              cloudReload += 1
-              toast(
-                if (sent) StrSettings.cloudSent
-                else StrSettings.cloudNotSent
-              )
-            }
-          },
-        )
-        cloudNote?.let {
-          Text(it, style = MaterialTheme.typography.labelSmall, color = Shop.colors.muted)
-        }
-        cloud?.items?.take(5)?.forEach { b ->
-          SettingsRow(
-            icon = Icons.Filled.CloudDone,
-            title = ir.vil3ntec.tohid.formatMillis(b.createdAt),
-            description = StrSettings.kb(plain((b.bytes / 1024).toInt())) + " · " +
-              (if (b.kind == "manual") StrSettings.manual else StrSettings.auto),
-            tint = Shop.colors.muted,
+        SettingsLink(SettingsLayout.PRINTER) { ir.vil3ntec.tohid.ui.AppNav.go(SettingsLayout.LINKS.getValue(SettingsLayout.PRINTER)) }
+      }
+    }
+
+    /* ============================ دستگاه‌ها ============================ */
+    item {
+      SettingsGroup(SettingsLayout.DEVICES) {
+        /* ============================== دوربین ============================== */
+        SettingsSection(
+          icon = Icons.Filled.PhotoCamera,
+          title = StrSettings.cameraScanner,
+          subtitle = if (cameraGranted) StrSettings.permitted else StrSettings.notPermitted,
+          tint = if (cameraGranted) Shop.colors.success else Shop.colors.warning,
+          value = if (cameraGranted) ir.vil3ntec.tohid.core.i18n.StrOnline.dlReadyState else StrSettings.noPermission,
+        ) {
+          Text(
+            StrSettings.cameraNeeded,
+            style = MaterialTheme.typography.bodySmall,
+            color = Shop.colors.muted,
+          )
+          Spacer(Modifier.height(12.dp))
+          TohidSecondaryButton(
+            text = if (cameraGranted) StrSettings.testCamera else StrSettings.requestCamera,
             onClick = {
-              //  ⚠️ برگرداندن از ابر عمداً این‌جا نیست: بازیابی کاری
-              //  است که برنمی‌گردد و باید از همان درِ «بازیابی از فایل»
-              //  برود تا کاربر اول ببیند داخلش چیست.
-              toast(StrSettings.restoreFromPanel)
+              if (cameraGranted) toast(StrSettings.cameraReady)
+              else askCamera.launch(android.Manifest.permission.CAMERA)
             },
+            modifier = Modifier.fillMaxWidth(),
+          )
+        }
+      }
+    }
+
+    /* ============================ داده‌ها: همگام‌سازی، پشتیبان و بازگردانی ============================ */
+    item {
+      SettingsGroup(SettingsLayout.DATA) {
+        /* ============================ همگام‌سازی ============================ */
+        /*
+         *  از «حساب من» به این‌جا آمد: کارتِ حسابِ نسخهٔ ۳ فقط r4 است (نام، نقش،
+         *  آمار، اشتراک). همان موتورِ v1 و همان دکمه — ⛔ F0-02: دورِ Sync v1،
+         *  نه راهِ قدیمِ `Syncer.run` (سنجه: `sync/LegacySyncCallTest.kt`).
+         */
+        SettingsSection(
+          icon = Icons.Filled.Sync,
+          title = StrSettings.syncRow,
+          subtitle = if (!signedIn) ir.vil3ntec.tohid.core.i18n.StrShellPages.syncSignInFirst
+          else ir.vil3ntec.tohid.core.sync.SyncBadge.line(StrSettings.syncRow, v1.queued, lastSyncOk, plainSync, syncNow),
+          tint = Shop.colors.accent,
+          value = if (!signedIn) StrSettings.notSignedIn else ir.vil3ntec.tohid.core.sync.SyncBadge.since(lastSyncOk, syncNow),
+        ) {
+          Text(
+            ir.vil3ntec.tohid.core.i18n.StrShellPages.syncBody(
+              if (lastSyncOk > 0) ir.vil3ntec.tohid.formatMillis(lastSyncOk) else ir.vil3ntec.tohid.core.i18n.StrShellPages.syncNever),
+            style = MaterialTheme.typography.labelSmall,
+            color = Shop.colors.muted2,
+          )
+          if (plainSync.isNotBlank()) Text(plainSync, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelSmall, color = Shop.colors.danger)
+          Spacer(Modifier.height(12.dp))
+          TohidButton(
+            text = StrSettings.syncNow,
+            enabled = signedIn,
+            onClick = {
+              runCatching { ir.vil3ntec.tohid.sync.v1.SyncV1Worker.reconnect.userAsked(); ir.vil3ntec.tohid.sync.v1.SyncV1Worker.now(context) }
+                .onSuccess { toast(StrSettings.syncStarted) }
+                .onFailure { toast(it.userText(ir.vil3ntec.tohid.core.i18n.StrAccount.syncFailed)) }
+            },
+            modifier = Modifier.fillMaxWidth(),
           )
         }
 
-        /*
-         *  پشتیبانِ کامل در پوشه — `BackupMirror`.
-         *  همان ZIPِ کامل (دفتر + عکس‌ها) در پوشه‌ای که دیده می‌شود؛ خودکار
-         *  با هر پشتیبانِ ۱۲ ساعته، و این‌جا «همین حالا» (پوشه + سرور با هم).
-         */
-        Spacer(Modifier.height(10.dp))
-        Text(StrSettings.folderBackup, style = MaterialTheme.typography.labelMedium, color = Shop.colors.muted)
-        var mirrorTick by remember { mutableStateOf(0) }
-        val mirrorDir = remember(mirrorTick) { ir.vil3ntec.tohid.data.BackupMirror.folder(context)?.path ?: "—" }
-        val mirrorList = remember(mirrorTick) { ir.vil3ntec.tohid.data.BackupMirror.list(context) }
-        var mirrorOn by remember { mutableStateOf(ir.vil3ntec.tohid.data.BackupMirror.enabled(context)) }
-        var mirrorBusy by remember { mutableStateOf(false) }
-        SettingsRow(
-          icon = Icons.Filled.CloudUpload,
-          title = if (mirrorBusy) StrSettings.buildingDots else StrSettings.mirrorNow,
-          description = StrSettings.mirrorDesc(mirrorList.size) +
-            (mirrorList.firstOrNull()?.let { " · " + StrSettings.lastLabel + " " + ir.vil3ntec.tohid.formatMillis(it.lastModified()) } ?: ""),
-          tint = Shop.colors.success,
-          onClick = {
-            if (mirrorBusy) return@SettingsRow
-            mirrorBusy = true
-            scope.launch {
-              val local = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ir.vil3ntec.tohid.data.BackupMirror.write(context) }
-              val cloud = if (signedIn) AutoBackup.push(context, manual = true) else false
-              mirrorBusy = false
-              mirrorTick++; cloudReload += 1
-              toast(
-                local.fold({ StrSettings.savedToFolder }, { StrSettings.folder(it.message ?: "") }) +
-                  if (signedIn) " · " + (if (cloud) StrSettings.alsoOnServer else StrSettings.serverNotSent) else ""
+        /* ============================== داده‌ها ============================== */
+        SettingsSection(
+          icon = Icons.Filled.Storage,
+          title = Str.data,
+          subtitle = BackupClock.text(context),
+          tint = if (BackupClock.isStale(context)) Shop.colors.warning else Shop.colors.success,
+        ) {
+          Text(
+            StrSettings.dataSummary(plain(d.products.size), plain(d.sales.size), plain(d.debtors.size)),
+            style = MaterialTheme.typography.labelSmall,
+            color = Shop.colors.muted2,
+          )
+          Spacer(Modifier.height(12.dp))
+          SettingsRow(
+            icon = Icons.Outlined.CloudUpload,
+            title = StrSettings.fullBackup,
+            description = StrSettings.fullBackupDesc,
+            tint = Shop.colors.success,
+            onClick = { exportFile.launch("tohid-backup-${todayIso()}.zip") },
+          )
+          SettingsRow(
+            icon = Icons.Outlined.Description,
+            title = StrSettings.ledgerOnly,
+            description = StrSettings.ledgerOnlyDesc,
+            tint = Shop.colors.muted,
+            onClick = { exportJson.launch("tohid-shop-backup-${todayIso()}.json") },
+          )
+          SettingsRow(
+            icon = Icons.Outlined.TableChart,
+            title = StrSettings.exportExcel,
+            description = StrSettings.exportExcelDesc,
+            tint = Shop.colors.success,
+            onClick = { exportAllXlsx.launch("tohid-export-${todayIso()}.xlsx") },
+          )
+          SettingsRow(
+            icon = Icons.Outlined.Description,
+            title = StrSettings.exportJson,
+            description = StrSettings.exportJsonDesc,
+            tint = Shop.colors.muted,
+            onClick = { exportAllJson.launch("tohid-export-${todayIso()}.json") },
+          )
+          SettingsRow(
+            icon = Icons.Outlined.CloudDownload,
+            title = StrSettings.restoreFromFile,
+            description = StrSettings.restoreDesc,
+            tint = Shop.colors.primary,
+            onClick = { pickFile.launch("*/*") },
+          )
+
+          /*
+           *  نسخه‌های خودکار (نیم‌ساعته و پایانِ روز — OPS-02، `AutoBackup`).
+           *
+           *  روی خودِ گوشی می‌مانند، پس گوشی که گم شود این‌ها هم می‌روند —
+           *  برای آن، همان پشتیبانِ کامل بالا لازم است. این‌ها جلوی
+           *  چیزهای دیگری را می‌گیرند: پاک شدنِ اشتباهیِ کالا یا فاکتور،
+           *  بازیابیِ فایلِ غلط، خرابیِ دفتر.
+           */
+          if (autoBackups.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+              StrSettings.autoSnapshots,
+              style = MaterialTheme.typography.labelMedium,
+              color = Shop.colors.muted,
+            )
+            autoBackups.forEach { snap ->
+              SettingsRow(
+                icon = Icons.Outlined.History,
+                title = ir.vil3ntec.tohid.formatMillis(snap.at),
+                description = StrSettings.snapshotDesc(plain((snap.bytes / 1024).toInt())),
+                tint = Shop.colors.muted,
+                onClick = {
+                  scope.launch {
+                    val opened = withContext(Dispatchers.IO) {
+                      //  نسخهٔ خودکار رونوشتِ دفتر است؛ اگر دفتر رمزدار بود، این هم (SEC-01)
+                      ir.vil3ntec.tohid.data.BackupRestore.openSnapshot(context, store, snap.file)
+                    }
+                    opened
+                      .onSuccess { pendingRestore = it; restorePhotos = 0; restoreError = null }
+                      .onFailure { restoreError = StrSettings.snapshotUnreadable }
+                  }
+                },
               )
             }
-          },
-        )
-        Text(StrSettings.folder(mirrorDir), style = MaterialTheme.typography.labelSmall, color = Shop.colors.muted)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          if (ir.vil3ntec.tohid.ui.Platform.DESKTOP) {
-            TextButton(onClick = {
-              ir.vil3ntec.tohid.ui.Platform.pickFolder(mirrorDir)?.let { ir.vil3ntec.tohid.data.BackupMirror.setFolder(context, it); mirrorTick++ }
-            }) { Text(StrSettings.chooseFolder) }
-            TextButton(onClick = { if (!ir.vil3ntec.tohid.ui.Platform.openFolder(mirrorDir)) toast(StrSettings.folderNotOpened) }) { Text(StrSettings.openFolder) }
           }
-          Spacer(Modifier.weight(1f))
-          Text(StrSettings.every12h, style = MaterialTheme.typography.labelSmall, color = Shop.colors.muted)
-          Switch(checked = mirrorOn, onCheckedChange = { mirrorOn = it; ir.vil3ntec.tohid.data.BackupMirror.setEnabled(context, it) })
-        }
 
-        /*
-         *  فشرده کردنِ دفتر.
-         *
-         *  دستی است و نه خودکار، چون یک‌طرفه است و چون با همگام‌سازی
-         *  درگیر می‌شود — شرحش سرِ `LedgerArchive`.
-         */
-        if (archivePlan.total > 0) {
-          SettingsRow(
-            icon = Icons.Filled.Compress,
-            title = StrSettings.compactLedger,
-            description = StrSettings.compactDesc(plain(archivePlan.total)),
-            tint = Shop.colors.warning,
-            onClick = { confirmCompact = true },
+          /*
+           *  ── پشتیبانِ ابری ───────────────────────────────────────────
+           *
+           *  ⛔ **این تا امروز نبود.** نسخه‌های شبانه روی خودِ گوشی‌اند و
+           *  پشتیبانِ دستی هم به حافظهٔ آدمی بسته بود که سرش شلوغ است.
+           *  گوشی که گم یا آب می‌شد، کارِ چند سال با آن می‌رفت.
+           *
+           *  ⚠️ فهرست مالِ **همین دکان** است؛ شناسه‌اش از توکن می‌آید،
+           *  نه از درخواست، پس هیچ دکانی پشتیبانِ دکانِ دیگری را نمی‌بیند.
+           */
+          Spacer(Modifier.height(12.dp))
+          Text(
+            StrSettings.cloudBackup,
+            style = MaterialTheme.typography.labelMedium,
+            color = Shop.colors.muted,
           )
-        }
-        if (canUndo) {
+          val cloud = cloudBackups
           SettingsRow(
-            icon = Icons.Filled.Undo,
-            title = StrSettings.undoRestore,
-            description = StrSettings.undoRestoreDesc,
-            tint = Shop.colors.warning,
+            icon = Icons.Outlined.CloudUpload,
+            title = if (cloudBusy) Str.sending else StrSettings.sendToServerNow,
+            description = when {
+              !signedIn -> StrSettings.needSignIn
+              cloud == null -> StrSettings.nothingSentOrOffline
+              cloud.stats.count == 0 -> StrSettings.nothingSent
+              else -> StrSettings.cloudStats(
+                plain(cloud.stats.count),
+                plain((cloud.stats.usedBytes / 1024 / 1024).toInt()),
+                plain((cloud.stats.quotaBytes / 1024 / 1024).toInt()),
+              )
+            },
+            tint = Shop.colors.primary,
             onClick = {
+              if (cloudBusy) return@SettingsRow
+              if (!signedIn) { toast(StrSettings.signInFirst); return@SettingsRow }
               scope.launch {
-                store.undoRestore()
-                  .onSuccess { canUndo = false; toast(StrSettings.undone) }
-                  .onFailure { toast(StrSettings.undoFailed) }
+                cloudBusy = true
+                cloudNote = null
+                val sent = AutoBackup.push(context, manual = true)
+                cloudBusy = false
+                cloudReload += 1
+                toast(
+                  if (sent) StrSettings.cloudSent
+                  else StrSettings.cloudNotSent
+                )
               }
             },
           )
-        }
-        restoreError?.let {
-          Spacer(Modifier.height(8.dp))
-          Text(it, style = MaterialTheme.typography.labelMedium, color = Shop.colors.danger)
-        }
-        //  پاک‌سازیِ کامل دفترِ دکان را روی همهٔ دستگاه‌ها و سرور خالی می‌کند ⇒ فقط صاحبِ دکان (نه مدیر)، دو مرحله (`WipeAllDialog`)
-        if (ir.vil3ntec.tohid.data.ShopRole.current(context) == ir.vil3ntec.tohid.data.ShopRole.OWNER) {
-          Spacer(Modifier.height(12.dp))
-          TohidDangerButton(
-            text = StrSettings.wipeAll,
-            onClick = { confirmClear = true },
-            modifier = Modifier.fillMaxWidth(),
+          cloudNote?.let {
+            Text(it, style = MaterialTheme.typography.labelSmall, color = Shop.colors.muted)
+          }
+          cloud?.items?.take(5)?.forEach { b ->
+            SettingsRow(
+              icon = Icons.Outlined.CloudDone,
+              title = ir.vil3ntec.tohid.formatMillis(b.createdAt),
+              description = StrSettings.kb(plain((b.bytes / 1024).toInt())) + " · " +
+                (if (b.kind == "manual") StrSettings.manual else StrSettings.auto),
+              tint = Shop.colors.muted,
+              onClick = {
+                //  ⚠️ برگرداندن از ابر عمداً این‌جا نیست: بازیابی کاری
+                //  است که برنمی‌گردد و باید از همان درِ «بازیابی از فایل»
+                //  برود تا کاربر اول ببیند داخلش چیست.
+                toast(StrSettings.restoreFromPanel)
+              },
+            )
+          }
+
+          /*
+           *  پشتیبانِ کامل در پوشه — `BackupMirror`.
+           *  همان ZIPِ کامل (دفتر + عکس‌ها) در پوشه‌ای که دیده می‌شود؛ خودکار
+           *  با هر پشتیبانِ ۱۲ ساعته، و این‌جا «همین حالا» (پوشه + سرور با هم).
+           */
+          Spacer(Modifier.height(10.dp))
+          Text(StrSettings.folderBackup, style = MaterialTheme.typography.labelMedium, color = Shop.colors.muted)
+          var mirrorTick by remember { mutableStateOf(0) }
+          val mirrorDir = remember(mirrorTick) { ir.vil3ntec.tohid.data.BackupMirror.folder(context)?.path ?: "—" }
+          val mirrorList = remember(mirrorTick) { ir.vil3ntec.tohid.data.BackupMirror.list(context) }
+          var mirrorOn by remember { mutableStateOf(ir.vil3ntec.tohid.data.BackupMirror.enabled(context)) }
+          var mirrorBusy by remember { mutableStateOf(false) }
+          SettingsRow(
+            icon = Icons.Outlined.CloudUpload,
+            title = if (mirrorBusy) StrSettings.buildingDots else StrSettings.mirrorNow,
+            description = StrSettings.mirrorDesc(mirrorList.size) +
+              (mirrorList.firstOrNull()?.let { " · " + StrSettings.lastLabel + " " + ir.vil3ntec.tohid.formatMillis(it.lastModified()) } ?: ""),
+            tint = Shop.colors.success,
+            onClick = {
+              if (mirrorBusy) return@SettingsRow
+              mirrorBusy = true
+              scope.launch {
+                val local = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ir.vil3ntec.tohid.data.BackupMirror.write(context) }
+                val cloud = if (signedIn) AutoBackup.push(context, manual = true) else false
+                mirrorBusy = false
+                mirrorTick++; cloudReload += 1
+                toast(
+                  local.fold({ StrSettings.savedToFolder }, { StrSettings.folder(it.message ?: "") }) +
+                    if (signedIn) " · " + (if (cloud) StrSettings.alsoOnServer else StrSettings.serverNotSent) else ""
+                )
+              }
+            },
           )
+          Text(StrSettings.folder(mirrorDir), style = MaterialTheme.typography.labelSmall, color = Shop.colors.muted)
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            if (ir.vil3ntec.tohid.ui.Platform.DESKTOP) {
+              TextButton(onClick = {
+                ir.vil3ntec.tohid.ui.Platform.pickFolder(mirrorDir)?.let { ir.vil3ntec.tohid.data.BackupMirror.setFolder(context, it); mirrorTick++ }
+              }) { Text(StrSettings.chooseFolder) }
+              TextButton(onClick = { if (!ir.vil3ntec.tohid.ui.Platform.openFolder(mirrorDir)) toast(StrSettings.folderNotOpened) }) { Text(StrSettings.openFolder) }
+            }
+            Spacer(Modifier.weight(1f))
+            Text(StrSettings.every12h, style = MaterialTheme.typography.labelSmall, color = Shop.colors.muted)
+            Switch(checked = mirrorOn, onCheckedChange = { mirrorOn = it; ir.vil3ntec.tohid.data.BackupMirror.setEnabled(context, it) })
+          }
+
+          /*
+           *  فشرده کردنِ دفتر.
+           *
+           *  دستی است و نه خودکار، چون یک‌طرفه است و چون با همگام‌سازی
+           *  درگیر می‌شود — شرحش سرِ `LedgerArchive`.
+           */
+          if (archivePlan.total > 0) {
+            SettingsRow(
+              icon = Icons.Outlined.Compress,
+              title = StrSettings.compactLedger,
+              description = StrSettings.compactDesc(plain(archivePlan.total)),
+              tint = Shop.colors.warning,
+              onClick = { confirmCompact = true },
+            )
+          }
+          if (canUndo) {
+            SettingsRow(
+              icon = Icons.Outlined.Restore,
+              title = StrSettings.undoRestore,
+              description = StrSettings.undoRestoreDesc,
+              tint = Shop.colors.warning,
+              onClick = {
+                scope.launch {
+                  store.undoRestore()
+                    .onSuccess { canUndo = false; toast(StrSettings.undone) }
+                    .onFailure { toast(StrSettings.undoFailed) }
+                }
+              },
+            )
+          }
+          restoreError?.let {
+            Spacer(Modifier.height(8.dp))
+            Text(it, style = MaterialTheme.typography.labelMedium, color = Shop.colors.danger)
+          }
+          //  پاک‌سازیِ کامل دفترِ دکان را روی همهٔ دستگاه‌ها و سرور خالی می‌کند ⇒ فقط صاحبِ دکان (نه مدیر)، دو مرحله (`WipeAllDialog`)
+          if (ir.vil3ntec.tohid.data.ShopRole.current(context) == ir.vil3ntec.tohid.data.ShopRole.OWNER) {
+            Spacer(Modifier.height(12.dp))
+            TohidDangerButton(
+              text = StrSettings.wipeAll,
+              onClick = { confirmClear = true },
+              modifier = Modifier.fillMaxWidth(),
+            )
+          }
         }
       }
     }
 
     /* ============================ درباره ============================ */
     item {
-      SettingsSection(
-        icon = Icons.Filled.Info,
-        title = Str.aboutApp,
-        subtitle = Str.version(BuildConfig.VERSION_NAME),
-        tint = Shop.colors.muted,
-      ) {
-        Text(
-          StrSettings.aboutText,
-          style = MaterialTheme.typography.bodySmall,
-          color = Shop.colors.muted,
-        )
-        Spacer(Modifier.height(12.dp))
-        SettingsRow(
-          icon = Icons.Filled.SystemUpdate,
-          title = StrSettings.getLatest,
-          description = StrSettings.installedVersion(BuildConfig.VERSION_NAME),
-          tint = Shop.colors.primary,
-          onClick = onUpdates,
-        )
+      SettingsGroup(SettingsLayout.ABOUT) {
+        /* ============================ درباره ============================ */
+        SettingsSection(
+          icon = Icons.Filled.Info,
+          title = Str.aboutApp,
+          subtitle = Str.version(BuildConfig.VERSION_NAME),
+          tint = Shop.colors.muted,
+          value = BuildConfig.VERSION_NAME,
+        ) {
+          Text(
+            StrSettings.aboutText,
+            style = MaterialTheme.typography.bodySmall,
+            color = Shop.colors.muted,
+          )
+          Spacer(Modifier.height(12.dp))
+          SettingsRow(
+            icon = Icons.Outlined.SystemUpdate,
+            title = StrSettings.getLatest,
+            description = StrSettings.installedVersion(BuildConfig.VERSION_NAME),
+            tint = Shop.colors.primary,
+            onClick = onUpdates,
+          )
+        }
       }
     }
   }
 
+  val pick = LocalSettingsPick.current
+  if (pick != null) {
+    //  کامپیوتر: ستونِ وسطِ `DeskSettings` — همان که بود
+    LazyColumn(
+      Modifier.fillMaxSize(),
+      contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 32.dp),
+      verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+      item {
+        Text(
+          StrSettings.settingsIntro,
+          style = MaterialTheme.typography.bodySmall,
+          color = Shop.colors.muted,
+        )
+        Spacer(Modifier.height(4.dp))
+      }
+      body()
+    }
+  } else {
+    PhoneSettingsFrame(onBack = onBack, body = body)
+  }
 
   /* ---------------------------- پنجره‌ها ---------------------------- */
 
   pendingRestore?.let { incoming ->
-    AlertDialog(
+    ir.vil3ntec.tohid.ui.components.common.ShopAlertDialog(danger = true,
       onDismissRequest = { BackupBundle.dropStaging(context); pendingRestore = null; restorePhotos = 0 },
       containerColor = Shop.colors.surfaceSolid,
       title = { Text(StrSettings.restoreQ, color = Shop.colors.text) },
@@ -1006,34 +1112,25 @@ fun SettingsScreen(
         }
       },
       confirmButton = {
-        TextButton(onClick = {
+        ir.vil3ntec.tohid.ui.components.common.ShopTextButton(onClick = {
           val next = incoming
           pendingRestore = null
           scope.launch {
-            store.keepSafetyCopy()
-            //  اول عکس‌ها سرِ جایشان، بعد پرچمِ `photo` با واقعیتِ دیسک
-            //  یکی می‌شود — وگرنه کاربر جای خالیِ عکس می‌بیند و فکر
-            //  می‌کند برنامه خراب است
-            val moved = withContext(Dispatchers.IO) { BackupBundle.commitPhotos(context) }
-            val fixed = withContext(Dispatchers.IO) { BackupBundle.reconcilePhotoFlags(context, next) }
-            //  ⚠️ بازیابیِ پشتیبان دادهٔ خودِ کاربر است؛ قفلِ نرمِ
-            //  پایانِ اشتراک نباید گروگانش بگیرد.
-            if (!store.applyRestore(fixed)) {
-              //  به دیسک نرسید (F0-01): دفترِ قبلی دست‌نخورده سرِ جایش است
-              toast(StrSettings.restoreDiskFail)
-              return@launch
-            }
+            //  ⚠️ بازیابیِ پشتیبان دادهٔ خودِ کاربر است؛ قفلِ نرمِ پایانِ اشتراک گروگانش نمی‌گیرد.
+            //  S143: هرگز op نمی‌سازد؛ دستگاهِ همگام ⇒ اطلاعات از سرور. نشد (دیسک F0-01، شبکه، صف) ⇒
+            //  دفترِ قبلی دست‌نخورده و دلیلش. OPS-02: همان راهِ نسخهٔ ۳ (`BackupRestore.confirm`) — عکس‌ها پس از دفتر
+            val r = ir.vil3ntec.tohid.data.BackupRestore.confirm(context, store, next)
+            if (!r.ok) { toast(r.message); return@launch }
+            val moved = r.photos
             canUndo = true
             restorePhotos = 0
-            toast(
-              if (moved > 0) StrSettings.restoredWithPhotos(plain(moved))
-              else StrSettings.restored
-            )
+            val done = if (moved > 0) StrSettings.restoredWithPhotos(plain(moved)) else StrSettings.restored
+            toast(if (r.message.isEmpty()) done else "$done\n${r.message}")
           }
         }) { Text(StrSettings.restore, color = Shop.colors.danger) }
       },
       dismissButton = {
-        TextButton(onClick = {
+        ir.vil3ntec.tohid.ui.components.common.ShopTextButton(onClick = {
           BackupBundle.dropStaging(context)
           pendingRestore = null
           restorePhotos = 0
@@ -1043,7 +1140,7 @@ fun SettingsScreen(
   }
 
   if (confirmCompact) {
-    AlertDialog(
+    ir.vil3ntec.tohid.ui.components.common.ShopAlertDialog(danger = true,
       onDismissRequest = { confirmCompact = false },
       containerColor = Shop.colors.surfaceSolid,
       title = { Text(StrSettings.compactQ, color = Shop.colors.text) },
@@ -1055,25 +1152,25 @@ fun SettingsScreen(
         )
       },
       confirmButton = {
-        TextButton(onClick = {
+        ir.vil3ntec.tohid.ui.components.common.ShopTextButton(onClick = {
           confirmCompact = false
           scope.launch {
             val done = withContext(Dispatchers.IO) { LedgerArchive.compact(context, d) }
             done
               .onSuccess {
-                store.save(it.data)
+                store.save(d, it.data)
                 toast(StrSettings.archived(plain(it.moved.total)))
               }
               .onFailure { toast(StrSettings.compactFailed(it.message ?: Str.unknownReason)) }
           }
         }) { Text(StrSettings.compactDo) }
       },
-      dismissButton = { TextButton(onClick = { confirmCompact = false }) { Text(Str.goBack) } },
+      dismissButton = { ir.vil3ntec.tohid.ui.components.common.ShopTextButton(onClick = { confirmCompact = false }) { Text(Str.goBack) } },
     )
   }
 
   if (confirmRotate) {
-    AlertDialog(
+    ir.vil3ntec.tohid.ui.components.common.ShopAlertDialog(danger = true,
       onDismissRequest = { confirmRotate = false },
       containerColor = Shop.colors.surfaceSolid,
       title = { Text(StrSettings.rotateQ, color = Shop.colors.text) },
@@ -1085,7 +1182,7 @@ fun SettingsScreen(
         )
       },
       confirmButton = {
-        TextButton(onClick = {
+        ir.vil3ntec.tohid.ui.components.common.ShopTextButton(onClick = {
           confirmRotate = false
           staffCodeBusy = true
           scope.launch {
@@ -1101,7 +1198,7 @@ fun SettingsScreen(
           }
         }) { Text(StrSettings.make) }
       },
-      dismissButton = { TextButton(onClick = { confirmRotate = false }) { Text(Str.cancel) } },
+      dismissButton = { ir.vil3ntec.tohid.ui.components.common.ShopTextButton(onClick = { confirmRotate = false }) { Text(Str.cancel) } },
     )
   }
 
@@ -1114,8 +1211,9 @@ fun SettingsScreen(
         //  نقش در این فاصله عوض شد؟ دوباره سنجیده می‌شود
         if (ir.vil3ntec.tohid.data.ShopRole.current(context) != ir.vil3ntec.tohid.data.ShopRole.OWNER) toast(StrSettings.wipeOwnerOnly)
         else scope.launch {
-          store.save(ShopData())
-          toast(StrSettings.wiped)
+          //  «پاک کردنِ همه» جایگزینیِ کامل است، نه ویرایشی روی پایه (`ShopStore.save`، پرچمِ `shop.ledger_merge`).
+          //  نوشته نشد (قفلِ نرم، خطای دیسک) ⇒ پیامش را `AppRoot` می‌دهد؛ «پاک شد» دروغ نگوید
+          if (store.replaceAll(ShopData())) toast(StrSettings.wiped)
         }
       },
     )
@@ -1227,7 +1325,7 @@ private fun PinDialog(onDismiss: () -> Unit, onSet: (String) -> Unit) {
   val colors = Shop.colors
   val ready = first.length == MAX_PIN && first == again
 
-  AlertDialog(
+  ir.vil3ntec.tohid.ui.components.common.ShopAlertDialog(
     onDismissRequest = onDismiss,
     containerColor = colors.surfaceSolid,
     title = { Text(StrSettings.appPin, color = colors.text) },
@@ -1249,11 +1347,11 @@ private fun PinDialog(onDismiss: () -> Unit, onSet: (String) -> Unit) {
       }
     },
     confirmButton = {
-      TextButton(enabled = ready, onClick = { onSet(first) }) {
+      ir.vil3ntec.tohid.ui.components.common.ShopTextButton(enabled = ready, onClick = { onSet(first) }) {
         Text(StrSettings.put, color = if (ready) colors.primary else colors.muted2)
       }
     },
-    dismissButton = { TextButton(onClick = onDismiss) { Text(Str.cancel, color = colors.muted) } },
+    dismissButton = { ir.vil3ntec.tohid.ui.components.common.ShopTextButton(onClick = onDismiss) { Text(Str.cancel, color = colors.muted) } },
   )
 }
 

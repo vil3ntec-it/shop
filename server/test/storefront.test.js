@@ -20,6 +20,7 @@ const h = require('./helpers');
 const { query, one, newId, now } = require('../src/db');
 const { resetAll } = require('../src/middleware/ratelimit');
 const sf = require('../src/lib/storefront');
+const mailOf = (p) => `c${String(p).replace(/\D/g, '').slice(-9)}@test.local`;   //  «فقط ایمیل»: بلیتِ مشتری با ایمیل (شمارهٔ تماس جدا)
 
 let admin = '';
 let seq = 0;
@@ -85,11 +86,11 @@ async function liveStore(label, settings = {}) {
 const tickets = new Map();
 async function ticketFor(slug, phone) {
   if (tickets.has(phone)) return tickets.get(phone);
-  const s = await h.post(`/api/store/${slug}/verify/start`, { phone });
+  const s = await h.post(`/api/store/${slug}/verify/start`, { email: mailOf(phone) });
   assert.equal(s.status, 200, JSON.stringify(s.body));
   assert.equal(s.body.sent, true);
   assert.match(String(s.body.devCode), /^\d+$/, 'بیرون از تولید و با راهِ log، کدِ آزمایشی برمی‌گردد');
-  const c = await h.post(`/api/store/${slug}/verify/check`, { phone, code: s.body.devCode });
+  const c = await h.post(`/api/store/${slug}/verify/check`, { email: mailOf(phone), code: s.body.devCode });
   assert.equal(c.status, 200, JSON.stringify(c.body));
   tickets.set(phone, c.body.ticket);
   return c.body.ticket;
@@ -113,8 +114,11 @@ const count = async (shopId) => (await one('SELECT COUNT(*)::int AS n FROM onlin
    ۱) پیش‌فرض خاموش
    ══════════════════════════════════════════════════════════════════ */
 
-test('بی پرچم: تنظیم ۴۰۳، نشانیِ عمومی ۴۰۴، و هیچ ردیفی', async () => {
+test('پرچمِ خاموشِ صریح: تنظیم ۴۰۳، نشانیِ عمومی ۴۰۴، و هیچ ردیفی', async () => {
   const o = await shopOwner('خاموش');
+  //  از ۱۴۰۵/۰۸/۲۴ هر دو پیش‌فرض روشن‌اند (FLAGS-ON §۴۸) ⇒ «خاموش» صریح
+  await setFlag(o.shopId, 'shop.orders', false);
+  await setFlag(o.shopId, 'shop.storefront', false);
   const cfg = await h.get('/api/shop/storefront/config', { token: o.token });
   assert.equal(cfg.status, 200);
   assert.equal(cfg.body.enabled, false);
@@ -132,7 +136,7 @@ test('بی پرچم: تنظیم ۴۰۳، نشانیِ عمومی ۴۰۴، و ه�
     await h.get('/api/store/khamosh-shop'),
     await h.get('/api/store/khamosh-shop/products'),
     await checkout('khamosh-shop', cart()),
-    await h.post('/api/store/khamosh-shop/verify/start', { phone: PHONE }),
+    await h.post('/api/store/khamosh-shop/verify/start', { email: mailOf(PHONE) }),
   ]) {
     assert.equal(r.status, 404, JSON.stringify(r.body));
     assert.equal(r.body.error.code, 'store_not_found');
@@ -191,6 +195,22 @@ test('تنظیم: نشانیِ رزرو/بدشکل/گرفته‌شده رد، ش
   assert.equal(r2.status, 403);
 });
 
+test('WEB-01: رنگِ ویترین فقط شش رقمِ hex (کوچک‌شده) و همان در نمای عمومی؛ ردشده بی اثر؛ کلیدِ نیامده رنگ را نگه می‌دارد', async () => {
+  const a = await liveStore('رنگ', { accent: '#0E8278' });
+  const pub = async () => (await h.get(`/api/store/${a.slug}`)).body.store.accent;
+  assert.equal(await pub(), '#0e8278');
+  for (const bad of ['red', '#12345', '#1234567', 'rgb(1,2,3)', '#12345g', '"><x>']) {
+    const r = await h.put('/api/shop/storefront', { accent: bad }, { token: a.token });
+    assert.equal(r.status, 400, bad);
+    assert.equal(r.body.error.code, 'bad_accent', bad);
+  }
+  assert.equal(await pub(), '#0e8278', 'ردشده‌ها اثری نگذاشتند');
+  assert.equal((await h.put('/api/shop/storefront', { tagline: 'تازه' }, { token: a.token })).status, 200);
+  assert.equal(await pub(), '#0e8278', 'کلیدِ نیامده رنگ را نگه می‌دارد');
+  assert.equal((await h.put('/api/shop/storefront', { accent: '' }, { token: a.token })).status, 200);
+  assert.equal(await pub(), '', 'خالی ⇒ رنگِ پیش‌فرضِ کیت');
+});
+
 test('کاتالوگ: فقط منتشرشده، زنده و قیمت‌دار؛ قیمتِ آنلاین بر قیمتِ دفتر جلو؛ موجودی «در حال بررسی»', async () => {
   const s = await liveStore('کاتالوگ');
   let list = (await h.get(`/api/store/${s.slug}/products`)).body.items;
@@ -237,22 +257,24 @@ test('کاتالوگ: فقط منتشرشده، زنده و قیمت‌دار؛ 
    ۳) تأییدِ شماره و ثبت
    ══════════════════════════════════════════════════════════════════ */
 
-test('بی شمارهٔ تأییدشده سفارشی ثبت نمی‌شود (S133)؛ بلیتِ دست‌خورده یا شمارهٔ دیگر هم نه', async () => {
+test('بی ایمیلِ تأییدشده سفارشی ثبت نمی‌شود (S133)؛ بلیتِ دست‌خورده نه؛ شمارهٔ تماسِ دیگر فقط تماس است («فقط ایمیل»)', async () => {
   const s = await liveStore('تأیید');
   const none = await checkout(s.slug, cart());
   assert.equal(none.status, 401);
   assert.equal(none.body.error.code, 'verification_required');
 
-  const bad = await h.post(`/api/store/${s.slug}/verify/check`, { phone: '0790000009', code: '000000' });
+  const bad = await h.post(`/api/store/${s.slug}/verify/check`, { email: mailOf('0790000009'), code: '000000' });
   assert.ok(bad.status >= 400 && bad.status < 500);
 
   const t = await ticketFor(s.slug, PHONE);
   const forged = t.slice(0, -2) + (t.endsWith('AA') ? 'BB' : 'AA');
   assert.equal((await checkout(s.slug, cart(), { ticket: forged })).status, 401);
-  const other = await checkout(s.slug, cart({ customer: { name: 'دیگری', phone: '0790000008' } }), { ticket: t });
-  assert.equal(other.status, 403);
-  assert.equal(other.body.error.code, 'phone_not_verified');
   assert.equal(await count(s.shopId), 0);
+  //  شمارهٔ تماسِ دیگر با همان بلیت ⇒ ثبت با همان ایمیلِ تأییدشده (شماره هویت نیست، فقط تماسِ پیک)
+  const other = await checkout(s.slug, cart({ customer: { name: 'دیگری', phone: '0790000008' } }), { ticket: t });
+  assert.equal(other.status, 201, JSON.stringify(other.body));
+  const row = await one('SELECT customer_phone, customer_email FROM online_orders WHERE shop_id=$1', [s.shopId]);
+  assert.deepEqual([row.customer_phone, row.customer_email], ['+93790000008', mailOf(PHONE)]);
 });
 
 test('ثبت: قیمت از سرور، عددِ مشتری بی‌اثر، رویدادِ «مشتری»، و همان در صفِ کارمند', async () => {
@@ -306,6 +328,49 @@ test('جمعِ عوض‌شده ⇒ ۴۰۹ با برگهٔ تازه و بی سف�
   const ok = await checkout(s.slug, { ...seen, expectedTotalMinor: 55100 }, { ticket: t });
   assert.equal(ok.status, 201, JSON.stringify(ok.body));
   assert.equal(ok.body.order.totalMinor, 55100);
+});
+
+test('S32: فیِ هر قلمِ دیده‌شده ⇒ «X از … به …» در changes؛ جمعِ برابر با قیمتِ عوض‌شده هم ثبت نمی‌شود (CHK-17)', async () => {
+  const s = await liveStore('فیِ دیده‌شده');
+  const t = await ticketFor(s.slug, PHONE);
+  //  برنج ۱۲۰٫۵ × ۲ + روغن ۳۰۰ = ۵۴۱
+  const seenLines = (rice, oil) => [
+    { productId: 'rice', qtyMilli: 2000, expectedUnitPriceMinor: rice },
+    { productId: 'oil', qtyMilli: 1000, expectedUnitPriceMinor: oil },
+  ];
+  //  فیِ درست ⇒ ثبت؛ فیِ نفرستاده هم همان رفتارِ پیشین
+  const ok = await checkout(s.slug, cart({ lines: seenLines(12050, 30000), expectedTotalMinor: 54100 }), { ticket: t });
+  assert.equal(ok.status, 201, JSON.stringify(ok.body));
+
+  //  روغن ۳۰۰ ⇒ ۳۱۰ و برنج ۱۲۰٫۵ ⇒ ۱۱۵٫۵: جمعِ تازه ۲۳۱ + ۳۱۰ = ۵۴۱ — همان جمعِ دیده‌شده
+  await h.put('/api/shop/storefront/products/oil', { published: true, onlinePriceMinor: 31000 }, { token: s.token });
+  await h.put('/api/shop/storefront/products/rice', { published: true, onlinePriceMinor: 11550 }, { token: s.token });
+  const n0 = await count(s.shopId);
+  const r = await checkout(s.slug, cart({ lines: seenLines(12050, 30000), expectedTotalMinor: 54100 }), { ticket: t });
+  assert.equal(r.status, 409, JSON.stringify(r.body));
+  assert.equal(r.body.error.code, 'price_changed');
+  assert.equal(r.body.error.quote.totalMinor, 54100, 'جمع از قضا همان است');
+  assert.deepEqual(r.body.error.changes, [
+    { productId: 'rice', name: 'برنج', fromMinor: 12050, toMinor: 11550 },
+    { productId: 'oil', name: 'روغن', fromMinor: 30000, toMinor: 31000 },
+  ]);
+  assert.equal(await count(s.shopId), n0, 'هرگز با قیمتِ تأییدنشده ثبت نمی‌شود');
+
+  //  فقط جمع (صفحهٔ امروزِ ویترین) ⇒ همان ۴۰۹ ِ پیشین با changes ِ خالی
+  const total = await checkout(s.slug, cart({ expectedTotalMinor: 1 }), { ticket: t });
+  assert.equal(total.body.error.code, 'price_changed');
+  assert.deepEqual(total.body.error.changes, []);
+
+  //  مشتری تغییر را دید و تأیید کرد ⇒ ثبت با قیمتِ تازه
+  const again = await checkout(s.slug, cart({ lines: seenLines(11550, 31000), expectedTotalMinor: 54100 }), { ticket: t });
+  assert.equal(again.status, 201, JSON.stringify(again.body));
+  assert.deepEqual(again.body.order.lines.map((l) => l.unitPriceMinor), [11550, 31000]);
+
+  for (const bad of [-1, 1.5, '12050', 100_000_000_001]) {
+    const b = await checkout(s.slug, cart({ lines: [{ productId: 'rice', qtyMilli: 1000, expectedUnitPriceMinor: bad }] }), { ticket: t });
+    assert.equal(b.status, 400, JSON.stringify(bad));
+    assert.equal(b.body.error.code, 'bad_lines');
+  }
 });
 
 test('کالای بیرون از ویترین، سقفِ تعداد، حداقلِ سفارش، روشِ تحویل و پرداخت', async () => {
@@ -402,6 +467,20 @@ test('پیگیری فقط با توکن (S137)؛ لغوِ رایگان تا پی
   const late = await h.post(`/api/store/${s.slug}/orders/${o2.token}/cancel`, {});
   assert.equal(late.status, 409);
   assert.equal(late.body.error.code, 'cannot_cancel');
+});
+
+//  ⛔ «همه روشن» (`web-store-allflags.mjs`): پاسخِ این کارِ مشتری فقط `sf.track` بود و صفحه (`renderOrder(r.order)`) هر کلیدِ نیامده را
+//  پنهان می‌کرد ⇒ کارتِ گفت‌وگو، دستورِ تحویل، زمان و روش تا پیگیریِ بعدی می‌رفتند. حالا همان نمای پیگیری (`lib/store-order-view.js`).
+test('با پرچم‌های دیگرِ پیگیری: پاسخِ «لغو» همان نمای پیگیری است (گفت‌وگو، دستورِ تحویل، زمان، …)', async () => {
+  const s = await liveStore('لغوِ همه‌روشن');
+  for (const k of ['shop.chat', 'shop.orders.delivery_prefs', 'shop.storefront.eta', 'shop.storefront.delivery_method', 'shop.orders.issue_reports', 'shop.orders.reviews', 'shop.orders.refund_tracking']) await setFlag(s.shopId, k, true);
+  const o = (await checkout(s.slug, cart(), { ticket: await ticketFor(s.slug, PHONE) })).body.order;
+  const c = await h.post(`/api/store/${s.slug}/orders/${o.token}/cancel`, {});
+  assert.equal(c.status, 200, JSON.stringify(c.body));
+  const tr = (await h.get(`/api/store/${s.slug}/orders/${o.token}`)).body.order;
+  assert.equal(c.body.order.status, 'cancelled_by_customer');
+  assert.equal(c.body.order.chat, true, 'کارتِ گفت‌وگو با پاسخِ «لغو» نمی‌رود');
+  assert.deepEqual(Object.keys(c.body.order).sort(), Object.keys(tr).sort());
 });
 
 test('«سفارش‌های من»: فقط همان شمارهٔ تأییدشده، از هر دستگاه (S138)', async () => {
@@ -517,6 +596,11 @@ test('D-06: `<slug>.vill3n.top` در ریشه همان ویترین است؛ ز�
   assert.match(csp, /script-src 'self';/);
   assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval/);
   assert.match(csp, /connect-src 'self';/);
+  //  CHAT-07: صدای چت فقط از همین مبدأ یا blob: ِ همین صفحه — نه data:، نه *، نه میزبانِ دیگر
+  assert.match(csp, /(^|; )media-src 'self' blob:;/);
+  assert.doesNotMatch(csp, /\b(?:img|media)-src [^;]*(\*|https?:)/);
+  //  CHAT-05: عکسِ مشتری بی blob: (رمزگشایی با createImageBitmap، پیش‌نمایش data:) ⇒ img-src همان 'self' data:
+  assert.match(csp, /(^|; )img-src 'self' data:;/);
   assert.equal((await rawGet('/', 'nope-shop.vill3n.top')).statusCode, 404, 'ویترینِ ناموجود ⇒ ۴۰۴');
   const api = await rawGet('/', 'api.vill3n.top');
   assert.equal(api.statusCode, 302, 'زیردامنهٔ رزرو همان رفتارِ پیشین (پنل)');
@@ -529,4 +613,39 @@ test('D-06: `<slug>.vill3n.top` در ریشه همان ویترین است؛ ز�
   const html = fs.readFileSync(require('node:path').join(__dirname, '..', 'public', 'store', 'index.html'), 'utf8');
   assert.doesNotMatch(html, /<script(?![^>]*\ssrc=)[^>]*>/i);
   assert.doesNotMatch(html, /\sstyle=|\son[a-z]+=/i);
+});
+
+//  ORD-21: «صفِ یکپارچه» — سفارشِ ویترین و ثبتِ دستیِ کارمند از تلفن، تلگرام، واتس‌اپ و دستی در **همان** صفِ برنامه
+//  (`GET /api/shop/orders?tab=new` و شمارشِ `summary`)، هر کدام با منبعِ خودش؛ کارمند «ویترین» نمی‌سازد و منبعِ ناشناخته ۴۰۰.
+test('ORD-21: یک صف برای ویترین، تلفن، تلگرام، واتس‌اپ و دستی — هر کدام با منبعِ خودش؛ منبعِ نادرست ۴۰۰', async () => {
+  const s = await liveStore('صفِ یکپارچه');
+  const web = await checkout(s.slug, cart(), { ticket: await ticketFor(s.slug, PHONE) });
+  assert.equal(web.status, 201, JSON.stringify(web.body));
+  const staff = (source, key = `ord21-${source}-${uniq()}`) => h.post('/api/shop/orders', {
+    source, fulfillment: 'pickup', paymentMethod: 'cod', customer: { name: 'احمد', phone: '0791234567' },
+    lines: [{ name: 'برنج', unit: 'کیلو', qtyMilli: 1000, unitPriceMinor: 12000 }],
+  }, { token: s.token, headers: { 'Idempotency-Key': key } });
+  const made = {};
+  for (const src of ['phone', 'telegram', 'whatsapp', 'manual']) {
+    const r = await staff(src);
+    assert.equal(r.status, 201, `${src}: ${JSON.stringify(r.body)}`);
+    made[src] = r.body.order.id;
+  }
+  //  (منبعِ تهی همان «دستی» است — `orders.parseCreate`)
+  for (const bad of ['storefront', 'web', 'sms']) {
+    const r = await staff(bad);
+    assert.equal(r.status, 400, `${bad}: ${JSON.stringify(r.body)}`);
+    assert.equal(r.body.error.code, 'bad_source');
+  }
+  const q = await h.get('/api/shop/orders?tab=new&limit=50', { token: s.token });
+  assert.equal(q.status, 200, JSON.stringify(q.body));
+  const bySource = Object.fromEntries(q.body.items.map((x) => [x.source, x]));
+  assert.deepEqual(Object.keys(bySource).sort(), ['manual', 'phone', 'storefront', 'telegram', 'whatsapp']);
+  for (const [src, id] of Object.entries(made)) assert.equal(bySource[src].id, id, src);
+  assert.equal(q.body.items.length, 5, 'هر سفارش یک بار، در یک صف (رد‌شده‌ها هیچ ردیفی نساختند)');
+  //  همان ترتیبِ «قدیمی‌تر بالا» برای همه، بی صفِ جدا برای ویترین
+  const at = q.body.items.map((x) => x.createdAt);
+  assert.deepEqual(at, [...at].sort((a, b) => a - b));
+  const sum = (await h.get('/api/shop/orders/summary', { token: s.token })).body;
+  assert.equal(sum.counts.new, 5);
 });

@@ -60,7 +60,8 @@ object LedgerOwner {
   /** دکانی که دفترِ روی میز مالِ اوست — خالی یعنی هنوز دکانی نداشته */
   fun currentShop(context: Context): String = prefs(context).getString(SHOP, "").orEmpty()
 
-  private fun remember(context: Context, userId: String, shopId: String) {
+  /** درونی تا هنگامِ عوض شدنِ سرور (`ServerSwitchAndroid.applyPending`) صاحبِ دفترِ بازشدهٔ آن سرور را بنویسد */
+  internal fun remember(context: Context, userId: String, shopId: String) {
     prefs(context).edit().putString(OWNER, userId).putString(SHOP, shopId).apply()
   }
 
@@ -70,8 +71,12 @@ object LedgerOwner {
    *  دکان در شناسه هست ولی حساب همیشه هم هست، پس دفترِ دو حساب حتی اگر
    *  به یک دکان وصل شوند هم قاطی نمی‌شود.
    */
-  private fun key(userId: String, shopId: String): String =
-    if (shopId.isBlank()) userId else "$userId@$shopId"
+  private fun key(scope: String, userId: String, shopId: String): String =
+    //  سرورِ پیش‌فرض (و پرچمِ خاموشِ `app.multi_server`) ⇒ همان نامِ امروز؛ سرورِ دیگر ⇒ نامِ جدای خودش
+    ir.vil3ntec.tohid.core.server.DataPartition.keyIn(scope, userId, shopId)
+
+  /** دفترِ روی میز بایگانی نشد ⇒ جابه‌جایی انجام نشد و هیچ چیزی عوض نشد (ورود باید برگردد) */
+  class NotArchived : java.io.IOException("ledger not archived")
 
   /** نتیجهٔ ورود — برای اینکه صفحه بداند چه چیزی به کاربر بگوید */
   enum class Result {
@@ -126,6 +131,20 @@ object LedgerOwner {
 
   private fun afterAlign(context: Context, r: Result) {
     if (promoReset(r)) runCatching { ir.vil3ntec.tohid.ui.PromoLive.reset(context) }
+    //  پرچمِ `shop.stock_v2` مالِ دکان است ⇒ با هر هم‌ترازی همان دکانِ تازه خوانده شود
+    runCatching { StockFlag.load(context) }
+  }
+
+  /**
+   *  دفترِ بایگانی‌شدهٔ ساخت‌های پیشین (`ShopStore.vaultLegacy`) باز می‌شود ⇒ کلیدِ همگام‌سازیِ همین حساب
+   *  «بازیابیِ بایگانی» می‌خواهد پیش از هر تفاضل یا push (`SyncV1Engine.recoverArchived`). همان بایگانی‌ای
+   *  است که اشکالِ کلیدها (پیش از `AccountBind`) دفترِ واقعیِ صاحب را در آن جا گذاشت.
+   */
+  private fun markRecovery(context: Context, store: ShopStore, user: String, key: String) {
+    if (!store.vaultLegacy(key)) return
+    runCatching {
+      ir.vil3ntec.tohid.sync.v1.SyncStateV1(context, ir.vil3ntec.tohid.sync.v1.SyncV1Keys.scoped(context, user)).recoverArchive = true
+    }
   }
 
   private suspend fun align(
@@ -134,6 +153,8 @@ object LedgerOwner {
     user: String,
     shop: String,
   ): Result {
+    //  OPS-07: در حالتِ آموزشی دفترِ واقعی جابه‌جا نمی‌شود (ورود و دکانِ تازه هم بی شبکه نمی‌رسند)
+    if (TrainingMode.on) return Result.SAME
     val state = SyncStore(context)
     val previousUser = currentUser(context)
     val previousShop = currentShop(context)
@@ -153,6 +174,24 @@ object LedgerOwner {
      *     همان لحظه از دستش می‌گرفتیم.
      */
     val adopting = previousUser.isBlank() || (previousUser == user && previousShop.isBlank())
+    /*
+     *  همان حساب از «بی‌دکان» به دکانی رسید که دفترش از پیش **بایگانی** شده (ورودی که دکان را نمی‌دانست
+     *  `حساب@خالی` ِ خالی باز کرده بود) ⇒ دفترِ واقعیِ آن دکان باز می‌شود، نه آن‌که دفترِ خالی سندِ دکان بخورد
+     *  و دفترِ واقعی برای همیشه در بایگانی بماند.
+     */
+    if (adopting && previousUser == user && shop.isNotBlank()) {
+      val scope = ir.vil3ntec.tohid.platform.ServerSwitchAndroid.scope(context)
+      val to = key(scope, user, shop)
+      if (store.deskEmpty() && store.hasVault(to)) {
+        markRecovery(context, store, user, to)
+        store.openFrom(to)
+        runCatching { PhotoStore.openFrom(context, to) }
+        state.accountId = user
+        remember(context, user, shop)
+        BranchDesk.reset(context)
+        return Result.SWITCHED
+      }
+    }
     if (adopting) {
       state.accountId = user
       remember(context, user, shop)
@@ -160,11 +199,21 @@ object LedgerOwner {
     }
 
     // حسابِ دیگری است، یا دکانِ دیگری — دفترِ قبلی می‌رود کنار
-    val from = key(previousUser, previousShop)
-    val to = key(user, shop)
+    val scope = ir.vil3ntec.tohid.platform.ServerSwitchAndroid.scope(context)
+    val from = key(scope, previousUser, previousShop)
+    val to = key(scope, user, shop)
 
-    store.stashTo(from)
+    //  بایگانی ننشست (حافظهٔ پر…) ⇒ هیچ جابه‌جایی: دفترِ روی میز هرگز با دفترِ دیگری رونویسی نمی‌شود.
+    //  شعبه (فازِ ۲): دفترِ روی میز زیرِ نامِ **شعبهٔ خودش** (`BranchDesk.vaultOf`؛ اصلی ⇒ همان [from]) — وگرنه دفترِ
+    //  شعبهٔ دیگر جای دفترِ اصلیِ همان حساب@دکان می‌نشست. نام و عکس‌ها سطحِ دکان‌اند و همان [from].
+    if (!store.stashTo(BranchDesk.vaultOf(context, from))) throw NotArchived()
+    //  صاحبِ تازهٔ میز از شعبهٔ اصلیِ خودش شروع می‌کند («انتخابِ شعبه» پس از ورود) — پیش از بازکردنِ دفترش، تا هر چه هنگامِ
+    //  بازکردن از موتور خوانده می‌شود همان رفتارِ امروز باشد
+    BranchDesk.reset(context)
     state.forgetAccountState()
+    //  همان حساب، دکانِ دیگر ⇒ صف/سایه/cursor ِ دکانِ پیشین هم کنارِ دفترش (کلیدِ v1 شناسهٔ حساب است، نه دکان)
+    if (previousUser == user) runCatching { ir.vil3ntec.tohid.sync.v1.SyncV1Keys.switchShop(context, user, previousShop, shop) }
+    markRecovery(context, store, user, to)
     store.openFrom(to)
 
     /*

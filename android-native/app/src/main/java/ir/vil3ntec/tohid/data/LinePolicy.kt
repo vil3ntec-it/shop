@@ -3,6 +3,7 @@ package ir.vil3ntec.tohid.data
 import ir.vil3ntec.tohid.core.i18n.StrLine
 import ir.vil3ntec.tohid.core.i18n.StrSale
 import ir.vil3ntec.tohid.core.pos.LinePricing
+import ir.vil3ntec.tohid.core.product.UnitSale
 import ir.vil3ntec.tohid.numberInvalid
 import ir.vil3ntec.tohid.parseNumber
 import kotlin.math.roundToLong
@@ -40,8 +41,9 @@ object LinePolicy {
    *  @param problem متنِ رد؛ `null` ⇒ ثبت مجاز است
    *  @param net مبلغِ ردیف پس از تخفیف (افغانی)؛ `null` ⇒ تخفیفی نیست
    *  @param netUnit قیمتِ واحدِ پس از تخفیف برای `CartLine.unitPrice`؛ `null` ⇒ همان قیمتِ نوشته‌شده
+   *  @param code کدِ ردِ هسته (`LinePricing.PRICE_UP_BLOCKED`…) برای `PriceApproval.askable`/`lifted` — نه [problem] که متنِ صفحه است
    */
-  data class Dialog(val canDiscount: Boolean, val problem: String?, val net: Double?, val netUnit: Double?) {
+  data class Dialog(val canDiscount: Boolean, val problem: String?, val net: Double?, val netUnit: Double?, val code: String? = null) {
     val ok: Boolean get() = problem == null
   }
 
@@ -51,6 +53,7 @@ object LinePolicy {
    *
    *  @param price قیمتِ واحدِ دستیِ نوشته‌شده؛ `null` ⇒ قیمتِ خودِ کالا
    *  @param discountText نوشتهٔ کادرِ تخفیفِ ردیف (درصد اگر [percent]، وگرنه افغانی)
+   *  @param pack S45 — واحدِ انتخاب‌شدهٔ ردیف (بسته/کارتن)؛ با قیمتِ جدا قاعده‌ها با قیمتِ همان بسته ([listMinor])
    */
   fun edit(
     p: LinePricing.Policy,
@@ -61,6 +64,7 @@ object LinePolicy {
     quantity: Double?,
     percent: Boolean,
     discountText: String,
+    pack: UnitSale.Unit? = null,
   ): Dialog {
     val canDiscount = p.on && (p.exempt || p.mayReduce)
     if (canDiscount && numberInvalid(discountText)) return Dialog(true, StrSale.badNumber(StrLine.lineDiscount), null, null)
@@ -68,13 +72,63 @@ object LinePolicy {
     val qtyMilli = quantity?.takeIf { it > 0 && it.isFinite() }?.let { (it * 1000).roundToLong() } ?: 0L
     val e = runCatching {
       LinePricing.edit(
-        p, free, DiscountGate.minor(basePrice), DiscountGate.minor(unitPrice), price?.let(DiscountGate::minor), qtyMilli,
+        p, free, listMinor(basePrice, pack.takeUnless { free }), DiscountGate.minor(unitPrice), price?.let(DiscountGate::minor), qtyMilli,
         percent, DiscountGate.minor(typed),
       )
     }.getOrNull() ?: return Dialog(canDiscount, if (p.on) StrLine.tooLarge else null, null, null)
     val net = if (e.discountMinor > 0) (e.grossMinor - e.discountMinor) / 100.0 else null
-    return Dialog(canDiscount, message(e.problem, p), net, e.netUnit)
+    return Dialog(canDiscount, message(e.problem, p), net, e.netUnit, e.problem)
   }
+
+  /**
+   *  S45 (تصمیمِ ۱۴۰۵/۰۸/۲۳ #۲۱) — قیمتِ فهرستِ قاعده (Minor برای هر واحدِ پایه): قیمتِ بستهٔ انتخاب‌شده اگر قیمتِ جدا دارد،
+   *  وگرنه قیمتِ کالا — همان `LinePricing.ruleListMinor` ِ هسته؛ برای سنجش، ردیفِ سابقهٔ تأیید و متنِ برگهٔ تأیید.
+   */
+  fun listMinor(basePrice: Double, pack: UnitSale.Unit?): Long = LinePricing.ruleListMinor(DiscountGate.minor(basePrice), pack)
+
+  /**
+   *  S45 — کادرِ ردیف با «درخواستِ تأیید» (هر دو صندوق: `CartLineDialog` و برگهٔ ردیفِ گوشیِ نسخهٔ ۳، `LineModel.check`).
+   *  @param first سنجشِ قاعده بی تأیید
+   *  @param edit با تأییدی که هنوز به همین قیمت می‌خورد ([granted]، `PriceApproval.covers`): فقط همان قاعده برداشته (`lifted`)
+   *  @param askCode ردِ برداشتنی (`PriceApproval.askable`) که هنوز تأیید ندارد ⇒ دکمهٔ «درخواستِ تأیید»؛ `null` ⇒ نه
+   */
+  data class Checked(val first: Dialog, val edit: Dialog, val granted: ir.vil3ntec.tohid.core.pos.PriceApproval.Grant?, val askCode: String?) {
+    /** تأییدی که این ثبت واقعاً به کار برد (ردیفِ سابقه فقط برای همین، `approvalAudit`) */
+    val used: ir.vil3ntec.tohid.core.pos.PriceApproval.Grant? get() = granted?.takeIf { first.problem != null }
+  }
+
+  /**
+   *  [edit] با تأییدِ [grant] — @param price قیمتِ دستیِ نوشته‌شده (`null` ⇒ قیمتِ کالا؛ تأیید فقط به قیمتِ دستی می‌خورد)
+   *  @param canAsk این کادر «درخواستِ تأیید» دارد (`PriceAsk` داده شده)
+   *  @param pack S45 — بسته/کارتنِ انتخاب‌شدهٔ ردیف ([listMinor])؛ `null` ⇒ قیمتِ کالا
+   */
+  fun checked(
+    p: LinePricing.Policy, free: Boolean, basePrice: Double, unitPrice: Double, price: Double?, quantity: Double?,
+    percent: Boolean, discountText: String, grant: ir.vil3ntec.tohid.core.pos.PriceApproval.Grant?, canAsk: Boolean,
+    pack: UnitSale.Unit? = null,
+  ): Checked {
+    val first = edit(p, free, basePrice, unitPrice, price, quantity, percent, discountText, pack)
+    val typedMinor = price?.let(DiscountGate::minor)
+    val granted = grant?.takeIf { ir.vil3ntec.tohid.core.pos.PriceApproval.covers(it, typedMinor) }
+    val lifted = if (granted == null) first
+      else edit(ir.vil3ntec.tohid.core.pos.PriceApproval.lifted(p, granted.code), free, basePrice, unitPrice, price, quantity, percent, discountText, pack)
+    val ask = first.code?.takeIf { canAsk && granted == null && typedMinor != null && ir.vil3ntec.tohid.core.pos.PriceApproval.askable(p, it) }
+    return Checked(first, lifted, granted, ask)
+  }
+
+  /**
+   *  S45 — ردیفِ سابقهٔ «تغییرِ قیمتِ بیرون از قاعده با تأیید» (`PriceApproval`): درخواست‌کننده (`by`)،
+   *  تأییدکننده (`approvedBy`) و دلیل، با کالای همان ردیف (`refId`). سرور سقفِ قیمت را نمی‌سنجد، پس همین
+   *  ردیف سندِ تأیید است.
+   */
+  fun approvalAudit(g: ir.vil3ntec.tohid.core.pos.PriceApproval.Grant, product: String, refId: String?, now: Long, today: String): AuditEntry =
+    AuditEntry(
+      id = auditId(), type = ir.vil3ntec.tohid.core.pos.PriceApproval.AUDIT_TYPE, date = today, refId = refId,
+      notes = "تغییرِ قیمتِ «$product» از ${ir.vil3ntec.tohid.money(g.listMinor / 100.0)} به ${ir.vil3ntec.tohid.money(g.priceMinor / 100.0)} افغانی بیرون از قاعده" +  // داده: یادداشتِ سابقهٔ دفتر (ذخیره و همگام می‌شود)
+        " — درخواست: ${g.requester.trim()} — تأیید: ${g.by.trim()} — دلیل: ${g.reason.trim()}",  // داده: یادداشتِ سابقهٔ دفتر (ذخیره و همگام می‌شود)
+      createdAt = now, amount = g.priceMinor / 100.0,
+      by = g.requester.trim().ifEmpty { null }, approvedBy = g.by.trim(), reason = g.reason.trim(),
+    )
 
   /** متنِ ردِ هسته برای صفحه؛ `null` ⇒ پذیرفته */
   fun message(code: String?, p: LinePricing.Policy): String? = when (code) {
@@ -87,3 +141,14 @@ object LinePolicy {
     else -> StrLine.reductionDenied
   }
 }
+
+/**
+ *  S45 — «درخواستِ تأیید» ِ کادرِ ردیف: نقش و نامِ کاربرِ صندوق (`TillUser`)، و [onGranted] پس از «ثبت» با همان
+ *  تأیید (صدازننده ردیفِ سابقه را می‌نویسد: `LinePolicy.approvalAudit`). فقط با «قیمت و تخفیفِ ردیف» ِ روشن.
+ */
+class PriceAsk(
+  val selfRole: String,
+  val selfName: String,
+  val requesterUserId: String,
+  val onGranted: (ir.vil3ntec.tohid.core.pos.PriceApproval.Grant) -> Unit,
+)

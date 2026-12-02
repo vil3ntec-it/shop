@@ -111,3 +111,21 @@
   .tab.active{background:var(--primary);border-color:var(--primary);color:#fff;}
   .back{background:none;border:none;color:var(--primary);cursor:pointer;font-size:12.5px;font-weight:700;padding:0;}
   code{background:var(--surface-2);padding:1px 5px;border-radius:5px;font-size:11.5px;}
+  /* مقایسهٔ اصل و نسخه (بانکِ تصاویر): زمینهٔ شطرنجی برای شفافیت، ۱:۱ با پیمایش */
+  .ib-cmp{height:320px;overflow:auto;border-radius:10px;border:1px solid var(--border);
+    background:repeating-conic-gradient(var(--surface-2) 0 25%, var(--bg) 0 50%) 0 0/16px 16px;}
+  .ib-cmp img{display:block;max-width:100%;max-height:100%;margin:auto;}
+  .ib-cmp.zoom img{max-width:none;max-height:none;margin:0;}
+  .ib-ver.on{outline:2px solid var(--primary);}
+
+/* Section visibility follows the app's grouped More menu. */
+.nav-preview { max-width: 660px; margin-inline: auto; }
+.nav-preview-group { margin-block: 22px; }
+.nav-preview-group h3 { font-size: 15px; margin: 0 10px 8px; }
+.nav-preview-card { border: 1px solid var(--border, #d6dce4); border-radius: 16px; overflow: hidden; }
+.nav-preview-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; min-height: 60px; }
+.nav-preview-row + .nav-preview-row { border-top: 1px solid var(--border, #d6dce4); }
+.nav-preview-label { display: grid; gap: 3px; }
+.nav-preview-label span { font-size: 12px; }
+.nav-preview-hidden .nav-preview-label { opacity: .7; }
+.nav-preview-row .btn { flex: none; }

@@ -155,10 +155,14 @@ function filterOps(ops, { version = '', shape = 'v1', caps = [], client: who = '
   return res;
 }
 
-/** پاسخ‌های دستهٔ پالایش‌شده ⇒ به ترتیبِ دستهٔ اصلی، با `ignored` برای opِ کوتاه‌شده */
+/**
+ * پاسخ‌های دستهٔ پالایش‌شده ⇒ به ترتیبِ دستهٔ اصلی، با `ignored` برای opِ کوتاه‌شده (کنارِ `ignored` ِ پالایشِ دیگر،
+ * مثلاً فیلدِ تماسِ CRM-15 در ‎lib/customer-contact.js‎ — جای آن را نمی‌گیرد)
+ */
 function mergeResults(fl, results) {
   if (!Array.isArray(results) || (!fl.dropped.size && !fl.trimmed.size)) return results;
-  const rest = results.map((r) => (r && fl.trimmed.has(r.op_id) ? { ...r, ignored: fl.trimmed.get(r.op_id) } : r));
+  const rest = results.map((r) => (r && fl.trimmed.has(r.op_id)
+    ? { ...r, ignored: [...(Array.isArray(r.ignored) ? r.ignored : []), ...fl.trimmed.get(r.op_id)] } : r));
   const merged = [];
   for (let i = 0; i < fl.length; i++) merged.push(fl.dropped.has(i) ? fl.dropped.get(i) : rest.shift());
   return merged.filter(Boolean).concat(rest);
@@ -173,14 +177,21 @@ function v1NewerFields(req, res, next) {
       version: String(req.headers['x-app-version'] || '').slice(0, 32), shape: 'v1',
       caps: req.body?.caps, client: req.body?.client,
     });
-    if (!fl.dropped.size && !fl.trimmed.size) return next();
-    req.body.ops = fl.ops;
-    const send = res.json.bind(res);
-    res.json = (body) => {
-      if (body && body.ok && Array.isArray(body.results)) body.results = mergeResults(fl, body.results);
-      return send(body);
-    };
-    next();
+    if (fl.dropped.size || fl.trimmed.size) {
+      req.body.ops = fl.ops;
+      const send = res.json.bind(res);
+      res.json = (body) => {
+        if (body && body.ok && Array.isArray(body.results)) body.results = mergeResults(fl, body.results);
+        return send(body);
+      };
+    }
+    //  PRD-07: شکلِ `products.purchaseUnits` روی همان دستهٔ پالایش‌شده (‎lib/purchase-units.js‎؛ ‎routes/sync-v1.js‎ دست نمی‌خورد)
+    require('./purchase-units').v1Guard(req, res);
+    //  PRD-07: واحدِ پایهٔ کالای گردش‌دار و ضریبِ تازهٔ ناجور (‎lib/product-unit-rules.js‎، پرچمِ خاموش) — فقط اگر op ِ کالا
+    //  واحد/ضریب دارد ناهمگام می‌شود؛ وگرنه همان `next()` ِ همگامِ پیشین
+    const units = require('./product-unit-rules');
+    if (!units.v1Hits(req.body?.ops).length) return next();
+    units.v1Guard(req, res).then(() => next(), (err) => next(err));
   } catch (err) { next(err); }
 }
 

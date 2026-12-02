@@ -12,7 +12,8 @@
  *
  * اجرا:  node test/e2e/customer.e2e.mjs
  */
-import { boot, assert } from './lib/harness.mjs';
+import { boot, assert, sameOrderLink } from './lib/harness.mjs';
+const mailOf = (p) => `c${String(p).replace(/\D/g, '').slice(-9)}@test.local`;   //  «فقط ایمیل»: بلیتِ مشتری با ایمیل (شمارهٔ تماس جدا)
 
 const E = await boot({ name: 'customer', env: { CATALOG_REFRESH_THROTTLE_MS: '0' } });
 const { db } = E;
@@ -44,11 +45,21 @@ let yOrder = null;      //  سفارشِ Y
 //  DESIGN v2: کارتِ کالا «یک زدن = یک واحد» (−/+ فقط در سبد)
 async function addToCart(page, id, times = 1) {
   const li = page.locator(`#products li[data-id="${id}"]`);
-  for (let i = 0; i < times; i++) await li.getByRole('button', { name: /افزودن/ }).click();
+  //  `.p-add`: با ♥ ِ `shop.storefront.favorites` (E2E_FLAGS_ON) کارت دکمهٔ دومی با نامِ «افزودنِ … به دلخواه‌ها» هم دارد
+  for (let i = 0; i < times; i++) await li.getByRole('button', { name: /افزودن/ }).and(li.locator('.p-add')).click();
 }
 async function openStore(page, slug = SLUG, hash = '') {
   await page.goto(`${E.apiBase}/store/${slug}${hash}`);
   await page.waitForSelector('#products li[data-id]', { state: 'attached', timeout: 15_000 });
+  await booted(page);
+}
+/**
+ * ⚠️ قلم‌ها پیش از پایانِ بالا آمدن می‌نشینند: `boot` ِ `store.js` کالاها، سبد و بارِ دیرِ پرچم‌ها (`loadMore`) را با هم می‌خواهد و
+ * فقط سپس `route` ⇒ `show` نمای صفحه و نوارِ سبد را می‌کشد و `#boot` را پنهان می‌کند. «نوارِ سبد پیداست/نیست» پیش از آن DOM ِ
+ * نیمه را می‌خواند (با `E2E_FLAGS_ON=all` روی PostgreSQL سرخ؛ «نیست» همان دم راستِ بی‌معنا بود).
+ */
+async function booted(page) {
+  await page.waitForSelector('#boot', { state: 'hidden', timeout: 15_000 });
 }
 async function toCheckout(page) {
   await page.click('#open-cart');
@@ -74,8 +85,8 @@ async function devCodeIn(page, sel) {
 }
 /** مشتری از راهِ API (همان بدنهٔ ویترین) — برای Y که فقط باید سفارشی داشته باشد */
 async function apiCustomer(slug, phone) {
-  const s = E.ok(await E.post(`/api/store/${slug}/verify/start`, { phone }), 'کدِ تأیید');
-  const v = E.ok(await E.post(`/api/store/${slug}/verify/check`, { phone, code: s.devCode }), 'تأییدِ شماره');
+  const s = E.ok(await E.post(`/api/store/${slug}/verify/start`, { email: mailOf(phone) }), 'کدِ تأیید');
+  const v = E.ok(await E.post(`/api/store/${slug}/verify/check`, { email: mailOf(phone), code: s.devCode }), 'تأییدِ شماره');
   return v.ticket;
 }
 /** هر کلیدِ بدنهٔ عمومی که بوی دادهٔ خصوصی بدهد (بهای خرید، عمده، ایمیل، رمز، مالک) */
@@ -161,6 +172,7 @@ await E.step('S132', 'سبدِ مهمان با تازه‌سازی و با بس�
   for (const k of keys) assert.ok(['qtyMilli', 'priceMinor', 'name', 'unit', 'maxQtyMilli', 'photo', 'unavailable'].includes(k), `کلیدِ اضافه در سبد: ${k}`);
   await page.reload();
   await page.waitForSelector('#products li[data-id]', { state: 'attached' });
+  await booted(page);
   assert.deepEqual(await cartOf(page), before, 'سبد پس از تازه‌سازی');
   assert.ok(await page.isVisible('#cart-bar'), 'نوارِ سبد پس از تازه‌سازی');
   page = await reopen(G);
@@ -183,6 +195,7 @@ await E.step('S133', 'بی شمارهٔ تأییدشده سفارش نهایی �
   assert.ok(await page.isVisible('#verify-text') && hint.length <= 120 && /تأیید/.test(hint) && /کد/.test(hint), hint);
   await page.fill('#c-name', 'مشتریِ ایکس');
   await page.fill('#c-phone', X);
+  await page.fill('#c-email', mailOf(X));
   assert.equal(await page.isDisabled('#submit-order'), true, 'نوشتنِ شماره بی کد «ثبت» را باز کرد');
   assert.ok(await page.isVisible('#verify-send'));
   //  سرور: بی بلیت ⇒ ۴۰۱ با پیامِ کوتاه؛ هیچ سفارشی
@@ -218,7 +231,7 @@ await E.step('S139', 'قطعِ شبکه هنگامِ فرستادن و زدنِ 
   await page.click('#verify-check');
   await page.waitForFunction(() => !document.getElementById('submit-order').disabled, null, { timeout: 10_000 });
   const tk = await ticketOf(page);
-  assert.equal(tk && tk.phone, X_E164);
+  assert.equal(tk && tk.email, mailOf(X_E164), '«فقط ایمیل»: بلیت مالِ ایمیل است');
   //  نشستِ موجود: شکستِ شبکه در «ثبت» بلیت را پاک نمی‌کند و چیزی هم ساخته نمی‌شود
   await page.route('**/checkout', (r) => r.abort('internetdisconnected'));
   await page.check('input[name="fulfillment"][value="pickup"]');
@@ -227,10 +240,11 @@ await E.step('S139', 'قطعِ شبکه هنگامِ فرستادن و زدنِ 
   await page.unroute('**/checkout');
   assert.deepEqual(await ticketOf(page), tk, 'بلیت با خطای شبکه پاک شد');
   assert.equal(await page.isEnabled('#submit-order'), true, 'پس از خطای شبکه «ثبت» بسته ماند');
-  //  و با بازکردنِ دوبارهٔ صفحه هم شماره تأییدشده می‌ماند
+  //  و با بازکردنِ دوبارهٔ صفحه هم ایمیلِ تأییدشده می‌ماند و شمارهٔ تماس (بی کد) روی همین دستگاه یاد مانده است
   await page.reload();
   await page.waitForSelector('#view-checkout:not([hidden])');
   assert.deepEqual(await ticketOf(page), tk);
+  assert.equal(await page.inputValue('#c-email'), mailOf(X_E164));
   assert.equal(await page.inputValue('#c-phone'), X);
   assert.equal((await orders()).length, 0, 'درخواستِ قطع‌شده سفارش ساخت');
 }, { needs: ['S133'] });
@@ -289,24 +303,21 @@ await E.step('S140', 'سبدِ مهمان با تأییدِ شماره نه کم
   await toCheckout(p);
   await p.fill('#c-name', 'مشتریِ وای');
   await p.fill('#c-phone', Y);
+  await p.fill('#c-email', mailOf(Y));
   await p.click('#verify-send');
   await p.waitForSelector('#verify-code-row:not([hidden])', { timeout: 10_000 });
   await p.fill('#v-code', await devCodeIn(p, '#verify-msg'));
   await p.click('#verify-check');
   await p.waitForFunction(() => !document.getElementById('submit-order').disabled, null, { timeout: 10_000 });
   const yTicket = await ticketOf(p);
-  assert.equal(yTicket.phone, Y_E164);
-  //  کسِ دیگری پشتِ همان مرورگر شمارهٔ خودش (X) را می‌نویسد ⇒ «ثبت» تا تأییدِ X بسته
+  assert.equal(yTicket.email, mailOf(Y_E164), '«فقط ایمیل»: بلیتِ Y مالِ ایمیلِ Y است');
+  //  کسِ دیگری پشتِ همان مرورگر ایمیلِ خودش (X) را می‌نویسد ⇒ «ثبت» تا تأییدِ ایمیلِ X بسته
   await p.fill('#c-phone', X);
+  await p.fill('#c-email', mailOf(X));
   assert.equal(await p.isDisabled('#submit-order'), true, 'سبد با بلیتِ Y برای X باز شد');
   assert.equal(await p.isVisible('#verify-send'), true);
-  //  و سرور هم بلیتِ Y را برای شمارهٔ X نمی‌پذیرد
-  const wrong = await E.post(`/api/store/${SLUG}/checkout`, {
-    fulfillment: 'pickup', paymentMethod: 'cod', customer: { name: 'مشتریِ ایکس', phone: X }, lines: [{ productId: oil, qtyMilli: 1000 }],
-  }, null, { 'X-Store-Ticket': yTicket.ticket, 'Idempotency-Key': E.key('s140') });
-  assert.equal(wrong.status, 403, JSON.stringify(wrong.body));
-  assert.equal(wrong.body.error.code, 'phone_not_verified');
-  assert.equal((await orders()).length, 1, 'سفارش با بلیتِ شمارهٔ دیگر ساخته شد');
+  //  سرور هویت را فقط از بلیت می‌گیرد (ایمیل در بدنهٔ ثبت نیست؛ شمارهٔ تماس هویت نیست — `storefront.test.js` S133)
+  assert.equal((await orders()).length, 1, 'سفارشِ تازه‌ای ساخته شد');
   assert.deepEqual(Object.keys(await cartOf(p)), [oil], 'سبدِ این مرورگر عوض شد');
 }, { needs: ['S135'] });
 
@@ -322,26 +333,22 @@ await E.step('S134', 'سفارش با شمارهٔ تأییدشده به هما�
   //  فهرستِ «سفارش‌های من» با بلیتِ X: فقط سفارشِ X
   const mine = E.ok(await E.get(`/api/store/${SLUG}/orders`, null, { 'X-Store-Ticket': tk.ticket }), 'سفارش‌های X').orders;
   assert.deepEqual(mine.map((o) => o.orderNo), [Number(first.order_no)]);
-  assert.equal(mine[0].token, firstToken);
+  assert.ok(sameOrderLink(mine[0].token, firstToken), `${mine[0].token} ≠ ${firstToken}`);
   //  حسابِ مشتری (نشستِ ماندگار) از همان بلیت ⇒ همان شماره و همان سفارش
   const acc = await E.post(`/api/store/${SLUG}/account`, { name: 'مشتریِ ایکس' }, null, { 'X-Store-Ticket': tk.ticket });
   assert.equal(acc.status, 201, JSON.stringify(acc.body));
-  assert.equal(acc.body.customer.phone, X_E164);
+  assert.equal(acc.body.customer.email, mailOf(X_E164), '«فقط ایمیل»: حساب = ایمیلِ تأییدشدهٔ X');
   const hist = E.ok(await E.get(`/api/store/${SLUG}/account/orders`, null, { 'X-Store-Session': acc.body.session }), 'تاریخچهٔ حساب').orders;
   assert.deepEqual(hist.map((o) => o.orderNo), [Number(first.order_no)], 'حسابِ X سفارشِ دیگری دارد');
-  //  و ثبت با نشستِ حساب (بی بلیت) هم به همان شماره می‌نشیند
+  //  و ثبت با نشستِ حساب (بی بلیت) هم به همان حساب و ایمیل می‌نشیند
   const viaSession = await E.post(`/api/store/${SLUG}/checkout`, {
     fulfillment: 'pickup', paymentMethod: 'cod', customer: { name: 'مشتریِ ایکس', phone: X }, lines: [{ productId: rice, qtyMilli: 1000 }],
   }, null, { 'X-Store-Session': acc.body.session, 'Idempotency-Key': E.key('acc') });
   assert.equal(viaSession.status, 201, JSON.stringify(viaSession.body));
   const row = (await orders()).find((o) => Number(o.order_no) === viaSession.body.order.orderNo);
-  assert.equal(row.customer_phone, X_E164);
-  //  نشستِ X برای ثبت با شمارهٔ Y کار نمی‌کند
-  const cross = await E.post(`/api/store/${SLUG}/checkout`, {
-    fulfillment: 'pickup', paymentMethod: 'cod', customer: { name: 'مشتریِ وای', phone: Y }, lines: [{ productId: rice, qtyMilli: 1000 }],
-  }, null, { 'X-Store-Session': acc.body.session, 'Idempotency-Key': E.key('cross') });
-  assert.equal(cross.status, 403, JSON.stringify(cross.body));
-  assert.equal((await orders()).filter((o) => o.customer_phone === Y_E164).length, 1);
+  assert.deepEqual([row.customer_phone, row.customer_email, row.store_customer_id], [X_E164, mailOf(X_E164), acc.body.customer.id]);
+  //  شمارهٔ تماس هویت نیست: سفارشِ Y فقط با ایمیلِ Y در «سفارش‌های من» ِ Y است، نه X
+  assert.equal((await orders()).filter((o) => o.customer_email === mailOf(Y_E164)).length, 1);
 }, { needs: ['S140'] });
 
 await E.step('S136', 'رسید: اقلام، مقدار، قیمتِ هر قلم، هزینهٔ ارسال، مبلغِ نهایی، پرداخت‌شده و مانده — همه همان سرور', async () => {
@@ -362,8 +369,9 @@ await E.step('S136', 'رسید: اقلام، مقدار، قیمتِ هر قلم
   const cells = await page.$$eval('#o-totals > span', (xs) => xs.map((x) => x.textContent.trim()));
   const rows = Object.fromEntries(cells.reduce((a, c, i) => (i % 2 ? a[a.length - 1].push(c) : a.push([c]), a), []));
   assert.deepEqual(rows, {
+    //  نقدِ هنگامِ تحویل، پیش از تحویل: «پرداخت‌شده ۰» دیگر نمی‌آید؛ فقط «مانده» (خلاصهٔ پولِ سازگار، #955)
     'جمعِ کالاها': '۶۰۰ افغانی', 'هزینهٔ ارسال': '۵۰ افغانی', 'مبلغِ نهایی': '۶۵۰ افغانی',
-    'پرداخت‌شده': '۰ افغانی', 'مانده (نقد هنگامِ تحویل)': '۶۵۰ افغانی',
+    'مانده (نقد هنگامِ تحویل)': '۶۵۰ افغانی',
   });
   assert.match(await page.textContent('#o-title'), new RegExp(Number(o.orderNo).toLocaleString('fa-AF')));
   await E.shot(G, 'S136-receipt');
@@ -405,33 +413,38 @@ await E.step('S138', 'X از دستگاهِ دیگر سفارش‌های خود�
   //  دستگاهِ تازه: هیچ سفارشِ محلی؛ ورود با کد در «سفارش‌های من»ِ بازارچه
   await p.goto(`${E.apiBase}/market/#/orders`);
   await p.waitForSelector('#verify-card:not([hidden])', { timeout: 15_000 });
-  await p.fill('#v-phone', X);
+  await p.fill('#v-email', mailOf(X));   //  «فقط ایمیل»: ورود با کدِ ایمیل
   await p.click('#v-send');
   await p.waitForSelector('#v-code-row:not([hidden])', { timeout: 10_000 });
   await p.fill('#v-code', await devCodeIn(p, '#v-msg'));
   await p.click('#v-check');
   await p.waitForSelector('#who:not([hidden])', { timeout: 10_000 });
   await p.waitForFunction(() => document.querySelectorAll('#orders a').length > 0, null, { timeout: 10_000 });
-  const xMine = (await orders()).filter((o) => o.customer_phone === X_E164);
+  const xMine = (await orders()).filter((o) => o.customer_email === mailOf(X_E164));
   const hrefs = await p.$$eval('#orders a', (as) => as.map((a) => a.getAttribute('href')));
   assert.equal(hrefs.length, xMine.length, hrefs.join(' '));
   assert.ok(hrefs.every((h) => h.startsWith(`/store/${SLUG}#/o/`)), hrefs.join(' '));
-  assert.equal(hrefs.some((h) => h.includes(encodeURIComponent(yOrder.token))), false, 'سفارشِ Y در فهرستِ X');
-  //  همان دستگاه در ویترین: «سفارش‌های من» از سرور
+  //  به شناسهٔ سفارش (پیشوندِ توکن)، نه کلِ توکن: با `shop.storefront.link_expiry` هر فهرست لینکِ v2 ِ تازه می‌دهد (TEN-03)
+  const yId = yOrder.token.split('.')[0];
+  assert.equal(hrefs.some((h) => h.includes(yId)), false, 'سفارشِ Y در فهرستِ X');
+  //  همان دستگاه در ویترین: «سفارش‌های من» از سرور (با «حسابِ من» ِ CRM-13 روشن، بخشِ `#ah-online` ِ آن — `E.storeOrdersList`)
   await openStore(p, SLUG, '#/orders');
-  await p.waitForFunction((n) => document.querySelectorAll('#my-orders li').length === n, xMine.length, { timeout: 10_000 });
-  const storeList = await p.$$eval('#my-orders a', (as) => as.map((a) => a.getAttribute('href')));
-  assert.ok(storeList.includes(`#/o/${encodeURIComponent(firstToken)}`), storeList.join(' '));
-  assert.equal(storeList.some((h) => h.includes(encodeURIComponent(yOrder.token))), false);
+  const mineList = await E.storeOrdersList(p, SLUG);
+  await p.waitForFunction(([sel, n]) => document.querySelectorAll(`${sel} li`).length === n, [mineList, xMine.length], { timeout: 10_000 });
+  const storeList = await p.$$eval(`${mineList} a`, (as) => as.map((a) => a.getAttribute('href')));
+  assert.equal(storeList.length, xMine.length, storeList.join(' '));
+  const firstHref = storeList.find((h) => sameOrderLink(decodeURIComponent(h.replace(/^#\/o\//, '')), firstToken));
+  assert.ok(firstHref, storeList.join(' '));
+  assert.equal(storeList.some((h) => h.includes(yId)), false);
   //  پیوندِ سفارش از دستگاهِ دوم باز می‌شود
-  await p.click(`#my-orders a[href="#/o/${encodeURIComponent(firstToken)}"]`);
+  await p.click(`${mineList} a[href="${firstHref}"]`);
   await p.waitForFunction(() => document.querySelectorAll('#o-lines li').length === 2, null, { timeout: 10_000 });
   //  Y از راهِ API: فقط سفارشِ خودش، در ویترین و بازارچه
   const yTicket = await apiCustomer(SLUG, Y);
   const yStore = E.ok(await E.get(`/api/store/${SLUG}/orders`, null, { 'X-Store-Ticket': yTicket }), 'سفارش‌های Y').orders;
-  assert.deepEqual(yStore.map((o) => o.token), [yOrder.token]);
+  assert.ok(yStore.length === 1 && sameOrderLink(yStore[0].token, yOrder.token), JSON.stringify(yStore.map((o) => o.token)));
   const yMarket = E.ok(await E.get('/api/market/orders', null, { 'X-Store-Ticket': yTicket }), 'بازارچهٔ Y').orders;
-  assert.deepEqual(yMarket.map((o) => o.token), [yOrder.token]);
+  assert.ok(yMarket.length === 1 && sameOrderLink(yMarket[0].token, yOrder.token), JSON.stringify(yMarket.map((o) => o.token)));
   await E.shot(D2, 'S138-second-device');
 }, { needs: ['S137'] });
 

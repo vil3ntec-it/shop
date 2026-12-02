@@ -5,8 +5,9 @@ import ir.vil3ntec.tohid.core.pay.PayMethod
 import ir.vil3ntec.tohid.core.pay.PayResult
 import ir.vil3ntec.tohid.core.pay.SettleInput
 import ir.vil3ntec.tohid.core.pay.Settlement
-import ir.vil3ntec.tohid.core.pay.ShiftCore
+import ir.vil3ntec.tohid.core.pay.ShiftSlip
 import ir.vil3ntec.tohid.core.pay.Tender
+import ir.vil3ntec.tohid.core.pay.ZSeq
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
@@ -136,7 +137,8 @@ class PayFlowTest {
       val f = PayFlow.saleFields(s)
       assertEquals(name, s.due, f.payments.sumOf { it.amountMinor })
       assertEquals(name, s.toAccount, Math.round(f.debtGiven * 100))
-      assertEquals(name, s.total, Math.round(f.paidAmount * 100) + Math.round(f.debtGiven * 100))
+      //  PAY-09: پرداختی + نسیه = مبلغِ نهاییِ فاکتور با ردیفِ گرد (`due`)؛ بی گرد همان `total`
+      assertEquals(name, s.due, Math.round(f.paidAmount * 100) + Math.round(f.debtGiven * 100))
       //  `paymentMethod`ِ قدیمی: به حساب ⇒ credit؛ بی غیرنقد ⇒ cash؛ وگرنه هرگز cash نیست
       val nonCash = s.payments.filter { it.kind != "cash" && it.kind != "account" }.map { it.kind }.toSet()
       val hasCash = s.payments.any { it.kind == "cash" }
@@ -323,20 +325,65 @@ class PayFlowTest {
     assertEquals(true, r.report.needsReview)
     assertEquals(16790.0, r.row.amount, 0.0)
     assertEquals("sh12", r.row.refId)
-    val view = ShiftCore.cashierView(r.report)
+    val view = ShiftSlip.forViewer(r.report, seesExpected = false)
     assertNull(view.expected)
     assertNull(view.variance)
   }
 
-  @Test fun `S12b - کسریِ ۱۰۰ بالای آستانه بی دلیل بسته نمی‌شود`() {
+  @Test fun `S12b - کسریِ ۱۰۰ بالای آستانه — مدیر بی دلیل نمی‌بندد، شمارشِ کور بی پیشگو بسته می‌شود`() {
     val (d, open) = s12()
     val counts = mapOf("100000" to 10L, "50000" to 12L, "10000" to 7L)
-    val p = bad(PayFlow.closeRow(d, open, PayFlow.Count(counts, blind = true), 1300, newId))
+    val p = bad(PayFlow.closeRow(d, open, PayFlow.Count(counts), 1300, newId))
     assertEquals("REASON_REQUIRED", p.code)
-    assertNull("شمارشِ کور اختلاف را لو نمی‌دهد", p.variance)
+    assertEquals(-10000L, p.variance!!["cash"])
+    //  ⛔ کور: ردِ «بالای آستانه» پیشگوی موردِ انتظار بود ⇒ بی دلیل هم بسته می‌شود و برای مدیر علامت می‌خورد
+    val blind = ok(PayFlow.closeRow(d, open, PayFlow.Count(counts, blind = true), 1300, newId))
+    assertEquals(-10000L, blind.report.variance!!["cash"])
+    assertEquals(true, blind.report.needsReview)
+    assertNull(blind.report.reason)
     val r = ok(PayFlow.closeRow(d, open, PayFlow.Count(counts, blind = true, reason = "پولِ خرد کم بود"), 1300, newId))
     assertEquals(-10000L, r.report.variance!!["cash"])
     assertEquals("پولِ خرد کم بود", r.row.reason)
+  }
+
+  @Test fun `RPT-04 - هر Z شمارهٔ بعدیِ سریِ همین دستگاه را می‌گیرد و در Z ِ ذخیره‌شده می‌ماند؛ X شماره ندارد`() {
+    val (d, open) = s12()
+    val counts = mapOf("100000" to 16L, "50000" to 1L, "10000" to 3L)  // ۱۶٬۸۰۰، بی اختلاف
+    val first = ok(PayFlow.closeRow(d, open, PayFlow.Count(counts), 1300, newId, series = " A1 "))
+    assertEquals(1L, first.report.no)
+    assertEquals("A1", first.report.series)
+    assertEquals(1L, first.row.z!!["no"]!!.jsonPrimitive.longOrNull)
+    assertEquals(first.report, PayFlow.reportOf(first.row.z!!))
+    //  شیفتِ دوم روی همین دستگاه ⇒ ۲؛ دستگاهِ دیگر (B1) از ۱؛ Z ِ کهنهٔ بی شماره شمارنده را جلو نمی‌برد
+    val open2 = AuditEntry(id = "sh13", type = CashShift.OPEN, createdAt = 1400, amount = 0.0)
+    val legacy = AuditEntry(
+      id = "old", type = CashShift.CLOSE, refId = "x", createdAt = 900, amount = 1.0,
+      z = PayFlow.reportJson(first.report.copy(no = null, series = null)),
+    )
+    val d2 = d.copy(auditLog = d.auditLog + first.row + legacy + open2)
+    assertEquals(2L, ok(PayFlow.closeRow(d2, open2, PayFlow.Count(emptyMap()), 1500, newId, series = "A1")).report.no)
+    assertEquals(1L, ok(PayFlow.closeRow(d2, open2, PayFlow.Count(emptyMap()), 1500, newId, series = "B1")).report.no)
+    assertEquals(listOf(ZSeq.Z(first.row.id, "A1", 1), ZSeq.Z("old", "", 0)), PayFlow.zs(d2))
+    assertNull(ok(PayFlow.report(d2, open2, null, 1450)).report.no)
+  }
+
+  @Test fun `سابقهٔ بستن در نمای شاگرد بی مورد انتظار و بی اختلاف — بستنِ مدیر، کور و ردیفِ قدیمی`() {
+    val (d, open) = s12()
+    val counts = mapOf("100000" to 10L, "50000" to 12L, "10000" to 7L)  // ۱۶٬۷۰۰ ⇐ کسریِ ۱۰۰
+    val m = { v: Double -> ir.vil3ntec.tohid.money(v) }
+    //  همان متنی که صفحهٔ صندوق برای بستنِ مدیر می‌نویسد (مدیر آن را در سابقه و «سابقهٔ عملیات» می‌بیند)
+    val manager = ok(PayFlow.closeRow(d, open, PayFlow.Count(counts, by = "مدیر", reason = "یک اسکناس گم شد"), 1300, newId)).row.let {
+      it.copy(notes = "بستنِ صندوق: مورد انتظار ${m(16800.0)}، شمرده ${m(16700.0)}، کسری ${m(100.0)} — یک اسکناس گم شد — مدیر")
+    }
+    val blind = ok(PayFlow.closeRow(d, open, PayFlow.Count(counts, blind = true, by = "صندوقدار"), 1300, newId)).row
+    val legacy = AuditEntry(id = "old", type = CashShift.CLOSE, amount = 16700.0, notes = "بستنِ صندوق: مورد انتظار ${m(16800.0)}، شمرده ${m(16700.0)}، کسری ${m(100.0)}")
+    for (row in listOf(manager, blind, legacy)) {
+      val seen = PayFlow.closeNote(row, seesExpected = false)
+      for (w in listOf("مورد انتظار", "کسری", "اضافه", "اختلاف", m(16800.0), "اسکناس گم")) assertFalse("«$w» در «$seen»", seen.contains(w))
+      assertTrue(seen, seen.contains(m(16700.0)))
+    }
+    assertTrue(PayFlow.closeNote(blind, seesExpected = false).contains("شمارشِ کور"))
+    assertEquals(manager.notes, PayFlow.closeNote(manager, seesExpected = true))
   }
 
   @Test fun `ورود و خروجِ نقد و کشو بی فروش`() {

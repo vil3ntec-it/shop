@@ -1,4 +1,4 @@
-# قراردادِ دادهٔ دکان ⇐ بازار (نسخهٔ ۱، ۱۴۰۵/۰۸/۰۸)
+# قراردادِ دادهٔ دکان ⇐ بازار (نسخهٔ ۱، ۱۴۰۵/۰۸/۰۸؛ نسخهٔ ۲ ِ نمای عمومی ۱۴۰۵/۰۸/۲۲ در §۳)
 
 > پایه: تصمیم‌های صاحب محصول در `docs/spec/40-owner-decisions.md` (§۴۰.۱، §۴۰.۴، §۴۰.۵) و بخش‌های ۲۳، ۳۰، ۳۱ و ۳۲ِ سند.
 > این فایل **طراحی** است؛ هیچ کدی با آن عوض نشده. هر جا «الان هست» آمده، از کدِ همین شاخه خوانده شده است (`server/`).
@@ -40,7 +40,7 @@
 | `fulfillment` (ارسال/تحویل در دکان)، `deliveryFeeMinor`، `minOrderMinor`، `currency` | `storefronts` | ✅ (ارز ثابتِ `AFN`) |
 | `payment.methods` | ثابت `['cod']` در `profile()` ِ `lib/storefront.js` | 🟡 پرداختِ آنلاین منتظرِ D-08 |
 | **لوگو و تصویرِ سرِ صفحه** | — | ❌ هیچ ستونی نیست |
-| **شناسهٔ عمومیِ پایدارِ دکان** (جدا از `slug`) | — | ❌ `slug` قابلِ تغییر است؛ لینکِ کهنه، تبلیغ و API باید به شناسهٔ ثابت تکیه کنند |
+| **شناسهٔ عمومیِ پایدارِ دکان** (جدا از `slug`) | `storefronts.public_id` (ULID، تغییرناپذیر) و `storefront_slug_redirects` (مهاجرت ۱۳۱)؛ پیوندِ صفحهٔ `/store?id=` (۳۰۲) و ۳۰۸/۳۰۱ از نشانیِ کهنه (درِ `GET /api/store?id=` بی صدازننده بود و در B15 رفت) | 🟡 پشتِ پرچمِ خاموشِ `market.public_id` (S3) |
 | **امتیاز/نظرِ مشتری** | — | ❌ (فقط شکایت/گزارش در `trust_cases`) |
 | **وضعیتِ اعتماد** (جریمهٔ فعال) | `trust_sanctions` (۱۰۱) با `suspend_storefront` | ✅ اثر می‌گذارد، ولی در نمای عمومی فیلدِ صریح ندارد |
 
@@ -125,7 +125,7 @@
 | بخش | منبع | وضعیت |
 |---|---|---|
 | ساخت با کلیدِ یکتایی (`client_key` + `request_hash`)، قیمتِ سرور، `expectedTotalMinor` | `POST /api/store/:slug/checkout` ⇐ `orders.create` | ✅ |
-| فقط با شمارهٔ تأییدشده (OTP) یا نشستِ حسابِ مشتری | `verify/start`، `verify/check`، `store_customer_sessions` | ✅ (بی سرویسِ پیامک ⇒ ۵۰۳ ِ صریح) |
+| فقط با **ایمیلِ** تأییدشده (کدِ ۶ رقمیِ ایمیل) یا نشستِ حسابِ مشتری — «فقط ایمیل»، ۱۴۰۵/۰۸/۲۳؛ شماره فقط تماسِ پیک، بی کد | `verify/start`، `verify/check` با `{email}` (شماره ⇒ ۴۰۰ `email_required`)، بلیتِ v3، `store_customer_sessions`، `account/email` | ✅ (بی سرویسِ ایمیل در تولید ⇒ ۵۰۳ `verification_unavailable`؛ `storefront-email-identity.test.js`) |
 | ماشینِ وضعیت (۱۹ وضعیت) و رویدادها | `online_orders`، `online_order_events` (۰۶۵)، `lib/order-states.js`، و `OrderStates.kt` در `core` | ✅ |
 | پیگیری با توکنِ حدس‌نزدنی (`<شناسه>.<HMAC>`) | `GET /api/store/:slug/orders/:token` | ✅ |
 | لغو تا پیش از قبول، خریدِ دوباره | `…/cancel`، `…/reorder` | ✅ |
@@ -196,9 +196,34 @@
 | شناسه | کار | کجا | پذیرش |
 |---|---|---|---|
 | **S1** | ویترین و بازار به‌جای `sync_rows` از **کاتالوگِ واحد** (`catalog_products`) بخوانند؛ کاتالوگ برای هر دکانِ دارای ویترین، مستقل از پرچمِ `shop.catalog`، همیشه پر شود (فقط بخشِ کالا، نه موجودی). | `lib/storefront.js` (`PRODUCT_FROM`، `productView`)، `lib/market.js`، `lib/catalog.js` | آزمون: یک دکان با v1 و یک دکان با v3 هر دو همان فهرست و همان قیمت را در ویترین و جست‌وجوی بازار می‌دهند؛ ثبتِ سفارش با همان قاعدهٔ «زنده». |
-| **S2** | **ماژولِ نمای عمومی** (`lib/public-views.js`): همهٔ شکل‌های عمومی (دکان، حضور، کالا، موجودی، سفارش، پیک) یک‌جا با فهرستِ سفیدِ فیلدها و `schemaVersion`؛ مسیرهای `/store` و `/market` فقط از آن استفاده کنند. | `server/src/lib/` | آزمونِ قرارداد (snapshot) که اگر فیلدی بی تغییرِ نسخه اضافه/حذف شود سرخ شود؛ آزمونِ «هیچ شناسهٔ داخلی، شماره یا مختصاتِ دقیق در پاسخ نیست». |
+| **S2** | **ماژولِ نمای عمومی** (`lib/public-views.js`): همهٔ شکل‌های عمومی (دکان، حضور، کالا، موجودی، سفارش، پیک) یک‌جا با فهرستِ سفیدِ فیلدها و `schemaVersion`؛ مسیرهای `/store` و `/market` فقط از آن استفاده کنند (بُرشِ پاسخِ زنده پشتِ پرچمِ `market.public_views`، پیش‌فرض خاموش، تا فیلدِ تازهٔ شاخه‌های دیگر بی‌صدا بریده نشود). | `server/src/lib/` | آزمونِ قرارداد (snapshot) که اگر فیلدی بی تغییرِ نسخه اضافه/حذف شود سرخ شود؛ آزمونِ «هیچ شناسهٔ داخلی، شماره یا مختصاتِ دقیق در پاسخ نیست». |
 | **S3** | **شناسهٔ عمومیِ پایدارِ دکان** (`public_id`، ULID، تغییرناپذیر) و جدولِ «نشانیِ پیشین ⇐ نشانیِ تازه» برای وقتی `slug` عوض می‌شود. | مهاجرتِ تازه روی `storefronts` | لینکِ کهنه به نشانیِ تازه می‌رسد؛ API و تبلیغ به `public_id` تکیه می‌کنند. |
 | **S4** | **مدل‌های قرارداد در `core`**: `PublicShop`، `PublicPresence`، `PublicProduct`، `StockBadge`، `PublicOrder`، `PublicDelivery` (فقط داده + تجزیهٔ JSON)، تا برنامهٔ خرید (اندروید/آیفون) و برنامهٔ مدیریت (پیش‌نمایشِ «مشتری چه می‌بیند») یک تعریف داشته باشند. | `core/src/commonMain/.../market/` | آزمونِ `core` با نمونهٔ JSON ِ همان آزمونِ قراردادِ سرور (یک فایلِ نمونهٔ مشترک). |
+
+**افزوده‌های v1 پیش از نخستین انتشار (۱۴۰۵/۰۸/۱۰، شاخهٔ #418):** فیلدهایی که main همین حالا در پاسخِ عمومی می‌فرستد، با همان شکلِ main به همین نسخه (`schemaVersion = 1`) افزوده شدند، نه v2 — v1 هنوز منتشر نشده بود و برنامه‌ای با آن ساخته نشده است. فهرستِ سفید (`lib/public-views.js`)، `core/test-vectors/market-public-v1.json` (`_v1Additions`) و `MarketContract.kt` هم‌گام‌اند.
+
+| شکل | فیلد | منبع |
+|---|---|---|
+| `order` | `substitution` (ترجیحِ کلیِ جایگزینی: `''` \| `best_match` \| `none` \| `refund`) | CHK-15، #525 |
+| `orderLine` | `substitution`، `substituteName` (ترجیحِ هر قلم و نامِ «کالای مشخص») | CHK-16، #525 |
+| `order` | `smallBasketFeeMinor`، `slotFeeMinor` (ریزِ هزینهٔ ارسال، هر دو درونِ `deliveryFeeMinor`) | CHK-06/07، #494 |
+| `order` | `onlinePay?` = `{ available }` — فقط در پیگیری (`GET /api/store/:slug/orders/:token`) | PAY-21، #529 |
+| `product` | `regularPriceMinor?` — فقط در `highlights.deals` («ارزان‌تر از قیمتِ دکان») | WEB-02، #626 |
+| `shop` | `media?` = `{ logo, header }`، هر کدام `null` یا `{ version, width, height, mime, url }` (پرچمِ خاموش ⇒ هر دو `null`) | M3، #428 |
+| `product`، `marketProduct`، `searchProduct` | `photoVersion?` — نسخهٔ ۱۲-hex ِ عکس برای `?v=` ِ نشانیِ عکس؛ فقط وقتی عکس هست (نبود ⇒ نشانیِ بی نسخه) | IMG-12، `claude/img12` |
+
+فیلدهای پشتِ پرچم‌های خاموشِ دیگر (`order.delivery` ِ S5، `store.publicId` ِ S3، جزئیاتِ M4 در جست‌وجو) هنوز در این فهرست نیستند؛ تا آن‌ها نیامده‌اند پرچمِ `market.public_views` خاموش بماند.
+
+**نسخهٔ ۲ (`schemaVersion = 2`، ۱۴۰۵/۰۸/۲۲):** از دستهٔ ۵۲ پرچمِ `shop.orders.refund_tracking` پیش‌فرض روشن است (`server/src/lib/flag-defaults.js`) و پیگیری کلیدِ `refund` را برای هر دکانِ تازه می‌فرستد؛ v1 منتشر شده بود ⇒ نسخهٔ تازه، نه افزوده به v1. `core/test-vectors/market-public-v1.json` دست نخورد؛ `market-public-v2.json` همان به‌اضافهٔ فیلدهای زیر است و آزمونِ سرور می‌سنجد که نسخهٔ تازه هیچ فیلدِ نسخهٔ پیشین را برنداشته باشد. کلاینت‌ها کلیدِ ناشناخته را نادیده می‌گیرند (`ignoreUnknownKeys` ِ `MarketContract.json` و `ShopperJson`) ⇒ برنامه‌ای که با v1 ساخته شده با سرورِ v2 نمی‌شکند (`MarketContractTest.toleratesNewerServer`، `ShopperChatActsTest.refundV2ReceiptsAndKeysFromANewerServerAreTolerated`).
+
+| شکل | فیلد | منبع |
+|---|---|---|
+| `order` | `refund?` — فقط در پیگیری و فقط با `shop.orders.refund_tracking`؛ `null` تا درخواستِ برگشت یا ردیفِ دفتر نیست | NTF-08، `lib/order-refund-view.js` |
+| `orderRefund` | `status` (`requested` \| `in_progress` \| `partial` \| `full`)، `requestedAt`، `refundedMinor`، `remainingMinor`، `currency`، `entries`، `updatedAt`، `receipts?` | همان |
+| `refundEntry` | `amountMinor`، `method`، `at`، `final` — ⛔ نه دلیلِ نوشتهٔ کارمند، نه کننده | همان |
+| `refundReceipt` | `no` (`<شمارهٔ سفارش>-R<seq>`)، `seq`، `at`، `orderNo`، `currency`، `method`، `final`، `totalMinor`، `refundedBeforeMinor`، `amountMinor`، `refundedAfterMinor`، `netMinor` — فقط با `shop.orders.refund_receipt` | E2E-RET-11، `lib/order-refund-receipt.js` |
+
+مدل‌های `core`: `PublicRefund`، `PublicRefundEntry`، `PublicRefundReceipt` در `MarketContract.kt` (برنامهٔ خرید همان را با نامِ `RefundView` جدا از `PublicOrder` می‌خواند تا شکلِ نادرستِ بازپرداخت پیگیری را نشکند). آزمون: `server/test/public-views.test.js` (هم با پیش‌فرض‌ها و هم با همهٔ پیش‌فرض‌روشن‌ها `false` ِ صریح) و `MarketContractTest`.
 
 ### اولویتِ ۲ — داده‌ای که بازار به آن نیاز دارد و فقط دکان می‌تواند بسازد
 
@@ -219,7 +244,7 @@
 | **S6** | **جریانِ تغییر (outbox)** برای انتشار: `market_changes(seq, shop_id, entity, entity_id, kind, at)` که هر تغییرِ پروفایل، حضور، انتشارِ کالا، قیمت، جریمه یک ردیف می‌سازد. امروز فقط برای بی‌اعتبار کردنِ کش و نمایهٔ جست‌وجو؛ بعداً همان پایهٔ وب‌هوک و API. | مهاجرتِ تازه + نقطه‌های نوشتن در `storefront-admin`، `market-admin`، `catalog`، `trust` | بی‌اعتبارسازیِ برشِ بازار با `seq` به‌جای زمان؛ آزمونِ «تغییرِ قیمت ⇐ یک ردیف ⇐ کش تازه». |
 | **S7** | ستونِ آمادهٔ `storefronts.last_seen_at` (به‌روزشده هنگامِ همگام‌سازی، حداکثر هر ۳۰ ثانیه یک بار) به‌جای `MAX(sync_devices.last_seen_at)` در هر درخواست؛ و ضربانِ سبکِ جدا (`POST /api/shop/storefront/heartbeat`) برای دستگاهی که باز است ولی چیزی برای همگام‌سازی ندارد (§۳۱.۲ بندِ ۴). | `lib/storefront.js`، همگام‌سازی | صفحهٔ بازار با ۲۰۰۰ دکان بی پرسشِ جدا برای هر دکان. |
 | **S8** | **جداسازیِ بار**: محدودیتِ نرخ و سقفِ هم‌زمانیِ جدا برای `/api/store` و `/api/market` (بی‌توکن) از `/api/sync` و `/api/shop`؛ کشِ HTTP (`ETag`) روی نمای کالا و پروفایل؛ و اگر لازم شد، اتصالِ پایگاهِ جدا (فقط‌خواندنی) برای بازار. | `app.js`، `middleware/ratelimit.js` | آزمونِ بار: شلوغیِ بازار زمانِ پاسخِ همگام‌سازی و ثبتِ فروش را بالا نمی‌برد (§۴۰.۴). |
-| **S9** | مسیرهای حسابِ مشتری بی دکان: `/api/market/account/*` روی همان `store_customers`؛ گفت‌وگو به `customer_id` گره بخورد (با نگهداشتنِ `customer_phone` برای سازگاری). | `lib/store-customers.js`، `lib/shop-chat.js` | تغییرِ شماره، گفت‌وگوهای پیشین را گم نمی‌کند. |
+| **S9** | مسیرهای حسابِ مشتری بی دکان: `/api/market/account/*` روی همان `store_customers`؛ گفت‌وگو به `customer_id` گره بخورد (با نگهداشتنِ `customer_phone` برای سازگاری). ⛔ ۱۴۰۵/۰۸/۲۲ (B15 ِ SECURITY-AUDIT): درهای `/api/market/account/*` صدازننده نداشتند و برداشته شدند — حساب همان `/api/store/:slug/account/*` (سراسری)؛ گرهِ گفت‌وگو (`market.account`) و منطقِ تغییرِ شماره ماند. ۱۴۰۵/۰۸/۲۳ (`e-rows-46w`): درِ تغییرِ شماره `POST /api/store/:slug/account/phone` (نشست + کدِ شمارهٔ تازه) با رابطِ «حسابِ من» ِ ویترین، پشتِ `shop.storefront.web_account`؛ برنامهٔ خریدِ جدا همان در را صدا می‌زند. | `lib/store-customers.js`، `lib/shop-chat.js` | تغییرِ شماره، گفت‌وگوهای پیشین را گم نمی‌کند. |
 | **S10** | جای فیلدهای آینده در سفارش، **بی منطق**: `market_order_group_id` (سبدِ چنددکانی)، `platform_fee_minor` و `commission_minor` (پیش‌فرض ۰)، `channel` (`storefront` / `market_app` / `api:<appId>`) — تا داده‌های امروز بعداً قابلِ تفکیک و گزارش باشند. | مهاجرتِ تازه روی `online_orders` | همهٔ مقدارها پیش‌فرضِ بی‌اثر؛ گزارش‌های امروز دست نمی‌خورند. |
 
 ### چیزهایی که **الان نباید** ساخته شوند

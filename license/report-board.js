@@ -5,10 +5,12 @@
    فقط می‌گوید «کدام کارت، کدام عدد، کدام نشان، و کلیک به کدام فهرست» —
    v3 §۱۹.۵ بند ۲ و VISUAL-DIRECTION §۳ بند ۲. عددِ تازه‌ای نمی‌سازد؛ هر
    عدد همان عددِ هسته است (پس کارت و جمعِ جدولِ مقصد همیشه یکی‌اند).
-   سود تا تصمیمِ D-23 «تقریبی» نوشته می‌شود (v3 §۱۵.۴ بند ۴).
+   سود فقط وقتی «تقریبی» است که روشِ بهای صفحه مصوب نباشد یا قلمی بی‌بها باشد (D-23 گرفته‌شده؛ `COST`).
 
    دوقلوی `core/report/ReportBoard.kt`؛ هر دو `core/test-vectors/report-board-v1.json`
    را عیناً می‌گذرانند. رفتارِ یکی را بی دیگری و بی فایلِ مرجع عوض نکنید.
+   `cashierAlerts` (RSK-10) دوقلوی `core/risk/CashierAlerts.kt` (commonMain) است و هر دو
+   `core/test-vectors/cashier-alerts-v1.json` را می‌گذرانند.
    ========================================================== */
 (function (factory) {
   'use strict';
@@ -26,6 +28,8 @@
 
   var VERSION = 1;
   /** بازه‌های صفحهٔ گزارشِ تازه — همان معنای `ReportEngine.rangeOf` */
+  //  ⛔ وبِ مدیریت منجمد است (۱۴۰۵/۰۷/۲۷): «quarter»/«lastQuarter» این‌جا نیستند و دکمه نمی‌گیرند؛ فقط `range`
+  //  آن‌ها را برای بردارِ مشترکِ report-board-v1.json (همتای ReportBoard.kt) می‌شناسد
   var SPANS = ['today', 'week', 'month', 'all'];
   var SPAN_LABELS = { today: 'امروز', week: '۷ روز', month: 'این ماه', all: 'همه' };
   /** زبانه‌ها؛ `ranged` یعنی بازه دارد */
@@ -40,6 +44,46 @@
   var DIM_LABELS = { product: 'کالا', category: 'دسته', user: 'کاربر', hour: 'ساعت', payment: 'روش پرداخت', channel: 'کانال' };
   var VS = 'نسبت به دیروز';
 
+  /*
+   * RPT-03 — روشِ بهای سود و حاشیه؛ دوقلوی `core/cost/CostPolicy.kt` (بردار: `core/test-vectors/cost-policy-v1.json`،
+   * JS: `cost-policy-vectors.test.js`، Kotlin: `CostPolicyVectorsTest`). D-23 (۱۴۰۵/۰۸/۱۳): پیش‌فرض و مصوب میانگینِ موزون؛
+   * «قیمت خرید روی قلم» انتخابیِ همین دستگاه و همیشه «تقریبی». `decided` ِ نیامده = مصوب، `null` = هنوز تصمیم نشده.
+   */
+  var COST_METHODS = [
+    { id: 'line', label: 'قیمت خرید روی قلم', note: 'بهای هر قلم همان قیمتِ خریدی است که هنگامِ فروش روی قلم ثبت شد (رفتارِ پیشین).' },
+    { id: 'mavg', label: 'میانگین موزون', note: 'میانگینِ موزونِ متحرکِ هر کالا از ورودهای انبار، فروش و برگشت به ترتیبِ زمان؛ پیش از نخستین ورود همان قیمتِ روی قلم.' },
+  ];
+  var COST_DEFAULT = 'mavg';
+  var COST_DECIDED = 'mavg';
+
+  function costMethod(id) { return COST_METHODS.filter(function (m) { return m.id === id; })[0] || null; }
+  function decidedOf(d) { return d === undefined ? COST_DECIDED : d; }
+  /** مقدارِ ذخیره‌شده ⇒ شناسهٔ روش؛ نبود یا ناشناخته ⇒ پیش‌فرض (هرگز خطا) */
+  function costParse(stored) {
+    var s = stored === null || stored === undefined ? '' : String(stored).replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
+    return costMethod(s) ? s : COST_DEFAULT;
+  }
+  /** سودِ این روش قطعی است؟ فقط اگر D-23 همین را مصوب کرده باشد */
+  function costApproved(m, decided) { var d = decidedOf(decided); return d !== null && m === d; }
+  /** «سود ناخالص» / «… (تقریبی، قیمت خرید روی قلم)» */
+  function costLabel(base, m, decided) {
+    var tags = [];
+    if (!costApproved(m, decided)) tags.push('تقریبی');
+    if (m !== COST_DEFAULT) tags.push(costMethod(m).label.split(' (')[0].replace(/^\s+|\s+$/g, ''));
+    return tags.length ? base + ' (' + tags.join('، ') + ')' : base;
+  }
+  /** یک جمله زیرِ کارت‌های سود: روش، و چرا تقریبی است */
+  function costExplain(m, decided) {
+    var d = decidedOf(decided);
+    if (costApproved(m, decided)) return costMethod(m).note;
+    if (d === null) return costMethod(m).note + ' روشِ بهای تمام‌شده هنوز تصمیم نشده (D-23)؛ سود تقریبی است.';
+    return costMethod(m).note + ' روشِ مصوبِ بها (D-23) «' + costMethod(d).label + '» است؛ این سود تقریبی است.';
+  }
+  var COST = {
+    DEFAULT: COST_DEFAULT, DECIDED: COST_DECIDED, METHODS: COST_METHODS,
+    parse: costParse, approved: costApproved, label: costLabel, explain: costExplain,
+  };
+
   function preset(tab, span, dim) { return { tab: tab, span: span, dim: dim }; }
 
   /** بازه ⇐ {from, to}؛ ناشناخته = امروز */
@@ -47,6 +91,20 @@
     if (span === 'all') return { from: '0000-01-01', to: '9999-12-31' };
     if (span === 'week') return { from: cal.addDays(today, -6) || today, to: today };
     if (span === 'month') return { from: String(today).slice(0, 7) + '-01', to: today };
+    //  LOC-02: سه‌ماههٔ مالی (حمل–جوزا … جدی–حوت) — «این» تا امروز، «پیش» کامل. تابعِ خالص، فقط برای بردارِ مشترک؛ به صفحه وصل نیست
+    if (span === 'quarter' || span === 'lastQuarter') {
+      //  کشِ کهنهٔ calendar-core.js (سرویس‌ورکر یک بار دیرتر تازه می‌کند) ⇒ همان «امروز»، نه خطا
+      var at = typeof cal.fiscalQuarterOf === 'function' ? cal.fiscalQuarterOf(today) : null;
+      if (at) {
+        if (span === 'quarter') {
+          var cur = cal.fiscalQuarterRange(at.y, at.q);
+          if (cur) return { from: cur.from, to: today };
+        } else {
+          var prev = at.q === 1 ? cal.fiscalQuarterRange(at.y - 1, 4) : cal.fiscalQuarterRange(at.y, at.q - 1);
+          if (prev) return prev;
+        }
+      }
+    }
     return { from: today, to: today };
   }
 
@@ -115,7 +173,58 @@
     pills.push(events > 0
       ? pill('fraud', events + ' رویداد حساس امروز', 'warning', preset('fraud', 'today', ''))
       : pill('fraud', 'رویداد حساسی امروز نیست', 'success', preset('fraud', 'today', '')));
+    //  RSK-10: هشدار برای صاحب و مدیر است (همان که زبانهٔ ضدتقلب را می‌بیند)، نه شاگرد
+    var alerts = money === false ? [] : alertsOf(fraud);
+    if (alerts.length) pills.push(pill('cashier', alerts.length + ' هشدارِ رفتارِ غیرعادیِ صندوقدار امروز', 'danger', preset('fraud', 'today', '')));
     return { date: t.date, kpis: kpis, pills: pills };
+  }
+
+  /* ---------------- RSK-10: هشدارِ رفتارِ غیرعادیِ صندوقدار ---------------- */
+
+  var ALERT_KINDS = ['void', 'discount', 'no_sale'];
+  var MAX_EVENTS = 100000, MAX_INVOICES = 10000000;
+  function clampInt(n, lo, hi) { n = Math.floor(Number(n) || 0); return n < lo ? lo : (n > hi ? hi : n); }
+  function countOf(r, k) { return k === 'void' ? r.voids : (k === 'discount' ? r.discounts : r.noSales); }
+
+  /**
+   * «معمول» = نرخِ بقیهٔ کاربرانِ همین بازه (رویداد به‌ازای فاکتور). هشدار: دستِ کم `minCount` بار و نرخِ کاربر
+   * دستِ کم `factorPct` درصدِ نرخِ بقیه (شمارِ بقیه کمِ کم ۱؛ کاربرِ بی فاکتور مخرجِ ۱). بی فاکتورِ همکار هشداری نیست؛
+   * کلیدِ خالی در «بقیه» هست ولی هشدار نمی‌گیرد. فقط عددِ صحیحِ زیرِ ۲^۵۳ — همان حسابِ CashierAlerts.kt.
+   * `rows`: [{key, invoices, voids, discounts, noSales}]؛ `policy`: {minCount = 3, factorPct = 200}.
+   */
+  function cashierAlerts(rows, policy) {
+    policy = policy || {};
+    var min = clampInt(policy.minCount === undefined ? 3 : policy.minCount, 1, MAX_EVENTS);
+    var factor = clampInt(policy.factorPct === undefined ? 200 : policy.factorPct, 100, 1000);
+    var out = [];
+    ALERT_KINDS.forEach(function (k, ki) {
+      rows.forEach(function (u, i) {
+        var c = clampInt(countOf(u, k), 0, MAX_EVENTS);
+        if (!u.key || c < min) return;
+        var peerCount = 0, peerInvoices = 0;
+        rows.forEach(function (p, j) {
+          if (j === i) return;
+          peerCount = clampInt(peerCount + clampInt(countOf(p, k), 0, MAX_EVENTS), 0, MAX_EVENTS);
+          peerInvoices = clampInt(peerInvoices + clampInt(p.invoices, 0, MAX_INVOICES), 0, MAX_INVOICES);
+        });
+        if (peerInvoices === 0) return;
+        var mine = clampInt(u.invoices, 0, MAX_INVOICES), den = Math.max(1, mine), base = Math.max(1, peerCount);
+        if (c * peerInvoices * 100 < factor * base * den) return;
+        out.push({ key: String(u.key), kind: k, count: c, invoices: mine, peerCount: peerCount, peerInvoices: peerInvoices,
+          ratioPct: Math.floor((c * peerInvoices * 100) / (den * base)), k: ki });
+      });
+    });
+    out.sort(function (a, b) {
+      return a.k - b.k || b.ratioPct - a.ratioPct || b.count - a.count || (a.key < b.key ? -1 : (a.key > b.key ? 1 : 0));
+    });
+    return out.map(function (a) { delete a.k; return a; });
+  }
+
+  /** هشدارهای یک گزارشِ ضدتقلبِ هسته (`core.fraud`) */
+  function alertsOf(fraud, policy) {
+    return cashierAlerts((fraud && fraud.rows || []).map(function (r) {
+      return { key: r.key, invoices: r.invoices, voids: r.voidCount, discounts: r.discountCount, noSales: r.noSaleCount };
+    }), policy);
   }
 
   /**
@@ -158,11 +267,14 @@
     TABS: TABS,
     DIMS: DIMS,
     DIM_LABELS: DIM_LABELS,
+    COST: COST,
     range: range,
     pct: pct,
     deltaText: deltaText,
     home: home,
     build: build,
     sortRows: sortRows,
+    cashierAlerts: cashierAlerts,
+    alertsOf: alertsOf,
   };
 });

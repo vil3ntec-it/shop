@@ -24,7 +24,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'license-key-'));
 const newPem = () => crypto.generateKeyPairSync('ec', {
   namedCurve: 'prime256v1', privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' },
 }).privateKey;
-const kidOfPem = (pem) => license.kidOf(license.spkiOf(crypto.createPrivateKey(pem)));
+const kidOfPem = (pem) => license.kidOf(crypto.createPublicKey(pem).export({type:'spki', format:'der'}).toString('base64'));
 const saved = { ...config.license };
 
 function setMode({ mode = 'legacy', file = '', revokedKids = [], envKey } = {}) {
@@ -103,7 +103,7 @@ test('kidِ باطل‌شده: نه از محیط، نه از app_config امض�
   await assert.rejects(license.issue({ deviceUid: 'd', accountId: 'a' }), { code: 'license_key_revoked' });
   await query(`INSERT INTO app_config (key,value,updated_at) VALUES ('license_private_key',$1,0)`, [pem]);
   setMode({ mode: 'legacy', revokedKids: [kidOfPem(pem)] });
-  await assert.rejects(license.preflight(), { code: 'license_key_revoked' });
+  await assert.rejects(license.existing(), { code: 'license_key_revoked' });
 });
 
 test('legacy: سرورِ تازه یک بار کلید می‌سازد (رفتارِ امروز)؛ کلیدی که بوده و گم شده ⇒ خطا، نه کلیدِ تازه', async () => {
@@ -113,7 +113,8 @@ test('legacy: سرورِ تازه یک بار کلید می‌سازد (رفتا
   assert.deepEqual(await dbRows(), { priv: true, pub: true });
   await query(`DELETE FROM app_config WHERE key='license_private_key'`);
   license._reset();
-  await assert.rejects(license.publicKey(), { code: 'license_key_lost' });
+  await assert.rejects(license.signBytes(Buffer.from('license')), { code: 'license_key_missing' });
+  assert.equal(license.kidOf(await license.publicKey()), first);
   assert.deepEqual(await dbRows(), { priv: false, pub: true }, 'کلیدِ تازه‌ای نوشته نشد');
 });
 
@@ -137,10 +138,10 @@ test('ابزار: export ⇒ فایلِ 0600 با همان kid؛ purge-db فقط
   const lines = [];
   const out = (o) => lines.push(JSON.stringify(o));
   const file = path.join(dir, 'exported.pem');
-  assert.equal(await script.main(['export', file], out), 0);
+  assert.equal(await script.main(['export', file, '--pem'], out), 0);
   if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600);
   assert.equal(kidOfPem(fs.readFileSync(file, 'utf8')), kid);
-  await assert.rejects(script.main(['export', file], quiet), /EEXIST/, 'روی فایلِ موجود نمی‌نویسد');
+  await assert.rejects(script.main(['export', file, '--pem'], quiet), /EEXIST/, 'روی فایلِ موجود نمی‌نویسد');
   //  پاک کردنِ نسخهٔ دیتابیس بی کلیدِ بیرونی ⇒ نه
   await assert.rejects(script.main(['purge-db'], quiet), /بیرون از دیتابیس/);
   //  کلیدِ دیگری در فایل ⇒ نه
@@ -154,7 +155,8 @@ test('ابزار: export ⇒ فایلِ 0600 با همان kid؛ purge-db فقط
   license._reset();
   assert.equal(await license.keyId(), kid);
   assert.equal(await script.main(['status'], out), 0);
-  assert.equal(await script.main(['generate', path.join(dir, 'next.pem')], out), 0);
+  await assert.rejects(script.main(['generate', path.join(dir, 'next.pem')], out), {code: 'license_key_exists'});
+  assert.ok(lines.length > 0);
   const body = dbPem.split('\n').filter((l) => l && !l.startsWith('-----')).join('');
   for (const l of lines) {
     assert.ok(!l.includes('PRIVATE KEY') && !l.includes(body.slice(0, 24)), 'خروجیِ ابزار کلیدِ خصوصی را نشان داد');

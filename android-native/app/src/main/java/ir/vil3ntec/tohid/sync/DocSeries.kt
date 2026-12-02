@@ -40,6 +40,8 @@ object DocSeries {
 
   /** سریِ حسابِ واردشده روی این دستگاه؛ خالی یعنی هنوز نرسیده. */
   fun current(context: Context): String {
+    //  OPS-07: فروشِ آموزشی سریِ سندِ واقعیِ دستگاه را نمی‌گیرد (شماره‌اش از دفترِ جدای آموزشی است)
+    if (ir.vil3ntec.tohid.data.TrainingMode.on) return ""
     val account = SyncStateV1.currentAccount(context)
     if (account.isBlank()) return ""
     return prefs(context).getString(account, "").orEmpty().takeIf { valid(it) }.orEmpty()
@@ -47,13 +49,16 @@ object DocSeries {
 
   /** اگر نیست، از سرور می‌گیرد (`POST /shop/series`). */
   suspend fun ensure(context: Context): String {
+    if (ir.vil3ntec.tohid.data.TrainingMode.on) return ""
     val have = current(context)
     if (have.isNotEmpty()) return have
     val account = SyncStateV1.currentAccount(context)
     if (account.isBlank()) return ""
     val res = Backend.api(context).post(
       ApiEndpoints.Shop.SERIES,
-      buildJsonObject { put("deviceId", JsonPrimitive(SyncStore(context).deviceUid)) },
+      //  سری مالِ «شناسهٔ همگام‌سازیِ» همین حساب روی همین دستگاه (`SyncReplica`): حسابِ دوم روی همان گوشی سریِ خودش را
+      //  می‌گیرد؛ حسابِ نخست همان سریِ پیشین (همان شناسهٔ خام)
+      buildJsonObject { put("deviceId", JsonPrimitive(ir.vil3ntec.tohid.sync.v1.SyncV1Engine.of(context).deviceId())) },
     )
     val got = (res["series"] as? JsonPrimitive)?.content.orEmpty()
     if (!valid(got)) return ""

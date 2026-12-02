@@ -1,5 +1,7 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import ir.vil3ntec.tohid.ui.components.common.ShopAlertDialog
+import ir.vil3ntec.tohid.ui.components.common.ShopTextButton
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -36,6 +38,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import ir.vil3ntec.tohid.core.i18n.Str
+import ir.vil3ntec.tohid.core.i18n.StrAuth
+import ir.vil3ntec.tohid.core.i18n.StrInvoices
+import ir.vil3ntec.tohid.core.i18n.StrShellPages
 import ir.vil3ntec.tohid.money
 import androidx.compose.ui.draw.shadow
 import ir.vil3ntec.tohid.ui.theme.Elevation
@@ -285,7 +291,7 @@ fun TohidSearchBar(
     trailingIcon = if (value.isEmpty()) null else {
       {
         IconButton(onClick = { onValueChange("") }) {
-          Icon(Icons.Filled.Close, contentDescription = "پاک کردن جستجو", tint = Shop.colors.muted)
+          Icon(Icons.Filled.Close, contentDescription = StrInvoices.clearSearch, tint = Shop.colors.muted)
         }
       }
     },
@@ -302,7 +308,7 @@ fun TohidDropdown(
   selected: String,
   onSelect: (String) -> Unit,
   modifier: Modifier = Modifier,
-  placeholder: String = "— انتخاب کنید —",
+  placeholder: String = StrShellPages.choosePlaceholder,
 ) {
   var open by remember { mutableStateOf(false) }
   ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }, modifier = modifier) {
@@ -377,19 +383,13 @@ fun TohidEmptyState(
   onAction: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
-  Column(
-    modifier.fillMaxWidth().padding(vertical = Space.xxl, horizontal = Space.md),
+  //  همان الگوی نسخهٔ ۳ (دستهٔ ۶۵): بلوک در میانهٔ جای خالی، صحنهٔ پهنِ همان زمینه (از روی آیکن؛ بی آیکن ⇒ درخت)
+  Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Column(
+    Modifier.fillMaxWidth().padding(vertical = Space.lg, horizontal = Space.md),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    if (icon != null) {
-      Box(
-        Modifier.size(56.dp).clip(Shape.card).background(Shop.colors.surface2),
-        contentAlignment = Alignment.Center,
-      ) {
-        Icon(icon, contentDescription = null, tint = Shop.colors.muted, modifier = Modifier.size(26.dp))
-      }
-      Spacer(Modifier.height(Space.sm))
-    }
+    ir.vil3ntec.tohid.ui.v3.art.V3SceneArt(ir.vil3ntec.tohid.ui.v3.art.V3ArtKind.forIcon(icon), Modifier.widthIn(max = 360.dp).fillMaxWidth().aspectRatio(2f))
+    Spacer(Modifier.height(Space.md))
     Text(title, style = MaterialTheme.typography.titleSmall, color = Shop.colors.text, textAlign = TextAlign.Center)
     Spacer(Modifier.height(Space.xxs))
     Text(
@@ -402,10 +402,13 @@ fun TohidEmptyState(
       Spacer(Modifier.height(Space.md))
       TohidButton(text = actionText, onClick = onAction)
     }
-  }
+  } }
 }
 
-/** حالتِ خطا — چه شد، چرا، و دکمهٔ تلاش دوباره */
+/**
+ *  حالتِ خطا — چه شد، چه کنید، و دکمهٔ تلاش دوباره. تصویرِ دوستانهٔ همان گونه (سیمِ کشیده، ابر، «!») و متنی که از
+ *  `PlainError` گذشته: پیامِ خامِ سرور (نشانی، کد، نامِ استثنا) هرگز نشان داده نمی‌شود.
+ */
 @Composable
 fun TohidErrorState(
   title: String,
@@ -413,30 +416,28 @@ fun TohidErrorState(
   onRetry: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
-  Column(
-    modifier.fillMaxWidth().padding(vertical = Space.xl, horizontal = Space.md),
+  val kind = ir.vil3ntec.tohid.core.text.PlainError.kindOf(title, description)
+  val shownTitle = ir.vil3ntec.tohid.core.text.PlainError.text(title) ?: ir.vil3ntec.tohid.ui.v3.V3ErrorText.title(kind)
+  val shownBody = ir.vil3ntec.tohid.core.text.PlainError.text(description) ?: ir.vil3ntec.tohid.ui.v3.V3ErrorText.hint(kind)
+  Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Column(
+    Modifier.fillMaxWidth().padding(vertical = Space.lg, horizontal = Space.md),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    Icon(
-      Icons.Filled.ErrorOutline,
-      contentDescription = null,
-      tint = Shop.colors.danger,
-      modifier = Modifier.size(30.dp),
-    )
-    Spacer(Modifier.height(Space.xs))
-    Text(title, style = MaterialTheme.typography.titleSmall, color = Shop.colors.text, textAlign = TextAlign.Center)
+    ir.vil3ntec.tohid.ui.v3.art.V3SceneArt(ir.vil3ntec.tohid.ui.v3.art.V3ArtKind.forError(kind), Modifier.widthIn(max = 360.dp).fillMaxWidth().aspectRatio(2f))
+    Spacer(Modifier.height(Space.md))
+    Text(shownTitle, style = MaterialTheme.typography.titleSmall, color = Shop.colors.text, textAlign = TextAlign.Center)
     Spacer(Modifier.height(Space.xxs))
     Text(
-      description,
+      shownBody,
       style = MaterialTheme.typography.bodySmall,
       color = Shop.colors.muted,
       textAlign = TextAlign.Center,
     )
     if (onRetry != null) {
       Spacer(Modifier.height(Space.md))
-      TohidSecondaryButton(text = "تلاش دوباره", onClick = onRetry)
+      TohidSecondaryButton(text = StrShellPages.tryAgain, onClick = onRetry)
     }
-  }
+  } }
 }
 
 /**
@@ -448,13 +449,7 @@ fun TohidErrorState(
 @Composable
 fun TohidLoadingState(rows: Int = 4, modifier: Modifier = Modifier) {
   val colors = Shop.colors
-  val shimmer = rememberInfiniteTransition(label = "shimmer")
-  val slide by shimmer.animateFloat(
-    initialValue = -1f,
-    targetValue = 2f,
-    animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart),
-    label = "slide",
-  )
+  val slide by ir.vil3ntec.tohid.ui.v3.v3LiveFloat(-1f, 2f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart), "slide")
   val x = if (Motion.enabled) slide else 0.5f
 
   Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
@@ -476,7 +471,7 @@ fun TohidLoadingState(rows: Int = 4, modifier: Modifier = Modifier) {
               )
             )
           }
-          .semantics { contentDescription = "در حال بارگذاری" }
+          .semantics { contentDescription = StrShellPages.loading }
       )
     }
   }
@@ -619,14 +614,15 @@ fun TohidTransactionRow(
 fun TohidConfirmDialog(
   title: String,
   message: String,
-  confirmText: String = "تأیید",
-  dismissText: String = "انصراف",
+  confirmText: String = StrAuth.confirm,
+  dismissText: String = Str.cancel,
   danger: Boolean = false,
   onConfirm: () -> Unit,
   onDismiss: () -> Unit,
   extra: @Composable (() -> Unit)? = null,
 ) {
-  AlertDialog(
+  ShopAlertDialog(
+    danger = true,
     onDismissRequest = onDismiss,
     containerColor = Shop.colors.surfaceSolid,
     shape = Shape.dialog,
@@ -641,11 +637,11 @@ fun TohidConfirmDialog(
       }
     },
     confirmButton = {
-      TextButton(onClick = onConfirm) {
+      ShopTextButton(onClick = onConfirm) {
         Text(confirmText, color = if (danger) Shop.colors.danger else Shop.colors.primary)
       }
     },
-    dismissButton = { TextButton(onClick = onDismiss) { Text(dismissText) } },
+    dismissButton = { ShopTextButton(onClick = onDismiss) { Text(dismissText) } },
   )
 }
 

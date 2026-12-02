@@ -1,13 +1,6 @@
-/*
- * ویترینِ یک دکان — کاتالوگ، برگهٔ کالا، نوار و برگهٔ تیرهٔ سبد (r3/r2)، ثبتِ
- * سفارش با شمارهٔ تأییدشده، پیگیری و خریدِ دوباره؛ برگهٔ رسید، لغو و پرداختِ آنلاین در `order.js`
- * (WEB، CHK، §۲۳، §۳۱.۱، §۳۲.۳). داده فقط از `/api/store/<slug>`؛ متن از K.t.
- *
- * ⛔ قیمت را سرور می‌گوید؛ جمعِ دیده‌شده (`expectedTotalMinor`) فقط برای این است
- *    که اگر قیمت عوض شده، سفارش ثبت نشود و برگهٔ تازه روشن نشان داده شود (CHK-17).
- * ⛔ پرداختِ آنلاین فقط «پرداخت با حساب‌پی» ِ واقعیِ سرور (PAY-21، `order.js`) — هیچ دکمهٔ ساختگی.
- * ⛔ −/+ فقط در سبد؛ کارتِ کالا «یک زدن = یک واحد» با نشانِ تعداد (DESIGN v2).
- */
+/* ویترینِ یک دکان: کاتالوگ، برگهٔ کالا، سبد، پیگیری (WEB، CHK، §۲۳، §۳۱.۱، §۳۲.۳)؛ ثبت checkout.js، رسید order.js.
+ * ⛔ قیمت را سرور می‌گوید (expectedTotalMinor فقط CHK-17)؛ پرداختِ آنلاین فقط حساب‌پی ِ سرور (PAY-21)؛ −/+ فقط در سبد.
+ * قاعده‌ها: docs/RULES-fa.md «v3 · ویترین». */
 (function () {
   'use strict';
   var $ = K.$; var el = K.el; var t = K.t;
@@ -15,15 +8,26 @@
   var BASE = '/api/store/' + encodeURIComponent(slug);
   var KEY_CART = K.cartKey(slug);
   var KEY_ORDERS = 'store-orders:' + slug;
-  var store = null; var marketOn = false; var verifyAvailable = true;
+  var store = null; var marketOn = false; var verifyAvailable = true; var wid;
+  var stockList = false; var cap = {}; // E2E-MKT-02: سقفِ ۴۰۹، در حافظه
   var cart = sanitize(K.load(KEY_CART, {}));
   var catalog = { q: '', category: '', cursor: null, items: {} };
-  var pin = null; var pollTimer = 0; var searchTimer = 0; var quoteNote = '';
+  var searchTimer = 0;
+  var share = null; // WEB-20: share.js
+  //  MKT-11: `?c=<کد>` ِ کمپین تا پایانِ نشست با ثبت می‌رود
+  var campaign = campaignOfPage();
 
   function slugOfPage() {
     var parts = location.pathname.split('/').filter(Boolean);
     if (parts[0] === 'store' && parts[1]) return parts[1].toLowerCase();
     return location.hostname.split('.')[0].toLowerCase();
+  }
+  function campaignOfPage() {
+    var key = 'store-campaign:' + slug;
+    var m = /[?&]c=([0-9A-Za-z]{10})(?:&|#|$)/.exec(location.search);
+    if (m) { K.saveS(key, m[1].toUpperCase()); return m[1].toUpperCase(); }
+    var v = K.loadS(key);
+    return typeof v === 'string' ? v : '';
   }
   function sanitize(c) {
     var out = {};
@@ -35,7 +39,16 @@
     return out;
   }
   function api(path, opts) { return K.api(BASE + path, opts); }
-  function photoUrl(id) { return BASE + '/products/' + encodeURIComponent(id) + '/photo'; }
+  //  RPT-14: تپشِ بالای قیف، یک بار برای هر گام در هر بارِ صفحه، فقط با `features.funnel`
+  var beats = {};
+  function beat(s) {
+    if (!store || !store.features.funnel || beats[s]) return;
+    beats[s] = 1;
+    try { navigator.sendBeacon(BASE + '/funnel/' + s); } catch (e) { /* بی تپش */ }
+  }
+  //  WEB-16: کارت thumb، برگه photo؛ IMG-12: v = photoVersion
+  function photoUrl(id, big, v) { return BASE + '/products/' + encodeURIComponent(id) + (big ? '/photo' : '/thumb') + (v ? '?v=' + encodeURIComponent(v) : ''); }
+  function sset(id, v) { return wid && wid.map(function (w) { return photoUrl(id, 1, v) + (v ? '&w=' : '?w=') + w + ' ' + w + 'w'; }).join(); }
 
   var VIEWS = ['view-missing', 'view-catalog', 'view-checkout', 'view-order', 'view-orders'];
   function show(id) {
@@ -46,7 +59,7 @@
     $('to-market').hidden = inner || !marketOn;
     document.querySelector('.topbar').classList.toggle('inner', inner);
     K.nav(id === 'view-orders' ? 'orders' : (id === 'view-missing' ? '' : 'shop'));
-    //  اول حالتِ سبد (جای پیمایش را برمی‌گرداند)، بعد بالای صفحهٔ تازه
+    //  اول حالتِ سبد (جای پیمایش)، بعد بالای صفحه
     renderBar();
     if (inner) window.scrollTo(0, 0);
   }
@@ -62,10 +75,12 @@
     K.clear($('bar-avatar')).appendChild(K.avatar(store.title, store.accent, slug, 'sm'));
     K.clear($('nav-avatar')).appendChild(K.avatar(store.title, store.accent, slug, 'sm'));
     $('nav-title').textContent = store.title;
-    //  پیوندهای بازارچه فقط وقتی بازارچه باز است
     Array.prototype.forEach.call(document.querySelectorAll('.mk'), function (a) { a.hidden = !marketOn; });
     $('side-logo').href = marketOn ? '/market/' : '#/';
     if (store.contactPhone) { $('store-call').href = 'tel:' + store.contactPhone; $('store-call').hidden = false; }
+    //  گفت‌وگو: chat.js ِ دیربار
+    $('store-chat').hidden = !store.features.chat;
+    $('store-chat').onclick = function () { K.js('/store/chat.js').then(function () { window.StoreChat({ api: api, slug: slug }).general(); }); };
 
     var s = store.status;
     var box = K.clear($('store-status'));
@@ -73,19 +88,21 @@
       box.appendChild(K.pill(s));
       var hours = K.hours(s);
       if (hours) box.appendChild(el('span', {}, hours));
-      box.appendChild(el('span', { text: t('sh.local', { t: K.fa(Number(s.localTime.slice(0, 2)), 0) + ':' + K.fa(Number(s.localTime.slice(3)), 0).padStart(2, K.fa(0, 0)) }) }));
-      //  ۳۱.۱: زمانِ آخرین تأییدِ اتصال فقط با زمانِ واقعیِ ثبت‌شده
-      box.appendChild(el('span', { text: s.lastConfirmedAt ? t('sh.seen', { t: K.clock(s.lastConfirmedAt, s.timezone) }) : t('sh.unseen') }));
-      box.appendChild(el('span', { class: 'accept', text: K.accept(s.orderAcceptance) }));
+      //  ۳۱.۱: آخرین اتصال فقط وقتی تأیید نیست
+      if (s.connection !== 'confirmed') box.appendChild(el('span', { text: s.lastConfirmedAt ? t('sh.seen', { t: K.clock(s.lastConfirmedAt, s.timezone) }) : t('sh.unseen') }));
+      box.appendChild(el('span', { class: 'accept', text: accept(s) }));
       if (s.notice) box.appendChild(el('span', { class: 'notice', text: s.notice }));
     }
     var meta = K.clear($('store-meta'));
-    if (store.fulfillment.delivery) meta.appendChild(el('span', {}, K.icon('truck'), store.deliveryFeeMinor > 0 ? t('ship.fee', { fee: K.money(store.deliveryFeeMinor) }) : t('ship.free')));
+    if (store.fulfillment.delivery) meta.appendChild(el('span', {}, K.icon('truck'), shipText()));
     if (store.fulfillment.pickup) meta.appendChild(el('span', {}, K.icon('box'), t('pickup')));
     if (store.minOrderMinor > 0) meta.appendChild(el('span', { text: t('min.order', { m: K.money(store.minOrderMinor) }) }));
     meta.appendChild(el('span', {}, K.icon('cash'), t('cod')));
-    $('accept-line').textContent = s ? K.accept(s.orderAcceptance) : '';
+    $('accept-line').textContent = s || closed() ? accept(s) : '';
+    if (more) more.head();
   }
+  function closed() { return Boolean(store && store.ordering && store.ordering.accepting === false); }
+  function accept(s) { return closed() ? t('err.store_not_accepting_orders') : K.accept(s.orderAcceptance); }
 
   // ── کاتالوگ ──
   function renderCats() {
@@ -101,10 +118,12 @@
   }
 
   function card(p) {
-    return K.productCard(p, {
-      photo: photoUrl(p.id), qty: cart[p.id] ? cart[p.id].qtyMilli : 0, onAdd: addOne,
+    var li = K.productCard(p, {
+      photo: photoUrl(p.id, 0, p.photoVersion), srcset: sset(p.id, p.photoVersion), qty: cart[p.id] ? cart[p.id].qtyMilli : 0, onAdd: addOne,
       onOpen: function () { location.hash = '#/p/' + encodeURIComponent(p.id); },
     });
+    if (more) more.card(li, p);
+    return li;
   }
 
   function refreshCard(id) {
@@ -115,32 +134,39 @@
     });
   }
 
-  /** «پیشنهادِ همین دکان»: فقط پرفروش/تازهٔ واقعیِ سرور (#301)؛ نبودِ داده ⇒ هیچ. */
-  function loadPicks() {
-    //  سرورِ بی #301 این مسیر را ندارد؛ #301 همراهِ `store.delivery` می‌آید
-    if (!store.delivery) return Promise.resolve();
-    return api('/highlights').then(function (r) {
-      var best = (r.bestsellers || []).length > 0;
-      var list = best ? r.bestsellers : (r.newArrivals || []);
-      var ul = K.clear($('picks-list'));
-      list.forEach(function (p) { catalog.items[p.id] = catalog.items[p.id] || p; ul.appendChild(card(p)); });
-      $('picks-why').textContent = best ? t('picks.best', { d: K.fa(r.windowDays || 30, 0) }) : t('picks.new');
-      $('picks').hidden = list.length === 0;
-    }).catch(function () { $('picks').hidden = true; });
+  /** ردیفِ کارت (`<id>-list`)؛ خالی ⇒ پنهان */
+  function rail(id, list) {
+    var ul = K.clear($(id + '-list'));
+    list.forEach(function (p) { catalog.items[p.id] = catalog.items[p.id] || p; ul.appendChild(card(p)); });
+    $(id).hidden = !list.length;
+  }
+
+  // ── ردیف‌ها، اخیر، ♥ و بنرها: catalog.js ِ دیربار (WEB-15) ──
+  var more = null;
+  function loadMore(r) {
+    return K.js('/store/catalog.js').then(function () {
+      more = window.StoreCatalog({
+        api: api, slug: slug, get store() { return store; }, get cart() { return cart; }, get zone() { return zone; }, rail: rail, card: card, items: catalog.items,
+        ids: ids, reorder: reorder, recent: Boolean(r.recent), features: r.features || {},
+        category: function (c) { catalog.category = c; renderCats(); loadProducts(false); },
+        filter: function (qs) { catalog.extra = qs; loadProducts(false); }, // WEB-07: store/filters.js
+      });
+      return more.picks();
+    }).catch(function () { /* همان کاتالوگ */ });
   }
 
   function loadProducts(more) {
     var ul = $('products');
-    var qs = '?limit=40' + (catalog.q ? '&q=' + encodeURIComponent(catalog.q) : '') +
+    var qs = '?limit=40&sort=' + $('sort').value + (catalog.q ? '&q=' + encodeURIComponent(catalog.q) : '') +
       (catalog.category ? '&category=' + encodeURIComponent(catalog.category) : '') +
-      (more && catalog.cursor ? '&cursor=' + encodeURIComponent(catalog.cursor) : '');
+      (catalog.extra || '') + (more && catalog.cursor ? '&cursor=' + encodeURIComponent(catalog.cursor) : '');
     if (!more) {
       K.clear(ul);
       for (var i = 0; i < 8; i++) ul.appendChild(el('li', { class: 'skel tall', attrs: { 'aria-hidden': 'true' } }));
     }
     ul.setAttribute('aria-busy', 'true');
     return api('/products' + qs).then(function (r) {
-      if (!more) K.clear(ul);
+      if (!more) { K.clear(ul); $('cat-count').textContent = r.total ? t('n.items', { n: K.fa(r.total, 0) }) : ''; }
       r.items.forEach(function (p) { catalog.items[p.id] = p; ul.appendChild(card(p)); });
       var unknown = r.items.some(function (p) { return !K.stockOf(p).known; }) || (more && !$('stock-note').hidden);
       $('stock-note').hidden = !unknown;
@@ -156,15 +182,23 @@
     }).then(function () { ul.setAttribute('aria-busy', 'false'); });
   }
 
-  // ── برگهٔ کالا ──
+  // ── برگهٔ کالا؛ جزئیات در product.js ِ دیربار (WEB-08) ──
+  var detail = null; var detailP = null;
+  function loadProductView() {
+    detailP = detailP || K.js('/store/product.js').then(function () { detail = window.StoreProduct({ rail: rail, slug: slug, feat: function () { return store.features || {}; } }); return detail; }, function (e) { detailP = null; throw e; });
+    return detailP;
+  }
   function openProduct(id) {
     var p = catalog.items[id];
+    beat('view');
+    //  پاسخِ دیررس برگه را باز نمی‌کند
+    var here = function () { return location.hash === '#/p/' + encodeURIComponent(id); };
     var fill = function (x) {
       catalog.items[x.id] = x;
       var st = K.stockOf(x);
       $('ps-cat').textContent = x.category || '';
       $('ps-cat').hidden = !x.category;
-      K.clear($('ps-img')).appendChild(x.photo ? el('img', { attrs: { src: photoUrl(x.id), alt: '', width: '300', height: '300' } })
+      K.clear($('ps-img')).appendChild(x.photo ? K.photo({ src: photoUrl(x.id, 1, x.photoVersion), srcset: sset(x.id, x.photoVersion), sizes: '300px', alt: '', width: '300', height: '300', fetchpriority: 'high' }, x.name)
         : el('span', { class: 'ph', text: String(x.name || '?').slice(0, 1), attrs: { 'aria-hidden': 'true' } }));
       $('ps-img').classList.toggle('photo', Boolean(x.photo));
       $('ps-img').classList.toggle('tile', Boolean(x.photo));
@@ -172,19 +206,29 @@
       K.clear($('ps-price')).append(K.money(x.priceMinor), x.unit ? el('small', { text: ' / ' + x.unit }) : '');
       K.clear($('ps-stock')).appendChild(el('span', { class: 'pill ' + st.kind, text: st.text }));
       $('ps-note').textContent = x.maxQtyMilli ? t('maxq', { q: K.qty(x.maxQtyMilli) + (x.unit ? ' ' + x.unit : '') }) : '';
+      $('ps-share').hidden = !share;
+      $('ps-share').onclick = function () { share(x); };
       renderAddSheet(x);
+      if (more) more.seen(x);
       if (K.sheetOpen() !== $('product-sheet')) K.openSheet($('product-sheet'), closeToCatalog);
     };
-    if (p) return fill(p);
-    api('/products?ids=' + encodeURIComponent(id)).then(function (r) {
-      if (r.items[0]) fill(r.items[0]);
-      else { K.toast(t('p.gone')); closeToCatalog(); }
-    }).catch(function (e) { K.toast(e.message); });
+    if (detail) detail(null);
+    if (p) fill(p);
+    //  بی product.js برگه بی جزئیات
+    Promise.all([api('/products/' + encodeURIComponent(id)), loadProductView().catch(function () { return null; })]).then(function (r) {
+      if (!here()) return;
+      fill(r[0].product);
+      if (r[1]) r[1](r[0]);
+    }).catch(function (e) {
+      if (!here()) return;
+      if (e.status === 404) { K.toast(t('p.gone')); closeToCatalog(); }
+      else if (!p) K.toast(e.message);
+    });
   }
   function renderAddSheet(p) {
-    var b = $('ps-add'); var st = K.stockOf(p); var line = cart[p.id];
-    b.disabled = !st.orderable;
-    b.textContent = !st.orderable ? st.text : (line ? t('ps.more', { q: K.qty(line.qtyMilli) }) : t('ps.add', { p: K.money(p.priceMinor) }));
+    var b = $('ps-add'); var st = K.stockOf(p); var line = cart[p.id]; var full = line && line.qtyMilli >= st.leftMilli;
+    b.disabled = !st.orderable || full;
+    b.textContent = !st.orderable ? st.text : full ? t('stock.only', { q: st.leftText }) : (line ? t('ps.more', { q: K.qty(line.qtyMilli) }) : t('ps.add', { p: K.money(p.priceMinor) }));
     b.onclick = function () { addOne(p); renderAddSheet(p); };
   }
 
@@ -194,7 +238,9 @@
     if (store) K.save(K.cartMetaKey(slug), { title: store.title, accent: store.accent, at: Date.now() });
     renderBar();
     if (K.cartIsOpen()) renderSheet();
-    if (!$('view-checkout').hidden) renderCheckout();
+    if (checkout && !$('view-checkout').hidden) checkout.render();
+    if (more) more.cart();
+    if (acct) acct.push();
   }
   function addOne(p) {
     var cur = cart[p.id] ? cart[p.id].qtyMilli : 0;
@@ -210,12 +256,16 @@
     var src = p || line;
     if (!src) return;
     if (src.maxQtyMilli && milli > src.maxQtyMilli) milli = src.maxQtyMilli;
+    var f = K.stockOf(catalog.items[id] || src), had = line ? line.qtyMilli : 0; // INV-04@32
+    if (milli > f.leftMilli && milli > had) { K.toast(t('stock.only', { q: f.leftText })); if (had >= f.leftMilli) return; milli = f.leftMilli; }
     if (milli <= 0) delete cart[id];
     else {
-      cart[id] = {
+      if (!line || milli > line.qtyMilli) beat('cart');
+      //  CHK-15/16: یادداشت و «اگر نبود» می‌مانند
+      cart[id] = Object.assign({}, line, {
         qtyMilli: milli, name: src.name, unit: src.unit || '', priceMinor: src.priceMinor,
-        maxQtyMilli: src.maxQtyMilli || null, photo: Boolean(src.photo), unavailable: line ? line.unavailable === true : false,
-      };
+        maxQtyMilli: src.maxQtyMilli || null, photo: Boolean(src.photo), photoVersion: src.photoVersion, unavailable: line ? line.unavailable === true : false,
+      });
     }
     saveCart();
     if (catalog.items[id]) refreshCard(id);
@@ -223,22 +273,52 @@
   function ids() { return Object.keys(cart); }
   function subtotal() { return ids().reduce(function (s, id) { return s + K.lineTotal(cart[id].qtyMilli, cart[id].priceMinor); }, 0); }
   function defaultFulfillment() { return store && store.fulfillment.delivery ? 'delivery' : 'pickup'; }
-  function feeFor(f) { return f === 'delivery' && store ? store.deliveryFeeMinor : 0; }
+  // ── CHK-05/06/07/10 ناحیه (`store.delivery.zoned`)؛ ندانسته ⇒ «پس از ناحیه»؛ حساب همان `forCheckout` ِ سرور ──
+  var zone = null;
+  function zones() { return store && store.delivery && store.delivery.zoned ? store.delivery.zones : null; }
+  function setZone(z) {
+    var all = zones() || [];
+    zone = z && all.filter(function (x) { return x.id === z.id; })[0] || null;
+    K.saveS('zone:' + slug, zone && zone.id);
+  }
+  function zoneFee(z, sub) {
+    return (z.freeOverMinor !== null && sub >= z.freeOverMinor ? 0 : z.feeMinor) + (z.smallBasketFeeMinor && sub < z.minOrderMinor ? z.smallBasketFeeMinor : 0);
+  }
+  function feeFor(f) {
+    if (f !== 'delivery' || !store) return 0;
+    return zones() ? (zone ? zoneFee(zone, subtotal()) : 0) : store.deliveryFeeMinor;
+  }
+  /** حداقلی که سبد را می‌بندد؛ «سبدِ کوچک» با هزینه باز (CHK-06) */
+  function minFor(f) {
+    if (!store) return 0;
+    if (f !== 'delivery' || !zones()) return store.minOrderMinor;
+    return zone && !zone.smallBasketFeeMinor ? zone.minOrderMinor : 0;
+  }
+  function shipText() {
+    var zs = zones();
+    if (!zs) return store.deliveryFeeMinor > 0 ? t('ship.fee', { fee: K.money(store.deliveryFeeMinor) }) : t('ship.free');
+    var low = Math.min.apply(null, zs.map(function (z) { return z.feeMinor; }));
+    return low > 0 ? t('ship.from', { fee: K.money(low) }) : t('ship.free');
+  }
   function hasBad() { return ids().some(function (id) { return cart[id].unavailable; }); }
+  function short(id) { return cap[id] > 0 && cart[id].qtyMilli > cap[id]; }
+  function hasShort() { return ids().some(short); }
+  function shortText(id) { return t('line.short', { q: K.qty(cap[id]) + ' ' + (cart[id].unit || t('unit')) }); }
 
   function thumb(id, l) {
     var th = el('span', { class: 'thumb' + (l.photo ? ' photo tile' : '') });
-    if (l.photo) th.appendChild(el('img', { attrs: { src: photoUrl(id), alt: '', loading: 'lazy', width: '44', height: '44' } }));
+    if (l.photo) th.appendChild(K.photo({ src: photoUrl(id, 0, l.photoVersion), alt: '', loading: 'lazy', width: '44', height: '44' }, l.name));
     else th.textContent = String(l.name || '?').slice(0, 1);
     return th;
   }
 
-  // ── گوشی: شکلِ r3 بسته / r2 باز (kit)؛ تبلت برگه، کامپیوتر کشو ──
+  // ── گوشی r3/r2، تبلت برگه، کامپیوتر کشو ──
   var editing = '';
   function applyMode() { K.cartMode(ids().length > 0 && !$('view-catalog').hidden); }
   function openCart() {
     renderSheet();
     if (!ids().length) return;
+    loadCheckout().catch(function () { /* «بعدی» دوباره می‌کوشد */ });
     K.cartOpen(function () { closeCart(); closeToCatalog(); });
     renderBar();
   }
@@ -275,7 +355,7 @@
       },
       thumb(id, l),
       el('span', { class: 'q num', text: K.qty(l.qtyMilli) + ' ×' }),
-      el('span', { class: 'name' }, l.name, el('small', { text: l.unavailable ? t('line.gone') : K.money(l.priceMinor) + (l.unit ? ' / ' + l.unit : '') })),
+      el('span', { class: 'name' }, l.name, el('small', { text: l.unavailable ? t('line.gone') : short(id) ? shortText(id) : K.money(l.priceMinor) + (l.unit ? ' / ' + l.unit : '') })),
       el('span', { class: 'price num', text: K.money(K.lineTotal(l.qtyMilli, l.priceMinor)) }));
       ul.appendChild(el('li', { class: 'cline' + (l.unavailable ? ' bad' : '') + (editing === id ? ' editing' : '') },
         main, el('span', { class: 'stepper' }, minus, el('output', { text: K.qty(l.qtyMilli), attrs: { 'aria-live': 'polite' } }), plus)));
@@ -283,29 +363,43 @@
     var sub = subtotal();
     var f = defaultFulfillment();
     var fee = feeFor(f);
+    var min = minFor(f);
+    var unknown = f === 'delivery' && zones() && !zone;
     var d = K.clear($('sheet-deliv'));
     var txt = el('div', { class: 'txt' },
-      el('b', {}, f === 'delivery' ? t('ship') : t('pickup'), el('span', { text: fee > 0 ? K.money(fee) : t('free') })));
-    if (store && store.minOrderMinor > sub) {
-      var pct = Math.min(100, Math.round(sub * 100 / store.minOrderMinor));
-      txt.appendChild(el('p', { text: t('min.left', { left: K.money(store.minOrderMinor - sub), m: K.money(store.minOrderMinor) }) }));
+      el('b', {}, f === 'delivery' ? t('ship') : t('pickup'), el('span', { text: unknown ? '—' : fee > 0 ? K.money(fee) : t('free') })));
+    var progress = function (to, label) {
+      var pct = Math.min(100, Math.round(sub * 100 / to));
       var bar = el('i'); bar.style.setProperty('width', pct + '%');
-      txt.appendChild(el('div', { class: 'progress', attrs: { role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct), 'aria-label': t('min.progress') } }, bar));
+      txt.appendChild(el('div', { class: 'progress', attrs: { role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct), 'aria-label': label } }, bar));
+    };
+    if (unknown) {
+      txt.appendChild(el('p', { text: t('zone.after') }));
+    } else if (min > sub) {
+      txt.appendChild(el('p', { text: t('min.left', { left: K.money(min - sub), m: K.money(min) }) }));
+      progress(min, t('min.progress'));
+    } else if (f === 'delivery' && zone && zone.smallBasketFeeMinor && sub < zone.minOrderMinor) {
+      txt.appendChild(el('p', { text: t('zone.small', { fee: K.money(zone.smallBasketFeeMinor), m: K.money(zone.minOrderMinor) }) }));
+    } else if (f === 'delivery' && zone && zone.freeOverMinor !== null && sub < zone.freeOverMinor && fee > 0) {
+      txt.appendChild(el('p', { text: t('zone.free.left', { left: K.money(zone.freeOverMinor - sub) }) }));
+      progress(zone.freeOverMinor, t('zone.free.progress'));
     } else if (f === 'delivery' && store.fulfillment.pickup) {
       txt.appendChild(el('p', { text: t('pickup.hint') }));
     }
     d.append(el('span', { class: 'ico' }, K.icon(f === 'delivery' ? 'truck' : 'box')), txt);
     $('sheet-total').textContent = K.money(sub + fee);
     var block = '';
-    if (hasBad()) block = t('cart.bad');
-    else if (store && store.minOrderMinor > sub) block = t('cart.min');
+    if (closed()) block = accept();
+    else if (hasBad()) block = t('cart.bad');
+    else if (hasShort()) block = t('cart.short');
+    else if (minFor(f) > sub) block = t('cart.min');
     var m = $('sheet-msg');
     if (block) K.note(m, 'warn', block); else m.hidden = true;
     $('cart-next').disabled = Boolean(block) || ids().length === 0;
     if (!ids().length) { closeCart(); closeToCatalog(); }
   }
 
-  /** WEB-12/۳۲.۳: قیمت و «هنوز در ویترین» ِ سبد با سرور تازه می‌شود؛ بی‌صدا عوض نمی‌شود. */
+  /** WEB-12/۳۲.۳: قیمت و «هنوز هست» ِ سبد از سرور، نه بی‌صدا */
   function refreshCart() {
     var list = ids();
     if (!list.length) return Promise.resolve();
@@ -316,12 +410,12 @@
         var l = cart[id]; var p = by[id];
         if (!p || !K.stockOf(p).orderable) { if (!l.unavailable) gone++; l.unavailable = true; return; }
         if (p.priceMinor !== l.priceMinor) changed++;
-        l.unavailable = false; l.priceMinor = p.priceMinor; l.name = p.name; l.unit = p.unit; l.maxQtyMilli = p.maxQtyMilli || null; l.photo = Boolean(p.photo);
+        l.unavailable = false; l.priceMinor = p.priceMinor; l.name = p.name; l.unit = p.unit; l.maxQtyMilli = p.maxQtyMilli || null; l.photo = Boolean(p.photo); l.photoVersion = p.photoVersion;
       });
       saveCart();
       if (changed) K.toast(t('cart.repriced', { n: K.fa(changed, 0) }));
       else if (gone) K.toast(t('cart.gone', { n: K.fa(gone, 0) }));
-    }).catch(function () { /* سبد همان می‌ماند؛ هنگامِ ثبت سرور دوباره می‌سنجد */ });
+    }).catch(function () { /* ثبت دوباره می‌سنجد */ });
   }
 
   function closeToCatalog() {
@@ -330,222 +424,65 @@
     renderBar();
   }
 
-  // ── ثبتِ سفارش (۲۳.۳، CHK) ──
-  function fulfillment() {
-    var r = document.querySelector('input[name="fulfillment"]:checked');
-    return r ? r.value : '';
+  // ── ثبت: checkout.js + order-kit.js + دو واژه‌نامه، دیربار ──
+  var checkout = null; var checkoutP = null;
+  var ORDER_KIT = '/kit/order-kit.js';
+  function loadCheckout() {
+    checkoutP = checkoutP || Promise.all([K.js('/store/checkout.js'), K.js(ORDER_KIT), K.part('checkout', $('view-checkout')), K.part('ckform', $('view-checkout'))]).then(function () {
+      checkout = window.StoreCheckout({
+        api: api, slug: slug, orders: KEY_ORDERS, show: show, verifyAvailable: verifyAvailable,
+        ids: ids, subtotal: subtotal, feeFor: feeFor, minFor: minFor, zones: zones, setZone: setZone, get zone() { return zone; }, shipText: shipText,
+        defaultFulfillment: defaultFulfillment, hasBad: hasBad,
+        short: short, hasShort: hasShort, shortText: shortText, thumb: thumb, setQty: setQty, saveCart: saveCart,
+        get store() { return store; }, get cart() { return cart; }, get cap() { return cap; }, get stockList() { return stockList; },
+        empty: function () { cart = {}; cap = {}; saveCart(); },
+        campaign: campaign, acct: account,
+        //  subscribers_only ⇒ «ثبت» بسته
+        closed: closed, renderHead: renderHead,
+      });
+      return checkout;
+    }).catch(function () { checkoutP = null; throw new Error(t('err.network')); });
+    return checkoutP;
   }
-  function verifiedFor(phone) { var tk = K.ticket(); return Boolean(tk && phone && tk.phone === K.normPhone(phone)); }
-
-  function renderCheckout() {
-    var ul = K.clear($('cart-lines'));
-    ids().forEach(function (id) {
-      var l = cart[id];
-      ul.appendChild(el('li', { class: l.unavailable ? 'bad' : '' }, thumb(id, l),
-        el('span', { class: 'grow' }, l.name, el('small', { text: K.qty(l.qtyMilli) + ' ' + (l.unit || '') + ' × ' + K.money(l.priceMinor) })),
-        el('span', { class: 'amt num', text: K.money(K.lineTotal(l.qtyMilli, l.priceMinor)) })));
-    });
-    $('cart-empty').hidden = ids().length > 0;
-    var f = fulfillment();
-    var sub = subtotal(); var fee = feeFor(f);
-    $('t-subtotal').textContent = K.money(sub);
-    $('t-fee').textContent = f === 'delivery' ? (fee > 0 ? K.money(fee) : t('free')) : '—';
-    $('t-fee-label').textContent = f === 'pickup' ? t('pickup') : t('ck.fee');
-    $('t-total').textContent = K.money(sub + fee);
-    $('address-box').hidden = f !== 'delivery';
-    var below = store.minOrderMinor > sub;
-    if (below) K.note($('min-order'), 'warn', t('ck.min', { m: K.money(store.minOrderMinor) })); else $('min-order').hidden = true;
-    renderVerify();
-    var ok = verifiedFor($('c-phone').value);
-    var btn = $('submit-order');
-    btn.disabled = !ids().length || !f || below || hasBad() || !ok;
-    btn.textContent = t(quoteNote ? 'ck.accept' : 'ck.submit', { sum: K.money(sub + fee) });
-  }
-
-  function renderVerify() {
-    var ok = verifiedFor($('c-phone').value);
-    $('verify-send').hidden = ok || !verifyAvailable;
-    if (ok) { K.note($('verify-msg'), 'ok', t('v.ok')); $('verify-code-row').hidden = true; $('verify-text').hidden = true; }
-    else {
-      $('verify-text').hidden = false;
-      if (!verifyAvailable) {
-        K.note($('verify-msg'), 'warn', store.contactPhone ? t('v.off.call', { phone: K.localPhone(store.contactPhone) }) : t('v.off.shop'));
-      } else if ($('verify-msg').className.indexOf(' ok') >= 0) $('verify-msg').hidden = true;
-    }
-  }
-
-  function sendCode() {
-    var phone = $('c-phone').value;
-    if (!phone.trim()) { K.note($('verify-msg'), 'err', t('v.need')); $('c-phone').focus(); return; }
-    var b = $('verify-send'); b.disabled = true;
-    api('/verify/start', { method: 'POST', body: { phone: phone } }).then(function (r) {
-      $('verify-code-row').hidden = false;
-      K.note($('verify-msg'), 'info', t('v.sent') + (r.devCode ? ' ' + t('v.dev', { code: r.devCode }) : ''));
-      $('v-code').focus();
-    }).catch(function (e) {
-      if (e.code === 'verification_unavailable') verifyAvailable = false;
-      K.note($('verify-msg'), e.code === 'verification_unavailable' ? 'warn' : 'err', e.code === 'bad_request' ? t('err.bad_phone') : e.message);
-    }).then(function () { b.disabled = false; renderCheckout(); });
-  }
-
-  function checkCode() {
-    var b = $('verify-check'); b.disabled = true;
-    api('/verify/check', { method: 'POST', body: { phone: $('c-phone').value, code: $('v-code').value } }).then(function (r) {
-      K.setTicket(r);
-      K.account();
-      $('v-code').value = '';
-      renderCheckout();
-    }).catch(function (e) {
-      //  ۲۳.۴: خطای شبکه «کدِ اشتباه» نیست
-      K.note($('verify-msg'), 'err', e.message);
-    }).then(function () { b.disabled = false; });
-  }
-
-  function takePin() {
-    if (!navigator.geolocation) { $('pin-text').textContent = t('pin.none'); return; }
-    $('pin-text').textContent = t('pin.wait');
-    navigator.geolocation.getCurrentPosition(function (pos) {
-      pin = { lat: Math.round(pos.coords.latitude * 1e6) / 1e6, lng: Math.round(pos.coords.longitude * 1e6) / 1e6 };
-      $('pin-text').textContent = t('pin.ok', { m: K.fa(Math.round(pos.coords.accuracy || 0), 0) });
-      $('pin-btn').textContent = t('pin.again');
-    }, function () {
-      pin = null;
-      $('pin-text').textContent = t('pin.fail');
-    }, { enableHighAccuracy: true, timeout: 10000 });
-  }
-
-  function orderBody() {
-    var f = fulfillment();
-    var body = {
-      fulfillment: f, paymentMethod: 'cod',
-      customer: { name: $('c-name').value.trim(), phone: $('c-phone').value.trim() },
-      lines: ids().map(function (id) { return { productId: id, qtyMilli: cart[id].qtyMilli }; }),
-      note: $('c-note').value.trim(),
-      expectedTotalMinor: subtotal() + feeFor(f),
-    };
-    if (f === 'delivery') {
-      body.address = { text: $('a-text').value.trim(), landmark: $('a-landmark').value.trim() };
-      if (pin) { body.address.lat = pin.lat; body.address.lng = pin.lng; }
-      body.delivery = { callBeforeArrival: $('d-call').checked, leaveWith: $('d-leave').value.trim() };
-    }
-    return body;
-  }
-
-  function submitOrder(ev) {
-    ev.preventDefault();
-    var msg = $('checkout-msg');
-    var body = orderBody();
-    if (!body.customer.name) { K.note(msg, 'err', t('ck.name')); $('c-name').focus(); return; }
-    if (body.fulfillment === 'delivery' && !body.address.text && !body.address.landmark && !pin) {
-      K.note(msg, 'err', t('ck.addr')); $('a-text').focus(); return;
-    }
-    var btn = $('submit-order');
-    btn.disabled = true;
-    K.note(msg, 'info', t('ck.sending'));
-    api('/checkout', { method: 'POST', body: body, key: K.keyFor('checkout:' + slug, body) }).then(function (r) {
-      K.dropKey('checkout:' + slug);
-      var list = K.load(KEY_ORDERS, []) || [];
-      if (!list.some(function (o) { return o.token === r.order.token; })) {
-        list.unshift({ token: r.order.token, orderNo: r.order.orderNo, at: r.order.createdAt, totalMinor: r.order.totalMinor, storeTitle: store.title });
-        K.save(KEY_ORDERS, list.slice(0, 30));
-      }
-      K.saveS('placed:' + r.order.token, true);
-      //  فقط روی همین دستگاه، برای سفارشِ بعدی (نام و آخرین نشانی)
-      K.save('store-customer', { name: body.customer.name, addressText: body.address ? body.address.text : '', landmark: body.address ? body.address.landmark : '' });
-      cart = {}; quoteNote = ''; saveCart();
-      msg.hidden = true;
-      location.hash = '#/o/' + encodeURIComponent(r.order.token);
-    }).catch(function (e) {
-      var d = e.data || {};
-      if (e.code === 'price_changed' && d.quote) {
-        //  S135: تغییر روشن نشان داده می‌شود؛ بی پذیرشِ دوباره ثبت نمی‌شود
-        var changed = [];
-        d.quote.lines.forEach(function (l) {
-          if (cart[l.productId] && cart[l.productId].priceMinor !== l.unitPriceMinor) {
-            changed.push(l.name + ': ' + K.money(cart[l.productId].priceMinor) + ' ← ' + K.money(l.unitPriceMinor));
-            cart[l.productId].priceMinor = l.unitPriceMinor;
-          }
-        });
-        quoteNote = t('ck.repriced', { list: changed.length ? changed.join(t('sep')) + '. ' : '', sum: K.money(d.quote.totalMinor) });
-        saveCart();
-        K.note(msg, 'warn', quoteNote);
-      } else if (e.code === 'product_unavailable' && d.unavailable) {
-        d.unavailable.forEach(function (id) { if (cart[id]) cart[id].unavailable = true; });
-        saveCart();
-        K.note(msg, 'err', e.message);
-      } else if (e.code === 'qty_over_limit') {
-        K.note(msg, 'err', e.message + ' (' + t('maxq', { q: K.qty(d.maxQtyMilli) }) + ')');
-      } else if (e.code === 'below_min_order') {
-        K.note(msg, 'err', t('err.below_min_order') + ' (' + K.money(d.minOrderMinor) + ')');
-      } else if (e.code === 'verification_required' || e.code === 'phone_not_verified') {
-        K.setTicket(null);
-        K.note(msg, 'err', e.message);
-      } else {
-        K.note(msg, 'err', e.message);
-      }
-    }).then(function () { if (!$('view-checkout').hidden) renderCheckout(); });
-  }
-
   function openCheckout() {
-    if (!ids().length) { location.hash = '#/'; return; }
-    show('view-checkout');
-    document.title = t('ck.title') + ' — ' + store.title;
-    if (!fulfillment()) {
-      var f = defaultFulfillment();
-      var r = document.querySelector('input[name="fulfillment"][value="' + f + '"]');
-      if (r) r.checked = true;
-    }
-    var tk = K.ticket();
-    if (tk && !$('c-phone').value) $('c-phone').value = K.localPhone(tk.phone);
-    var me = K.load('store-customer', null);
-    if (me) {
-      if (!$('c-name').value && me.name) $('c-name').value = me.name;
-      if (!$('a-text').value && me.addressText) $('a-text').value = me.addressText;
-      if (!$('a-landmark').value && me.landmark) $('a-landmark').value = me.landmark;
-    }
-    renderCheckout();
+    //  نیامد ⇒ برگشت به سبد با پیام
+    loadCheckout().then(function (c) { if (location.hash === '#/checkout') c.open(); })
+      .catch(function (e) { K.toast(e.message); if (location.hash === '#/checkout') location.replace('#/cart'); });
   }
 
-  // ── رسید و پیگیری: store/order.js، فقط با بازشدنِ صفحهٔ سفارش (بودجهٔ JS ِ بارِ اول، WEB-15) ──
-  var orderView = null;
+  // ── رسید و پیگیری: order.js + order-kit.js + واژه‌نامه، هم‌زمان و دیربار ──
+  var orderView = null; var ov = null;
   function loadOrderView() {
-    orderView = orderView || new Promise(function (ok, no) {
-      document.head.appendChild(el('script', { attrs: { src: '/store/order.js' }, on: { load: ok, error: no } }));
-    }).then(function () { return window.StoreOrder({ api: api, slug: slug, reorder: reorder }); })
+    orderView = orderView || Promise.all([K.js('/store/order.js'), K.js(ORDER_KIT), K.part('order', $('view-order'))]).then(function () { ov = window.StoreOrder({ api: api, slug: slug, store: store, reorder: reorder, cart: function () { return cart; }, emptyCart: function () { cart = {}; cap = {}; saveCart(); }, acct: account }); return ov; })
       .catch(function () { orderView = null; throw new Error(t('err.network')); });
     return orderView;
   }
+  function stopOrder() { if (ov) ov.stop(); }
 
-  var FINAL = ['rejected', 'auto_rejected', 'cancelled_by_customer', 'cancelled', 'delivered', 'picked_up', 'restocked', 'refunded_full', 'refunded_partial'];
+  var orderTok = null;   //  سفارشِ همین مسیر؛ دیگری ⇒ پیشین پنهان تا پاسخ (`wait` ِ order.js) و پاسخِ دیرش نمی‌نشیند
   function openOrder(token) {
     show('view-order');
     document.title = t('od.title') + ' — ' + store.title;
-    clearTimeout(pollTimer);
+    stopOrder();
+    orderTok = token;
+    if (ov) ov.wait(token);
     $('o-msg').hidden = true;
     if (K.loadS('placed:' + token)) K.note($('o-placed'), 'ok', t('od.placed'));
     else $('o-placed').hidden = true;
-    var load = function () {
-      //  نخستین بار order.js هم‌زمان با خودِ سفارش می‌آید، نه پس از آن
-      Promise.all([api('/orders/' + encodeURIComponent(token)), loadOrderView()]).then(function (r) {
-        var o = r[1].render(r[0].order, token);
-        //  پیگیریِ زنده فقط جلوی چشم و تا سفارش تمام نشده
-        //  پرداختِ در انتظار (برگشت از حساب‌پی) ⇒ هر ۵ ثانیه تا سرور «پرداخت‌شده/ناموفق» بگوید
-        var pend = o.paymentStatus === 'pending';
-        if (pend || FINAL.indexOf(o.status) < 0) pollTimer = setTimeout(function () { if (!document.hidden && location.hash === '#/o/' + encodeURIComponent(token)) load(); else pollTimer = setTimeout(load, 20000); }, pend ? 5000 : 20000);
-      }).catch(function (e) {
-        $('o-title').textContent = t('od.title');
-        K.clear($('o-steps')); K.clear($('o-lines')); K.clear($('o-totals')); K.clear($('o-timeline'));
-        $('o-status').className = 'pill err';
-        $('o-status').textContent = e.status === 404 ? t('od.nf') : t('od.err');
-        $('o-meta').textContent = e.message;
-        $('o-cancel').hidden = true; $('o-reorder').hidden = true; $('o-pay').hidden = true; $('o-payhint').hidden = true; $('o-paynote').hidden = true;
-      });
-    };
-    load();
+    //  order.js هم‌زمان با سفارش (`open`، `fail`)
+    Promise.all([api('/orders/' + encodeURIComponent(token)), loadOrderView()]).then(function (r) { if (orderTok === token) r[1].open(token, r[0].order); }).catch(function (e) {
+      if (orderTok !== token) return;
+      if (ov) { ov.fail(e); return; }
+      //  order.js نیامد ⇒ فقط پیامِ خطا
+      $('o-title').textContent = t('od.title');
+      $('o-status').className = 'pill err';
+      $('o-status').textContent = e.status === 404 ? t('od.nf') : t('od.err');
+      $('o-meta').textContent = e.message;
+    });
   }
 
-  /** WEB-12: همان اقلام با قیمت و موجودیِ امروز؛ آن‌چه نیست گفته می‌شود. */
-  function reorder(o) {
+  /** WEB-12: همان اقلام با قیمت و موجودیِ امروز (فهرستِ خرید هم، با `fail` ِ خودش) */
+  function reorder(o, fail) {
     var want = {}; o.lines.forEach(function (l) { want[l.productId] = l.qtyMilli; });
     api('/products?ids=' + Object.keys(want).map(encodeURIComponent).join(',')).then(function (r) {
       var added = 0;
@@ -559,14 +496,30 @@
       var missing = Object.keys(want).length - added;
       location.hash = '#/cart';
       K.toast(missing ? t('re.some', { a: K.fa(added, 0), m: K.fa(missing, 0) }) : t('re.all'));
-    }).catch(function (e) { K.note($('o-msg'), 'err', e.message); });
+    }).catch(fail || function (e) { K.note($('o-msg'), 'err', e.message); });
+  }
+
+  // CRM-13 (account.js)
+  var accountView = null;
+  function loadAccount() {
+    accountView = accountView || Promise.all([K.js('/store/account.js'), K.part('account', $('view-orders'))]).then(function () { return window.StoreAccount({ api: api, root: $('view-orders').firstElementChild }); })
+      .catch(function () { accountView = null; throw new Error(t('err.network')); });
+    return accountView;
+  }
+
+  // CHK-01/03/09، WEB-14: acct.js
+  var acct = null;
+  function account() {
+    return store.features.webAccount ? K.js('/store/acct.js').then(function () { return (acct = acct || window.StoreAcct({ api: api, slug: slug, store: store, cart: function () { return cart; }, set: function (x) { cart = sanitize(x); saveCart(); refreshCart(); } })); }) : Promise.reject();
   }
 
   // ── سفارش‌های من در همین دکان ──
   function openOrders() {
     show('view-orders');
     document.title = t('my.orders') + ' — ' + store.title;
+    var mine = false;
     var draw = function (list) {
+      if (mine) return;
       var ul = K.clear($('my-orders'));
       list.forEach(function (o) {
         var end = el('span', { class: 'end' });
@@ -580,8 +533,18 @@
       $('my-orders-empty').hidden = list.length > 0;
     };
     draw(K.load(KEY_ORDERS, []) || []);
-    //  S138: با شمارهٔ تأییدشده، سفارش‌های همین شماره از هر دستگاه
-    if (K.ticket()) api('/orders').then(function (r) { if (r.orders.length) draw(r.orders); }).catch(function () { /* همان محلی */ });
+    //  S138: سفارش‌های همین شماره از هر دستگاه
+    if (K.ticket() || K.sess()) api('/orders').then(function (r) { if (r.orders.length) draw(r.orders); }).catch(function () { /* همان محلی */ });
+    account().then(function (a) { a.mine(); }, function () {});
+    // CRM-13
+    var acc = Boolean(store.features.accountHistory && K.ticket());
+    if ($('my-account')) $('my-account').hidden = !acc;
+    if (!acc) return;
+    $('my-orders').hidden = false;
+    loadAccount().then(function (a) { return a.open(); }).then(function (ok) {
+      mine = ok;
+      if (ok) { $('my-orders').hidden = true; $('my-orders-empty').hidden = true; }
+    }).catch(function () { /* همان فهرستِ امروز */ });
   }
 
   // ── مسیر ──
@@ -589,7 +552,7 @@
     if (!store) return;
     var h = location.hash || '#/';
     if (h.indexOf('#/o/') === 0) { closeAll(); try { return openOrder(decodeURIComponent(h.slice(4))); } catch (e) { return openOrder(''); } }
-    clearTimeout(pollTimer);
+    stopOrder();
     if (h === '#/orders') { closeAll(); return openOrders(); }
     if (h === '#/checkout') { closeAll(); return openCheckout(); }
     if ($('view-catalog').hidden) show('view-catalog');
@@ -605,31 +568,53 @@
     renderBar();
   }
 
+  /** WEB-20: `/p/<id>` ⇒ `#/p/<id>` */
+  function fromProductPath() {
+    var m = /^(.*?)\/p\/([^/]+)\/?$/.exec(location.pathname);
+    if (!m || (location.hash && location.hash !== '#/')) return;
+    history.replaceState(null, '', (m[1] || '/') + location.search + '#/p/' + m[2]);
+  }
+
   function boot() {
+    fromProductPath();
     K.offline();
     $('to-market').appendChild(K.icon('back'));
     $('to-catalog').appendChild(K.icon('back'));
     $('store-call').appendChild(K.icon('phone'));
+    $('store-chat').appendChild(K.icon('chat'));
     $('cart-close').appendChild(K.icon('close'));
     $('ps-close').appendChild(K.icon('close'));
     $('missing-art').appendChild(K.icon('store'));
     $('empty-art').appendChild(K.icon('search'));
     $('orders-art').appendChild(K.icon('receipt'));
-    $('pay-ico').appendChild(K.icon('cash'));
     if (!/^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/.test(slug)) { show('view-missing'); return; }
     api('').then(function (r) {
-      store = r.store;
+      store = r.store; wid = r.imageWidths;
       marketOn = Boolean(r.market && r.market.available);
+      stockList = Boolean(r.features && r.features.stockList);
+      store.addressExtra = Boolean(r.features && r.features.addressExtra);
+      store.features = r.features || {};
       verifyAvailable = !r.verification || r.verification.available !== false;
+      if (r.seo && typeof r.seo.productBase === 'string') {
+        //  برگهٔ باز پیش از share.js ⇒ دکمه همان‌جا
+        K.js('/store/share.js').then(function () { share = window.StoreShare(r.seo.productBase); if (K.sheetOpen() === $('product-sheet')) $('ps-share').hidden = false; }, function () { /* بی «فرستادن» */ });
+      }
       renderHead();
+      //  S71: روش و مسئولِ تحویل روی صفحهٔ دکان، پیش از سبد (فقط با `features.deliveryMethod`؛ delivery-method.js ِ دیربار)
+      if (store.features.deliveryMethod) {
+        K.js('/store/delivery-method.js').then(function () { return window.StoreMethod({ api: api, slug: slug }); })
+          .then(function (m) { m.shop(store.features.deliveryMethod); }, function () { /* بی سطرِ روش؛ برگهٔ ثبت همان */ });
+      }
+      beat('visit');
       renderCats();
-      $('opt-delivery').hidden = !store.fulfillment.delivery;
-      $('opt-pickup').hidden = !store.fulfillment.pickup;
-      $('opt-delivery-fee').textContent = store.deliveryFeeMinor > 0 ? K.money(store.deliveryFeeMinor) : t('free');
+      setZone({ id: K.loadS('zone:' + slug) });
       var link = el('link', { attrs: { rel: 'manifest', href: '/store/' + encodeURIComponent(slug) + '/manifest.webmanifest' } });
       document.head.appendChild(link);
       if (ids().length) K.save(K.cartMetaKey(slug), { title: store.title, accent: store.accent, at: Date.now() });
-      return Promise.all([loadProducts(false), refreshCart(), loadPicks()]);
+      //  CHK-03: سبدِ حساب ⇒ قیمت از سرور (cart-sync.js)
+      var own = K.sess() && store.features.accountCart;
+      if (K.sess() || K.load('store-cartsync:' + slug)) account().catch(function () { if (own) refreshCart(); });
+      return Promise.all([loadProducts(false), own ? 0 : refreshCart(), loadMore(r)]);
     }).then(route).catch(function (e) {
       if (e.status === 404) {
         show('view-missing');
@@ -646,18 +631,12 @@
     });
     $('clear-search').addEventListener('click', function () { catalog.q = ''; catalog.category = ''; $('q').value = ''; renderCats(); loadProducts(false); });
     $('more').addEventListener('click', function () { loadProducts(true); });
+    $('sort').addEventListener('change', function () { loadProducts(false); });
     $('cart-bar').addEventListener('click', function () { location.hash = '#/cart'; });
     $('cart-close').addEventListener('click', function () { closeCart(); closeToCatalog(); });
     K.onPhone(function () { if (document.body.classList.contains('cart-open')) { closeCart(); closeToCatalog(); } renderBar(); });
     $('ps-close').addEventListener('click', function () { K.closeSheet(); });
     $('cart-next').addEventListener('click', function () { closeCart(); location.hash = '#/checkout'; });
-    Array.prototype.forEach.call(document.querySelectorAll('input[name="fulfillment"]'), function (r) { r.addEventListener('change', renderCheckout); });
-    $('c-phone').addEventListener('input', renderCheckout);
-    $('verify-send').addEventListener('click', sendCode);
-    $('verify-check').addEventListener('click', checkCode);
-    $('v-code').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); checkCode(); } });
-    $('pin-btn').addEventListener('click', takePin);
-    $('checkout-form').addEventListener('submit', submitOrder);
     window.addEventListener('hashchange', route);
     window.addEventListener('storage', function (e) { if (e.key === KEY_CART) { cart = sanitize(K.load(KEY_CART, {})); renderBar(); } });
     boot();

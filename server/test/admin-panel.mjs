@@ -224,10 +224,15 @@ await step('ساختِ کدِ دکان واقعاً کد می‌سازد', async
 });
 
 await step('کدِ تازه در جدولِ همان کارت دیده می‌شود', async () => {
+  //  «کد: …» پیش از `reload()` ِ جدول نوشته می‌شود (`support.js`) ⇒ تا رسیدنِ پاسخِ GET ِ فهرست صبر، نه خواندنِ همان دم
+  //  (با ۹۰۰ms تأخیرِ همان GET جدول هنوز کهنه/تهی بود)؛ ردیفِ خودِ همین کد با دو رقمِ آخرش
+  const hint = (((await page.textContent('#svip-msg')).match(/کد:\s*(\d+)/) || [])[1] || '').slice(-2);
+  await page.waitForFunction((h) => (document.getElementById('svip-body')?.textContent || '').includes(`••••${h}`), hint, { timeout: 10_000 }).catch(() => {});
   const rows = await page.$$eval('#svip-body tr', (r) => r.length);
   assert.ok(rows >= 1, 'جدولِ کدها باید پر شود');
   const text = await page.textContent('#svip-body');
   assert.ok(text.includes('••••'), 'فقط دو رقمِ آخر باید دیده شود، نه خودِ کد');
+  assert.ok(hint.length === 2 && text.includes(`••••${hint}`), `ردیفِ همین کد (••••${hint}) در جدول نیست`);
 });
 
 // ── ۴) پشتیبانِ هر حساب در صفحهٔ دکان ─────────────────────────────
@@ -294,7 +299,8 @@ await step('گفت‌وگوی پشتیبانی در پنل دیده و جواب 
 
 await step('صافیِ بخش، فهرست را واقعاً کم می‌کند', async () => {
   await page.selectOption('#sup-app', 'pump');
-  await page.waitForTimeout(600);
+  //  پاسخِ GET ِ فهرستِ صافی‌شده، نه ۶۰۰ms ِ ثابت (با ۹۰۰ms تأخیرِ همان GET فهرستِ پیشین هنوز سرِ جایش بود)
+  await page.waitForFunction(() => (document.getElementById('sup-body')?.textContent || '').includes('گفت‌وگویی نیست'), null, { timeout: 10_000 }).catch(() => {});
   const text = await page.textContent('#sup-body');
   assert.ok(text.includes('گفت‌وگویی نیست'), 'هیچ گفت‌وگوی پمپی نیست، پس فهرست باید خالی باشد');
   await page.selectOption('#sup-app', '');
@@ -535,9 +541,12 @@ await step('ثبتِ پرداخت از پنل واقعاً ردیف می‌سا�
 
 await step('داشبوردِ فروش همان پرداخت را نشان می‌دهد', async () => {
   await openTab('sales');
+  //  کارت‌های بازدیدِ پیشینِ همین تب (پیش از پرداخت) هم «length > 0» اند ⇒ تا نشستنِ پاسخِ تازهٔ `sales/summary` (مبلغِ
+  //  پرداخت با واحد) صبر؛ سنجه‌ها همان‌اند (با ۹۰۰ms تأخیرِ همان GET کارت‌های کهنه خوانده می‌شد)
   await page.waitForFunction(
-    () => document.querySelectorAll('#sales-stats .stat').length > 0, null, { timeout: 10_000 }
-  );
+    () => document.querySelectorAll('#sales-stats .stat').length > 0
+      && document.getElementById('sales-stats').textContent.includes('افغانی'), null, { timeout: 10_000 }
+  ).catch(() => {});
   const cards = await page.$$eval('#sales-stats .stat', (ns) => ns.map((n) => n.textContent));
   assert.ok(cards.some((c) => c.includes('امروز') && c.includes('دکان')), `کارتِ درآمد: ${JSON.stringify(cards)}`);
   assert.ok(cards.join(' ').includes('افغانی'), 'مبلغ با واحدِ خودش دیده می‌شود');
@@ -721,12 +730,17 @@ await step('حداقل نسخه: از پنل ذخیره می‌شود، نادر
 
   await page.fill('#dl-min', '');
   await openTab('sales');
+  //  `loadDownloads` ِ بازکردنِ برگه ناهمگام است و ۴۰۰ms ِ `openTab` روی CI ِ پربار کم بود (CI ِ #1020: پاسخِ GET پس از
+  //  خواندنِ کادر رسید ⇒ '') ⇒ تا ۱۰ ثانیه صبر برای نشستنِ پاسخ؛ برابری همان سنجشِ پیشین است
+  await page.waitForFunction(() => document.getElementById('dl-min').value === '2.14.0', null, { timeout: 10_000 }).catch(() => {});
   assert.equal(await page.inputValue('#dl-min'), '2.14.0', 'پس از بازخوانی همان مقدارِ ذخیره‌شده');
 });
 
 await step('همگام‌سازی و امنیت: دستگاه‌ها، خطاها و درخواست‌های ورود بی خطا پر می‌شوند', async () => {
   await openTab('health');
-  await page.waitForTimeout(400);
+  //  `loadHealth` جدول‌ها را پیش از پاسخ تهی می‌کند ⇒ تا پرشدنِ هر چهار صبر، نه ۴۰۰ms ِ ثابت (با ۹۰۰ms تأخیرِ GET ِ سلامت تهی ماند)
+  await page.waitForFunction(() => ['health-devices', 'health-conflicts', 'health-errors', 'health-logins']
+    .every((id) => document.querySelectorAll(`#${id} tr`).length >= 1), null, { timeout: 10_000 }).catch(() => {});
   for (const id of ['health-devices', 'health-conflicts', 'health-errors', 'health-logins']) {
     const rows = await page.locator(`#${id} tr`).count();
     assert.ok(rows >= 1, `${id} خالی ماند`);
@@ -886,6 +900,134 @@ await step('بانکِ تصاویر: پوشه + CSV از پنل؛ فایلِ ج�
   await page.waitForFunction(() => document.getElementById('btn-ib-run').disabled === false, null, { timeout: 10_000 });
 });
 
+// ── دو بارِ هم‌پوشانِ زبانهٔ بانک (شبکهٔ کند) ──
+//  ⛔ فهرستِ دسته‌ها و صفِ بررسی پیش از await پاک و پس از آن پر می‌شدند ⇒ دو بارِ هم‌پوشان ردیفِ دوتایی (strict mode ِ گام‌های
+//  بانک زیرِ ۹۰۰ms تأخیرِ GET). این‌جا همان ترتیب به زور: پاسخِ بارِ نخست تا پرسشِ بارِ دوم می‌ماند و پاسخِ دوم پس از رندرِ نخست.
+async function overlapped(re, run) {
+  let firstReq = null;
+  let secondReq = null;
+  let asked = () => {};
+  const second = new Promise((r) => { asked = r; });
+  let done = () => {};
+  const firstDone = new Promise((r) => { done = r; });
+  const onFinished = (r) => { if (r === firstReq) done(); };
+  page.on('requestfinished', onFinished);
+  await page.route(re, async (route) => {
+    if (!firstReq) { firstReq = route.request(); await second; }
+    else if (!secondReq) {
+      secondReq = route.request();
+      asked();
+      await firstDone;
+      await page.evaluate(() => new Promise((r) => setTimeout(r, 100))).catch(() => {});
+    }
+    await route.fallback().catch(() => {});
+  });
+  let timer = null;
+  try {
+    await run();
+    await Promise.race([second, new Promise((_, no) => { timer = setTimeout(() => no(new Error(`بارِ دومِ ${re} نیامد`)), 10_000); })]);
+    await (await secondReq.response())?.finished();
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 100)));   //  رندرِ پاسخِ دوم پیش از شمردن
+  } finally {
+    clearTimeout(timer); asked(); done();
+    await page.unroute(re).catch(() => {});
+    page.off('requestfinished', onFinished);
+  }
+}
+const uniqueRows = async (sel, key) => {
+  const ids = await page.$$eval(sel, (rows, k) => rows.map((r) => r.dataset[k]), key);
+  assert.ok(ids.length > 0, `${sel}: هیچ ردیفی`);
+  assert.equal(new Set(ids).size, ids.length, `${sel}: ردیفِ دوتایی ${JSON.stringify(ids)}`);
+};
+await step('بانکِ تصاویر: دو بارِ هم‌پوشانِ زبانه ردیفِ دوتایی نمی‌سازد (دسته‌ها و صفِ بررسی)', async () => {
+  await openTab('imgbank');
+  await overlapped(/\/api\/admin\/image-bank\/batches$/, () => page.evaluate(() => Promise.all([LOADERS.imgbank(), LOADERS.imgbank()])));
+  await uniqueRows('#ib-batches tr[data-batch]', 'batch');
+  await overlapped(/\/api\/admin\/image-bank\/review\?/, () => page.evaluate(() => Promise.all([LOADERS.imgbank(), LOADERS.imgbank()])));
+  await uniqueRows('#ib-review tr[data-image]', 'image');
+});
+
+// ── IMG-14 / IMG-PRO-06: ادامهٔ بارگذاری پس از قطع — رسیده‌ها دوباره نمی‌روند، sha256 سنجیده می‌شود ──
+await step('بانکِ تصاویر: ادامهٔ بارگذاری پس از قطعِ اینترنت؛ فایلِ رسیده دوباره نمی‌رود و هر فایل sha256 دارد', async () => {
+  const F = require('./image-fixtures');
+  const crypto = require('node:crypto');
+  const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
+  const LC = require('../src/lib/live-config');
+  const files = [701, 702, 703, 704].map((seed) => ({ name: `r${seed}.jpg`, mimeType: 'image/jpeg', buffer: F.jpeg(800, 600, { seed }) }));
+  const puts = [];
+  const errorsBefore = consoleErrors.length;
+  const onReq = (r) => { if (r.method() === 'PUT' && /\/image-bank\/batches\/.+\/files\//.test(r.url())) puts.push(r); };
+  page.on('request', onReq);
+  try {
+    //  پرچمِ خاموش (پیش‌فرض): همان بارگذاریِ پیشین — بی sha256 و بی پرسیدنِ رسیده‌ها
+    await openTab('imgbank');
+    await page.waitForSelector('#ib-on:not(.hidden)', { timeout: 10_000 });
+    await page.fill('#ib-lic-source', 'آزمونِ ادامه');
+    //  ⛔ شناسهٔ دستهٔ آزمونِ پیشین هنوز روی صفحه است: تا شناسهٔ «دستهٔ تازه» ننشسته نخوان
+    //  (روی PostgreSQL ِ CI ساختنِ دسته کندتر است و شناسهٔ کهنه خوانده می‌شد)
+    const before = (await page.locator('#ib-batch-id').textContent()).trim();
+    await page.click('#btn-ib-new');
+    await page.waitForFunction((prev) => {
+      const t = document.getElementById('ib-batch-id').textContent.trim();
+      return t.length > 4 && t !== prev;
+    }, before, { timeout: 10_000 });
+    const off = (await page.locator('#ib-batch-id').textContent()).trim();
+    await page.setInputFiles('#ib-files', files.slice(0, 1));
+    await page.click('#btn-ib-upload');
+    await page.waitForFunction(() => /^۱ از ۱ فایل · ۰ ناموفق$/.test(document.getElementById('ib-progress').textContent), null, { timeout: 15_000 });
+    assert.equal(puts.length, 1);
+    assert.equal(puts[0].headers()['x-content-sha256'], undefined, 'پرچمِ خاموش sha256 فرستاد');
+    assert.ok(off);
+
+    await LC.set('all', 'image_bank.resume', true, 'panel-test');
+    await openTab('imgbank');
+    await page.waitForSelector('#ib-on:not(.hidden)', { timeout: 10_000 });
+    await page.fill('#ib-lic-source', 'آزمونِ ادامه ۲');
+    await page.click('#btn-ib-new');
+    await page.waitForFunction((prev) => {
+      const t = document.getElementById('ib-batch-id').textContent.trim();
+      return t.length > 4 && t !== prev;
+    }, off, { timeout: 10_000 });
+    const batchId = (await page.locator('#ib-batch-id').textContent()).trim();
+    puts.length = 0;
+    //  «اینترنت قطع شد»: نخستین تلاشِ فایلِ سوم می‌افتد، تلاشِ دوباره می‌رسد
+    let dropped = 0;
+    await page.route('**/image-bank/batches/*/files/r703.jpg', (route) => (dropped++ ? route.continue() : route.abort('internetdisconnected')));
+    await page.setInputFiles('#ib-files', files.slice(0, 3));
+    await page.click('#btn-ib-upload');
+    await page.waitForFunction(() => /^۳ از ۳ فایل · ۰ ناموفق$/.test(document.getElementById('ib-progress').textContent), null, { timeout: 15_000 });
+    await page.unroute('**/image-bank/batches/*/files/r703.jpg');
+    assert.equal(dropped, 2, 'تلاشِ دوباره نشد');
+    for (const r of puts) {
+      const f = files.find((x) => r.url().endsWith(`/files/${x.name}`));
+      assert.equal(r.headers()['x-content-sha256'], sha(f.buffer), r.url());
+    }
+
+    //  همان پوشه دوباره با یک فایلِ تازه: فقط تازه می‌رود
+    puts.length = 0;
+    await page.setInputFiles('#ib-files', files);
+    await page.click('#btn-ib-upload');
+    await page.waitForFunction(() => /^۴ از ۴ فایل · ۰ ناموفق · ۳ از پیش رسیده$/.test(document.getElementById('ib-progress').textContent), null, { timeout: 15_000 });
+    assert.deepEqual(puts.map((r) => r.url().split('/').pop()), ['r704.jpg']);
+    const rows = await many('SELECT name, blob_hash, status FROM image_batch_files WHERE batch_id=$1 ORDER BY name', [batchId]);
+    assert.deepEqual(rows.map((r) => [r.name, r.status, r.blob_hash]), files.map((f) => [f.name, 'ok', sha(f.buffer)]));
+    //  همان نام با محتوای دیگر «رسیده» نیست و دوباره می‌رود
+    puts.length = 0;
+    const changed = { name: 'r701.jpg', mimeType: 'image/jpeg', buffer: F.jpeg(800, 600, { seed: 799 }) };
+    await page.setInputFiles('#ib-files', [changed]);
+    await page.click('#btn-ib-upload');
+    await page.waitForFunction(() => /^۱ از ۱ فایل · ۰ ناموفق$/.test(document.getElementById('ib-progress').textContent), null, { timeout: 15_000 });
+    assert.deepEqual(puts.map((r) => r.url().split('/').pop()), ['r701.jpg']);
+    assert.equal((await one('SELECT blob_hash FROM image_batch_files WHERE batch_id=$1 AND name=$2', [batchId, 'r701.jpg'])).blob_hash, sha(changed.buffer));
+    if (process.env.PANEL_SHOTS) await page.screenshot({ path: `${process.env.PANEL_SHOTS}/img-bank-resume.png`, fullPage: true });
+    //  تنها خطای کنسول همان قطعِ ساختگیِ اینترنت است
+    assert.deepEqual(consoleErrors.splice(errorsBefore).filter((m) => !/ERR_INTERNET_DISCONNECTED/.test(m)), []);
+  } finally {
+    page.off('request', onReq);
+    await LC.set('all', 'image_bank.resume', false, 'panel-test');
+  }
+});
+
 // ── IMG-02 / IMG-PRO-07 / IMG-BANK-17 / IMG-09: صفِ بررسی — مبهم فقط با انتخابِ انسانی ──
 await step('بانکِ تصاویر: تطبیقِ مبهم با دلیل و اندازهٔ هر کالا؛ انتخابِ انسانی وصل می‌کند و ارشد منتشر می‌کند', async () => {
   const F = require('./image-fixtures');
@@ -993,6 +1135,100 @@ await step('بانکِ تصاویر: صافیِ «فقط تکراری‌ها» �
   await page.waitForFunction(() => /بایگانی شد/.test(document.getElementById('ib-rv-msg').textContent), null, { timeout: 10_000 });
   assert.equal((await one('SELECT status FROM images WHERE id=$1', [pub.id])).status, 'ARCHIVED');
   assert.ok(await one(`SELECT 1 FROM audit_logs WHERE action='admin.bank_image_archived' AND target_id=$1`, [pub.id]), 'بایگانی سابقه نداشت');
+  await page.selectOption('#ib-rv-status', 'NEEDS_REVIEW');
+  await page.selectOption('#ib-rv-space', 'pending');
+});
+
+// ── IMG-PRO-05 / IMG-07: اصل کنارِ نسخه با ۱:۱ ِ هم‌گام؛ ردِ نسخه اصل و نسخهٔ جاری را نگه می‌دارد ──
+await step('بانکِ تصاویر: اصل کنارِ نسخهٔ تازه با بزرگ‌نماییِ هم‌گام؛ ردِ نسخه اصل و نسخهٔ جاری را نگه می‌دارد', async () => {
+  const zlib = require('node:zlib');
+  const tok = await page.evaluate(() => sessionStorage.getItem('shop-admin-token'));
+  const api = async (method, path, body, raw) => {
+    const r = await fetch(`${base}/api/admin/image-bank${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${tok}`, 'Content-Type': raw ? 'application/octet-stream' : 'application/json' },
+      body: raw || (body === undefined ? undefined : JSON.stringify(body)),
+    });
+    return { status: r.status, body: await r.json().catch(() => null) };
+  };
+  //  PNGِ واقعی و رمزگشاشدنی (رنگِ یک‌دست) تا مرورگر ابعادِ واقعی بدهد و قاب پیمایش شود
+  const chunk = (type, data) => {
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+    const td = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+    const crc = Buffer.alloc(4); crc.writeUInt32BE(zlib.crc32(td) >>> 0);
+    return Buffer.concat([len, td, crc]);
+  };
+  const realPng = (w, h, [r, g, b]) => {
+    const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+    const row = Buffer.alloc(1 + w * 3);
+    for (let x = 0; x < w; x++) { row[1 + 3 * x] = r; row[2 + 3 * x] = g; row[3 + 3 * x] = b; }
+    return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr),
+      chunk('IDAT', zlib.deflateSync(Buffer.concat(Array.from({ length: h }, () => row)))), chunk('IEND', Buffer.alloc(0))]);
+  };
+  const p = await api('POST', '/products', { name: 'زعفرانِ پنل', brand: 'قائنات', sku: 'PANEL-SAF' });
+  const up = await api('POST', `/images?bank_product_id=${p.body.id}&license_status=licensed&commercial_use=true&license_source=supplier`,
+    undefined, realPng(1600, 1200, [200, 40, 40]));
+  assert.equal(up.status, 201, JSON.stringify(up.body));
+  const id = up.body.id;
+  assert.equal((await api('POST', `/images/${id}/approve`, { reason: 'مجوزِ تأمین‌کننده' })).status, 200);
+  assert.equal((await api('POST', `/images/${id}/versions?tool=crop`, undefined, realPng(1600, 1200, [40, 160, 40]))).body.version, 2);
+  assert.equal((await api('POST', `/images/${id}/versions?tool=light`, undefined, realPng(1600, 1200, [40, 40, 200]))).body.version, 3);
+  const origHash = (await one('SELECT blob_hash FROM image_versions WHERE image_id=$1 AND version=1', [id])).blob_hash;
+
+  await openTab('imgbank');
+  await page.selectOption('#ib-rv-status', 'APPROVED');
+  await page.selectOption('#ib-rv-space', 'central');
+  await page.click('#btn-ib-rv-load');
+  const row = `#ib-review tr[data-image="${id}"]`;
+  await page.waitForSelector(row, { timeout: 10_000 });
+  assert.match(await page.locator(`${row} td:nth-child(6)`).textContent(), /نسخهٔ تازه × ۲/);
+  await page.click(`${row} button`);
+  await page.waitForSelector('#ib-dt-cmp-box:not(.hidden)', { timeout: 10_000 });
+  //  پیش‌فرض: تازه‌ترین نسخهٔ منتظر، کنارِ اصل
+  assert.equal(await page.locator('#ib-dt-versions .ib-ver.on').getAttribute('data-version'), '3');
+  assert.match(await page.locator('#ib-cmp-a-cap').textContent(), /نسخهٔ ۱ · اصل · پذیرفته · جاری/);
+  assert.match(await page.locator('#ib-cmp-b-cap').textContent(), /نسخهٔ ۳ · پردازش‌شده \(light\) · منتظرِ بررسی/);
+  await page.waitForFunction(() => ['ib-cmp-a-img', 'ib-cmp-b-img'].every((i) => document.getElementById(i).naturalWidth === 1600), null, { timeout: 10_000 });
+
+  //  اندازهٔ واقعی: هر دو قاب ۱:۱ و پیمایشِ یکی دیگری را می‌برد
+  await page.check('#ib-cmp-zoom');
+  assert.equal(Math.round(await page.locator('#ib-cmp-a-img').evaluate((e) => e.getBoundingClientRect().width)), 1600);
+  assert.equal(Math.round(await page.locator('#ib-cmp-b-img').evaluate((e) => e.getBoundingClientRect().width)), 1600);
+  await page.locator('#ib-cmp-a').evaluate((e) => { e.scrollTop = 300; });
+  await page.waitForFunction(() => Math.abs(document.getElementById('ib-cmp-b').scrollTop - 300) <= 2, null, { timeout: 5_000 });
+  await page.locator('#ib-cmp-b').evaluate((e) => { e.scrollTop = 120; });
+  await page.waitForFunction(() => Math.abs(document.getElementById('ib-cmp-a').scrollTop - 120) <= 2, null, { timeout: 5_000 });
+  await page.uncheck('#ib-cmp-zoom');
+
+  //  ردِ نسخهٔ ۳: نسخهٔ جاری همان ۱، اصل دست‌نخورده
+  page.once('dialog', (d) => d.accept('رنگِ بسته‌بندی عوض شده'));
+  await page.click('#btn-ib-ver-reject');
+  await page.waitForFunction(() => /نسخهٔ ۳ رد شد؛ نسخهٔ جاری همان ماند/.test(document.getElementById('ib-dt-msg').textContent), null, { timeout: 10_000 });
+  const v = async () => (await many('SELECT version, review FROM image_versions WHERE image_id=$1 ORDER BY version', [id])).map((r) => `${r.version}:${r.review}`);
+  assert.deepEqual(await v(), ['1:approved', '2:needs_review', '3:rejected']);
+  assert.equal(Number((await one('SELECT current_version FROM images WHERE id=$1', [id])).current_version), 1);
+  //  حالا نسخهٔ ۲ (منتظر) کنارِ اصل؛ نسخهٔ ردشده دکمه ندارد
+  assert.equal(await page.locator('#ib-dt-versions .ib-ver.on').getAttribute('data-version'), '2');
+  await page.click('#ib-dt-versions .ib-ver[data-version="3"]');
+  await page.waitForFunction(() => /رد شده است/.test(document.getElementById('ib-cmp-note').textContent), null, { timeout: 10_000 });
+  assert.ok(await page.locator('#btn-ib-ver-approve').isHidden() && await page.locator('#btn-ib-ver-reject').isHidden());
+
+  //  جاری کردنِ نسخهٔ ۲ با دلیل: اصل و نسخه‌های دیگر سرِ جایشان
+  await page.click('#ib-dt-versions .ib-ver[data-version="2"]');
+  await page.waitForFunction(() => !document.getElementById('btn-ib-ver-approve').classList.contains('hidden'), null, { timeout: 10_000 });
+  page.once('dialog', (d) => d.accept('برشِ درست'));
+  await page.click('#btn-ib-ver-approve');
+  await page.waitForFunction(() => /نسخهٔ ۲ جاری شد/.test(document.getElementById('ib-dt-msg').textContent), null, { timeout: 10_000 });
+  assert.equal(Number((await one('SELECT current_version FROM images WHERE id=$1', [id])).current_version), 2);
+  assert.deepEqual(await v(), ['1:approved', '2:approved', '3:rejected']);
+  assert.equal((await one('SELECT blob_hash FROM image_versions WHERE image_id=$1 AND version=1', [id])).blob_hash, origHash);
+  assert.ok(await one(`SELECT 1 FROM audit_logs WHERE action='admin.bank_image_rejected' AND target_id=$1`, [id]), 'رد سابقه نداشت');
+  //  فهرست تازه شد: دیگر نسخهٔ منتظری نیست و نسخهٔ جاری (۲) کنارِ اصل است
+  assert.doesNotMatch(await page.locator(`${row} td:nth-child(6)`).textContent(), /نسخهٔ تازه/);
+  assert.equal(await page.locator('#ib-dt-versions .ib-ver.on').getAttribute('data-version'), '2');
+  assert.match(await page.locator('#ib-cmp-note').textContent(), /همین نسخه جاری است/);
+  if (process.env.PANEL_SHOTS) await page.screenshot({ path: `${process.env.PANEL_SHOTS}/img-bank-compare.png`, fullPage: true });
+  await page.click('#btn-ib-dt-close');
   await page.selectOption('#ib-rv-status', 'NEEDS_REVIEW');
   await page.selectOption('#ib-rv-space', 'pending');
 });
@@ -1142,6 +1378,16 @@ await step('ورودِ دومرحله‌ای: از پنل روشن می‌شود
   assert.match(secret, /^[A-Z2-7]{32}$/);
   assert.match(await page.getAttribute('#twofa-link', 'href'), /^otpauth:\/\/totp\//);
   await page.fill('#twofa-code', totp.generate(secret));
+  //  ⛔ پاسخِ دیرِ نشستِ پیشین: GET ِ حالِ پس از «روشن» تا پس از خروج و ورودِ دوباره نگه داشته می‌شود؛ ۴۰۱ ِ آن (توکنِ
+  //  باطل‌شده) پیش‌تر نشستِ تازه را می‌بست و «خاموش کردن» هرگز پیدا نمی‌شد (۹۰۰ms تأخیرِ GET: ۲ از ۲ سرخ)
+  let releaseState = () => {};
+  const stateHeld = new Promise((r) => { releaseState = r; });
+  let staleReq = null;
+  const STATE = /\/api\/admin\/2fa$/;
+  await page.route(STATE, async (route) => {
+    if (route.request().method() === 'GET' && !staleReq) { staleReq = route.request(); await stateHeld; }
+    await route.fallback().catch(() => {});
+  });
   await page.click('#btn-2fa-enable');
   await page.waitForSelector('#twofa-codes-box:not(.hidden)', { timeout: 10_000 });
   const codes = (await page.textContent('#twofa-codes')).trim().split('\n');
@@ -1160,6 +1406,16 @@ await step('ورودِ دومرحله‌ای: از پنل روشن می‌شود
   await page.fill('#in-totp', next);
   await page.click('#btn-login');
   await page.waitForSelector('#app-view:not(.hidden)', { timeout: 10_000 });
+  try {
+    assert.ok(staleReq, 'GET ِ حالِ پس از «روشن» نیامد');
+    releaseState();
+    await (await staleReq.response())?.finished();
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 100)));   //  پاسخِ ۴۰۱ ِ کهنه رسیده و خوانده شده
+  } finally {
+    releaseState();
+    await page.unroute(STATE).catch(() => {});
+  }
+  assert.equal(await page.isVisible('#app-view'), true, '۴۰۱ ِ درخواستِ نشستِ پیشین نشستِ تازه را بست');
 
   //  پاک‌کاری: خاموش با کدِ بازیابی، تا اجرای بعدی همان باشد
   await page.click('#btn-2fa');

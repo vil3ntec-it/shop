@@ -33,6 +33,11 @@ test('آزمون‌های مرجع: هر مورد عیناً همان expect', (
   }
 });
 
+test('آزمون‌های مرجعِ فقط-وب (عدد به‌صورتِ متن، BOM در نام): هر مورد عیناً همان expect — همان Kotlin (فازِ تفاضلی)', () => {
+  assert.ok(vectors.webOnly.length >= 3);
+  for (const c of vectors.webOnly) assert.deepEqual(JSON.parse(JSON.stringify(run(c))), c.expect, c.name);
+});
+
 test('ES5: بی let/const/arrow/backtick — همان قیدِ sync-core برای گوشی‌های قدیمی', () => {
   const src = fs.readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   assert.doesNotMatch(src, /=>|`|\blet\s|\bconst\s|\bclass\s/);
@@ -84,6 +89,17 @@ test('RPT-03 با دست: میانگینِ موزونِ متحرک', () => {
   }), 'mavg');
   assert.equal(solo.line.xi, 1450);
   assert.equal(solo.est.xi, true); // بی ورودِ انبار ⇒ بها تخمینی است
+});
+
+test('PRD-07: costMinor ِ ناجور با مقدار × بها (ویرایشِ بها روی نسخهٔ پیش از دستهٔ ۳۱) ⇒ همان مقدار × بها — همتای ReportLedger.exactValue', () => {
+  const of = (price, costMinor) => core.costs(core.ledger({
+    warehouseEntries: [{ id: 'w', productId: 'tea', units: 24, price, costMinor, date: '2026-11-01', createdAt: 1 }],
+    sales: [{ id: 's', finalTotal: 1500, date: '2026-11-02', createdAt: 2 }],
+    saleItems: [{ id: 'i', saleId: 's', productId: 'tea', quantity: 24, unitPrice: 62.5, totalPrice: 1500 }],
+  }), 'mavg').line.i;
+  assert.equal(of(41.67, 100000), 100000); // ۲۴ × ۴۱٫۶۷ = ۱۰۰۰٫۰۸ ⇒ گردِ همان جمع، جور
+  assert.equal(of(41.67, undefined), 100008);
+  assert.equal(of(50, 100000), 120000); // بها عوض شد و آینه کهنه ماند ⇒ ۲۴ × ۵۰
 });
 
 test('v3 ۱۵.۴ بند ۴: سود «تقریبی» تا بها معتبر نیست', () => {

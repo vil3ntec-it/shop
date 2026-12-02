@@ -100,7 +100,7 @@ secret‌مانندِ واقعیِ workspace (امروز: `tohid-release.jks`) �
 |---|---|---|---|
 | ریختنِ کلِ env در ترنسکریپتِ عامل | متوسط | Bash | بسته (`env`، `printenv`، `export -p`) — 05a |
 | `create-admin.js` رمزِ ساخته‌شده را چاپ می‌کند وقتی رمز داده نشود | پایین | `server/scripts/create-admin.js:44` | عمداً برای اپراتور (RULES، «سرور: پشتیبانِ بی‌رمز و ورودِ دومرحله‌ایِ مدیر»)؛ رفتار عوض نشد. اجرا به‌دستِ عامل بسته شد (سه شکلِ رایج؛ شکل‌های دیگر را نمی‌گیرد) — 05a |
-| `send-test-sms.js` | اطلاع | `server/scripts/send-test-sms.js:29-35` | کلید را فقط با طول نشان می‌دهد؛ آدرس را **الگو** (`{key}`) چاپ می‌کند — اگر اپراتور کلید را خامِ درونِ `SMS_API_URL` بگذارد چاپ می‌شود. با `OTP_PROVIDER=log` کد را چاپ می‌کند (ابزارِ آزمون) |
+| `send-test-sms.js` | اطلاع | `server/scripts/send-test-sms.js:29-35` | از کلید فقط «تنظیم شده / نشده» را نشان می‌دهد، نه حتی طولش (CodeQL)؛ آدرس را **الگو** (`{key}`) چاپ می‌کند — اگر اپراتور کلید را خامِ درونِ `SMS_API_URL` بگذارد چاپ می‌شود. با `OTP_PROVIDER=log` کد را چاپ می‌کند (ابزارِ آزمون) |
 | لاگِ درخواستِ سرور | — | `server/src/lib/log-redact.js` | توکنِ مسیر `:tok` می‌شود و querystring هرگز؛ کدِ ورود از لاگِ production در #493 رفت (حوزهٔ `sec-api-web`) |
 | ورک‌فلوهای CI | — | `.github/workflows/*.yml` | secretها فقط از env به فایلِ `$RUNNER_TEMP` می‌روند (`base64 -d >`، `printf >`)؛ نه `set -x`، نه `printenv`، نه چاپِ env؛ `GITHUB_TOKEN` ِ `desktop-shots.yml` درونِ URL ِ git است و Actions پنهانش می‌کند. `android-release.yml` کلید را در `android/app/release.keystore` ِ کارگاه باز می‌کند ولی فقط `out/*.apk` بالا می‌رود — 05b |
 | ابزارهای این شاخه | — | `tools/ai-access/*`، `tools/api-contract/*` | فقط نامِ مسیر، دستور و حکم چاپ می‌کنند؛ مولدِ قرارداد secretِ ساختگی و envِ پاک دارد |
@@ -150,7 +150,9 @@ secret‌مانندِ واقعیِ workspace (امروز: `tohid-release.jks`) �
 
 ## ۵. قراردادِ API برای کارِ بی سورسِ بک‌اند (گامِ ۴، پایهٔ SEC-AI-01) — #583
 
-- `node tools/api-contract/generate.cjs` ⇒ `docs/api/routes.json` (`--check` ⇒ کد ۱ اگر کهنه است). پیش‌نیاز: `server/node_modules`.
+- `node tools/api-contract/generate.cjs` ⇒ `docs/api/routes.json` (`--check` ⇒ کد ۱ اگر کهنه است، با فهرستِ مسیرهای افزوده/افتاده). پیش‌نیاز: `server/node_modules`.
+- **سدِ تازگی** (از ۱۴۰۵/۰۸/۱۲): `server/test/api-contract.test.js` در کارِ سرور (PostgreSQL و PGlite) همان `--check` را با envِ آلوده
+  می‌زند؛ هر PR ِ مسیرِ تازه بی بازسازیِ قرارداد سرخ است. پیش‌تر هیچ کارِ CI آن را اجرا نمی‌کرد (فقط پارسر) و از #605 تا این‌جا ۲۰۶ مسیر بیرون ماند.
 - درستیِ فهرست: سرورِ **واقعی** (`createApp()`) با PGlite ِ درونِ حافظه و env ِ **پاک** (DATABASE_URL ِ محیط هرگز به کار نمی‌رود؛ secretِ ساختگی)
   بالا می‌آید و ثبتِ هر مسیر در router ِ Express پاییده می‌شود ⇒ همان مسیرهایی که سرور سوار می‌کند، با فایلِ منبع.
 - هر مسیر: `method`، `path`، `area`، `auth` (`admin`/`user`/`device`/`optional`/`inline`/`none-detected`)، `guards`، `params`، `query`، `body`،

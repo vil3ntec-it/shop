@@ -59,7 +59,7 @@ const COURIER_INVITE = Object.freeze({ maxUses: 1, defaultTtlMs: 72 * 3600 * 100
 async function create(shopId, createdBy, { role = 'staff', expiresAt = null, maxUses = 1 } = {}) {
   //  'courier' (DLV-01) فقط کدِ یک‌بارِ دعوت است — کدِ ثابت همیشه شاگرد/مدیر.
   //  پرچمِ `shop.delivery` را مسیرِ `/api/shop/invite` پیش از این می‌سنجد.
-  if (!['manager', 'staff', 'courier'].includes(role)) throw badRequest('نقش کد معتبر نیست');
+  if (![...require('./permissions').STAFF_ROLES, 'courier'].includes(role)) throw badRequest('نقش کد معتبر نیست');
   if (maxUses < 0 || maxUses > 500) throw badRequest('تعداد استفاده معتبر نیست');
   if (expiresAt !== null && (!Number.isFinite(expiresAt) || expiresAt <= now())) {
     throw badRequest('تاریخ انقضا باید در آینده باشد');
@@ -183,12 +183,27 @@ async function list(shopId) {
   );
 }
 
-async function revoke(shopId, codeId) {
-  const r = await one(
-    `UPDATE staff_codes SET status='revoked' WHERE id=$1 AND shop_id=$2 AND status='active' RETURNING id`,
-    [codeId, shopId]
-  );
-  if (!r) throw notFound('کد پیدا نشد یا از قبل باطل شده است', 'code_not_found');
+/**
+ * باطل کردنِ کد به دستِ صاحب. ⛔ کدِ **شماره‌دارِ** غیرِ ثابت مالِ کسی است که خرجش کرد (`assertValidForMember`) ⇒
+ * رازهای دستگاهِ همان عضو(ها) در همین دکان در **همان تراکنش** باطل می‌شوند (`staff-device-keys.revokeIn`): دستگاه
+ * فقط با کدِ تازه برمی‌گردد، نه با رازِ پیشین + کدِ ثابتِ دکان. کدِ ثابت مالِ همه است ⇒ هیچ رازی.
+ */
+async function revoke(shopId, codeId, { by = '', ip = '' } = {}) {
+  const deviceKeys = require('./staff-device-keys');
+  const keys = await tx(async (c) => {
+    const r = (await c.query(
+      `UPDATE staff_codes SET status='revoked' WHERE id=$1 AND shop_id=$2 AND status='active'
+       RETURNING id, standing, max_uses`,
+      [codeId, shopId]
+    )).rows[0];
+    if (!r) throw notFound('کد پیدا نشد یا از قبل باطل شده است', 'code_not_found');
+    if (r.standing || !(Number(r.max_uses) > 0)) return deviceKeys.NONE;
+    const users = (await c.query('SELECT DISTINCT user_id FROM staff_code_uses WHERE staff_code_id=$1', [r.id]))
+      .rows.map((x) => x.user_id);
+    return deviceKeys.revokeIn(c, { shopId, userIds: users, reason: 'code_revoked', by, ip, detail: { invite: r.id } });
+    //  («invite» نه «code…»: کلیدِ «code» در سابقه پاک می‌شود — `audit.scrub`)
+  });
+  await keys.afterCommit();
   return true;
 }
 
@@ -205,11 +220,19 @@ async function revoke(shopId, codeId) {
  * این کار `redeem` را صدا می‌زدیم، هر بار یک استفاده از کد می‌خورد.
  */
 async function shopIdOf(rawCode) {
+  return (await codeRow(rawCode)).shop_id;
+}
+
+/**
+ * ردیفِ کد (هر وضعیتی) بی خرج کردن — `/auth/staff` با آن هم دکان را می‌فهمد و هم (برای عضوِ موجود) اعتبارِ کد را
+ * با `assertValidForMember` می‌سنجد. قالبِ بد یا کدِ ناموجود ⇒ همان `bad_code` ِ همیشگی.
+ */
+async function codeRow(rawCode) {
   const normalized = normalize(rawCode);
   if (normalized.length !== PREFIX.length + GROUPS * GROUP_LEN || !normalized.startsWith(PREFIX)) {
     throw badRequest('قالب کد درست نیست', 'bad_code');
   }
-  const row = await one('SELECT shop_id FROM staff_codes WHERE code_hash=$1', [hashCode(normalized)]);
+  const row = await one('SELECT * FROM staff_codes WHERE code_hash=$1', [hashCode(normalized)]);
   if (!row) throw notFound('این کد معتبر نیست', 'bad_code');
   /*
    * وضعیت کد اینجا سنجیده نمی‌شود، عمداً.
@@ -219,12 +242,106 @@ async function shopIdOf(rawCode) {
    * نمی‌شد — با اینکه عضو فعال همان دکان است.
    *
    * سدّ سرِ جایش است: کسی که هنوز عضو نیست از `redeem` رد می‌شود و
-   * آنجا وضعیت، مهلت و تعداد استفاده همه بررسی می‌شوند.
+   * آنجا وضعیت، مهلت و تعداد استفاده همه بررسی می‌شوند؛ عضوِ موجود از
+   * `assertValidForMember` (باطل، تمام‌شده، مالِ کسِ دیگر) — `/auth/staff`.
    */
-  return row.shop_id;
+  return row;
 }
 
-async function redeem(rawCode, userId, ip = '') {
+/** مهلتِ کد گذشته؟ (`expires_at` با ساعتِ سرور، نه برنامه) */
+function expired(code) {
+  return Boolean(code.expires_at) && Number(code.expires_at) < now();
+}
+
+/**
+ * ⛔ ورودِ دوبارهٔ **عضوِ فعالِ** همین دکان با کد (`/auth/staff`، پرچمِ `auth.staff_session_guard`).
+ *
+ * پیش‌تر برای عضوِ موجود وضعیتِ کد اصلاً سنجیده نمی‌شد: کدِ باطل‌شده یا کدِ ثابتِ نسلِ پیشین (پس از «عوض کردن»)
+ * هنوز در را باز می‌کرد. حالا:
+ *   - باطل (`revoked` — «عوض کردن»، «خاموش»، حذف یا مهلتِ گذشته در `redeem`) ⇒ `code_inactive`؛
+ *   - مهلتِ گذشته ⇒ `code_expired`؛
+ *   - کدِ شماره‌دارِ غیرِ ثابت (هر کد مالِ کسی که خرجش کرد) ⇒ فقط اگر **همین عضو** خرجش کرده (تمام‌شده هم باشد)،
+ *     یا هنوز جا دارد (کدِ بازی که هر تازه‌واردی را هم می‌پذیرد) — وگرنه `code_used`.
+ * «تمام‌شده» برای خودِ مصرف‌کننده باطل نیست: کدِ یک‌بارِ شاگرد پس از نخستین ورود `exhausted` است و او باید بتواند
+ * با همان کد (و رازِ دستگاهش) دوباره وارد شود.
+ */
+async function assertValidForMember(code, userId) {
+  if (!code) throw notFound('این کد معتبر نیست', 'bad_code');
+  if (code.status === 'revoked') throw forbidden('این کد دیگر کار نمی‌کند', 'code_inactive');
+  if (expired(code)) throw forbidden('مهلت این کد تمام شده است', 'code_expired');
+  if (!code.standing && Number(code.max_uses) > 0) {
+    const open = code.status === 'active' && Number(code.used_count) < Number(code.max_uses);
+    if (open) return true;
+    const mine = await one(
+      'SELECT 1 AS ok FROM staff_code_uses WHERE staff_code_id=$1 AND user_id=$2 LIMIT 1', [code.id, userId]);
+    if (!mine) throw forbidden('این کد قبلاً استفاده شده است', 'code_used');
+  }
+  return true;
+}
+
+/**
+ * «کدِ تازه از صاحبِ دکان»: کدِ شماره‌دارِ غیرِ ثابت که هنوز فعال، در مهلت و با جای خالی است. فقط چنین کدی دستگاهی را
+ * که شناسه‌اش به حسابِ دیگری بسته است ولی رازِ دستگاه را نشان نمی‌دهد (نسخهٔ کهنه، نصبِ تازه، یا مهاجم) راه می‌دهد —
+ * و آن هم **حسابِ تازه**، هرگز حسابِ بسته‌شده (`/auth/staff`). کدِ ثابت مالِ همهٔ شاگردهاست، پس هرگز.
+ */
+function isFreshInvite(code) {
+  return Boolean(code) && !code.standing && Number(code.max_uses) > 0 && code.status === 'active' &&
+    !expired(code) && Number(code.used_count) < Number(code.max_uses);
+}
+
+/**
+ * پیش‌سنجیِ کد **بی خرج کردن و بی نوشتن** — برای ورودِ شاگردِ تازه، پیش از ساختنِ حساب.
+ *
+ * پیش‌تر `/auth/staff` اول کاربر و هویتِ دستگاه را می‌ساخت و بعد `redeem` می‌زد؛ کدِ تمام‌شده، باطل‌شده یا دکانِ
+ * پر یک «حسابِ شبح» جا می‌گذاشت و شاگرد پیامِ روشن را دیر می‌گرفت. همان سنجه‌های `redeem` (و همان کدهای خطا)،
+ * فقط خواندنی؛ `redeem` همه را دوباره زیرِ قفل می‌سنجد، پس این‌جا هیچ دری باز نمی‌شود.
+ */
+async function preflight(rawCode) {
+  const normalized = normalize(rawCode);
+  if (normalized.length !== PREFIX.length + GROUPS * GROUP_LEN || !normalized.startsWith(PREFIX)) {
+    throw badRequest('قالب کد درست نیست', 'bad_code');
+  }
+  const code = await one('SELECT * FROM staff_codes WHERE code_hash=$1', [hashCode(normalized)]);
+  if (!code) throw notFound('این کد معتبر نیست', 'bad_code');
+  if (code.role === 'courier') {
+    const st = await require('./delivery').stateOf(code.shop_id);
+    if (!st.readable) throw notFound('تحویل و پیک برای این دکان روشن نیست', 'delivery_disabled');
+  }
+  if (code.status !== 'active') throw forbidden('این کد دیگر کار نمی‌کند', 'code_inactive');
+  if (code.expires_at && Number(code.expires_at) < now()) throw forbidden('مهلت این کد تمام شده است', 'code_expired');
+  if (code.max_uses > 0 && code.used_count >= code.max_uses) throw forbidden('این کد قبلاً استفاده شده است', 'code_used');
+  const shop = await one(`SELECT id, max_members FROM shops WHERE id=$1 AND status='active'`, [code.shop_id]);
+  if (!shop) throw notFound('دکان این کد فعال نیست', 'shop_not_found');
+  const ent = await require('./entitlement').entitlementOf(code.shop_id, now());
+  if (!ent.features.includes('multi_device')) {
+    throw forbidden('اشتراک این دکان اجازه‌ی افزودن شاگرد را نمی‌دهد', 'subscription_required');
+  }
+  const active = await one(
+    `SELECT COUNT(*)::int AS n FROM shop_members WHERE shop_id=$1 AND status='active'`, [code.shop_id]);
+  if (Number(active.n) >= Number(shop.max_members)) throw forbidden('ظرفیت اعضای این دکان پر است', 'shop_full');
+  return { shopId: code.shop_id, role: code.role };
+}
+
+/**
+ * @param {{freshAt?: number}} [opts] `freshAt`: لحظه‌ای که `/auth/staff` همین حساب را ساخت — پیوستنِ ناموفق ⇒ همان
+ *   حساب و هویتِ دستگاهش پاک می‌شوند (مسابقه با `preflight`)، تا هیچ «حسابِ شبحی» نماند. حسابِ کهنه هرگز.
+ */
+async function redeem(rawCode, userId, ip = '', { freshAt = 0 } = {}) {
+  try {
+    return await redeemOnce(rawCode, userId, ip);
+  } catch (err) {
+    if (freshAt) {
+      const ghost = await one(`SELECT id FROM users WHERE id=$1 AND kind='staff' AND created_at=$2`, [userId, freshAt]);
+      if (ghost) {
+        await query(`DELETE FROM user_identities WHERE user_id=$1 AND provider='staff'`, [userId]);
+        await query('DELETE FROM users WHERE id=$1', [userId]);
+      }
+    }
+    throw err;
+  }
+}
+
+async function redeemOnce(rawCode, userId, ip = '') {
   const normalized = normalize(rawCode);
   if (normalized.length !== PREFIX.length + GROUPS * GROUP_LEN || !normalized.startsWith(PREFIX)) {
     throw badRequest('قالب کد درست نیست', 'bad_code');
@@ -259,11 +376,18 @@ async function redeem(rawCode, userId, ip = '') {
 
     // «چند کاربر روی یک دکان» قابلیت اشتراکی است. اگر اشتراک دکان تمام
     // شده باشد، شاگرد تازه اضافه نمی‌شود — تصمیم اینجا گرفته می‌شود، نه در گوشی.
-    const ent = await require('./entitlement').entitlementOf(code.shop_id);
+    //  با همان اتصالِ تراکنش (نه استخر): پیوستن‌های هم‌زمانِ پشتِ همین `FOR UPDATE` استخر را خالی نکنند
+    const ent = await require('./entitlement').entitlementOf(code.shop_id, now(), (text, params) => c.query(text, params));
     if (!ent.features.includes('multi_device')) {
       throw forbidden('اشتراک این دکان اجازه‌ی افزودن شاگرد را نمی‌دهد', 'subscription_required');
     }
     if (shop.owner_user_id === userId) throw conflict('شما صاحب همین دکان هستید', 'already_owner');
+
+    //  ⛔ هم‌زمانی (PostgreSQL): `FOR UPDATE` ِ بالا فقط همان کد را پشتِ هم می‌گذارد. دو کدِ جدا برای یک دکان
+    //  (سقفِ اعضا) و یک حساب با کدِ دو دکان («عضوِ دکانِ دیگر») هر دو «بشمار، بعد بنویس» اند و هر دو می‌نشستند.
+    //  قفلِ حساب، سپس قفلِ دکان — همیشه همین ترتیب. PGlite تراکنش‌ها را پشتِ هم می‌گذارد و این را پنهان می‌کرد.
+    await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`staff-join-user:${userId}`]);
+    await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`staff-join-shop:${code.shop_id}`]);
 
     // اگر کاربر جای دیگری عضو است، بی‌خبر جابه‌جا نمی‌شود
     const other = (await c.query(
@@ -336,5 +460,6 @@ async function redeem(rawCode, userId, ip = '') {
 }
 
 module.exports = {
-  standing, rotateStanding, disableStanding, deriveStanding, create, list, revoke, redeem, shopIdOf, normalize, format, hashCode, PREFIX,
+  standing, rotateStanding, disableStanding, deriveStanding, create, list, revoke, redeem, preflight, shopIdOf, normalize, format, hashCode, PREFIX,
+  codeRow, assertValidForMember, isFreshInvite, pepper,
   COURIER_INVITE };

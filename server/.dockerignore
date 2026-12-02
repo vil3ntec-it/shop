@@ -4,3 +4,17 @@ data
 .git
 *.log
 test
+.env.*
+!.env.example
+*.pem
+*.key
+*.jks
+*.keystore
+*.p12
+*.sql.gz*
+*.dump
+backups
+# کلیدِ Firebase و هر رازِ دیگرِ بیرون از مخزن (docs/FIREBASE-SETUP-fa.md) هرگز درونِ image نمی‌رود
+secrets
+*firebase-adminsdk*.json
+fcm-service-account*.json

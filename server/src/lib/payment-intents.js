@@ -20,13 +20,14 @@
  *   ref_id عوض نمی‌شود ⇒ یک قصد فقط یک فروش را می‌پردازد؛ فروشِ پرداخت‌شده قصدِ تازه نمی‌گیرد.
  *
  * ⛔ shop_id فقط از نشستِ کاربر می‌آید (routes/shop-payments.js)، هرگز از بدنه.
+ * ⛔ حساب‌پیِ هر دکان (مهاجرتِ ۲۰۴): قصد، وب‌هوک، تأییدِ دوم و تطبیق فقط با کلیدِ همان دکان (`lib/payment-gateway.js`)؛
+ *    کلیدِ رویداد و جست‌وجوی قصدِ وب‌هوک درونِ همان دکان (شناسهٔ رویداد فقط درونِ یک پذیرنده یکتاست).
  * ⛔ «پرداخت شد» فقط از وب‌هوکِ امضاشده + تأییدِ دومِ ارائه‌دهنده (پیش‌فرض روشن)؛ هرگز از
  *    برگشتِ مرورگر یا گفتهٔ برنامه.
  */
 const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const { one, tx, newId, now, query } = require('../db');
-const config = require('../config');
 const P = require('./payment-providers');
 const S = require('./order-states');
 const { ulid } = require('./ulid');
@@ -61,8 +62,8 @@ function canTransition(from, to, { confirmedLate = false } = {}) {
   return to === 'paid' && confirmedLate && LATE_PAID_FROM.includes(from);
 }
 
-const bus = new EventEmitter();
-bus.setMaxListeners(0);
+const bus = new EventEmitter().setMaxListeners(0);
+require('./cluster').subscribe('pay-intent', (d) => { if (d.id) setImmediate(() => bus.emit(String(d.id))); });   //  CLUSTER_ENABLED: بیدارباشِ `nudge` ِ نمونه‌های دیگر
 
 // ════════════════════════════════════════════════════════════════════
 //  پرچم و پیکربندی
@@ -74,12 +75,12 @@ const confirmEnabled = () => String(process.env.PAYMENTS_CONFIRM_WEBHOOK ?? '1')
 function provider() { return P.adapter(P.activeName()); }
 
 const flagOf = (shopId) => require('./orders').flagOf(shopId, FLAG_KEY);
+const accounts = () => require('./hesabpay-account');
+const { gatewayFor, callbackUrl, webhookTarget, intentAdapters, confirmWith, payeeHeld } = require('./payment-gateway');
 
-/** «حساب‌پی» برای این دکان روشن است؟ = کلیدها داده شده + پرچمِ دکان. */
+/** «حساب‌پیِ خودکار» برای این دکان روشن است؟ = پرچمِ دکان + کلیدهای خودِ دکان. */
 async function enabledFor(shopId) {
-  const ad = provider();
-  if (!ad || !ad.configured()) return false;
-  return flagOf(shopId);
+  return (await flagOf(shopId)) && Boolean(await gatewayFor(shopId));
 }
 
 /** پرداختِ سفارشِ آنلاین فقط برای دکانِ **مشترک** (منبعِ «اشتراک» با کلیدِ online_orders؛ آزمایشی نه). */
@@ -89,15 +90,13 @@ async function subscribedFor(shopId) {
   return ent.source === 'subscription' && ent.features.includes('online_orders');
 }
 
+/** صندوق: `enabled` = درگاهِ خودکار؛ `mode`، فقط در «ساده» شماره/QR ِ خودِ دکان (تأیید فقط «پول رسید» ِ صندوقدار). */
 async function configOf(shopId) {
-  return { hesabpay: { enabled: await enabledFor(shopId) } };
-}
-
-/** نشانیِ وب‌هوک برای ارائه‌دهنده: `HESABPAY_CALLBACK_URL`، وگرنه از `SERVER_URL`؛ هیچ ⇒ همانی که در داشبوردِ حساب‌پی ثبت شده. */
-function callbackUrl(name) {
-  if (name === 'hesabpay' && process.env.HESABPAY_CALLBACK_URL) return String(process.env.HESABPAY_CALLBACK_URL).trim();
-  const base = String(config.serverUrl || '').trim().replace(/\/+$/, '');
-  return base ? `${base}/api/v1/payments/webhook/${name}` : '';
+  const till = await accounts().tillView(shopId);
+  //  `payee` = گیرندهٔ فعال («پول به حسابِ <نام> — <۴ رقم>» کنارِ QR، و اثرِ انگشتی که صندوق روی ردیفِ پرداخت می‌گذارد)
+  const extra = { ...(till.simple ? { simple: till.simple } : {}), ...(till.payee ? { payee: till.payee } : {}),   //  `pendingUntil`: فقط زمانِ حسابِ ۲۴ ساعتهٔ در انتظار بی حسابِ فعال (`tillView`)
+    ...(till.payees.length ? { payees: till.payees } : {}), ...(till.pendingUntil ? { pendingUntil: till.pendingUntil } : {}) };
+  return { hesabpay: { enabled: await enabledFor(shopId), flag: await flagOf(shopId), mode: till.mode, ...extra } };
 }
 
 // ════════════════════════════════════════════════════════════════════
@@ -110,7 +109,7 @@ const num = (v) => (v === null || v === undefined ? null : Number(v));
 function paymentRow(r) {
   return {
     method: METHOD_ID, kind: METHOD_KIND, amount: Number(r.amount_minor),
-    ref: r.provider_ref || r.id, status: 'confirmed', verification: 'gateway', intentId: r.id,
+    ref: r.provider_ref || r.id, status: 'confirmed', verification: 'gateway', intentId: r.id, ...(r.payee_fp ? { payee: r.payee_fp } : {}),
   };
 }
 
@@ -130,7 +129,7 @@ function view(r) {
     paidAt: num(r.paid_at),
     providerRef: r.provider_ref || '',
     needsReview: r.needs_review === true,
-    createdAt: num(r.created_at),
+    createdAt: num(r.created_at), payeeFp: r.payee_fp || '', // #853: گیرندهٔ قصد — صندوق فقط با گیرندهٔ فعال خودکار می‌بندد
   };
   if ((r.status === 'paid' || r.status === 'refunded') && r.kind === 'pos_sale') out.payment = paymentRow(r);
   return out;
@@ -140,7 +139,7 @@ function view(r) {
 //  گذار (compare-and-set) و اثرش روی سفارش
 // ════════════════════════════════════════════════════════════════════
 
-const nudge = (id) => setImmediate(() => bus.emit(id));
+const nudge = (id) => { require('./cluster').publish('pay-intent', { id: String(id) }); setImmediate(() => bus.emit(id)); };
 
 /**
  * گذارِ قصد درونِ تراکنشِ `c`. `from` همان وضعیتی است که خوانده شد؛ اگر دیگر نیست null برمی‌گردد
@@ -167,7 +166,7 @@ async function casIn(c, row, to, patch = {}, opts = {}) {
 async function orderPaymentIn(c, intent, to, detail = {}) {
   if (intent.kind !== 'online_order') return '';
   const o = (await c.query(
-    'SELECT id, status, payment_status, cod_status, total_minor FROM online_orders WHERE shop_id=$1 AND id=$2 FOR UPDATE',
+    'SELECT id, order_no, status, payment_status, cod_status, total_minor FROM online_orders WHERE shop_id=$1 AND id=$2 FOR UPDATE',
     [intent.shop_id, intent.ref_id]
   )).rows[0];
   if (!o) return to === 'paid' ? 'order_missing' : '';
@@ -209,11 +208,11 @@ async function orderPaymentIn(c, intent, to, detail = {}) {
   }
   if (to === 'paid') {
     await c.query(
-      `UPDATE online_orders SET payment_status='paid', payment_method='online',
-              cod_status=CASE WHEN cod_status='to_collect' THEN '' ELSE cod_status END,
-              version=version+1, updated_at=$3 WHERE shop_id=$1 AND id=$2`,
-      [intent.shop_id, o.id, at]
-    );
+      `UPDATE online_orders SET payment_status='paid', payment_method='online', version=version+1, updated_at=$3,
+              cod_status=CASE WHEN cod_status='to_collect' THEN '' ELSE cod_status END WHERE shop_id=$1 AND id=$2`, [intent.shop_id, o.id, at]);
+    await require('./order-notify').enqueueIn((t, p) => c.query(t, p), { shopId: intent.shop_id, orderId: o.id, orderNo: o.order_no, at, event: 'order_paid' });   // O-01
+    await require('./delivery-due').syncIn(c, intent.shop_id, o.id, at);   //  DLV-11: پیکِ سپرده‌شده دیگر نقد نمی‌گیرد
+    await require('./delivery-prefs').dropStaleTenderIn(c, intent.shop_id, o.id, at);   //  CHK-24: آنلاین ⇒ اسکناسِ نقد دیگر نیست
     if (CLOSED_ORDER.includes(o.status)) return 'order_closed_paid';
     if (Number(o.total_minor) !== Number(intent.amount_minor)) return 'order_total_changed';
   } else {
@@ -234,6 +233,36 @@ function alert(intent, reason, detail = {}) {
   });
 }
 
+/**
+ * needs_review و هشدار. هشدار فقط وقتی نشان تازه خورد: تکرارِ همان رویداد طوفانِ هشدار نمی‌سازد و
+ * قصدی که از پیش زیرِ بررسی است همان یک ردیفِ سابقه را دارد. @returns {Promise<boolean>} نشانِ تازه خورد؟
+ */
+async function flagReview(intent, reason, detail = {}) {
+  const r = await one(
+    'UPDATE payment_intents SET needs_review=true, updated_at=$2 WHERE id=$1 AND needs_review=false RETURNING *',
+    [intent.id, now()]
+  );
+  if (r) await alert(r, reason, detail);
+  return Boolean(r);
+}
+
+/**
+ * «paid» ِ امضاشده‌ای که هرگز تأیید نشد (رویدادِ `deferred`) روی قصدی که دیگر زنده نیست: پول شاید نزدِ
+ * ارائه‌دهنده است و دکان باید ببیند ⇒ needs_review و هشدارِ `paid_unconfirmed`. ⛔ هرگز خودکار پرداخت‌شده
+ * نمی‌شود؛ تأییدِ بعدیِ ارائه‌دهنده (ارسالِ دوباره یا تطبیق) همان مسیرِ S35 است.
+ */
+async function flagDeferredPaid(intent, source) {
+  if (!intent || intent.needs_review === true || ['paid', 'refunded'].includes(intent.status)) return false;
+  const ev = await one(
+    `SELECT provider_event_id, received_at FROM payment_events
+      WHERE intent_id=$1 AND type='paid' AND outcome='deferred' ORDER BY received_at LIMIT 1`, [intent.id]
+  );
+  if (!ev) return false;
+  return flagReview(intent, 'paid_unconfirmed', {
+    cause: 'never_confirmed', source, from: intent.status, eventId: ev.provider_event_id, receivedAt: Number(ev.received_at),
+  });
+}
+
 /** گذار به یکی از وضعیت‌های بسته‌ی بی‌پول (failed/expired/cancelled) با اثرش روی سفارش. */
 async function close(row, to, reason) {
   const out = await tx(async (c) => {
@@ -241,7 +270,11 @@ async function close(row, to, reason) {
     if (next) await orderPaymentIn(c, next, 'failed', { reason });
     return next;
   });
-  if (out) nudge(out.id);
+  if (out) {
+    nudge(out.id);
+    //  بسته شد در حالی که «paid» ِ امضاشده‌اش هنوز «بعداً» است ⇒ بی‌صدا منقضی نشود
+    await flagDeferredPaid(out, reason).catch((err) => console.error('[payments] نشانِ بررسی', out.id, err.message));
+  }
   return out;
 }
 
@@ -283,7 +316,7 @@ async function markPaid(id, { providerRef = '', confirmed = false, source = 'web
       nudge(id);
       if (res.late || res.problem) await alert(res.row, res.late ? 'late_payment' : res.problem, { from: res.from, source, problem: res.problem || '' });
     }
-    if (res.outcome === 'unconfirmed' && res.row) await alert(res.row, 'late_payment_unconfirmed', { from: res.row.status, source });
+    if (res.outcome === 'unconfirmed' && res.row) await flagReview(res.row, 'late_payment_unconfirmed', { from: res.row.status, source });
     return res.outcome;
   }
   return 'duplicate_state';
@@ -341,16 +374,16 @@ async function orderFor(shopId, input) {
 
 /**
  * @param {string} shopId از نشست
- * @param {{body:object, headerKey?:string, actor:{id:string}, returnUrl?:string}} p
- *   `returnUrl` فقط از کدِ سرور (ویترین)، هرگز از کاربر.
+ * @param {{body:object, headerKey?:string, actor:{id:string}, returnUrl?:string, guard?:Function}} p
+ *   `returnUrl` و `guard(c)` (سنجشِ پایانی در همان تراکنش، درست پیش از قصدِ تازه) فقط از کدِ سرور، هرگز از کاربر.
  * @returns {Promise<{intent:object, created:boolean}>}
  */
-async function create(shopId, { body, headerKey = '', actor = {}, returnUrl = '' }) {
+async function create(shopId, { body, headerKey = '', actor = {}, returnUrl = '', guard = null }) {
   const input = parseCreate(body, headerKey);
   if (input.kind === 'online_order') await orderFor(shopId, input);
-  const name = P.activeName();
-  const ad = P.adapter(name);
-  if (!ad || !ad.configured()) throw forbidden('پرداختِ حساب‌پی پیکربندی نشده است', 'hesabpay_disabled');
+  const ad = await gatewayFor(shopId);
+  if (!ad) throw forbidden('پرداختِ حساب‌پی پیکربندی نشده است', 'hesabpay_disabled');
+  const name = ad.name;
   const hash = hashOf(input);
   const at = now();
 
@@ -384,13 +417,13 @@ async function create(shopId, { body, headerKey = '', actor = {}, returnUrl = ''
       const gone = await casIn(c, live, 'expired', { status_reason: 'timeout' });
       if (gone) await orderPaymentIn(c, gone, 'failed', { reason: 'timeout' });
     }
-    const id = newId('pi');
+    if (guard) await guard(c);   //  ویترین: `order-flow.guardOnlinePayIn` زیرِ قفلِ ردیفِ سفارش (همان قفلِ «به فاکتور»)
     const r = await c.query(
       `INSERT INTO payment_intents (id, shop_id, kind, ref_id, amount_minor, currency, status, provider,
-         idempotency_key, request_hash, expires_at, created_by, created_at, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,'created',$7,$8,$9,$10,$11,$12,$12) RETURNING *`,
-      [id, shopId, input.kind, input.refId, input.amount, input.currency, name, input.key, hash,
-        at + 15 * 60 * 1000, String(actor.id || ''), at]
+         idempotency_key, request_hash, expires_at, created_by, created_at, updated_at, payee_fp)
+       VALUES ($1,$2,$3,$4,$5,$6,'created',$7,$8,$9,$10,$11,$12,$12,$13) RETURNING *`,
+      [newId('pi'), shopId, input.kind, input.refId, input.amount, input.currency, name, input.key, hash,
+        at + 15 * 60 * 1000, String(actor.id || ''), at, String(ad.payeeFp || '')]
     );
     return { row: r.rows[0], replayed: false };
   });
@@ -401,7 +434,7 @@ async function create(shopId, { body, headerKey = '', actor = {}, returnUrl = ''
     session = await ad.createSession({
       intentId: pre.row.id, amountMinor: input.amount, currency: input.currency,
       description: input.description || (input.kind === 'pos_sale' ? 'خرید از فروشگاه' : 'سفارشِ آنلاین'),
-      returnUrl, callbackUrl: callbackUrl(name),
+      returnUrl, callbackUrl: callbackUrl(ad),
     });
   } catch (err) {
     console.error(`[payments] ساختنِ جلسه در ${name} نشد (${pre.row.id}): ${err.message}`);
@@ -497,21 +530,6 @@ async function cancel(shopId, id, actor = {}) {
 //  وب‌هوک
 // ════════════════════════════════════════════════════════════════════
 
-/** تأییدِ دومِ «paid» از خودِ ارائه‌دهنده. */
-async function confirmWith(ad, intent) {
-  if (typeof ad.fetchStatus !== 'function') return { ok: false, reason: 'no_status_api' };
-  let st;
-  try { st = await ad.fetchStatus(intent.provider_session_id); } catch (err) {
-    console.warn(`[payments] تأییدِ دوم از ${ad.name} نشد (${intent.id}): ${err.message}`);
-    return { ok: false, reason: 'status_unreachable', retry: true };
-  }
-  if (st.status !== 'paid') return { ok: false, reason: `provider_says_${st.status}` };
-  if (st.amountMinor !== Number(intent.amount_minor) || st.currency !== intent.currency) {
-    return { ok: false, reason: 'amount_mismatch', mismatch: true, got: { amountMinor: st.amountMinor, currency: st.currency } };
-  }
-  return { ok: true, providerRef: st.providerRef };
-}
-
 async function applyEvent(ad, found, ev) {
   const intent = await expireIfDue(found);
   if (ev.status === 'paid') {
@@ -526,23 +544,31 @@ async function applyEvent(ad, found, ev) {
     const late = !LIVE.includes(intent.status) || Number(intent.expires_at) <= now();
     let providerRef = ev.providerRef;
     let confirmed = false;
+    let st = null;
     if (confirmEnabled() || late) {
       const c = await confirmWith(ad, intent);
-      if (c.retry) return 'deferred';
+      if (c.retry) {
+        if (c.reason !== 'status_unreachable') console.warn(`[payments] «paid» ِ ${intent.id} هنوز تأیید نشد (${c.reason}) ⇒ بعداً`);
+        return 'deferred';
+      }
       if (c.mismatch) {
         await query('UPDATE payment_intents SET needs_review=true, updated_at=$2 WHERE id=$1', [intent.id, now()]);
         await alert(intent, 'amount_mismatch', { got: c.got, source: 'status' });
         return 'mismatch';
       }
       if (!c.ok) {
+        //  امضاشده می‌گوید «paid» و درِ وضعیت قطعاً «نه» (یا درِ وضعیت نیست): تناقض ⇒ بررسیِ دستی، هرگز پرداخت‌شده نه
         console.warn(`[payments] «paid» ِ ${intent.id} تأیید نشد: ${c.reason}`);
-        if (late) await alert(intent, 'late_payment_unconfirmed', { reason: c.reason });
+        await flagReview(intent, late ? 'late_payment_unconfirmed' : 'paid_unconfirmed',
+          { cause: c.reason, eventId: ev.eventId || '' });
         return 'unconfirmed';
       }
       confirmed = true;
       providerRef = c.providerRef || providerRef;
+      st = c.st;
     }
-    return markPaid(intent.id, { providerRef, confirmed, source: 'webhook' });
+    //  حساب‌پیِ هر دکان: پول به پذیرندهٔ **همین** دکان رسید (پذیرنده + مرجع + اثرِ انگشت)؟ نه ⇒ «نیازمندِ بررسی»
+    return (await payeeHeld(ad, intent, ev, st, 'webhook')) || markPaid(intent.id, { providerRef, confirmed, source: 'webhook' });
   }
   if (['failed', 'expired', 'cancelled'].includes(ev.status)) {
     if (!LIVE.includes(intent.status)) return 'duplicate_state';
@@ -551,43 +577,69 @@ async function applyEvent(ad, found, ev) {
   return 'ignored';
 }
 
+/*
+ *  رویدادِ در حالِ پردازش: `outcome = 'processing:<پایانِ اجاره>'` (ردیفِ پیش از این نسخه: '' با
+ *  `received_at`). ارسالِ دوبارهٔ رویدادی که هنوز در کار است ⇒ ۵۰۳ (نه ۲۰۰ ِ «تکراری» که ارائه‌دهنده را از
+ *  ارسالِ دوباره بازمی‌داشت)؛ اجارهٔ گذشته (فرآیندی که وسطِ کار مُرد) ⇒ همین بار دوباره. گرفتنِ ردیف
+ *  compare-and-set روی همان مقدار است، پس دو پردازشِ هم‌زمانِ یک رویداد پدید نمی‌آید (و markPaid/close هم CAS‌اند).
+ */
+const EVENT_LEASE_MS = 2 * 60 * 1000;   // یک پردازش (تأییدِ دوم با مهلتِ ۱۰ ثانیه) هرگز این‌قدر نمی‌کشد
+const leaseOf = (at) => `processing:${at + EVENT_LEASE_MS}`;
+function processingState(prev, at) {
+  if (prev.outcome === '') return Number(prev.received_at) + EVENT_LEASE_MS <= at ? 'stale' : 'busy';
+  const m = /^processing:(\d+)$/.exec(String(prev.outcome || ''));
+  if (!m) return '';
+  return Number(m[1]) <= at ? 'stale' : 'busy';
+}
+const retryLater = (message = 'تأییدِ پرداخت هنوز ممکن نشد؛ دوباره بفرستید') =>
+  ({ status: 503, body: { error: { code: 'retry_later', message } } });
+
 /**
  * وب‌هوکِ ارائه‌دهنده — همیشه سریع و یک‌باره. @returns {{status:number, body:object}}
  *   امضای بد ⇒ ۴۰۱؛ رویدادِ تکراری ⇒ ۲۰۰؛ قصدِ ناشناخته ⇒ ۲۰۰ و لاگ (بی طوفانِ تکرار)؛
- *   اختلافِ مبلغ/ارز ⇒ ۲۰۰ و هشدار، بی «paid»؛ تأییدِ دومِ دست‌نیافتنی ⇒ ۵۰۳ تا ارائه‌دهنده دوباره بفرستد.
+ *   اختلافِ مبلغ/ارز ⇒ ۲۰۰ و هشدار، بی «paid»؛ تأییدِ دومِ دست‌نیافتنی یا هنوز نامعلوم (pending/unknown)
+ *   ⇒ ۵۰۳ و رویدادِ «deferred» تا ارائه‌دهنده دوباره بفرستد؛ فقط «نه» ِ قطعی ⇒ ۲۰۰ `unconfirmed` و بررسی.
+ *   همان رویداد هنوز در کار ⇒ ۵۰۳؛ «paid» ِ deferred روی قصدی که دیگر زنده نیست ⇒ needs_review و هشدار.
  */
-async function handleWebhook(name, raw, headers) {
-  const ad = P.webhookAdapter(name);
-  if (!ad || !ad.configured()) return { status: 401, body: { error: { code: 'bad_signature', message: 'امضای درخواست درست نیست' } } };
+async function handleWebhook(name, raw, headers, opts = {}) {
+  const { ad, shopId } = (await webhookTarget(name, raw, opts)) || {};
+  if (!ad) return { status: 401, body: { error: { code: 'bad_signature', message: 'امضای درخواست درست نیست' } } };
   const v = await ad.verifyWebhook(raw, headers || {});
   if (!v.ok) {
     console.warn(`[payments] وب‌هوکِ ${name} رد شد: ${v.reason}`);
     return { status: 401, body: { error: { code: 'bad_signature', message: 'امضای درخواست درست نیست' } } };
   }
   const ev = v.event;
-  const eventKey = `${name}:${ev.eventId || `sha256:${crypto.createHash('sha256').update(raw).digest('hex')}`}`.slice(0, 300);
+  const eventKey = `${name}:${shopId ? `${shopId}:` : ''}${ev.eventId || `sha256:${crypto.createHash('sha256').update(raw).digest('hex')}`}`.slice(0, 300);
   const at = now();
   const ins = await one(
     `INSERT INTO payment_events (id, provider, provider_event_id, type, outcome, raw, received_at)
-     VALUES ($1,$2,$3,$4,'',$5::jsonb,$6) ON CONFLICT (provider_event_id) DO NOTHING RETURNING id`,
-    [newId('pe'), name, eventKey, String(ev.status || '').slice(0, 40), JSON.stringify(ev.raw || {}), at]
+     VALUES ($1,$2,$3,$4,$7,$5::jsonb,$6) ON CONFLICT (provider_event_id) DO NOTHING RETURNING id`,
+    [newId('pe'), name, eventKey, String(ev.status || '').slice(0, 40), JSON.stringify(ev.raw || {}), at, leaseOf(at)]
   );
   let eventRowId = ins && ins.id;
   if (!eventRowId) {
-    const prev = await one('SELECT id, outcome FROM payment_events WHERE provider_event_id=$1', [eventKey]);
-    if (!prev || prev.outcome !== 'deferred') return { status: 200, body: { ok: true, duplicate: true } };
-    //  پیش‌تر «بعداً» شد (تأییدِ دوم نرسید) ⇒ همین بار دوباره
-    const claimed = await one(`UPDATE payment_events SET outcome='' WHERE id=$1 AND outcome='deferred' RETURNING id`, [prev.id]);
-    if (!claimed) return { status: 200, body: { ok: true, duplicate: true } };
+    const prev = await one('SELECT id, outcome, received_at FROM payment_events WHERE provider_event_id=$1', [eventKey]);
+    if (!prev) return { status: 200, body: { ok: true, duplicate: true } };
+    const busy = processingState(prev, at);
+    if (prev.outcome !== 'deferred' && !busy) return { status: 200, body: { ok: true, duplicate: true } };
+    if (busy === 'busy') return retryLater('همین رویداد در حالِ پردازش است؛ کمی بعد دوباره بفرستید');
+    //  پیش‌تر «بعداً» شد (تأییدِ دوم نرسید) یا پردازشش وسطِ کار ماند ⇒ همین بار دوباره؛ فقط یکی برنده
+    const claimed = await one('UPDATE payment_events SET outcome=$3 WHERE id=$1 AND outcome=$2 RETURNING id',
+      [prev.id, prev.outcome, leaseOf(at)]);
+    if (!claimed) return retryLater('همین رویداد در حالِ پردازش است؛ کمی بعد دوباره بفرستید');
     eventRowId = prev.id;
   }
   const setOutcome = (outcome, intentId = null) => query(
     'UPDATE payment_events SET outcome=$2, intent_id=COALESCE($3, intent_id) WHERE id=$1', [eventRowId, outcome, intentId]
   );
+  //  ⛔ قصد فقط درونِ دکانِ همان راز: رویدادِ امضاشدهٔ دکانِ «الف» هرگز قصدِ «ب» را نمی‌بندد
+  const scope = shopId ? ' AND shop_id=$3' : '';
+  const args = (x) => (shopId ? [name, x, shopId] : [name, x]);
   let intent = ev.sessionId
-    ? await one('SELECT * FROM payment_intents WHERE provider=$1 AND provider_session_id=$2', [name, ev.sessionId])
+    ? await one(`SELECT * FROM payment_intents WHERE provider=$1 AND provider_session_id=$2${scope}`, args(ev.sessionId))
     : null;
-  if (!intent && ev.reference) intent = await one('SELECT * FROM payment_intents WHERE provider=$1 AND id=$2', [name, ev.reference]);
+  if (!intent && ev.reference) intent = await one(`SELECT * FROM payment_intents WHERE provider=$1 AND id=$2${scope}`, args(ev.reference));
   if (!intent) {
     console.warn(`[payments] وب‌هوکِ ${name} برای قصدِ ناشناخته (session=${String(ev.sessionId).slice(0, 40)})`);
     await setOutcome('unknown_intent');
@@ -602,7 +654,14 @@ async function handleWebhook(name, raw, headers) {
   }
   await setOutcome(outcome, intent.id);
   if (outcome === 'deferred') {
-    return { status: 503, body: { error: { code: 'retry_later', message: 'تأییدِ پرداخت هنوز ممکن نشد؛ دوباره بفرستید' } } };
+    //  «paid» ِ تأییدنشده روی قصدی که دیگر زنده نیست (دیر رسید، یا در همین پردازش منقضی شد) ⇒ دکان ببیند
+    if (ev.status === 'paid') {
+      const cur = await one('SELECT * FROM payment_intents WHERE id=$1', [intent.id]);
+      if (cur && (!LIVE.includes(cur.status) || Number(cur.expires_at) <= now())) {
+        await flagDeferredPaid(cur, 'webhook').catch((err) => console.error('[payments] نشانِ بررسی', cur.id, err.message));
+      }
+    }
+    return retryLater();
   }
   return { status: 200, body: { ok: true, outcome } };
 }
@@ -614,18 +673,24 @@ async function handleWebhook(name, raw, headers) {
 /**
  * برای هر قصدِ created/pending/expired ِ بازهٔ `sinceMs` (پیش‌فرض ۴۸ ساعت) وضعیت را از ارائه‌دهنده
  * می‌پرسد: «paid» ِ تأییدشده ⇒ markPaid (دیر ⇒ هشدار)؛ «failed/expired/cancelled» ⇒ بستنِ زنده؛
- * اختلاف ⇒ هشدار. @returns {{checked, paid, closed, mismatched, errors}}
+ * اختلاف ⇒ هشدار. زنده پیش از منقضی و تازه پیش از کهنه؛ `budgetMs` ⇒ پس از آن زمان بقیه به نوبتِ بعد
+ * (`truncated`). قصدِ بسته با «paid» ِ deferred ⇒ needs_review و هشدار (`flagged`).
+ * @returns {{checked, paid, closed, mismatched, errors, truncated, flagged}}
  */
-async function reconcile({ sinceMs = 48 * 60 * 60 * 1000, limit = 500 } = {}) {
-  const out = { checked: 0, paid: 0, closed: 0, mismatched: 0, errors: 0 };
+async function reconcile({ sinceMs = 48 * 60 * 60 * 1000, limit = 500, budgetMs = 0 } = {}) {
+  const out = { checked: 0, paid: 0, closed: 0, mismatched: 0, errors: 0, truncated: false, flagged: 0 };
+  const t0 = Date.now();
   const rows = (await query(
     `SELECT * FROM payment_intents WHERE status IN ('created','pending','expired') AND created_at >= $1
-        AND provider_session_id IS NOT NULL ORDER BY created_at, id LIMIT $2`,
+        AND provider_session_id IS NOT NULL
+      ORDER BY CASE WHEN status = 'expired' THEN 1 ELSE 0 END, created_at DESC, id LIMIT $2`,
     [now() - sinceMs, Math.min(5000, Math.max(1, limit))]
   )).rows;
+  const adapterOf = intentAdapters();   //  حساب‌پی: کلیدِ دکانِ خودِ هر قصد، هرگز کلیدِ سکو
   for (const r of rows) {
+    if (budgetMs > 0 && Date.now() - t0 >= budgetMs) { out.truncated = true; break; }
     //  ساختگی فقط بیرون از تولید (`webhookAdapter`)؛ بی کلید ⇒ رد
-    const ad = P.webhookAdapter(r.provider);
+    const ad = await adapterOf(r);
     if (!ad || !ad.configured() || typeof ad.fetchStatus !== 'function') continue;
     out.checked++;
     let st;
@@ -637,12 +702,25 @@ async function reconcile({ sinceMs = 48 * 60 * 60 * 1000, limit = 500 } = {}) {
         await alert(r, 'amount_mismatch', { got: { amountMinor: st.amountMinor, currency: st.currency }, source: 'reconcile' });
         continue;
       }
+      if (await payeeHeld(ad, r, { sessionId: r.provider_session_id }, st, 'reconcile')) { out.mismatched++; continue; }
       if ((await markPaid(r.id, { providerRef: st.providerRef, confirmed: true, source: 'reconcile' })) === 'applied') out.paid++;
     } else if (['failed', 'expired', 'cancelled'].includes(st.status) && LIVE.includes(r.status)) {
       if (await close(r, st.status, `provider_${st.status}`)) out.closed++;
     } else if (LIVE.includes(r.status)) {
       if (await expireIfDue(r).then((x) => x && x.status === 'expired')) out.closed++;
     }
+  }
+  //  تورِ ایمنی: قصدِ بسته‌ای که «paid» ِ deferred دارد و هنوز نشانِ بررسی ندارد (مثلاً فرآیند میانِ بستن و
+  //  نشان مُرد) ⇒ needs_review و هشدار. قصدِ زنده‌ای که زمانش گذشته در حلقهٔ بالا بسته و همان‌جا نشان می‌خورد.
+  const stuck = (await query(
+    `SELECT i.* FROM payment_intents i
+      WHERE i.status IN ('expired','failed','cancelled') AND i.needs_review = false AND i.created_at >= $1
+        AND EXISTS (SELECT 1 FROM payment_events e WHERE e.intent_id = i.id AND e.type = 'paid' AND e.outcome = 'deferred')
+      ORDER BY i.created_at DESC LIMIT $2`,
+    [now() - sinceMs, Math.min(5000, Math.max(1, limit))]
+  )).rows;
+  for (const r of stuck) {
+    if (await flagDeferredPaid(r, 'reconcile')) out.flagged++;
   }
   return out;
 }
@@ -695,7 +773,7 @@ async function createForStorefront(shopId, orderId, { key, returnUrl, descriptio
   if (!o) throw notFound('سفارش پیدا نشد', 'order_not_found');
   return create(shopId, {
     body: { kind: 'online_order', refId: String(orderId), amount: Number(o.total_minor), currency: o.currency, idempotencyKey: `sf:${k}`, description },
-    actor: { id: 'customer' }, returnUrl,
+    actor: { id: 'customer' }, returnUrl, guard: (c) => require('./order-flow').guardOnlinePayIn(c, shopId, orderId),
   });
 }
 
@@ -764,10 +842,14 @@ async function markRefunded(id, { adminId = '', note = '' } = {}) {
   return { ...view(out.row), unchanged: out.unchanged };
 }
 
+//  زمان‌بندِ تطبیق (هر ۵ دقیقه، با اجارهٔ میانِ نمونه‌ها): `lib/payment-reconciler.js`
+
 module.exports = {
   FLAG_KEY, METHOD_ID, TRANSITIONS, LATE_PAID_FROM, MAX_WAIT_S,
-  canTransition, enabledFor, subscribedFor, configOf, create, get, cancel, handleWebhook, reconcile, markPaid,
+  canTransition, enabledFor, gatewayFor, subscribedFor, configOf, create, get, cancel, handleWebhook, reconcile, markPaid,
   storefrontPayment, refreshOrder, orderPayable, createForStorefront, list, markRefunded,
+  EVENT_LEASE_MS, provider,
+  ...require('./payment-reconciler'),
   view, paymentRow, _bus: bus,
 };
 

@@ -11,6 +11,10 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import ir.vil3ntec.tohid.core.i18n.StrAppData
+import ir.vil3ntec.tohid.core.i18n.StrExpiryAlert
+import ir.vil3ntec.tohid.core.i18n.StrHome
+import ir.vil3ntec.tohid.core.nav.DeepLinks
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -39,6 +43,8 @@ object Reminders {
   private const val CHANNEL = "tohid-daily"
   private const val WORK = "tohid-daily-check"
   private const val NOTE_ID = 4201
+  /** مقصدِ اعلانِ خلاصهٔ روز */
+  const val LINK = "home"
 
   /** برنامه‌ریزیِ کارِ روزانه. صدا زدنش چند بار بی‌ضرر است. */
   fun schedule(context: Context) {
@@ -72,9 +78,9 @@ object Reminders {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
     val channel = NotificationChannel(
       CHANNEL,
-      "یادآوری دکان",
+      StrAppData.remChannel,
       NotificationManager.IMPORTANCE_DEFAULT,
-    ).apply { description = "موجودی تمام‌شده و قرض‌های سررسیده" }
+    ).apply { description = StrAppData.remChannelAbout }
     val manager = context.getSystemService(NotificationManager::class.java)
     manager?.createNotificationChannel(channel)
   }
@@ -87,26 +93,33 @@ object Reminders {
   /**
    *  خلاصهٔ آنچه امروز باید بداند — یا `null` اگر چیزی نیست.
    *
-   *  جدا نوشته شده تا بشود بدونِ اندروید هم سنجیدش.
+   *  جدا نوشته شده تا بشود بدونِ اندروید هم سنجیدش. انقضا (`ExpiryAlerts.ofLines`): محموله‌های منقضی‌شده و نزدیکِ انقضای
+   *  [today] با مرزِ [nearDays] ِ همین دستگاه، هر محموله یک بار؛ یک اعلان در روز (همان شناسه، جایگزین ⇒ تکرار نه).
    */
-  fun summary(s: LedgerSummary): Pair<String, String>? {
+  fun summary(s: LedgerSummary, today: String = ir.vil3ntec.tohid.todayIso(), nearDays: Int = ExpiryEngine.nearDays): Pair<String, String>? {
     val out = s.outOfStock
     val low = s.lowStock
     val owed = s.owing
+    val expiry = ExpiryAlerts.ofLines(s.expiry, today, nearDays)
+    val (expired, near) = expiry.partition { it.expired }
 
-    if (out.isEmpty() && low.isEmpty() && owed.isEmpty()) return null
+    if (out.isEmpty() && low.isEmpty() && owed.isEmpty() && expiry.isEmpty()) return null
 
     val title = when {
-      out.isNotEmpty() -> "${out.size} کالا تمام شده"
-      low.isNotEmpty() -> "${low.size} کالا رو به اتمام است"
-      else -> "طلب از مشتریان"
+      out.isNotEmpty() -> StrAppData.remOut(out.size)
+      expired.isNotEmpty() -> StrExpiryAlert.expired(expired.size)
+      low.isNotEmpty() -> StrAppData.remLow(low.size)
+      near.isNotEmpty() -> StrHome.alertExpiring(near.size)
+      else -> StrAppData.remOwed
     }
 
     val lines = buildList {
-      out.take(2).forEach { add("${it.name}: تمام شد") }
-      low.take(2).forEach { add("${it.name}: ${qty(it.left)} مانده") }
+      out.take(2).forEach { add(StrAppData.remItemOut(it.name)) }
+      expired.take(2).forEach { add(StrExpiryAlert.itemExpired(it.name)) }
+      low.take(2).forEach { add(StrAppData.remItemLeft(it.name, qty(it.left))) }
+      near.take(2).forEach { add(StrExpiryAlert.itemNear(it.name, it.daysLeft)) }
       if (owed.isNotEmpty()) {
-        add("${money(owed.sumOf { it.amount })} افغانی طلب از ${owed.size} نفر")
+        add(StrAppData.remOwedSum(money(owed.sumOf { it.amount }), owed.size))
       }
     }
     return title to lines.joinToString(" • ")
@@ -114,8 +127,8 @@ object Reminders {
 
   suspend fun check(context: Context) {
     if (!allowed(context)) return
-    //  خلاصهٔ کوچک به‌جای کلِ دفتر — شرحش سرِ `LedgerSummary`
-    val (title, text) = summary(LedgerSummary.require(context)) ?: return
+    //  خلاصهٔ کوچک به‌جای کلِ دفتر — شرحش سرِ `LedgerSummary`؛ مرزِ «نزدیک به انقضا» همان تنظیمِ همین دستگاه
+    val (title, text) = summary(LedgerSummary.require(context), nearDays = ExpiryPref.nearDays(context)) ?: return
 
     ensureChannel(context)
 
@@ -123,8 +136,13 @@ object Reminders {
     val pending = open?.let {
       PendingIntent.getActivity(
         context,
-        0,
-        it.apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP },
+        NOTE_ID,
+        //  خلاصهٔ روز ⇐ خانه (`vill3n://app/home`، `DeepLinks`)
+        it.apply {
+          flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+          action = Intent.ACTION_VIEW
+          data = android.net.Uri.parse(DeepLinks.appLink(LINK))
+        },
         PendingIntent.FLAG_IMMUTABLE,
       )
     }
@@ -144,6 +162,7 @@ object Reminders {
   class DailyWorker(context: Context, params: WorkerParameters) :
     CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+      ir.vil3ntec.tohid.platform.ServerSwitchAndroid.applyPending(applicationContext)
       runCatching { check(applicationContext) }
       return Result.success()
     }

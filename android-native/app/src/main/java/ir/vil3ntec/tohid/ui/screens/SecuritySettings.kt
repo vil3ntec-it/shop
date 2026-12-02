@@ -1,5 +1,7 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import ir.vil3ntec.tohid.ui.components.common.ShopAlertDialog
+import ir.vil3ntec.tohid.ui.components.common.ShopTextButton
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -198,15 +200,15 @@ fun SecuritySection(store: ShopStore, toast: (String) -> Unit) {
   }
 
   if (askOn) {
-    AlertDialog(
+    ShopAlertDialog(
       onDismissRequest = { askOn = false },
       containerColor = colors.bg,
       title = { Text(StrSecurity.askOnTitle, color = colors.text) },
       text = { Text(enableWarning(), color = colors.muted) },
       confirmButton = {
-        TextButton(onClick = { askOn = false; setEncryption(true) }) { Text(StrSecurity.turnOn, color = colors.primary) }
+        ShopTextButton(onClick = { askOn = false; setEncryption(true) }) { Text(StrSecurity.turnOn, color = colors.primary) }
       },
-      dismissButton = { TextButton(onClick = { askOn = false }) { Text(StrPos.no, color = colors.muted) } },
+      dismissButton = { ShopTextButton(onClick = { askOn = false }) { Text(StrPos.no, color = colors.muted) } },
     )
   }
 
@@ -233,7 +235,17 @@ val REBUILD: String get() = StrSecurity.rebuild
 /** چه چیزی در فاز ۱ ساده می‌ماند — بی تعارف (بازبینیِ #331؛ شرح سرِ `AtRestScope`) */
 val PLAIN_IN_PHASE_1: String get() = StrSecurity.plainInPhase1
 
-private fun unreadableText(kind: AtRestException.Kind?): String = when (kind) {
+/** همان متن در صفحهٔ «رمزگذاری دفتر»ِ نسخهٔ ۳ (`EncryptionScreen`) */
+/** DATA-SAFETY: متنِ دفترِ ساده‌ای که خوانده نشد — [at] زمانِ نسخهٔ سالمی که پیدا شد */
+internal fun damagedText(damage: ir.vil3ntec.tohid.data.LedgerRecovery.Damage, at: Long?): String = when (damage) {
+  ir.vil3ntec.tohid.data.LedgerRecovery.Damage.READ_ERROR -> StrSecurity.damagedRead
+  ir.vil3ntec.tohid.data.LedgerRecovery.Damage.NEWER_FORMAT ->
+    StrSecurity.damagedNewer + (at?.let { StrSecurity.damagedCopyAt(ir.vil3ntec.tohid.displayMillis(it)) } ?: "")
+  ir.vil3ntec.tohid.data.LedgerRecovery.Damage.CORRUPT ->
+    at?.let { StrSecurity.damagedCorrupt(ir.vil3ntec.tohid.displayMillis(it)) } ?: StrSecurity.damagedNoCopy(REBUILD)
+}
+
+internal fun unreadableText(kind: AtRestException.Kind?): String = when (kind) {
   AtRestException.Kind.KEY_UNAVAILABLE -> StrSecurity.unreadableKeyUnavailable(REBUILD)
   AtRestException.Kind.KEY_MISSING ->
     StrSecurity.unreadableKeyMissing(if (Platform.DESKTOP) StrSecurity.newComputerOf else StrSecurity.newPhoneOf, REBUILD)
@@ -241,7 +253,8 @@ private fun unreadableText(kind: AtRestException.Kind?): String = when (kind) {
   else -> StrSecurity.unreadableDamaged(REBUILD)
 }
 
-private fun enableWarning(): String = buildString {
+/** همان هشدار در صفحهٔ «رمزگذاری دفتر»ِ نسخهٔ ۳ (`EncryptionScreen`) */
+internal fun enableWarning(): String = buildString {
   append(StrSecurity.keyOnlyHere(if (Platform.DESKTOP) StrSecurity.thisComputer else StrSecurity.thisPhone))
   append(AtRestKeys.note())
   append(StrSecurity.keyLostComesBack(REBUILD))
@@ -252,7 +265,8 @@ private fun enableWarning(): String = buildString {
 @Composable
 private fun RebuildDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
   val colors = Shop.colors
-  AlertDialog(
+  ShopAlertDialog(
+    danger = true,
     onDismissRequest = onDismiss,
     containerColor = colors.bg,
     title = { Text(StrSecurity.rebuildAsk(REBUILD), color = colors.text) },
@@ -262,8 +276,8 @@ private fun RebuildDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
         color = colors.muted,
       )
     },
-    confirmButton = { TextButton(onClick = onConfirm) { Text(REBUILD, color = colors.primary) } },
-    dismissButton = { TextButton(onClick = onDismiss) { Text(StrPos.no, color = colors.muted) } },
+    confirmButton = { ShopTextButton(onClick = onConfirm) { Text(REBUILD, color = colors.primary) } },
+    dismissButton = { ShopTextButton(onClick = onDismiss) { Text(StrPos.no, color = colors.muted) } },
   )
 }
 
@@ -281,27 +295,50 @@ fun UnreadableLedgerDialog(
   val colors = Shop.colors
   val scope = rememberCoroutineScope()
   val kind by store.unreadable.collectAsState()
+  //  DATA-SAFETY: دفترِ **ساده**ای که خوانده نشد (`LedgerRecovery`) — متن و راهِ برگشتِ خودش
+  val damage by store.guard.damage.collectAsState()
+  val copy by store.guard.recovery.collectAsState()
   var busy by remember { mutableStateOf(false) }
   var ask by remember { mutableStateOf(false) }
-  AlertDialog(
+  /** برگرداندن از نسخهٔ سالم یا «دوباره امتحان» ِ خطای خواندن — بی پنجرهٔ دوم (هیچ‌کدام چیزی پاک نمی‌کند) */
+  fun direct(run: suspend () -> String?) {
+    busy = true
+    scope.launch {
+      val msg = run()
+      busy = false
+      if (msg != null) toast(msg)
+    }
+  }
+  ShopAlertDialog(
     onDismissRequest = { if (!busy) onDismiss() },
     containerColor = colors.bg,
-    title = { Text(StrSecurity.unreadableTitle, color = colors.text) },
+    title = { Text(if (damage != null) StrSecurity.damagedTitle else StrSecurity.unreadableTitle, color = colors.text) },
     text = {
       Text(
-        StrSecurity.recordingBlocked + unreadableText(kind),
+        StrSecurity.recordingBlocked + (damage?.let { damagedText(it, copy?.at) } ?: unreadableText(kind)),
         color = colors.muted,
       )
     },
     confirmButton = {
-      TextButton(enabled = !busy, onClick = { ask = true }) {
-        Text(if (busy) StrSecurity.rebuilding else REBUILD, color = colors.primary)
+      when {
+        damage == ir.vil3ntec.tohid.data.LedgerRecovery.Damage.READ_ERROR ->
+          ShopTextButton(enabled = !busy, onClick = {
+            direct { if (store.retryRead()) { onDismiss(); StrSecurity.ledgerOpened } else StrSecurity.stillNotOpened }
+          }) { Text(StrSecurity.retry, color = colors.primary) }
+        damage != null && copy != null ->
+          ShopTextButton(enabled = !busy, onClick = {
+            direct { store.recoverFromCopy().also { if (it.ok) onDismiss() }.message }
+          }) { Text(if (busy) StrSecurity.rebuilding else StrSecurity.recoverFromCopy, color = colors.primary) }
+        else ->
+          ShopTextButton(enabled = !busy, onClick = { ask = true }) {
+            Text(if (busy) StrSecurity.rebuilding else REBUILD, color = colors.primary)
+          }
       }
     },
     dismissButton = {
       Row {
-        TextButton(enabled = !busy, onClick = onOpenSecurity) { Text(SECURITY_SECTION_TITLE, color = colors.muted) }
-        TextButton(enabled = !busy, onClick = onDismiss) { Text(StrSecurity.later, color = colors.muted) }
+        ShopTextButton(enabled = !busy, onClick = onOpenSecurity) { Text(SECURITY_SECTION_TITLE, color = colors.muted) }
+        ShopTextButton(enabled = !busy, onClick = onDismiss) { Text(StrSecurity.later, color = colors.muted) }
       }
     },
   )

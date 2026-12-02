@@ -21,7 +21,7 @@ const router = express.Router();
 const readLimit = rateLimit({ max: config.rateLimit.generalMax, keyPrefix: 'store-trust-read' });
 const fileIpLimit = rateLimit({ max: config.trust.fileIpMax, keyPrefix: 'store-trust-file-ip' });
 const filePhoneLimit = rateLimit({
-  max: config.trust.fileMax, keyPrefix: 'store-trust-file', key: (req) => (req.trustViewer ? req.trustViewer.phone : ''),
+  max: config.trust.fileMax, keyPrefix: 'store-trust-file', key: (req) => (req.trustViewer ? require('../lib/validate').phoneKey(req.trustViewer.phone) : ''),
 });
 const uploadLimit = rateLimit({ max: config.trust.uploadMax, keyPrefix: 'store-trust-upload' });
 
@@ -31,19 +31,10 @@ const store = async (req, res, next) => {
   next();
 };
 
-/**
- * شمارهٔ تأییدشده از بلیتِ ویترین. ⛔ #301 بلیت را با «نسلِ» شماره لغوشدنی
- * می‌کند و `phoneOfTicket` ِ هم‌گام را با `verifiedPhoneOfTicket` ِ ناهم‌گام عوض
- * می‌کند؛ این لایه با هر دو ترتیبِ ادغام درست است (پس از #301 فقط شاخهٔ اول).
- */
-async function ticketPhone(ticket) {
-  const sf = require('../lib/storefront');
-  return typeof sf.verifiedPhoneOfTicket === 'function' ? sf.verifiedPhoneOfTicket(ticket) : sf.phoneOfTicket(ticket);
-}
-
+/** ایمیلِ تأییدشده از بلیتِ ویترین («فقط ایمیل»، ۱۴۰۵/۰۸/۲۳؛ لغوشدنی با نسلِ ایمیل). `phone` ِ بیننده = کلیدِ مشتری. */
 const verified = async (req, res, next) => {
-  const phone = await ticketPhone(req.get('x-store-ticket') || '');
-  if (!phone) throw new ApiError(401, 'verification_required', 'برای ثبتِ شکایت، شمارهٔ خود را تأیید کنید');
+  const phone = await require('../lib/storefront').verifiedEmailOfTicket(req.get('x-store-ticket') || '');
+  if (!phone) throw new ApiError(401, 'verification_required', 'برای ثبتِ شکایت، ایمیلِ خود را تأیید کنید');
   req.trustViewer = { phone, ip: clientIp(req) };
   next();
 };

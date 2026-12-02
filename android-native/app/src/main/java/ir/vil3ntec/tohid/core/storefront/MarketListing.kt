@@ -30,7 +30,7 @@ object MarketListing {
   const val ROOT = "/shop/market"
 
   /** همان `text(b.area, 60)` ِ سرور */
-  const val AREA_MAX = 60
+  const val AREA_MAX = StorefrontRules.AREA_MAX
 
   /** همان `CATEGORIES` ِ سرور — اگر پاسخ فهرست نداشت (سرورِ قدیمی‌تر) */
   val CATEGORIES: List<MarketCategoryDto> = listOf(
@@ -65,30 +65,15 @@ object MarketListing {
 
   /* ------------------------------ ورودی ------------------------------ */
 
-  /** همان `stripControl(str(v))` ِ سرور: اول trim، بعد بی نویسهٔ کنترلی */
-  fun cleanArea(s: String): String = buildString {
-    var i = 0
-    val t = s.trim()
-    while (i < t.length) {
-      val cp = t.codePointAt(i)
-      if (cp > 31 && cp != 127) appendCodePoint(cp)
-      i += Character.charCount(cp)
-    }
-  }
+  /** قاعده‌ها در `core` (`StorefrontRules`، commonMain) — همان سرور */
+  fun cleanArea(s: String): String = StorefrontRules.cleanArea(s)
 
-  fun areaError(area: String): String? {
-    val n = cleanArea(area).length
-    return if (n > AREA_MAX) "ناحیه حداکثر ${toFa(AREA_MAX)} نویسه است (الان ${toFa(n)})" else null
-  }
+  fun areaError(area: String): String? = StorefrontRules.areaError(area)
 
-  fun categoryError(key: String, listed: Boolean, categories: List<MarketCategoryDto>): String? = when {
-    key.isBlank() -> if (listed) "برای نمایش در بازارچه، دستهٔ دکان را انتخاب کنید" else null
-    categories.none { it.key == key } -> "این دسته در فهرستِ بازارچه نیست"
-    else -> null
-  }
+  fun categoryError(key: String, listed: Boolean, categories: List<MarketCategoryDto>): String? =
+    StorefrontRules.categoryError(key, listed, categories.map { it.key })
 
-  /** همان `Math.round(v * 100)` ِ سرور (نیمه رو به بالا، نه رو به زوج) */
-  fun coarse(v: Double): Double = Math.floor(v * 100 + 0.5) / 100
+  fun coarse(v: Double): Double = StorefrontRules.coarse(v)
 
   /** نقطهٔ دستگاه ⇒ موقعیتِ درشت؛ نقطهٔ بی‌معنا ⇒ null */
   fun coarseOf(lat: Double, lng: Double): MarketLocationDto? {
@@ -108,12 +93,30 @@ object MarketListing {
     val category: String,
     val area: String,
     val location: LocationEdit = LocationEdit.Keep,
+    /** S109: کدِ ولایت (ISO 3166-2:AF، از فهرستِ سرور) یا تهی؛ ولسوالی متن. null = «دست نزن» (کلید نمی‌رود) */
+    val province: String? = null,
+    val district: String? = null,
   )
+
+  /** فرمِ پرشده از پاسخِ سرور */
+  fun formOf(l: MarketListingDto): Form = Form(l.listed, l.category, l.area, province = l.province, district = l.district)
+
+  /** فهرستِ ولایت‌ها همانی است که سرور فرستاد؛ سرورِ پیش از S109 ⇒ تهی و بخشِ «ولایت» دیده نمی‌شود */
+  fun provincesOf(listing: MarketListingDto): List<MarketProvinceDto> =
+    listing.provinces.filter { it.code.isNotBlank() && it.name.isNotBlank() }
+
+  fun provinceLabel(code: String?, provinces: List<MarketProvinceDto>): String =
+    if (code.isNullOrBlank()) "" else provinces.firstOrNull { it.code == code }?.name ?: code
+
+  fun cleanDistrict(s: String): String = StorefrontRules.cleanDistrict(s)
+
+  fun districtError(d: String): String? = StorefrontRules.districtError(d)
 
   /** خطاها با کلیدِ همان کادر (`category`، `area`)؛ خالی یعنی فرستادنی است */
   fun errors(form: Form, categories: List<MarketCategoryDto>): Map<String, String> = buildMap {
     categoryError(form.category, form.listed, categories)?.let { put("category", it) }
     areaError(form.area)?.let { put("area", it) }
+    form.district?.let { d -> districtError(d)?.let { put("district", it) } }
   }
 
   /** بدنهٔ `PUT` — فقط کلیدهایی که سرور می‌شناسد؛ موقعیت همیشه درشت */
@@ -121,6 +124,8 @@ object MarketListing {
     put("listed", form.listed)
     put("category", form.category.trim())
     put("area", cleanArea(form.area))
+    form.province?.let { put("province", it.trim()) }
+    form.district?.let { put("district", cleanDistrict(it)) }
     when (val l = form.location) {
       LocationEdit.Keep -> Unit
       LocationEdit.Clear -> put("location", JsonNull)
@@ -174,8 +179,9 @@ class MarketListingRepository(private val api: ApiClient) {
   }
 }
 
+/** دستهٔ دکان؛ `count` فقط در نمای اولِ بازارچه (`GET /market`، شمارِ دکان‌های هر دسته) */
 @Serializable
-data class MarketCategoryDto(val key: String = "", val label: String = "")
+data class MarketCategoryDto(val key: String = "", val label: String = "", val count: Int = 0)
 
 /** درشت، به درجه (سرور یک‌صدم نگه می‌دارد و همان را به خودِ صاحب دکان برمی‌گرداند) */
 @Serializable
@@ -189,7 +195,16 @@ data class MarketListingDto(
   val location: MarketLocationDto? = null,
   val updatedAt: Long? = null,
   val categories: List<MarketCategoryDto> = emptyList(),
+  /** S109: ولایت (کد) و نامش، ولسوالی، و فهرستِ ۳۴ ولایت برای انتخاب */
+  val province: String = "",
+  val provinceName: String = "",
+  val district: String = "",
+  val provinces: List<MarketProvinceDto> = emptyList(),
 )
+
+/** یک ولایت از فهرستِ مرجعِ سرور (`lib/af-provinces.js`) */
+@Serializable
+data class MarketProvinceDto(val code: String = "", val name: String = "")
 
 @Serializable
 data class MarketStateDto(

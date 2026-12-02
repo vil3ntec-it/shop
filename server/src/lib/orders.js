@@ -4,6 +4,8 @@
  *
  *   پرچم ── `shop.orders` در «تنظیماتِ زنده» (scope = شناسهٔ دکان، یا `all`)
  *           + کلیدِ اشتراکِ `online_orders` (بخشِ ۳.۱۷). ⛔ پیش‌فرض خاموش.
+ *           `shop.orders.subscribers_only` روشن ⇒ سفارشِ تازهٔ مشتری فقط با اشتراکِ فعال
+ *           (`intakeOf`)؛ ردِ آن ۴۰۳ `store_not_accepting_orders`.
  *   ساخت ── با کلیدِ یکتایی (CHK-19)، زیرِ قفلِ دکان، در یک تراکنش:
  *           سفارش + ردیف‌ها + رویدادِ «ثبت». مبلغ را سرور می‌سازد.
  *   گذار ── فقط آن‌چه `order-states` اجازه می‌دهد؛ ردیفِ سفارش قفل می‌شود،
@@ -13,7 +15,8 @@
  *
  * ⛔ موجودی (تصمیمِ صاحبِ مخزن، ۱۴۰۵/۰۷/۲۷): سفارش موجودیِ سرور را **نه رزرو می‌کند نه
  * کم** و هیچ ردیفی در دفترِ دکان نمی‌نویسد. ساختِ سفارش با پرچمِ `shop.catalog` فقط
- * می‌سنجد (`catalog.checkOrder`). وقتی دکان سفارش را تحویل می‌دهد (مشتری گرفت / به پیک
+ * می‌سنجد (`catalog.checkOrder`)؛ استثنای O-06 = ب: `shop.stock_reserve` + موجودیِ تازه ⇒ نگه‌داشتنِ
+ * کوتاه تا قبول (`lib/stock-reserve.js`)، باز هم بی کسر. وقتی دکان سفارش را تحویل می‌دهد (مشتری گرفت / به پیک
  * داده شد / رسید)، **برنامهٔ دکان** یک فروشِ عادی با `orderId` ثبت می‌کند
  * (`OrderFulfillment.kt`) و موجودی با همگام‌سازی همه‌جا کم می‌شود؛ `handoverPending`
  * سفارش‌های تحویل‌شدهٔ بی‌فروش را به برنامه می‌دهد. سفارشِ دستیِ کارمند قیمت را خودش می‌گوید، درست مثلِ صندوق؛
@@ -31,6 +34,9 @@ const { badRequest, forbidden, notFound, conflict, ApiError } = require('../midd
 
 const FLAG_KEY = 'shop.orders';
 const FEATURE_KEY = 'online_orders';
+const SUBSCRIBERS_FLAG = 'shop.orders.subscribers_only';
+const NOT_ACCEPTING = 'store_not_accepting_orders';
+const NOT_ACCEPTING_MESSAGE = 'این فروشگاه فعلاً سفارشِ آنلاین نمی‌پذیرد';
 const KEY_RE = /^[A-Za-z0-9_.:-]{8,128}$/;
 
 const MAX_LINES = 200;
@@ -49,18 +55,37 @@ function decode(text) {
   try { return JSON.parse(text); } catch { return null; }
 }
 
+const { DEFAULT_ON } = require('./flag-defaults');
+
 /**
- * پرچمِ دکان: مقدارِ خودِ دکان بر `all` جلو می‌افتد؛ فقط `true` روشن است.
+ * پرچمِ دکان: مقدارِ خودِ دکان بر `all` جلو می‌افتد؛ فقط `true` روشن است — مگر کلیدِ فهرستِ پیش‌فرض‌روشنِ
+ * `lib/flag-defaults.js` (بی ردیف ⇒ روشن؛ فقط `false` ِ صریح خاموش).
  * `key` نیامده ⇒ `shop.orders`؛ ویترین (`shop.storefront`) و تحویل و پیک (`shop.delivery`) همین قاعده را می‌خوانند.
+ *
+ * ⛔ فاز ۳ ِ پنلِ مرکزی: «غیرفعال کردنِ سرویس» (`lib/shop-holds.js`، حالتِ `service_disabled` با
+ * `service` = همین کلید) هر مقداری را می‌بُرد — در همین یک پرسش، بی رفت‌وبرگشتِ دوم.
  */
-async function flagOf(shopId, key = FLAG_KEY) {
-  const rows = await many(
-    'SELECT scope, value FROM live_config WHERE key=$1 AND scope IN ($2,$3)',
-    [key, 'all', String(shopId)]
-  );
+async function flagOf(shopId, key = FLAG_KEY, run = null) {
+  //  بیرون از تراکنش: حافظهٔ کوتاهِ `HOT_CACHE_MS` (پیش‌فرض خاموش؛ `lib/hot-cache.js`) — باطل با هر نوشتنِ پرچم/حالتِ دکان
+  if (!run) return require('./hot-cache').get('flag', `${require('./branch-key').shopOf(shopId)}\u0000${key}\u0000h`, () => readFlag(shopId, key, null));
+  return readFlag(shopId, key, run);
+}
+async function readFlag(shopId, key, run) {
+  //  `run` = اتصالِ تراکنشِ جاری (`(sql, params) ⇒ {rows}`): درونِ تراکنش از همان اتصال، نه استخر — وگرنه
+  //  ثبت‌های هم‌زمانِ پشتِ یک قفل همهٔ اتصال‌ها را نگه می‌دارند و این پرسش اتصال نمی‌گیرد (RSK-07 روی PostgreSQL)
+  const sql = `SELECT scope, value FROM live_config WHERE key=$1 AND scope IN ($2,$3)
+     UNION ALL
+     SELECT '#hold', 'false' FROM shop_holds
+      WHERE shop_id=$3 AND kind='service_disabled' AND service=$1 AND lifted_at IS NULL`;
+  //  شعبه (`lib/branch-key.js`): پرچمِ «بخشِ» شعبه همان پرچمِ دکان است — شناسهٔ امروز همانی می‌ماند
+  const params = [key, 'all', require('./branch-key').shopOf(shopId)];
+  const rows = run ? (await run(sql, params)).rows : await many(sql, params);
+  if (rows.some((r) => r.scope === '#hold')) return false;
   let v;
   for (const r of rows) if (r.scope === 'all') v = decode(r.value);
   for (const r of rows) if (r.scope !== 'all') v = decode(r.value);
+  //  کلیدِ پیش‌فرض‌روشن (`lib/flag-defaults.js`، ۱۴۰۵/۰۸/۲۲): فقط `false` ِ صریح خاموش — همان قاعدهٔ `default-on-flag.js`
+  if (DEFAULT_ON.has(key)) return v !== false;
   return v === true;
 }
 
@@ -70,10 +95,41 @@ async function entitledOf(shopId) {
   return { entitled: ent.features.includes(FEATURE_KEY), ent };
 }
 
+/**
+ * ⛔ تصمیمِ صاحب محصول (۱۴۰۵/۰۸/۰۸): سفارشِ آنلاینِ **تازهٔ مشتری** فقط برای دکانِ با
+ * **اشتراکِ فعال** — پشتِ پرچمِ `shop.orders.subscribers_only` (پیش‌فرض خاموش؛ همان قاعدهٔ
+ * `flagOf`). «فعال» را فقط سرور می‌گوید: `entitlementOf` با ساعتِ سرور ⇒ `source = 'subscription'`
+ * (مهلتِ `grace_days` هم فعال است) و پلن کلیدِ `online_orders` را دارد. دورهٔ آزمایشی، منقضی،
+ * معلق، لغوشده و «هرگز اشتراک نداشته» ⇒ نه. `keys`: کلیدهای پولیِ دیگرِ همان راه (ویترین: `storefront`).
+ * ⛔ SUB-10 (#621) جلوتر است: ویترینِ بی کلیدِ اشتراک (منقضی، معلق، لغوشده) پیش از این‌جا ۴۰۴ می‌گیرد؛
+ * این دروازه عملاً دکانِ بازِ بی اشتراکِ پولی (دورهٔ آزمایشی) را فقط‌خواندنی می‌کند (`lib/storefront-intake.js`).
+ * سفارشی که پیش‌تر ثبت شده لغو نمی‌شود و جلو می‌رود (گذار، بازپرداخت، پیگیری) — این دروازه
+ * فقط **ساختِ** سفارشِ مشتری را می‌بندد (`create`)، نه چیزِ دیگری.
+ * @returns {Promise<{gated:boolean, subscribed:boolean, accepting:boolean}>}
+ *   `accepting` فقط حرفِ همین قاعده است؛ پرچم‌ها و کلیدهای دیگر جدا سنجیده می‌شوند.
+ */
+async function intakeOf(shopId, ent = null, keys = []) {
+  const gated = await flagOf(shopId, SUBSCRIBERS_FLAG);
+  const e = ent || (await entitledOf(shopId)).ent;
+  const subscribed = e.source === 'subscription' && [FEATURE_KEY, ...keys].every((k) => e.features.includes(k));
+  return { gated, subscribed, accepting: !gated || subscribed };
+}
+
+/** همان جوابِ عمومی — بی هیچ حرفی از اشتراک یا پولِ دکان. */
+const notAccepting = () => forbidden(NOT_ACCEPTING_MESSAGE, NOT_ACCEPTING);
+
+/**
+ * `enabled` ِ بخشِ «سفارش‌ها» برای برنامهٔ کارمند — همان main (SUB-10 دست نمی‌خورد: بی کلیدِ اشتراک
+ * بخش پنهان و نوشتن ۴۰۳). `subscribersOnly`/`subscribed`/`accepting` فقط حرفِ `intakeOf` است.
+ */
 async function stateOf(shopId) {
   const flag = await flagOf(shopId);
-  const { entitled } = await entitledOf(shopId);
-  return { flag, entitled, enabled: flag && entitled };
+  const { entitled, ent } = await entitledOf(shopId);
+  const intake = await intakeOf(shopId, ent);
+  return {
+    flag, entitled, enabled: flag && entitled,
+    subscribersOnly: intake.gated, subscribed: intake.subscribed, accepting: flag && entitled && intake.accepting,
+  };
 }
 
 // ════════════════════════════════════════════════════════════════════
@@ -86,6 +142,8 @@ function text(v, max) {
   const { stripControl } = require('./validate');
   return stripControl(str(v)).slice(0, max);
 }
+/** S117 — یادداشتِ آزاد (سفارش، قلم، گذار) بی شمارهٔ کاملِ کارت (`ops-errors.maskCards`). */
+const noteOf = (v, max) => require('./ops-errors').maskCards(text(v, max));
 
 function int(v, field, { min = 0, max = Number.MAX_SAFE_INTEGER, def } = {}) {
   if ((v === undefined || v === null || v === '') && def !== undefined) return def;
@@ -120,8 +178,10 @@ function hashOf(body) {
  * بدنهٔ «سفارشِ دستیِ کارمند» (تلفنی/تلگرام/واتس‌اپ/دستی، ORD-21) — بررسی
  * و ساختِ مبلغ. هر عدد صحیح است: `qtyMilli` (هزارم) و `*Minor` (یک‌صدم).
  */
-function parseCreate(body, at) {
+function parseCreate(body, at, { substitution: subOn = false } = {}) {
   const b = body && typeof body === 'object' ? body : {};
+  //  CHK-15: ترجیحِ کلیِ جایگزینی (پرچمِ `shop.orders.substitution`؛ خاموش ⇒ '')
+  const orderSub = require('./order-substitution').orderOf(b, subOn);
   const source = str(b.source) || 'manual';
   if (!STAFF_SOURCES.includes(source)) throw badRequest('منبعِ سفارش معتبر نیست', 'bad_source');
   const fulfillment = str(b.fulfillment);
@@ -146,7 +206,9 @@ function parseCreate(body, at) {
     if (productId && !/^[A-Za-z0-9_.:-]{1,80}$/.test(productId)) throw badRequest('شناسهٔ کالا معتبر نیست', 'bad_lines');
     return {
       lineNo: i + 1, productId, name, unit: text(x.unit, 30), qtyMilli, unitPriceMinor,
-      lineTotalMinor: S.lineTotalMinor(qtyMilli, unitPriceMinor), note: text(x.note, 200), substitution,
+      lineTotalMinor: S.lineTotalMinor(qtyMilli, unitPriceMinor), note: noteOf(x.note, 200),
+      //  CHK-15: قلمِ بی ترجیح ترجیحِ کلی را می‌گیرد؛ «کالای مشخص» نامِ جایگزین می‌خواهد
+      ...require('./order-substitution').staffLine(x, substitution, orderSub, subOn, i),
     };
   });
 
@@ -166,10 +228,61 @@ function parseCreate(body, at) {
 
   return {
     source, fulfillment, paymentMethod, customerName, customerPhone, address, delivery,
-    note: text(b.note, 500), isTest: b.test === true, lines, subtotalMinor, discountMinor,
+    note: noteOf(b.note, 500), isTest: b.test === true, lines, subtotalMinor, discountMinor,
     deliveryFeeMinor, totalMinor, scheduledFor,
-    itemsCount: lines.length,
+    itemsCount: lines.length, substitution: orderSub,
   };
+}
+
+/**
+ * نشانیِ تحویل — مشترکِ سفارشِ کارمند، ویترین و «اصلاحِ نشانی» پس از ناموفق
+ * (DLV-09، `delivery.fixAddress`). کارتِ پیک «اول نشانه» است (DLV-02): نشانه،
+ * ناحیه و رنگِ دروازه. ناحیه و رنگِ دروازه کمک‌اند، نه جای نشانی: بی پین،
+ * نشانه یا نشانیِ متنی هنوز ۴۰۰ است. هر کلیدِ دیگرِ ورودی دور ریخته می‌شود.
+ */
+function parseAddress(raw) {
+  const a = raw && typeof raw === 'object' ? raw : {};
+  const lat = coord(a.lat, -90, 90);
+  const lng = coord(a.lng, -180, 180);
+  if ((lat === null) !== (lng === null)) throw badRequest('پین ناقص است', 'bad_address');
+  const landmark = text(a.landmark, 200);
+  const addrText = text(a.text, 300);
+  const { area, gateColor, phone2, plusCode, province, street, house } = addressExtras(a);
+  //  پین منبعِ اصلی است (CHK-08)؛ سفارشِ تلفنی بی پین با نشانه پذیرفته است
+  if (lat === null && !landmark && !addrText) throw badRequest('نشانی یا پینِ تحویل لازم است', 'bad_address');
+  return {
+    ...(lat !== null ? { lat, lng } : {}), ...(landmark ? { landmark } : {}), ...(addrText ? { text: addrText } : {}),
+    ...(area ? { area } : {}), ...(gateColor ? { gateColor } : {}), ...(phone2 ? { phone2 } : {}), ...(plusCode ? { plusCode } : {}),
+    ...(province ? { province } : {}), ...(street ? { street } : {}), ...(house ? { house } : {}),
+  };
+}
+
+/**
+ * کلیدهای کمکیِ نشانی (§۴.۴) — مشترکِ ثبت (`parseAddress`) و دفترِ نشانیِ حساب (CRM-09، `store-customers`): ناحیه و
+ * رنگِ دروازه (کارتِ پیک، DLV-02)؛ CHK-08: شمارهٔ دوم (کارتِ پیک فقط کلیدهای خودش را برمی‌دارد، پس پوشیده می‌ماند)،
+ * Plus Code (فقط متن، بی ژئوکدر)، ولایت، گذر یا کوچه، منزل و طبقه — فقط متنِ کمکی، جای نشانه/پین را نمی‌گیرند
+ * (کلیدِ دیگر دور، LOC-10). نیامده یا خالی ⇒ ''؛ نادرست ⇒ ۴۰۰ `bad_phone2`/`bad_plus_code`.
+ */
+function addressExtras(a) {
+  let phone2 = '';
+  if (text(a.phone2, 40)) {
+    try { phone2 = require('./validate').phone(a.phone2); } catch { throw badRequest('شمارهٔ دوم معتبر نیست', 'bad_phone2'); }
+  }
+  return {
+    area: text(a.area, 80), gateColor: text(a.gateColor, 40), phone2, plusCode: plusCodeOf(a.plusCode),
+    province: text(a.province, 60), street: text(a.street, 120), house: text(a.house, 60),
+  };
+}
+
+/** Plus Code (Open Location Code): کامل (۸+۲/۳) یا کوتاه (۴/۶+۲/۳) با نامِ شهرِ اختیاری؛ نادرست ⇒ ۴۰۰ `bad_plus_code` */
+const OLC = /^(?:[23456789CFGHJMPQRVWX]{8}|[23456789CFGHJMPQRVWX]{6}|[23456789CFGHJMPQRVWX]{4})\+[23456789CFGHJMPQRVWX]{2,3}$/;
+function plusCodeOf(raw) {
+  const s = text(raw, 60).replace(/\s+/g, ' ');
+  if (!s) return '';
+  const [head, ...rest] = s.split(' ');
+  const code = head.toUpperCase();
+  if (!OLC.test(code)) throw badRequest('Plus Code معتبر نیست (مثلاً 8FVC9G8F+6W یا 9G8F+6W کابل)', 'bad_plus_code');
+  return [code, ...rest].join(' ').slice(0, 60);
 }
 
 /**
@@ -184,18 +297,7 @@ function parseContact(body, fulfillment, { phoneRequired } = {}) {
   const v = require('./validate');
   const customerPhone = v.phone(c.phone, { required: phoneRequired ?? fulfillment === 'delivery' }) || '';
 
-  let address = {};
-  if (fulfillment === 'delivery') {
-    const a = b.address && typeof b.address === 'object' ? b.address : {};
-    const lat = coord(a.lat, -90, 90);
-    const lng = coord(a.lng, -180, 180);
-    if ((lat === null) !== (lng === null)) throw badRequest('پین ناقص است', 'bad_address');
-    const landmark = text(a.landmark, 200);
-    const addrText = text(a.text, 300);
-    //  پین منبعِ اصلی است (CHK-08)؛ سفارشِ تلفنی بی پین با نشانه پذیرفته است
-    if (lat === null && !landmark && !addrText) throw badRequest('نشانی یا پینِ تحویل لازم است', 'bad_address');
-    address = { ...(lat !== null ? { lat, lng } : {}), ...(landmark ? { landmark } : {}), ...(addrText ? { text: addrText } : {}) };
-  }
+  const address = fulfillment === 'delivery' ? parseAddress(b.address) : {};
 
   const d = b.delivery && typeof b.delivery === 'object' ? b.delivery : {};
   const delivery = {};
@@ -212,31 +314,28 @@ function parseContact(body, fulfillment, { phoneRequired } = {}) {
 //  مدلِ خواندنی
 // ════════════════════════════════════════════════════════════════════
 
-function maskPhone(p) {
-  const s = String(p || '');
-  if (!s) return '';
-  if (s.length <= 7) return '•'.repeat(s.length);
-  return s.slice(0, 4) + '•'.repeat(s.length - 7) + s.slice(-3);
-}
+//  پوشاندنِ شمارهٔ تلفن در کارتِ سفارش (`maskPhone`) و ۲-۸ CRM-15 (`maskerOf`، پرچمِ خاموشِ `shop.orders.phone_mask`) — `order-phone-mask.js`
+const { maskPhone, PHONE_MASK_FLAG, maskerOf } = require('./order-phone-mask');
 
 const n = (x) => (x === null || x === undefined ? null : Number(x));
 const asJson = (x) => (x && typeof x === 'object' ? x : decode(x) || {});
 
-/** کارتِ سبک (ORD-11) — شمارهٔ کامل هرگز در فهرست نیست. */
-function card(row, viewer, at) {
+/** کارتِ سبک (ORD-11) — شمارهٔ کامل هرگز در فهرست نیست. [mask]: [maskerOf] (۲-۸)؛ نیامده ⇒ همان امروز. */
+function card(row, viewer, at, mask = maskPhone) {
   return {
     id: row.id,
     orderNo: Number(row.order_no),
     status: row.status,
     tab: S.tabOf(row, at),
-    next: S.nextFor(row, { type: 'user', role: viewer.role }),
+    //  دکمهٔ گذار فقط برای کسی که `orders.manage` دارد (حسابدار فقط می‌بیند — A16)
+    next: can(viewer.role, 'orders.manage') ? S.nextFor(row, { type: 'user', role: viewer.role }) : [],
     source: row.source,
     isTest: row.is_test === true,
     fulfillment: row.fulfillment,
     paymentMethod: row.payment_method,
     paymentStatus: row.payment_status,
     codStatus: row.cod_status,
-    customer: { name: row.customer_name, phoneMasked: maskPhone(row.customer_phone) },
+    customer: { name: row.customer_name, phoneMasked: mask(row.customer_phone) },
     itemsCount: Number(row.items_count),
     currency: row.currency,
     totalMinor: Number(row.total_minor),
@@ -249,9 +348,12 @@ function card(row, viewer, at) {
   };
 }
 
-function detail(row, lines, events, viewer, at) {
-  const contact = can(viewer.role, 'orders.contact');
-  const c = card(row, viewer, at);
+/**
+ * `contact` = شمارهٔ کامل (`loadDetail`: `orders.contact` ِ نقش **و** `customers.contact` ِ دو لایه، CRM-15).
+ * نیامده ⇒ فقط `orders.contact` (رفتارِ پیشین).
+ */
+function detail(row, lines, events, viewer, at, contact = can(viewer.role, 'orders.contact'), mask = maskPhone) {
+  const c = card(row, viewer, at, mask);
   return {
     ...c,
     customer: { ...c.customer, ...(contact ? { phone: row.customer_phone } : {}) },
@@ -259,6 +361,8 @@ function detail(row, lines, events, viewer, at) {
     address: asJson(row.address),
     delivery: asJson(row.delivery),
     note: row.note,
+    //  CHK-15: ترجیحِ کلی (هر قلم ترجیحِ مؤثرِ خودش را دارد)
+    substitution: row.substitution || '',
     subtotalMinor: Number(row.subtotal_minor),
     discountMinor: Number(row.discount_minor),
     deliveryFeeMinor: Number(row.delivery_fee_minor),
@@ -267,6 +371,7 @@ function detail(row, lines, events, viewer, at) {
       lineNo: Number(l.line_no), productId: l.product_id, name: l.name, unit: l.unit,
       qtyMilli: Number(l.qty_milli), unitPriceMinor: Number(l.unit_price_minor),
       lineTotalMinor: Number(l.line_total_minor), note: l.note, substitution: l.substitution,
+      substituteProductId: l.substitute_product_id || '', substituteName: l.substitute_name || '',
     })),
     events: events.map((e) => ({
       seq: Number(e.seq), kind: e.kind, fromStatus: e.from_status, toStatus: e.to_status,
@@ -281,7 +386,13 @@ async function loadDetail(run, shopId, id, viewer) {
   if (!row) return null;
   const lines = (await run('SELECT * FROM online_order_lines WHERE order_id=$1 ORDER BY line_no', [id])).rows;
   const events = (await run('SELECT * FROM online_order_events WHERE order_id=$1 ORDER BY seq', [id])).rows;
-  return detail(row, lines, events, viewer, now());
+  //  CRM-15: صاحب می‌تواند `customers.contact` را برای همین مدیر ببندد (‎lib/customer-contact.js‎)
+  const m = await require('./customer-role-mask').forDetail(shopId, viewer, row, events, run);   // CRM-15 (+ نقش‌محور)
+  const out = m.apply(detail(row, lines, events, viewer, now(), m.contact, m.mask));
+  //  O-06 = ب: نگه‌داشتنِ موجودیِ همین سفارش (فقط اگر دارد ⇒ بی آن همان پاسخِ پیشین)
+  const hold = await require('./stock-reserve').orderView(run, shopId, id);
+  if (hold) out.stockHold = hold;
+  return out;
 }
 
 const viaDb = (text, params) => db.query(text, params);
@@ -301,15 +412,22 @@ async function get(shopId, id, viewer) {
  * درونِ همین تراکنش و **پس از** بررسیِ کلیدِ یکتایی صدا زده می‌شود، تا
  * قیمت را سرور از دفتر بخواند و تکرارِ همان درخواست همان سفارشِ قبلی را
  * برگرداند حتی اگر قیمت از آن پس عوض شده باشد. نیامدنش ⇒ رفتارِ پیشین.
+ * `intakeKeys`: کلیدهای پولیِ دیگری که دروازهٔ اشتراکِ سفارشِ مشتری (`intakeOf`) می‌خواهد.
  * @returns {{order:object, replayed:boolean}}
  */
-async function create(shopId, { key, body, actor, price, notify }) {
+async function create(shopId, { key, body, actor, price, notify, intakeKeys = [] }) {
   const at = now();
-  let input = price ? null : parseCreate(body, at);
+  let input = price ? null
+    : parseCreate(body, at, { substitution: await require('./order-substitution').flagOn(shopId) });
   const hash = hashOf(body);
+  const prefsOn = await require('./delivery-prefs').flagOn(shopId);   // CHK-14 (پیش‌فرض خاموش)
+  const pinOn = await require('./plus-code').flagOn(shopId);   // S33: Plus Code ِ پین در نشانیِ سفارش (پیش‌فرض خاموش)
   //  QA #263: خواندنِ دفترِ دستگاه (پرچمِ `shop.catalog`) در تراکنشِ خودش و **پیش از**
   //  تراکنش و قفلِ سفارش؛ سفارشِ آزمایشی موجودی را نمی‌سنجد.
   if (!(input && input.isTest)) await require('./catalog').prepare(shopId, { at });
+  //  دروازهٔ اشتراکِ سفارشِ مشتری (`intakeOf`) هم پیش از تراکنش خوانده می‌شود — مثلِ پرچمِ ناحیهٔ
+  //  ویترین: درونِ قفلِ سفارش فقط اتصالِ همان تراکنش (استخرِ PostgreSQL خالی نماند)
+  const intake = actor && actor.type === 'customer' ? await intakeOf(shopId, null, intakeKeys) : null;
 
   return tx(async (c) => {
     const run = (t, p) => c.query(t, p);
@@ -325,36 +443,52 @@ async function create(shopId, { key, body, actor, price, notify }) {
       }
       return { order: await loadDetail(run, shopId, prev.id, actor), replayed: true };
     }
+    //  ⛔ سفارشِ مشتری فقط با اشتراکِ فعال — **پس از** تکرارِ کلید: سفارشی که پیش از پایانِ
+    //  اشتراک ثبت شده، با تکرارِ همان درخواست همان می‌ماند.
+    if (intake && !intake.accepting) throw notAccepting();
     if (price) input = await price(run, at);
+    //  CHK-14: «با اسکناسِ … پرداخت می‌کنم» در برابرِ جمعِ همین لحظه؛ خاموش ⇒ کلید دور ریخته می‌شود
+    input = require('./delivery-prefs').applyOnCreate(input, body, prefsOn);
+    input = { ...input, address: require('./plus-code').stamp(input.address, pinOn) };
     //  کاتالوگ (v3 §۳۲): پرچمِ `shop.catalog` روشن ⇒ فقط سنجش — کالای ناموجود/غیرفعال،
-    //  واحدِ ناشناس، یا بیش از موجودیِ همین لحظه ⇒ خطا پیش از هر نوشتنی. ⛔ بی رزرو.
-    await require('./catalog').checkOrder(c, shopId, { lines: input.lines, isTest: input.isTest });
+    //  واحدِ ناشناس، یا بیش از موجودیِ همین لحظه ⇒ خطا پیش از هر نوشتنی. ⛔ بی کسر؛ با
+    //  `shop.stock_reserve` و موجودیِ تازه نگه‌داشتهٔ دیگران هم کم می‌شود (O-06 = ب) ⇒ `hold`.
+    const stockPlan = await require('./catalog').checkOrder(c, shopId, { lines: input.lines, isTest: input.isTest, at });
 
     const no = Number((await c.query(
       'SELECT COALESCE(MAX(order_no), 0) + 1 AS n FROM online_orders WHERE shop_id=$1', [shopId]
     )).rows[0].n);
     const id = ulid(at);
+    //  S10 (مهاجرتِ ۱۳۰): درِ ورودِ مشتری را سرور می‌گذارد، نه بدنه؛ امروز فقط ویترین.
+    //  سفارشِ کارمند ⇒ '' (منبعش `source` است). کارمزد و کمیسیون همین‌جا یک بار از سیاستِ
+    //  `market-fees` (live_config، پیش‌فرض ۰) حساب می‌شوند و دیگر هرگز بازنویسی نمی‌شوند.
+    const channel = input.source === 'storefront' ? 'storefront' : '';
+    const fees = await require('./market-fees').forNewOrder(run, shopId, { ...input, channel });
     await c.query(
       `INSERT INTO online_orders (
          id, shop_id, order_no, client_key, request_hash, source, is_test, status, fulfillment,
          payment_method, payment_status, cod_status, customer_name, customer_phone, address, delivery,
          note, items_count, subtotal_minor, discount_minor, delivery_fee_minor, total_minor,
-         scheduled_for, created_by, created_at, updated_at)
+         scheduled_for, created_by, created_at, updated_at, channel, platform_fee_minor, commission_minor, substitution,
+         customer_email, store_customer_id)
        VALUES ($1,$2,$3,$4,$5,$6,$7,'new',$8,$9,'unpaid',$10,$11,$12,$13::jsonb,$14::jsonb,
-               $15,$16,$17,$18,$19,$20,$21,$22,$23,$23)`,
+               $15,$16,$17,$18,$19,$20,$21,$22,$23,$23,$24,$25,$26,$27,$28,$29)`,
       [id, shopId, no, key, hash, input.source, input.isTest, input.fulfillment,
         input.paymentMethod, input.paymentMethod === 'cod' ? 'to_collect' : '',
         input.customerName, input.customerPhone, JSON.stringify(input.address), JSON.stringify(input.delivery),
         input.note, input.itemsCount, input.subtotalMinor, input.discountMinor, input.deliveryFeeMinor,
-        input.totalMinor, input.scheduledFor, actor.id || '', at]
+        input.totalMinor, input.scheduledFor, actor.id || '', at,
+        channel, fees.platformFeeMinor, fees.commissionMinor, input.substitution || '',
+        //  «فقط ایمیل» (مهاجرتِ ۸۸۱): هویتِ مشتریِ ویترین — ایمیلِ تأییدشده و حسابش؛ سفارشِ کارمند '' و NULL
+        String(input.customerEmail || ''), input.storeCustomerId || null]
     );
     for (const l of input.lines) {
       await c.query(
         `INSERT INTO online_order_lines (id, order_id, shop_id, line_no, product_id, name, unit, qty_milli,
-           unit_price_minor, line_total_minor, note, substitution)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+           unit_price_minor, line_total_minor, note, substitution, substitute_product_id, substitute_name)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
         [ulid(at), id, shopId, l.lineNo, l.productId, l.name, l.unit, l.qtyMilli, l.unitPriceMinor,
-          l.lineTotalMinor, l.note, l.substitution]
+          l.lineTotalMinor, l.note, l.substitution, l.substituteProductId || '', l.substituteName || '']
       );
     }
     await c.query(
@@ -364,6 +498,10 @@ async function create(shopId, { key, body, actor, price, notify }) {
       [ulid(at), id, shopId, actor.type, actor.id || '', '',
         JSON.stringify({ source: input.source, isTest: input.isTest, totalMinor: input.totalMinor }), at]
     );
+    //  O-06 = ب: نگه‌داشتنِ کوتاه — همان تراکنش و همان قفلِ موجودی که سنجش زیرش بود
+    if (stockPlan && stockPlan.hold) {
+      await require('./stock-reserve').holdIn(c, shopId, { orderId: id, ...stockPlan.hold, at });
+    }
     /*
      *  اعلانِ سفارش (v3 §۳۰): `notify` = `async (run, {shopId, orderId, orderNo, at})`
      *  درونِ همین تراکنش و فقط برای سفارشِ تازه (تکرارِ همان کلید به این‌جا
@@ -374,6 +512,11 @@ async function create(shopId, { key, body, actor, price, notify }) {
     const hook = notify !== undefined ? notify
       : (actor.type === 'customer' ? require('./order-notify').enqueueIn : null);
     if (hook) await hook(run, { shopId, orderId: id, orderNo: no, at });
+    //  NTF-01/03: زبانِ مشتری روی سفارش و رویدادِ «ثبت شد» برای خودِ او (پرچمِ `shop.customer_notify`؛
+    //  فقط ویترین) — همین تراکنش؛ خطایش کلِ سفارش را برمی‌گرداند، مثلِ صفِ اعلانِ دکان
+    if (actor.type === 'customer') {
+      await require('./customer-notify').onCreatedIn(run, { shopId, orderId: id, lang: body && body.lang, at });
+    }
     return { order: await loadDetail(run, shopId, id, actor), replayed: false };
   });
 }
@@ -410,7 +553,7 @@ function parseTransition(input) {
   const reason = str(input?.reason);
   //  دلیل کد است، نه متن (متن در `note`)
   if (reason && !/^[a-z_]{1,40}$/.test(reason)) throw badRequest('دلیل معتبر نیست', 'bad_reason');
-  const note = text(input?.note, 300);
+  const note = noteOf(input?.note, 300);
   let readyAt;
   if (input?.readyInMinutes !== undefined && input?.readyInMinutes !== null && input?.readyInMinutes !== '') {
     if (to !== 'accepted') throw badRequest('زمانِ آماده فقط هنگامِ قبول', 'bad_ready_time');
@@ -457,6 +600,9 @@ async function applyTransition(c, shopId, id, { to, expected, reason, note, read
     }
 
     const at = now();
+    //  O-06 = ب: قبول ⇒ بی انقضا (گذشته ⇒ دوباره یا ۴۰۹ پیش از هر نوشتن)؛ تحویل ⇒ تا فروشِ برنامه؛
+    //  پایان ⇒ آزاد. ⛔ کسر نه — تحویل را برنامهٔ دکان با فروشِ عادی ثبت می‌کند. بی نگه‌داشته ⇒ هیچ.
+    await require('./stock-reserve').onTransitionIn(c, shopId, row.id, to, at);
     const seq = Number((await c.query(
       'SELECT COALESCE(MAX(seq), 0) + 1 AS n FROM online_order_events WHERE order_id=$1', [row.id]
     )).rows[0].n);
@@ -475,6 +621,12 @@ async function applyTransition(c, shopId, id, { to, expected, reason, note, read
       [ulid(at), row.id, shopId, seq, row.status, to, actor.type, actor.id || '', reason, note,
         JSON.stringify(readyAt ? { readyAt } : {}), at]
     );
+    //  NTF-01: پیامِ وضعیت به مشتری (پرچمِ `shop.customer_notify`؛ فقط سفارشِ ویترین) — همین تراکنش
+    await require('./customer-notify').onStatusIn(run, { shopId, order: row, to, at });
+    //  O-01: «مشتری لغو کرد» به گوشیِ دکان (همان پرچمِ `shop.order_notify`؛ همین تراکنش، فرستادن بعداً)
+    if (to === 'cancelled_by_customer') {
+      await require('./order-notify').enqueueIn(run, { shopId, orderId: row.id, orderNo: row.order_no, at, event: 'order_cancelled' });
+    }
     return { order: await loadDetail(run, shopId, row.id, actor), unchanged: false, from: row.status, to };
   }
 }
@@ -565,30 +717,82 @@ async function list(shopId, { tab = 'new', limit, cursor } = {}, viewer) {
   const more = rows.length > lim;
   const page = more ? rows.slice(0, lim) : rows;
   const last = page[page.length - 1];
+  //  کارتِ صف («سفارش‌های آنلاین» ِ برنامه): نامِ سه قلمِ نخستِ هر سفارش — یک پرسش برای همهٔ صفحه
+  const preview = {};
+  if (page.length) {
+    const names = await many(
+      `SELECT order_id, name FROM (SELECT order_id, name, ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY line_no) AS k
+         FROM online_order_lines WHERE shop_id = $1 AND order_id = ANY($2::text[])) x WHERE k <= 3 ORDER BY order_id, k`,
+      [shopId, page.map((r) => r.id)]
+    );
+    for (const n of names) (preview[n.order_id] = preview[n.order_id] || []).push(n.name);
+  }
+  //  O-06 = ب: «در بررسی» روی کارت (فروشِ حضوری نگه‌داشتهٔ سفارش را برد) — بی نگه‌داشته ⇒ همان کارتِ پیشین
+  const review = await require('./stock-reserve').reviewIdsOf(viaDb, shopId, page.map((r) => r.id), at);
+  const mask = page.length ? await maskerOf(shopId, viewer) : maskPhone;
   return {
     tab,
-    items: page.map((r) => card(r, viewer, at)),
+    items: page.map((r) => ({
+      ...card(r, viewer, at, mask), itemsPreview: preview[r.id] || [], ...(review.has(r.id) ? { stockReview: true } : {}),
+    })),
     nextCursor: more ? encodeCursor(Number(last[col]), last.id) : null,
   };
+}
+
+/**
+ * وضعیت‌های «باز»: هر برگه جز `done` فقط همین‌ها را دارد (`S.tabWhere`/`S.tabOf`؛ «done» = NOT IN همین فهرست).
+ * PERF-03 (`docs/PERF-QUERY-PLANS-fa.md`): خلاصه فقط سفارش‌های باز را می‌خواند (`ix_online_orders_shop_status`)،
+ * نه همهٔ سفارش‌های دکان (پیش‌تر Seq Scan: ۳۶ هزار سفارشِ دکان ⇒ ~۱۷–۲۷ms در هر پرسشِ ۲۰ثانیه‌ایِ میزِ سفارش)؛
+ * `rev` جدا با `ix_online_orders_shop_updated`. نتیجه همان پیشین است (`test/query-plans.test.js`).
+ */
+const OPEN_STATUSES = Object.freeze(['new', 'accepted', 'picking', 'packed', 'ready_for_pickup', 'out_for_delivery',
+  'delivery_failed', 'retry_scheduled']);
+const SUMMARY_SQL = `SELECT ${S.OPEN_TABS.map((tab) => `COUNT(*) FILTER (WHERE ${S.tabWhere(tab, '$2')})::int AS "${tab}"`).join(', ')},
+            MIN(created_at) FILTER (WHERE status = 'new') AS oldest,
+            (SELECT MAX(updated_at) FROM online_orders WHERE shop_id = $1) AS rev
+       FROM online_orders WHERE shop_id = $1 AND status = ANY($3::text[])`;
+
+/**
+ * CRM-07 — سفارش‌های **هنوز تحویل‌نشده یا لغوشدهٔ** یک مشتری برای پروندهٔ او در برنامه (تحویل‌شده‌ها فروشِ عادیِ
+ * دفترند و همان‌جا دیده می‌شوند). شماره‌ها (یک یا دو، شمارهٔ اول و دومِ مشتری) با همان `validate.phone` ِ ثبتِ سفارش
+ * و همهٔ شکل‌های ذخیره‌شدنیِ همان گوشی (`phoneForms`)؛ شمارهٔ نادرست نادیده (نه ۴۰۰). تازه‌ترین بالا، حداکثر
+ * `CUSTOMER_LIMIT`؛ همان کارتِ فهرست (شمارهٔ کامل هرگز). نمایهٔ `ix_online_orders_shop_phone` (مهاجرتِ ۱۹۸).
+ */
+const CUSTOMER_LIMIT = 20;
+const CUSTOMER_OTHER = Object.freeze(['cancelled', 'cancelled_by_customer', 'rejected', 'auto_rejected', 'returned_to_store', 'restocked']);
+const CUSTOMER_STATUSES = Object.freeze([...OPEN_STATUSES, ...CUSTOMER_OTHER]);
+
+async function forCustomer(shopId, phones, viewer) {
+  const v = require('./validate');
+  const forms = new Set();
+  for (const raw of (Array.isArray(phones) ? phones : [phones]).slice(0, 2)) {
+    if (typeof raw !== 'string' || !raw.trim() || raw.length > 40) continue;
+    let p = null;
+    try { p = v.phone(raw); } catch { p = null; }
+    if (p) for (const f of v.phoneForms(p)) forms.add(f);
+  }
+  if (!forms.size) return { items: [], more: false };
+  const at = now();
+  const rows = await many(
+    `SELECT * FROM online_orders WHERE shop_id = $1 AND customer_phone = ANY($2::text[]) AND status = ANY($3::text[])
+      ORDER BY created_at DESC, id DESC LIMIT $4`,
+    [shopId, [...forms], CUSTOMER_STATUSES, CUSTOMER_LIMIT + 1]
+  );
+  const mask = rows.length ? await maskerOf(shopId, viewer) : maskPhone;
+  return { items: rows.slice(0, CUSTOMER_LIMIT).map((r) => card(r, viewer, at, mask)), more: rows.length > CUSTOMER_LIMIT };
 }
 
 /** شمارشِ برگه‌های باز + قدیمی‌ترین سفارشِ تازه (هشدارِ ORD-02) + نشانگرِ تغییر — یک پرس‌وجو. */
 async function summary(shopId) {
   const at = now();
-  const cols = S.OPEN_TABS.map((tab) => `COUNT(*) FILTER (WHERE ${S.tabWhere(tab, '$2')})::int AS "${tab}"`);
-  const r = await one(
-    `SELECT ${cols.join(', ')},
-            MIN(created_at) FILTER (WHERE status = 'new') AS oldest,
-            MAX(updated_at) AS rev
-       FROM online_orders WHERE shop_id = $1`,
-    [shopId, at]
-  );
+  const r = await one(SUMMARY_SQL, [shopId, at, OPEN_STATUSES]);
   const counts = Object.fromEntries(S.OPEN_TABS.map((tab) => [tab, Number(r?.[tab] || 0)]));
   return { counts, oldestNewAt: n(r?.oldest), rev: n(r?.rev) || 0, serverTime: at };
 }
 
 module.exports = {
-  FLAG_KEY, FEATURE_KEY, KEY_RE, MAX_LINES, STAFF_SOURCES,
-  flagOf, entitledOf, stateOf, clientKeyOf, hashOf, parseCreate, parseContact, maskPhone,
-  create, transition, transitionIn, codIn, get, list, summary,
+  FLAG_KEY, FEATURE_KEY, SUBSCRIBERS_FLAG, NOT_ACCEPTING, NOT_ACCEPTING_MESSAGE, KEY_RE, MAX_LINES, STAFF_SOURCES,
+  flagOf, entitledOf, intakeOf, stateOf, clientKeyOf, hashOf, parseCreate, parseContact, parseAddress, addressExtras, maskPhone, PHONE_MASK_FLAG, maskerOf,
+  create, transition, transitionIn, codIn, get, list, summary, OPEN_STATUSES, SUMMARY_SQL,
+  forCustomer, CUSTOMER_LIMIT, CUSTOMER_STATUSES,
 };

@@ -5,8 +5,7 @@
  *
  * ── کجا ─────────────────────────────────────────────────────────────
  * • متن‌ها و نشانیِ لوگو: کلیدِ `receipt` در `shop_settings.data` (جدولِ موجود).
- *   فقط همین ماژول آن کلید را می‌نویسد، با ادغامِ اتمی (`||`)؛ `PUT /api/shop/settings`
- *   که کلِ سند را جایگزین می‌کند آن را دست نمی‌زند (`routes/shop.js`).
+ *   فقط همین ماژول آن کلید را می‌نویسد، با ادغامِ اتمی (`||`) (درِ `PUT /api/shop/settings` ِ کلِ سند برداشته شد).
  * • بایت‌های لوگو: `image_blobs` (انبارِ محتوانشانیِ بانکِ تصاویر، `putBlob`)؛
  *   نوع فقط از محتوا (`image-bytes.inspect`) و فراداده (EXIF…) برداشته می‌شود.
  *
@@ -16,6 +15,7 @@ const db = require('../db');
 const { one, now, tx } = db;
 const bytes = require('./image-bytes');
 const { putBlob } = require('./image-bank');
+const store = require('./image-store');
 const v = require('./validate');
 const { badRequest } = require('../middleware/errors');
 
@@ -24,12 +24,12 @@ const KEY = 'receipt';
 const FLAG_KEY = 'shop.receipt_v2';
 const LOGO_MAX_BYTES = 200 * 1024;
 const LOGO_MAX_SIDE = 1024;
-const TEXT_MAX = Object.freeze({ name: 80, address: 160, phone: 32, footer: 160 });
+const TEXT_MAX = Object.freeze({ name: 80, sellerName: 80, address: 160, phone: 32, footer: 160 });
 const LOGO_MODES = Object.freeze(['auto', 'line', 'photo']);
 const DIGITS = Object.freeze(['latin', 'fa']);
 const SYMBOLS = Object.freeze(['word', 'sign']);
 const DEFAULTS = Object.freeze({
-  name: '', address: '', phone: '', footer: '', qr: true,
+  name: '', sellerName: '', address: '', phone: '', footer: '', qr: true,
   logoMode: 'auto', digits: 'latin', symbol: 'word', logo: null,
 });
 
@@ -54,7 +54,7 @@ function view(raw) {
   const text = (k) => (typeof r[k] === 'string' ? r[k].slice(0, TEXT_MAX[k]) : DEFAULTS[k]);
   const pick = (k, allowed) => (allowed.includes(r[k]) ? r[k] : DEFAULTS[k]);
   return {
-    name: text('name'), address: text('address'), phone: text('phone'), footer: text('footer'),
+    name: text('name'), sellerName: text('sellerName'), address: text('address'), phone: text('phone'), footer: text('footer'),
     qr: r.qr !== false,
     logoMode: pick('logoMode', LOGO_MODES), digits: pick('digits', DIGITS), symbol: pick('symbol', SYMBOLS),
     logo: logoView(r.logo),
@@ -108,7 +108,7 @@ const update = (shopId, body) => merge(shopId, patchOf(body));
  * می‌نشیند (`logo.orientation`): رمزگشای دستگاه برچسبِ EXIF را خودش اعمال نمی‌کند.
  */
 async function putLogo(shopId, buf) {
-  if (!Buffer.isBuffer(buf) || !buf.length) throw badRequest('عکسِ لوگو خالی است', 'image_empty');
+  if (Array.isArray(buf) || typeof buf === 'string' || !Buffer.isBuffer(buf) || !buf.length) throw badRequest('عکسِ لوگو خالی است', 'image_empty');
   if (buf.length > LOGO_MAX_BYTES) throw badRequest('لوگو حداکثر ۲۰۰ کیلوبایت', 'logo_too_large');
   const info = bytes.inspect(buf);
   if (info.width > LOGO_MAX_SIDE || info.height > LOGO_MAX_SIDE) {
@@ -148,9 +148,10 @@ async function swapLogo(shopId, logo) {
  * همان تراکنش قفل می‌شود.
  */
 async function releaseBlob(hash) {
-  await tx(async (c) => {
-    const { rows } = await c.query('SELECT hash FROM image_blobs WHERE hash=$1 FOR UPDATE', [hash]);
-    if (!rows.length) return;
+  //  بایت در انبارِ شیء (`lib/image-store.js`) ⇒ شیء پس از نشستنِ پاکیِ ردیف
+  const key = await tx(async (c) => {
+    const { rows } = await c.query('SELECT hash, store_key FROM image_blobs WHERE hash=$1 FOR UPDATE', [hash]);
+    if (!rows.length) return '';
     const used = await c.query(
       `SELECT 1 FROM image_versions WHERE blob_hash=$1
        UNION ALL SELECT 1 FROM image_derivatives WHERE blob_hash=$1
@@ -159,17 +160,27 @@ async function releaseBlob(hash) {
        LIMIT 1`,
       [hash]
     );
-    if (!used.rows.length) await c.query('DELETE FROM image_blobs WHERE hash=$1', [hash]);
+    if (used.rows.length) return '';
+    await c.query('DELETE FROM image_blobs WHERE hash=$1', [hash]);
+    return rows[0].store_key;
   });
+  if (key) await store.drop(store.BLOBS, [key]);
 }
 
 /** پرچمِ نسخهٔ ۲ برای این دکان — همان خوانشِ `live_config` ِ بخش‌های دیگر (`orders.flagOf`) */
 const enabledFor = (shopId) => require('./orders').flagOf(shopId, FLAG_KEY);
 
+/**
+ * پرچمِ `shop.debt_minor` (live_config، پیش‌فرض خاموش) — ماندهٔ حساب در برنامه به پول (`DebtMinorFlag`).
+ * سرور چیزی را با آن حساب نمی‌کند؛ فقط در همان پاسخِ `/config` می‌رود که برنامه برای فاکتورِ نسخهٔ ۲ از پیش
+ * می‌پرسد (`ReceiptFlag`)، تا درخواستِ تازه‌ای نباشد.
+ */
+const DEBT_MINOR_KEY = 'shop.debt_minor';
+const debtMinorFor = (shopId) => require('./orders').flagOf(shopId, DEBT_MINOR_KEY);
+
 /** بایت‌های یک لوگو از `image_blobs`، یا null */
 async function blob(hash) {
-  const b = await one('SELECT data, mime, hash FROM image_blobs WHERE hash=$1', [hash]);
-  return b ? { data: Buffer.from(b.data), mime: b.mime, hash: b.hash } : null;
+  return require('./image-originals').blobFile(await one('SELECT data, store_key, mime, hash FROM image_blobs WHERE hash=$1', [hash]));
 }
 
 /** بایت‌های لوگوی دکان، یا null */
@@ -178,4 +189,4 @@ async function logoOf(shopId) {
   return profile.logo ? blob(profile.logo.hash) : null;
 }
 
-module.exports = { KEY, FLAG_KEY, enabledFor, LOGO_MAX_BYTES, LOGO_MAX_SIDE, DEFAULTS, view, patchOf, read, update, putLogo, removeLogo, blob, logoOf };
+module.exports = { KEY, FLAG_KEY, enabledFor, DEBT_MINOR_KEY, debtMinorFor, LOGO_MAX_BYTES, LOGO_MAX_SIDE, DEFAULTS, view, patchOf, read, update, putLogo, removeLogo, blob, logoOf };

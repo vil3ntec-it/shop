@@ -67,13 +67,20 @@ object Backend {
           "X-App-Id" to AppConfig.appId,
           "X-Device" to deviceUid,
           "X-App-Version" to AppConfig.appVersion,
-        )
+          "X-App-Store" to AppConfig.releaseChannel,
+          //  شعبه درونِ یک دکان (فازِ ۲): شعبهٔ دفترِ روی میز؛ اصلی ⇒ هیچ (همان امروز) — `data/BranchDesk`
+        ) + ir.vil3ntec.tohid.data.BranchDesk.headers(app)
       },
     )
 
     val api = ApiClient(engine, tokens, onSessionLost = { onSessionLost?.invoke() })
 
-    val auth = AuthRepository(api, tokens)
+    //  O-01: پس از ورود توکنِ پوشِ این دستگاه ثبت می‌شود و پس از خروج باطل (`data/push/DevicePush`)
+    val auth = AuthRepository(
+      api, tokens,
+      onSignedIn = { ir.vil3ntec.tohid.data.push.DevicePush.syncSoon(app, force = true) },
+      onSignedOut = { ir.vil3ntec.tohid.data.push.DevicePush.signedOut(app) },
+    )
 
     //  ورود با کدِ شش‌رقمیِ ایمیلی — کنارِ `auth`، نه جایش
     val codeLogin = CodeLoginRepository(api, tokens)
@@ -107,6 +114,9 @@ object Backend {
    *  همهٔ صدازننده‌ها مشترک بماند.
    */
   fun api(context: Context): ApiClient = of(context).api
+
+  internal fun shopNavigationCacheKey(context: Context, account: String, shop: String): String =
+    "${AppConfig.baseUrl(context)}|$account|$shop"
 
   fun tokens(context: Context): TokenStore = of(context).tokens
   fun auth(context: Context): AuthRepository = of(context).auth

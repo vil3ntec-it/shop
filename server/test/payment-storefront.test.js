@@ -4,11 +4,13 @@
  * پیگیری که «پرداخت‌شده» را فقط از سرور می‌گیرد، فهرست/تطبیق/بازپرداختِ مدیر و حالِ سرویس در پنل.
  */
 process.env.PAYMENTS_PROVIDER = 'fake';
+process.env.PAYMENTS_FAKE_SECRET = 'test-only-fake-secret-payment-storefront';   //  #609: رازِ پیش‌فرض در کد نیست
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const h = require('./helpers');
 const { one, query, newId, now } = require('../src/db');
 const P = require('../src/lib/payment-providers');
+const mailOf = (p) => `c${String(p).replace(/\D/g, '').slice(-9)}@test.local`;   //  «فقط ایمیل»: بلیتِ مشتری با ایمیل (شمارهٔ تماس جدا)
 
 let admin = '';
 let clerk = '';
@@ -38,8 +40,10 @@ async function liveShop(label) {
   const shopId = (await h.post('/api/shop', { name: `دکانِ ${label}` }, { token: u.accessToken })).body.shop.id;
   for (const k of ['shop.orders', 'shop.storefront']) await flag(shopId, k);
   const slug = `pay-${uniq()}`;
-  const put = await h.put('/api/shop/storefront', { slug, enabled: true, title: `ویترینِ ${label}`, contactPhone: '0700000001' }, { token: u.accessToken });
+  //  PAY-21: پرداخت از همان «تازه» ⇒ «پرداخت پس از پذیرش» صریح خاموش (از مهاجرتِ ۲۱۱ دکانِ تازه پیش‌فرض روشن است)
+  const put = await h.put('/api/shop/storefront', { slug, enabled: true, title: `ویترینِ ${label}`, contactPhone: '0700000001', payAfterAccept: false }, { token: u.accessToken });
   assert.equal(put.status, 200, JSON.stringify(put.body));
+  assert.equal(put.body.settings.payAfterAccept, false);
   const ops = [{ op_id: `op-${uniq()}`, ts: Date.now(), table: 'products', row_id: 'rice', type: 'insert', fields: { name: 'برنج', unit: 'کیلو', salePrice: 125 } }];
   const p = await h.api('POST', '/api/sync/v1/push', { token: u.accessToken, headers: { 'X-App': 'shop', 'X-Device': 'dev-pay' }, body: { device_id: 'dev-pay', schema_version: 2, ops } });
   assert.equal(p.status, 200, JSON.stringify(p.body));
@@ -48,8 +52,8 @@ async function liveShop(label) {
 }
 
 async function order(s, phone = '0791230007') {
-  const v = await h.post(`/api/store/${s.slug}/verify/start`, { phone });
-  const c = await h.post(`/api/store/${s.slug}/verify/check`, { phone, code: v.body.devCode });
+  const v = await h.post(`/api/store/${s.slug}/verify/start`, { email: mailOf(phone) });
+  const c = await h.post(`/api/store/${s.slug}/verify/check`, { email: mailOf(phone), code: v.body.devCode });
   const ck = await h.post(`/api/store/${s.slug}/checkout`, {
     fulfillment: 'pickup', customer: { name: 'مشتری', phone }, lines: [{ productId: 'rice', qtyMilli: 2000 }],
   }, { headers: { 'Idempotency-Key': `ck-${uniq()}-key`, 'X-Store-Ticket': c.body.ticket } });
@@ -168,21 +172,26 @@ test('پنلِ مدیر: فهرست با فیلتر، تطبیق و بازپرد
   assert.deepEqual([p.mode, p.state], ['fake', 'mock']);
 });
 
-test('حالِ سرویسِ پرداخت: بی کلید none، یک کلید incomplete، هر دو live (بی هیچ راز)', () => {
+test('حالِ سرویسِ پرداخت: کلیدِ سکو هیچ‌چیز را روشن نمی‌کند؛ فقط کلیدِ رمزگذاریِ حساب‌پیِ دکان‌ها (بی هیچ راز)', () => {
   const keep = { ...process.env };
   try {
     process.env.PAYMENTS_PROVIDER = '';
-    delete process.env.HESABPAY_API_KEY; delete process.env.HESABPAY_WEBHOOK_SECRET;
+    delete process.env.HESABPAY_API_KEY; delete process.env.HESABPAY_WEBHOOK_SECRET; delete process.env.HESABPAY_CRED_KEY;
     assert.deepEqual(P.providerState(), { mode: 'cod', state: 'none', missing: [], decision: 'D-08' });
+    //  ⛔ کلیدهای کهنهٔ سکو ⇒ همچنان «نیست»، فقط نامشان برای پاک کردن
     process.env.HESABPAY_API_KEY = 'k-secret-value';
-    const half = P.providerState();
-    assert.deepEqual([half.state, half.missing], ['incomplete', ['HESABPAY_WEBHOOK_SECRET']]);
     process.env.HESABPAY_WEBHOOK_SECRET = 'w-secret-value';
+    const legacy = P.providerState();
+    assert.deepEqual([legacy.state, legacy.ignored], ['none', ['HESABPAY_API_KEY', 'HESABPAY_WEBHOOK_SECRET']]);
+    process.env.HESABPAY_CRED_KEY = 'short-secret-value';
+    const half = P.providerState();
+    assert.deepEqual([half.state, half.missing], ['incomplete', ['HESABPAY_CRED_KEY (≥ ۳۲ نویسه)']]);
+    process.env.HESABPAY_CRED_KEY = 'a-long-enough-cred-secret-value-0123456789';
     const live = P.providerState();
-    assert.equal(live.state, 'live');
-    assert.ok(!JSON.stringify(live).includes('secret-value'));
+    assert.deepEqual([live.state, live.perShop], ['live', true]);
+    assert.ok(!JSON.stringify([legacy, half, live]).includes('secret-value'));
   } finally {
-    for (const k of ['PAYMENTS_PROVIDER', 'HESABPAY_API_KEY', 'HESABPAY_WEBHOOK_SECRET']) {
+    for (const k of ['PAYMENTS_PROVIDER', 'HESABPAY_API_KEY', 'HESABPAY_WEBHOOK_SECRET', 'HESABPAY_CRED_KEY']) {
       if (keep[k] === undefined) delete process.env[k]; else process.env[k] = keep[k];
     }
   }

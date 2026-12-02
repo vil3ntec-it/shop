@@ -7,14 +7,15 @@ on:
     #  شاخه‌های claude/** فقط از راهِ PR سنجیده می‌شوند (اجرای دوتایی صفِ Actions را چند ساعت عقب انداخت)
     branches: [main]
     paths:
+      - 'android-native/**'
       - 'desktop/**'
-      - 'install.ps1'
-      - 'android-native/app/src/**'
+      - 'ios/**'
       - 'core/**'
-      #  تغییرِ فقط فایل‌های مرجع روی main نسخهٔ آزمایشی نمی‌سازد (در PR سنجیده می‌شود)
       - '!core/test-vectors/**'
-      - 'android-native/gradle.properties'
+      - 'install.ps1'
+      - '.github/workflows/tohid-native.yml'
       - '.github/workflows/tohid-desktop.yml'
+      - '.github/workflows/tohid-native-preview.yml'
   pull_request:
     paths:
       - 'desktop/**'
@@ -25,6 +26,9 @@ on:
       - 'license/test-vectors/**'
       #  گامِ ۵ِ آزمونِ نصاب (`install.ps1` با PowerShell 5.1) — تا امروز در PR اصلاً نمی‌دوید
       - 'install.ps1'
+      #  نشانیِ سرور و AppId ِ ساختِ کامپیوتر از همین پرونده خوانده می‌شود (`desktop/build.gradle.kts`)؛
+      #  بی آن PRی که فقط این را عوض کند دروازه‌های AppId و upgradeUuid را نمی‌گذراند
+      - 'android-native/gradle.properties'
       - '.github/workflows/tohid-desktop.yml'
   #  ⛔ F0-27: push به main فقط کانالِ آزمایشی (`tohid-desktop-beta`). برچسبِ پایدار
   #  (`tohid-desktop`، همان که همهٔ کامپیوترها و صفحهٔ دانلود می‌خوانند) فقط از
@@ -36,6 +40,12 @@ on:
         type: choice
         options: [beta, stable]
         default: beta
+      #  همان سنجشِ «توحید بومی»: پایدار همان کامیتِ آزموده‌شده (docs/RELEASE-STABLE-fa.md)
+      sha:
+        description: 'اختیاری (پایدار): کامیتِ آزموده‌شده — پایینِ انتشارِ tohid-desktop-beta. سرِ main چیزِ دیگری باشد ⇒ ایست. خالی ⇒ بی سنجش'
+        type: string
+        required: false
+        default: ''
 
 concurrency:
   #  PR: pushِ تازه اجرای قبلیِ همان PR را لغو می‌کند؛ اجرای main (انتشارِ آزمایشی) و انتشارِ
@@ -60,6 +70,21 @@ jobs:
     outputs:
       installer: ${{ steps.installer.outputs.changed }}
     steps:
+      - name: کامیتِ آزموده‌شده
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          INPUT_SHA: ${{ inputs.sha }}
+        run: |
+          [ -n "$INPUT_SHA" ] || exit 0
+          want=$(printf '%s' "$INPUT_SHA" | tr -d '[:space:]' | tr 'A-F' 'a-f')
+          case "$want" in
+            *[!0-9a-f]*) echo "::error::sha فقط نویسهٔ هگز: «$INPUT_SHA»"; exit 1 ;;
+          esac
+          if [ ${#want} -lt 7 ] || [ ${#want} -gt 40 ]; then echo "::error::sha باید ۷ تا ۴۰ نویسه باشد: «$INPUT_SHA»"; exit 1; fi
+          case "$GITHUB_SHA" in
+            "$want"*) echo "کامیتِ خواسته‌شده همان سرِ main است: $GITHUB_SHA" ;;
+            *) echo "::error::سرِ main ($GITHUB_SHA) همان کامیتِ آزموده‌شده ($want) نیست — main پس از آزمایشی جلو رفته"; exit 1 ;;
+          esac
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           #  دو commit: در PR، HEAD همان commitِ ادغام است و HEAD^1 سرِ main ⇒ فهرستِ فایل‌های PR (پایین)
@@ -77,7 +102,7 @@ jobs:
         if: ${{ github.event_name == 'pull_request' }}
         run: |
           files=$(git diff --name-only HEAD^1 HEAD) || { echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0; }
-          re='^(desktop/(installer|setup-all|gradle)/|desktop/(build|settings)\.gradle\.kts$|desktop/gradle\.properties$|install\.ps1$|\.github/workflows/tohid-desktop\.yml$)'
+          re='^(core/shop-version\.(sh|xcconfig)$|desktop/(installer|setup-all|gradle)/|desktop/(build|settings)\.gradle\.kts$|desktop/gradle\.properties$|install\.ps1$|\.github/workflows/tohid-desktop\.yml$)'
           if grep -qE "$re" <<<"$files"; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
             echo "::notice title=نصاب::این PR ساختِ نصاب را عوض کرده ⇒ نصاب‌ها ساخته و نصب‌شان آزموده می‌شود"
@@ -120,6 +145,12 @@ jobs:
         working-directory: desktop
         run: ./gradlew --no-daemon test
 
+      #  آزمون‌های خودِ core (`src/jvmTest`)، مثلِ قراردادِ بازار (`MarketContractTest`) با همان
+      #  `core/test-vectors/market-public-v1.json` ِ آزمونِ سرور
+      - name: آزمونِ core
+        working-directory: core
+        run: ../desktop/gradlew --no-daemon test
+
       #  معیارِ «قدم صفر»ِ ۳.۳: شناسه‌های نصاب ثابت می‌مانند — با شناسهٔ تازه نصاب
       #  کنارِ نسخهٔ قبلی می‌نشیند به‌جای به‌روزرسانی‌اش. شمارِ آزمون‌ها در خلاصهٔ اجرا.
       - name: دروازه‌های نصاب
@@ -139,9 +170,20 @@ jobs:
 
   #  F0-01: روی ویندوز `renameTo` فایلِ موجود را جایگزین نمی‌کند و دفتر از
   #  ذخیرهٔ دوم به بعد به دیسک نمی‌رسید. آزمون‌های ذخیره روی خودِ ویندوز.
+  #  نامِ کار همان «disk-windows» می‌ماند (needs ِ انتشار و `workflow-guard`)؛ نامِ چک ِ ویندوز همان
+  #  «ذخیره روی دیسکِ ویندوز» است و مک کنارش: پوشهٔ `Application Support` (فاصله در مسیر)، اجازه‌های
+  #  ‎700/600‎ و APFS — همان آزمون‌ها روی سیستمِ واقعی (`WindowsDiskFaultsTest` خطاهای ویندوز را ساختگی هم می‌سازد)
   disk-windows:
-    name: ذخیره روی دیسکِ ویندوز
-    runs-on: windows-latest
+    name: ذخیره روی دیسکِ ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: ویندوز
+          - os: macos-15
+            label: مک
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -157,14 +199,23 @@ jobs:
         working-directory: desktop
         shell: bash
         #  SEC-01: کوچِ رمزِ دفتر (جایگزینیِ اتمی، کنار گذاشتنِ دفترِ خوانده‌نشده) روی ویندوزِ واقعی
-        run: ./gradlew --no-daemon test --tests 'ir.vil3ntec.tohid.desktop.ShopStoreDiskTest' --tests 'ir.vil3ntec.tohid.data.DiskWriteTest' --tests 'ir.vil3ntec.tohid.data.LocalSnapshotsTest' --tests 'ir.vil3ntec.tohid.desktop.AtRestDiskTest' --tests 'ir.vil3ntec.tohid.core.atrest.AtRestTest'
+        #  ذخیرهٔ کهنه: مُهرِ فایل (زمان و اندازه) و ادغامِ سه‌طرفه روی NTFS ِ واقعی (`StaleSaveTest`)
+        #  ایمنیِ داده روی کامپیوتر: دفترِ خراب و نسخهٔ پیشین (پیوندِ سخت روی NTFS/APFS)، گاوصندوقِ خروج با کلیدِ دفتر،
+        #  قفلِ ضدویروس، دیسکِ بی پیوندِ سخت، `fsync` ِ پوشه و مسیرِ فارسیِ فاصله‌دار (`WindowsDiskFaultsTest`)
+        #  SEC-01 فاز ۲ (`desk.keystore`، در آزمون روشن): سپردن و بازخوانیِ واقعی با DPAPI ویندوز و Keychain مک و کوچِ کامل
+        #  (`OsKeystoreRoundTripTest`؛ با `DESK_KEYSTORE_REQUIRE=1` نبودن یا شکستِ کلیددان سرخ است)، شکست‌ها و برقِ تزریقی
+        #  (`KekVaultTest`) و دفترِ رمزدار سرتاسری (`KeystoreDiskTest`)؛ کلیدِ نشستِ ورود با همان سازوکار: مدخلِ جدا و کوچِ
+        #  واقعی در همان `OsKeystoreRoundTripTest`، شکست‌ها و برق (`SessionKeyVaultTest`) و توکن‌ها سرتاسری (`SessionKeyDiskTest`)
+        env:
+          DESK_KEYSTORE_REQUIRE: '1'
+        run: ./gradlew --no-daemon test --tests 'ir.vil3ntec.tohid.desktop.ShopStoreDiskTest' --tests 'ir.vil3ntec.tohid.data.DiskWriteTest' --tests 'ir.vil3ntec.tohid.data.LocalSnapshotsTest' --tests 'ir.vil3ntec.tohid.desktop.AtRestDiskTest' --tests 'ir.vil3ntec.tohid.core.atrest.AtRestTest' --tests 'ir.vil3ntec.tohid.desktop.StaleSaveTest' --tests 'ir.vil3ntec.tohid.desktop.WindowsDiskFaultsTest' --tests 'ir.vil3ntec.tohid.desktop.DataSafetyDiskTest' --tests 'ir.vil3ntec.tohid.desktop.SignOutNoLossDesktopTest' --tests 'ir.vil3ntec.tohid.desktop.keystore.OsKeystoreRoundTripTest' --tests 'ir.vil3ntec.tohid.desktop.keystore.KekVaultTest' --tests 'ir.vil3ntec.tohid.desktop.KeystoreDiskTest' --tests 'ir.vil3ntec.tohid.desktop.keystore.SessionKeyVaultTest' --tests 'ir.vil3ntec.tohid.desktop.SessionKeyDiskTest'
 
   #  ⛔ ۱۴۰۵/۰۷/۲۷: پنج نصاب (دو ویندوز، دو مک، لینوکس؛ هر کدام تا ۴۰ دقیقه با نصبِ واقعی) روی
   #  **هر** pushِ هر PRِ برنامه گلوگاهِ صفِ Actions بودند. حالا در PR فقط وقتی ساخته می‌شوند که
   #  برچسبِ `build-installer` روی PR باشد (از pushِ بعدی یا close/reopen) یا خودِ PR ساختِ نصاب را
   #  عوض کرده باشد (گامِ «آیا نصاب‌ها هم ساخته شوند» بالا). push به main، Run workflow (هر شاخه‌ای) و
   #  بقیهٔ رویدادها مثلِ قبل همیشه می‌سازند، پس هیچ نصابی بی همین آزمون‌ها منتشر نمی‌شود.
-  #  کامپایل و آزمون (`check`) و ذخیره روی ویندوز (`disk-windows`) در هر PR مثلِ قبل می‌دوند.
+  #  کامپایل و آزمون (`check`) و ذخیره روی ویندوز و مک (`disk-windows`) در هر PR مثلِ قبل می‌دوند.
   package:
     name: نصاب ${{ matrix.label }}
     needs: check
@@ -188,7 +239,9 @@ jobs:
             task: createDistributable
             inno: true
             fixed: Tohid-Windows-Inno
-          - os: macos-14
+          #  ⛔ macos-14 از ۲ نوامبر ۲۰۲۶ بازنشسته است (و پیش از آن خاموشی‌های زمان‌بندی‌شده دارد:
+          #  actions/runner-images#13518) ⇒ همان arm64 روی macos-15
+          - os: macos-15
             label: مک (Apple Silicon)
             task: packageDmg
             glob: 'build/compose/binaries/main/dmg/*.dmg'
@@ -207,6 +260,13 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: شمارهٔ مشترک دیلی‌شاپ
+        shell: bash
+        run: |
+          version=$(bash core/shop-version.sh)
+          echo "SHOP_VERSION=$version" >> "$GITHUB_ENV"
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
@@ -222,43 +282,58 @@ jobs:
           TOHID_LICENSE_PUBLIC_KEY: ${{ vars.TOHID_LICENSE_PUBLIC_KEY }}
         run: ./gradlew --no-daemon ${{ matrix.task }} -PbuildNumber=${{ github.run_number }}
 
-      #  نصابِ آنلاینِ کوچک + نسخهٔ Offline + بستهٔ برنامه (‎.7z‎) — شرحِ
-      #  سناریوها سرِ ‎desktop/installer/Tohid.iss‎. بعد نصبِ واقعی روی همین
-      #  ویندوز: هر سه راه (Offline، فایلِ کنارِ نصاب، دانلود و سنجشِ hash)
-      #  و ردِ فایلِ خراب — تا نصابی که نصب نمی‌شود هرگز منتشر نشود.
+      #  SEC-ART-02: خودِ محتوای نصاب — همان فایل‌هایی که روی کامپیوترِ دکان می‌نشینند — بی credentialِ
+      #  سرور، کلیدِ خصوصی، .env، پشتیبان، سورسِ بک‌اند و رازِ شناخته (tools/security/artifact-gate.mjs).
+      #  Inno (‎.7z‎ و Setup) و dmg از پوشهٔ createDistributable ساخته می‌شوند و همان سنجیده می‌شود؛ msi و deb
+      #  را jpackage مستقیم می‌سازد، پس همان فایلِ نهایی باز می‌شود (‎msiexec /a‎، ‎dpkg-deb -x‎).
+      - name: باز کردنِ msi برای دروازه
+        if: ${{ endsWith(matrix.glob, '.msi') }}
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msi = (Get-ChildItem build/compose/binaries/main/msi/*.msi | Select-Object -First 1).FullName
+          $dst = Join-Path $env:RUNNER_TEMP 'artifact-view'
+          New-Item -ItemType Directory -Force $dst | Out-Null
+          $p = Start-Process msiexec.exe -ArgumentList @('/a', "`"$msi`"", '/qn', "TARGETDIR=`"$dst`"") -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "msiexec /a: $($p.ExitCode)" }
+          #  نسخهٔ اداریِ خودِ msi (فقط جدول‌ها) کنارِ فایل‌ها می‌نشیند؛ فایل‌ها همین‌جا باز شده‌اند
+          Get-ChildItem $dst -Filter *.msi | Remove-Item -Force
+      - name: دروازهٔ محتوای نصاب
+        shell: bash
+        env:
+          TOHID_LICENSE_PUBLIC_KEY: ${{ vars.TOHID_LICENSE_PUBLIC_KEY }}
+          PKG_GLOB: ${{ matrix.glob }}
+        run: |
+          set -euo pipefail
+          license_pin="${TOHID_LICENSE_PUBLIC_KEY:-$(sed -n 's/^tohid\.licenseKey=//p' android-native/gradle.properties | tr -d '\r')}"
+          view="$RUNNER_TEMP/artifact-view"
+          case "${PKG_GLOB:-}" in
+            *.deb) rm -rf "$view"; dpkg-deb -x "$(ls desktop/$PKG_GLOB | head -n1)" "$view" ;;
+            *.msi) ;;
+            *) view=desktop/build/compose/binaries/main/app ;;
+          esac
+          node tools/security/artifact-gate.mjs --profile desktop --license-pin "$license_pin" "$view"
+
+      #  یک نصابِ ویندوز (2.14.5): فقط نصابِ کامل (‎/DOffline‎) — هنگامِ نصب هیچ دانلودی نیست.
+      #  همان فایل دو نام دارد: ‎Tohid-Windows-Offline.exe‎ (به‌روزرسانیِ درون‌برنامه، `UpdaterDesk.assetName`)
+      #  و ‎MyShop-Windows-Setup.exe‎ (صفحهٔ دانلود، ‎install.ps1‎، ‎MyShop-Setup-All.zip‎). نصابِ آنلاینِ کوچک و
+      #  بستهٔ ‎.7z‎ اش دیگر ساخته نمی‌شوند (شرح سرِ ‎desktop/installer/Tohid.iss‎). بعد نصبِ واقعی روی همین
+      #  ویندوز: نصابِ کامل (و بازشدنِ برنامه) و ‎install.ps1‎ با دانلودِ بریده — تا نصابی که نصب نمی‌شود هرگز منتشر نشود.
       - name: نصابِ Inno Setup و آزمونِ نصب
         if: ${{ matrix.inno }}
         working-directory: desktop
         shell: pwsh
-        env:
-          INPUT_CHANNEL: ${{ inputs.channel }}
         run: |
           $ErrorActionPreference = 'Stop'
           $v = (./gradlew --no-daemon -q printVersionName -PbuildNumber=${{ github.run_number }} | Select-Object -Last 1).Trim()
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
-          $src = (Resolve-Path build/compose/binaries/main/app/Tohid).Path
           New-Item -ItemType Directory -Force out | Out-Null
-          $payload = "out/Tohid-Windows-App-$v.7z"
-          #  ‎-ms=off‎: بی آن، نصاب هر فایل را از سرِ بلوکِ «solid» باز می‌کرد و ۹۰ مگابایت ×
-          #  ۲۳۴ فایل نصب را عملاً قفل می‌کرد (آزمونِ نصب روی همین CI گرفت)
-          Write-Host "$(Get-Date -f T) 7z"
-          Push-Location $src
-          & 7z a -t7z -mx=9 -m0=lzma2 -mf=off -ms=off -bd -bso0 (Join-Path $env:GITHUB_WORKSPACE "desktop/$payload") *
-          if ($LASTEXITCODE -ne 0) { throw "7z" }
-          Pop-Location
-          $sha = (Get-FileHash $payload -Algorithm SHA256).Hash.ToLower()
-          $size = (Get-ChildItem $src -Recurse -File | Measure-Object Length -Sum).Sum
-          $bytes = (Get-Item $payload).Length
-          #  F0-27: نصابِ آنلاین بستهٔ برنامه را از همان برچسبی می‌گیرد که خودش زیرش منتشر می‌شود
-          #  (همان قاعدهٔ «کانال»ِ کارِ انتشار: پایدار فقط Run workflow ⇒ channel = stable)
-          $tag = if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -and $env:INPUT_CHANNEL -eq 'stable') { 'tohid-desktop' } else { 'tohid-desktop-beta' }
-          Write-Host "$(Get-Date -f T) iscc ($tag)"
-          & $iscc /Q "/DAppVersion=$v" "/DPayloadSha=$sha" "/DPayloadSize=$size" "/DPayloadBytes=$bytes" "/DReleaseTag=$tag" installer/Tohid.iss
-          if ($LASTEXITCODE -ne 0) { throw "iscc online" }
+          Write-Host "$(Get-Date -f T) iscc"
           & $iscc /Q "/DAppVersion=$v" /DOffline installer/Tohid.iss
           if ($LASTEXITCODE -ne 0) { throw "iscc offline" }
-          Copy-Item build/installer/Tohid-Windows-Setup.exe, build/installer/Tohid-Windows-Offline.exe out/
+          Copy-Item build/installer/Tohid-Windows-Offline.exe out/
           Get-ChildItem out | Format-Table Name, Length
 
           function Install($exe, $dir, $extra) {
@@ -286,7 +361,7 @@ jobs:
           }
           $t = "$env:RUNNER_TEMP\it"; New-Item -ItemType Directory -Force $t | Out-Null
 
-          #  ۱) Offline
+          #  ۱) نصابِ کامل (Offline)
           if ((Install "out\Tohid-Windows-Offline.exe" "$t\a" @()) -ne 0) { Get-Content "$t\a.log" -Tail 40; throw "offline" }
           #  خودِ برنامه هم باید واقعاً باز شود و بماند. لانچرِ jpackage روی ویندوز یک
           #  ‎Tohid.exe‎ِ فرزند می‌سازد که JVM در آن است — پس همهٔ ‎Tohid.exe‎های این پوشه سنجیده می‌شوند.
@@ -308,72 +383,32 @@ jobs:
           Start-Sleep 3
           if ($alive -eq 0) { throw "برنامه باز شد و خودش بسته شد" }
           if ($mem -lt 150) { throw "JVMِ برنامه بالا نیامد (حافظه $mem مگابایت)" }
-          if ($title -notmatch 'فروشگاه من') { Write-Host "::warning::عنوانِ پنجره «$title» است (روی CI ممکن است پنجره ساخته نشود)" }
+          if ($title -notmatch 'Daily Shop') { Write-Host "::warning::عنوانِ پنجره «$title» است (روی CI ممکن است پنجره ساخته نشود)" }
           Write-Host "✓ برنامه باز شد و ماند"
+          #  PERF-DESK: زمانِ باز شدن، موتورِ کشیدنِ Skiko و heap روی همین ویندوز (‎desktop/…/StartupTrace.kt‎) — فقط چاپ
+          Get-Content (Join-Path $env:LOCALAPPDATA 'Tohid\files\startup.txt') -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "   startup: $_" }
           Check "$t\a" "Offline"
 
-          #  ۲) فایلِ برنامه کنارِ نصاب، بی‌اینترنت
-          New-Item -ItemType Directory -Force "$t\side" | Out-Null
-          Copy-Item out\Tohid-Windows-Setup.exe, $payload "$t\side\"
-          if ((Install "$t\side\Tohid-Windows-Setup.exe" "$t\b" @('/PAYLOADURL=http://127.0.0.1:9/none')) -ne 0) { Get-Content "$t\b.log" -Tail 40; throw "local payload" }
-          Check "$t\b" "فایلِ کنارِ نصاب"
-
-          #  ۳) دانلود و سنجشِ hash (سرورِ محلی) — با curl.exe، در پوشهٔ ماندگار
+          #  ۲) ‎install.ps1‎ (راهِ بی SmartScreen) با Windows PowerShell 5.1 — همان که روی ویندوزِ کاربر است — و
+          #  همان نصابِ کامل که با نامِ ‎MyShop-Windows-Setup.exe‎ منتشر می‌شود
           Copy-Item ..\install.ps1 out\
+          Copy-Item out\Tohid-Windows-Offline.exe out\MyShop-Windows-Setup.exe
+          (Get-FileHash out\MyShop-Windows-Setup.exe -Algorithm SHA256).Hash.ToLower() + "  MyShop-Windows-Setup.exe" | Set-Content -Encoding ascii out\SHA256SUMS.txt
           $srv = Start-Process python -ArgumentList '-m','http.server','8765','--bind','127.0.0.1','--directory',(Resolve-Path out).Path -PassThru
-          #  سرورِ Range که هر فایلِ بزرگ را ۳ بار وسطِ راه می‌بُرد (‎installer/test-range-server.py‎)
+          #  سرورِ Range که هر فایلِ بزرگ (نصاب) را ۳ بار وسطِ راه می‌بُرد (‎installer/test-range-server.py‎) ⇐ install.ps1 باید ادامه دهد، نه از صفر
           $ranges = "$t\ranges.log"
           $rsrv = Start-Process python -ArgumentList '-I',(Resolve-Path installer/test-range-server.py).Path,(Resolve-Path out).Path,'8766','3',$ranges -PassThru
           Start-Sleep 3
           $cache = Join-Path $env:LOCALAPPDATA 'Tohid-setup-cache'
           Remove-Item $cache -Recurse -Force -ErrorAction SilentlyContinue
-          #  نصاب در پوشه‌ای بی بسته — وگرنه بستهٔ کنارش را برمی‌داشت و دانلود آزموده نمی‌شد
-          New-Item -ItemType Directory -Force "$t\net" | Out-Null
-          Copy-Item out\Tohid-Windows-Setup.exe "$t\net\"
-          if ((Install "$t\net\Tohid-Windows-Setup.exe" "$t\c" @("/PAYLOADURL=http://127.0.0.1:8765/Tohid-Windows-App-$v.7z")) -ne 0) { Get-Content "$t\c.log" -Tail 40; throw "download" }
-          if (Select-String -Path "$t\c.log" -Pattern 'Using local payload' -Quiet) { throw "دانلود آزموده نشد" }
-          if (-not (Select-String -Path "$t\c.log" -Pattern 'curl.exe exit 0' -Quiet)) { Get-Content "$t\c.log" -Tail 40; throw "دانلود از راهِ curl.exe نرفت" }
-          if (-not (Select-String -Path "$t\c.log" -Pattern "Release tag: $tag" -Quiet)) { throw "نصاب برچسبِ $tag را نمی‌شناسد" }
-          if (Test-Path "$cache\Tohid-Windows-App-$v.7z") { throw "پوشهٔ ماندگار پس از نصب پاک نشد" }
-          Check "$t\c" "دانلود"
-
-          #  ۳ب) ادامه، نه از صفر: نیمه‌ای از اجرای قبلی (۱۰ مگابایتِ اول) در پوشهٔ ماندگار،
-          #  و سرور ۳ بار وسطِ راه می‌بُرد ⇐ نصب کامل، و هیچ درخواستی بی Range (یعنی از صفر) نیست
-          New-Item -ItemType Directory -Force $cache | Out-Null
-          $head = New-Object byte[] 10485760
-          $fs = [IO.File]::OpenRead((Resolve-Path $payload)); [void]$fs.Read($head, 0, $head.Length); $fs.Close()
-          [IO.File]::WriteAllBytes("$cache\Tohid-Windows-App-$v.7z", $head)
-          if ((Install "$t\net\Tohid-Windows-Setup.exe" "$t\r" @("/PAYLOADURL=http://127.0.0.1:8766/Tohid-Windows-App-$v.7z")) -ne 0) { Get-Content "$t\r.log" -Tail 40; throw "ادامهٔ دانلود" }
-          $seen = @(Get-Content $ranges | Where-Object { $_ -like "Tohid-Windows-App-$v.7z *" } | ForEach-Object { ($_ -split ' ', 2)[1] })
-          Write-Host "── درخواست‌ها: $($seen -join ' | ')"
-          if ($seen.Count -lt 4) { throw "سرور کمتر از ۴ درخواست دید — قطع‌ها آزموده نشدند" }
-          if ($seen[0] -ne 'bytes=10485760-') { throw "نیمهٔ قبلی ادامه داده نشد: $($seen[0])" }
-          if ($seen -contains '-') { throw "دانلود جایی از صفر شروع شد" }
-          if (-not (Select-String -Path "$t\r.log" -Pattern 'Resuming' -Quiet)) { throw "نصاب «ادامه» را گزارش نکرد" }
-          Check "$t\r" "ادامهٔ دانلود"
-
-          #  ۴) فایلِ خراب ⇐ باید رد شود، نه نصبِ نیمه‌کاره
-          Remove-Item $cache -Recurse -Force -ErrorAction SilentlyContinue
-          $bad = "out\bad.7z"; Copy-Item $payload $bad
-          $fs = [IO.File]::OpenWrite((Resolve-Path $bad)); $fs.Seek(5000000, 'Begin') | Out-Null; $fs.Write([byte[]](1..64), 0, 64); $fs.Close()
-          $code = Install "$t\net\Tohid-Windows-Setup.exe" "$t\d" @('/PAYLOADURL=http://127.0.0.1:8765/bad.7z')
-          if ($code -eq 0 -or (Test-Path "$t\d\Tohid.exe")) { throw "فایلِ خراب پذیرفته شد" }
-          Select-String -Path "$t\d.log" -Pattern 'SHA-256|hash|failed' -ErrorAction SilentlyContinue | Select-Object -First 3
-          Write-Host "✓ فایلِ خراب رد شد (کدِ خروج $code)"
-          Remove-Item $bad
-
-          #  ۵) ‎install.ps1‎ (راهِ بی SmartScreen) با Windows PowerShell 5.1 — همان که روی ویندوزِ کاربر است
-          Copy-Item out\Tohid-Windows-Setup.exe out\MyShop-Windows-Setup.exe
-          (Get-FileHash out\MyShop-Windows-Setup.exe -Algorithm SHA256).Hash.ToLower() + "  MyShop-Windows-Setup.exe" | Set-Content -Encoding ascii out\SHA256SUMS.txt
-          #  همان سرورِ Range که فایلِ بزرگ (نصاب) را ۳ بار وسطِ راه می‌بُرد ⇐ install.ps1 هم ادامه می‌دهد
-          Remove-Item $cache -Recurse -Force -ErrorAction SilentlyContinue
           $env:TOHID_INSTALL_SRC = 'http://127.0.0.1:8766'
-          $env:TOHID_INSTALL_ARGS = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOLAUNCH /DIR=$t\e /LOG=$t\e.log /PAYLOADURL=http://127.0.0.1:8765/Tohid-Windows-App-$v.7z"
+          $env:TOHID_INSTALL_ARGS = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOLAUNCH /DIR=$t\e /LOG=$t\e.log"
           #  مسیرِ ماژول‌های pwsh 7 به powershell 5.1 نرسد — مثلِ ویندوزِ کاربر
           $env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
           $ps = Start-Process powershell.exe -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-Command',"irm http://127.0.0.1:8765/install.ps1 | iex" -PassThru -NoNewWindow
-          if (-not $ps.WaitForExit(360000)) { $ps | Stop-Process -Force; throw "install.ps1 گیر کرد" }
-          if (-not (Test-Path "$t\e\Tohid.exe")) { throw "install.ps1 نصب نکرد" }
+          #  ۱۰ دقیقه: دانلودِ بریدهٔ نصابِ کامل، سنجشِ SHA-256 و خودِ نصب
+          if (-not $ps.WaitForExit(600000)) { $ps | Stop-Process -Force; throw "install.ps1 گیر کرد" }
+          if (-not (Test-Path "$t\e\Tohid.exe")) { Get-Content "$t\e.log" -Tail 40 -ErrorAction SilentlyContinue; throw "install.ps1 نصب نکرد" }
           $seen = @(Get-Content $ranges | Where-Object { $_ -like 'MyShop-Windows-Setup.exe *' } | ForEach-Object { ($_ -split ' ', 2)[1] })
           Write-Host "── install.ps1: $($seen -join ' | ')"
           if ($seen.Count -lt 4 -or ($seen | Select-Object -Skip 1) -contains '-') { throw "install.ps1 پس از قطع از صفر شروع کرد" }
@@ -415,9 +450,11 @@ jobs:
   #  انتشار فقط از `main` — همان قاعدهٔ «مرج ⇒ انتشار».
   #  فایل‌ها یکی‌یکی و `version.txt` آخر (همان درسِ «Error saving asset»ِ
   #  برنامهٔ اندروید): هیچ لحظه‌ای شماره‌ای اعلام نمی‌شود که فایلش نیامده.
+  #  S64: آزمونِ ذخیره روی ویندوز (`disk-windows`، F0-01) هم سد است — پیش‌تر کارِ جدایی بود که انتشار منتظرش نمی‌ماند و
+  #  نصاب با آزمونِ سرخِ ذخیرهٔ دفتر روی ویندوز هم منتشر می‌شد (`tools/security/workflow-guard.mjs`، قاعدهٔ release).
   publish:
     name: انتشار
-    needs: package
+    needs: [package, disk-windows]
     if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     permissions:
@@ -425,7 +462,9 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          sparse-checkout: desktop/setup-all
+          sparse-checkout: |
+            desktop/setup-all
+            tools/security
           #  توکنِ نوشتنی در ‎.git/config‎ نماند؛ گام‌ها خودشان GH_TOKEN می‌گیرند
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -443,6 +482,15 @@ jobs:
           else
             printf 'CHANNEL=beta\nTAG=tohid-desktop-beta\n' >> "$GITHUB_ENV"
           fi
+          #  حجمِ تنها نصابِ ویندوز برای متنِ انتشار (همان ‎du -m‎ ِ «توحید بومی»)
+          echo "WIN_MB=$(du -m out/Tohid-Windows-Offline.exe | cut -f1)" >> "$GITHUB_ENV"
+
+      - name: Verify stable update signature configuration
+        if: ${{ env.CHANNEL == 'stable' }}
+        env:
+          TOHID_UPDATE_PUBLIC_KEY: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
+          UPDATE_SIGNING_KEY: ${{ secrets.SHOP_UPDATE_SIGNING_KEY }}
+        run: node tools/security/stable-update-key.mjs
 
       - name: برچسب
         env:
@@ -459,7 +507,7 @@ jobs:
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: tohid-desktop-beta
-          name: فروشگاه من — کامپیوتر، نسخهٔ آزمایشی (beta)
+          name: Daily Shop — کامپیوتر، نسخهٔ آزمایشی (beta)
           prerelease: true
           target_commitish: ${{ github.sha }}
           body: |
@@ -470,9 +518,12 @@ jobs:
             این نسخه را از به‌روزرسانیِ داخلِ برنامه می‌گیرد. انتشارِ پایدار برای همه فقط
             با Run workflow ⇒ channel = stable.
 
-            نصبِ دستی: [MyShop-Windows-Setup.exe](https://github.com/${{ github.repository }}/releases/download/tohid-desktop-beta/MyShop-Windows-Setup.exe)
-            (آنلاین؛ بستهٔ برنامه را از همین انتشارِ آزمایشی می‌گیرد و اگر اینترنت قطع شود از همان‌جا ادامه می‌دهد)
-            یا [MyShop-Windows-Offline.exe](https://github.com/${{ github.repository }}/releases/download/tohid-desktop-beta/MyShop-Windows-Offline.exe) (بی‌اینترنت).
+            نصبِ دستی:
+
+            - ویندوز ۱۰ و ۱۱: [MyShop-Windows-Setup.exe](https://github.com/${{ github.repository }}/releases/download/tohid-desktop-beta/MyShop-Windows-Setup.exe) — حدود ${{ env.WIN_MB }} مگابایت
+            - مک (M1 و تازه‌تر): [MyShop-Mac-AppleSilicon.dmg](https://github.com/${{ github.repository }}/releases/download/tohid-desktop-beta/MyShop-Mac-AppleSilicon.dmg)
+            - مک (Intel): [MyShop-Mac-Intel.dmg](https://github.com/${{ github.repository }}/releases/download/tohid-desktop-beta/MyShop-Mac-Intel.dmg)
+            - لینوکس (دبیان/اوبونتو): [MyShop-Linux.deb](https://github.com/${{ github.repository }}/releases/download/tohid-desktop-beta/MyShop-Linux.deb)
 
             ---
             <sub>ساخته‌شده از `${{ github.sha }}`</sub>
@@ -482,24 +533,21 @@ jobs:
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: tohid-desktop
-          name: فروشگاه من — برنامهٔ کامپیوتر
+          name: Daily Shop — برنامهٔ کامپیوتر
           prerelease: true
           target_commitish: ${{ github.sha }}
           body: |
-            ## فروشگاه من — برنامهٔ کامپیوتر (ویندوز · مک · لینوکس)
+            ## Daily Shop — برنامهٔ کامپیوتر (ویندوز · مک · لینوکس)
 
             همان برنامهٔ گوشی، بومی روی کامپیوتر — Kotlin و Compose، بی مرورگر و بی WebView.
             همان حساب، همان دکان، همان اشتراک.
 
             **یک نصاب برای همهٔ کامپیوترها:** [MyShop-Setup-All.zip](https://github.com/${{ github.repository }}/releases/download/tohid-desktop/MyShop-Setup-All.zip) — باز کنید و نصب‌کنندهٔ سیستمِ خودتان را بزنید (مک نوعِ تراشه را خودش تشخیص می‌دهد).
 
-            | سیستم | دانلود |
-            |---|---|
-            | ویندوز ۱۰ و ۱۱ (نصاب، پیشنهادی) | [MyShop-Windows-Setup.exe](https://github.com/${{ github.repository }}/releases/download/tohid-desktop/MyShop-Windows-Setup.exe) |
-            | ویندوز ۱۰ و ۱۱ (بی‌اینترنت) | [MyShop-Windows-Offline.exe](https://github.com/${{ github.repository }}/releases/download/tohid-desktop/MyShop-Windows-Offline.exe) |
-            | مک (M1 و تازه‌تر) | [MyShop-Mac-AppleSilicon.dmg](https://github.com/${{ github.repository }}/releases/download/tohid-desktop/MyShop-Mac-AppleSilicon.dmg) |
-            | مک (Intel) | [MyShop-Mac-Intel.dmg](https://github.com/${{ github.repository }}/releases/download/tohid-desktop/MyShop-Mac-Intel.dmg) |
-            | لینوکس (دبیان/اوبونتو) | [MyShop-Linux.deb](https://github.com/${{ github.repository }}/releases/download/tohid-desktop/MyShop-Linux.deb) |
+            - ویندوز ۱۰ و ۱۱: [MyShop-Windows-Setup.exe](https://github.com/${{ github.repository }}/releases/download/tohid-desktop/MyShop-Windows-Setup.exe) — حدود ${{ env.WIN_MB }} مگابایت
+            - مک (M1 و تازه‌تر): [MyShop-Mac-AppleSilicon.dmg](https://github.com/${{ github.repository }}/releases/download/tohid-desktop/MyShop-Mac-AppleSilicon.dmg)
+            - مک (Intel): [MyShop-Mac-Intel.dmg](https://github.com/${{ github.repository }}/releases/download/tohid-desktop/MyShop-Mac-Intel.dmg)
+            - لینوکس (دبیان/اوبونتو): [MyShop-Linux.deb](https://github.com/${{ github.repository }}/releases/download/tohid-desktop/MyShop-Linux.deb)
 
             > مک: بارِ اول روی برنامه راست‌کلیک ⇒ Open (نسخه هنوز امضای اپل ندارد).
 
@@ -510,7 +558,7 @@ jobs:
         working-directory: out
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          UPDATE_SIGNING_KEY: ${{ secrets.TOHID_UPDATE_SIGNING_KEY }}
+          UPDATE_SIGNING_KEY: ${{ secrets.SHOP_UPDATE_SIGNING_KEY }}
           TOHID_UPDATE_PUBLIC_KEY: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
           TOHID_LICENSE_PUBLIC_KEY: ${{ vars.TOHID_LICENSE_PUBLIC_KEY }}
         run: |
@@ -522,27 +570,28 @@ jobs:
             done
             echo "::error::فرستادنِ $1 نشد"; return 1
           }
-          #  بستهٔ برنامهٔ ویندوز پیش از نصابِ آنلاین که آن را می‌خواهد؛ نامش نسخه دارد
-          #  تا نصابِ کهنه‌ای که کاربر نگه داشته هم بستهٔ خودش را پیدا کند (سه نسخهٔ آخر می‌مانند)
-          app=$(ls Tohid-Windows-App-*.7z)
-          up "$app"
-          files="$app Tohid-Windows-Setup.exe Tohid-Windows-Offline.exe Tohid-Windows.msi Tohid-Mac-AppleSilicon.dmg Tohid-Mac-Intel.dmg Tohid-Linux.deb"
-          for f in $files; do [ "$f" = "$app" ] || up "$f"; done
-          #  نام‌های رو به کاربر «MyShop-…» (برنامه «فروشگاه من» است)؛ «Tohid-…» فقط برای
-          #  به‌روزرسانیِ درون‌برنامهٔ نسخه‌های نصب‌شده می‌ماند
-          for f in Windows-Setup.exe Windows-Offline.exe Mac-AppleSilicon.dmg Mac-Intel.dmg Linux.deb; do
+          files="Tohid-Windows-Offline.exe Tohid-Windows.msi Tohid-Mac-AppleSilicon.dmg Tohid-Mac-Intel.dmg Tohid-Linux.deb"
+          for f in $files; do up "$f"; done
+          #  نام‌های رو به کاربر «MyShop-…» (برنامه «Daily Shop» است)؛ «Tohid-…» فقط برای
+          #  به‌روزرسانیِ درون‌برنامهٔ نسخه‌های نصب‌شده می‌ماند. یک نصابِ ویندوز (2.14.5): ‎MyShop-Windows-Setup.exe‎
+          #  همان بایت‌های نصابِ کامل است — هنگامِ نصب هیچ دانلودی نیست (‎release-rehearsal.js‎ همین برابری را در فهرست می‌سنجد).
+          cp Tohid-Windows-Offline.exe MyShop-Windows-Setup.exe; up MyShop-Windows-Setup.exe
+          for f in Mac-AppleSilicon.dmg Mac-Intel.dmg Linux.deb; do
             cp "Tohid-$f" "MyShop-$f"; up "MyShop-$f"
           done
-          files="$files MyShop-Windows-Setup.exe MyShop-Windows-Offline.exe MyShop-Mac-AppleSilicon.dmg MyShop-Mac-Intel.dmg MyShop-Linux.deb"
-          gh release view "$TAG" -R "${{ github.repository }}" --json assets -q '.assets[].name' \
-            | grep '^Tohid-Windows-App-.*\.7z$' | sort -V | head -n -3 \
-            | while read -r old; do gh release delete-asset "$TAG" "$old" -y -R "${{ github.repository }}" || true; done
+          files="$files MyShop-Windows-Setup.exe MyShop-Mac-AppleSilicon.dmg MyShop-Mac-Intel.dmg MyShop-Linux.deb"
+          #  نامِ بازنشستهٔ رو به کاربر: هیچ برنامه، اسکریپت یا صفحه‌ای آن را نمی‌گیرد ⇐ نسخهٔ کهنه‌اش هم در فهرستِ انتشار نماند.
+          #  ⛔ ‎Tohid-Windows-Setup.exe‎ و ‎Tohid-Windows-App-*.7z‎ ِ مانده دست نمی‌خورند: نصابِ آنلاینی که کاربر نگه داشته
+          #  بستهٔ نسخهٔ خودش را از همین برچسب می‌گیرد (دیگر ساخته نمی‌شوند، پس پاک هم نمی‌شوند).
+          if gh release view "$TAG" -R "${{ github.repository }}" --json assets -q '.assets[].name' | grep -qx 'MyShop-Windows-Offline.exe'; then
+            gh release delete-asset "$TAG" MyShop-Windows-Offline.exe -y -R "${{ github.repository }}" || true
+          fi
           #  نصابِ همهٔ کامپیوترها در یک بسته — انتخابِ سیستم داخلِ خودِ بسته
           #  (‎desktop/setup-all‎: راهنما و سه نصب‌کنندهٔ کوچک که مک تراشه را خودش تشخیص می‌دهد)
           B="$RUNNER_TEMP/MyShop-Setup"
           mkdir -p "$B/Windows" "$B/Mac-Apple-Silicon" "$B/Mac-Intel" "$B/Linux"
-          #  نصابِ آنلاین + بستهٔ کنارش: بی‌اینترنت از بسته نصب می‌کند و اگر بسته خراب باشد خودش دانلود می‌کند
-          cp MyShop-Windows-Setup.exe "$app" "$B/Windows/"
+          #  همان یک نصابِ کاملِ ویندوز؛ بی اینترنت نصب می‌کند
+          cp MyShop-Windows-Setup.exe "$B/Windows/"
           cp MyShop-Mac-AppleSilicon.dmg "$B/Mac-Apple-Silicon/"
           cp MyShop-Mac-Intel.dmg "$B/Mac-Intel/"
           cp MyShop-Linux.deb "$B/Linux/"
@@ -560,7 +609,7 @@ jobs:
             rm -f "$RUNNER_TEMP/update.pem"
             up SHA256SUMS.txt.sig
           elif [ -n "$TOHID_UPDATE_PUBLIC_KEY" ]; then
-            echo "::error::کلیدِ عمومیِ به‌روزرسانی سنجاق شده ولی secretِ TOHID_UPDATE_SIGNING_KEY نیست"
+            echo "::error::کلیدِ عمومیِ به‌روزرسانی سنجاق شده ولی secretِ SHOP_UPDATE_SIGNING_KEY نیست"
             exit 1
           fi
           up version.txt

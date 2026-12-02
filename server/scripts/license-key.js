@@ -1,128 +1,125 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * کلیدِ خصوصیِ امضای مجوز — جابه‌جایی از `app_config` به فایلِ بیرون از دیتابیس، و چرخش (SEC-ART-05 / F0-28).
- * ⛔ هیچ فرمانی مقدارِ کلیدِ خصوصی را چاپ نمی‌کند؛ فقط `kid`، جا و شکلِ کار.
+ * کلیدِ خصوصیِ امضای مجوز — فقط برای مدیرِ سرور، روی خودِ سرور (O-18؛ docs/RULES-fa.md «کلیدها»).
  *
- *   node scripts/license-key.js status            حالت، جای کلید، kid، نسخهٔ دیتابیس و یکی بودنش
- *   node scripts/license-key.js export <file>     کلیدِ امروز (همان kid) ⇒ فایلِ تازهٔ 0600 (روی فایلِ موجود نمی‌نویسد)
- *   node scripts/license-key.js purge-db          نسخهٔ دیتابیس را برمی‌دارد — فقط اگر کلیدِ فایل/محیط همان kid باشد
- *   node scripts/license-key.js generate <file>   کلیدِ تازه برای چرخش ⇒ فایلِ 0600؛ kid و کلیدِ عمومی (راز نیست) چاپ می‌شود
+ *   node scripts/license-key.js status                 کلید از کجا خوانده می‌شود و kid ِ آن (هرگز خودِ کلید)
+ *   node scripts/license-key.js export <فایل> [--pem]   همان کلیدِ امروز در <فایل>، حالتِ 600:
+ *                                                       پیش‌فرض یک خطِ آمادهٔ .env (`LICENSE_PRIVATE_KEY="…\n…"`)،
+ *                                                       `--pem` خودِ PEM برای `LICENSE_PRIVATE_KEY_FILE`
+ *   node scripts/license-key.js generate <فایل> [--pem] فقط سرورِ **نو** که هرگز مجوز نداده: کلیدِ تازه در <فایل> (600)
  *
- * گام‌ها (OWNER-ACTIONS-fa.md بخشِ ۳): export ⇒ LICENSE_PRIVATE_KEY_FILE=<file> و LICENSE_KEY_MODE=env ⇒ راه‌اندازیِ دوباره
- * ⇒ `GET /api/license/public-key` همان باشد ⇒ purge-db. پشتیبان‌های قدیم هنوز کلید را دارند ⇒ چرخش (generate).
+ * ⛔ export و status هرگز کلید نمی‌سازند (حتی در development). هیچ فرمانی کلید را چاپ نمی‌کند یا روی فایلِ موجود می‌نویسد.
+ * ⛔ generate جایِ جابه‌جایی نیست (VPS ِ تازه ⇐ export از سرورِ پیشین): اگر هر ردی از کلید (محیط، فایل، ردیفِ خصوصی یا
+ *    عمومیِ پایگاه‌داده) یا هر کدِ آفلاین/دستگاهِ مجوزگرفته در پایگاه‌داده باشد، نمی‌سازد. کلیدِ تازه یعنی مجوزِ همهٔ نصب‌ها رد.
+ * ⛔ PGlite (پنلِ خانگی): پیش از اجرا سرور را خاموش کنید؛ دو فرآیند یک پوشهٔ PGlite را با هم باز نکنند.
  */
-const crypto = require('crypto');
 const fs = require('fs');
-const config = require('../src/config');
-const plans = require('../src/lib/plans');
+const path = require('path');
 const license = require('../src/lib/license');
-const { query, closeDb } = require('../src/db');
 
-function writeSecret(file, pem) {
-  //  ‎wx‎: هرگز روی فایلِ موجود (شاید کلیدِ دیگری) نمی‌نویسد؛ ‎0600‎ از همان لحظهٔ ساختن
-  const fd = fs.openSync(file, 'wx', 0o600);
-  try { fs.writeSync(fd, pem); } finally { fs.closeSync(fd); }
-  if (process.platform !== 'win32') fs.chmodSync(file, 0o600);
+const SOURCE_FA = {
+  env: 'LICENSE_PRIVATE_KEY', file: 'LICENSE_PRIVATE_KEY_FILE', db: 'پایگاه‌داده (app_config)', 'db-public': 'کلیدِ عمومیِ پایگاه‌داده',
+  'db-sealed': 'کلیدِ مهرشدهٔ پشتیبان (BACKUP_SECRETS_KEY)',
+};
+
+/** PEM در `out`: حالتِ 600، `wx` (فایلِ موجود ⇒ EEXIST)؛ پیش‌فرض یک خطِ .env */
+function writeKey(out, text, pem) {
+  const t = String(text).trim();
+  const body = pem ? `${t}\n` : `LICENSE_PRIVATE_KEY="${t.replace(/\r?\n/g, '\\n')}"\n`;
+  fs.writeFileSync(out, body, { mode: 0o600, flag: 'wx' });
+  fs.chmodSync(out, 0o600);
 }
 
-async function dbKey() {
-  const pem = await plans.getConfig(license.KEY_PRIVATE, '');
-  if (!pem) return null;
-  const key = crypto.createPrivateKey(pem);
-  return { pem, kid: license.kidOf(license.spkiOf(key)) };
+/** همان کلیدِ امروز در `out`؛ فقط `{ source, kid }` برمی‌گردد */
+async function exportKey(out, { pem = false } = {}) {
+  const k = await license.existing();
+  writeKey(out, k.privateKey.export({ type: 'pkcs8', format: 'pem' }), pem);
+  return { source: k.source, kid: k.kid };
 }
 
-async function status(out) {
-  const db = await dbKey().catch(() => null);
-  const pub = await plans.getConfig(license.KEY_PUBLIC, '');
-  let active = null;
-  let error = null;
-  try { active = await license.preflight(); } catch (e) { error = e.code || 'error'; }
-  let fileMode = null;
-  if (config.license.file && fs.existsSync(config.license.file) && process.platform !== 'win32') {
-    fileMode = (fs.statSync(config.license.file).mode & 0o777).toString(8);
+/**
+ * کلیدِ تازه فقط برای سرورِ نو: هر ردی از کلید یا از امضای پیشین ⇒ `license_key_exists` / `license_key_used`، بی فایل.
+ * پایگاه‌داده باید خواندنی باشد (نخواندنی ⇒ خطا، نه «نیست»)؛ پس پیش از آن سرور یک بار بالا آمده باشد (مهاجرت‌ها).
+ */
+async function generateKey(out, { pem = false } = {}) {
+  const found = await license.traces();
+  if (found.length) {
+    const where = found.map((t) => `${SOURCE_FA[t.source]}${t.kid ? ` (kid=${t.kid})` : ''}`).join('، ');
+    throw Object.assign(new Error(`کلید از پیش هست: ${where}. کلیدِ تازه نمی‌سازم؛ همان را با export بیرون بیاورید.`),
+      { code: 'license_key_exists' });
   }
-  out({
-    mode: config.license.mode,
-    activeSource: active ? active.source : null,
-    activeKid: active ? active.kid : null,
-    error,
-    dbPrivateCopy: !!db,
-    dbKid: db ? db.kid : null,
-    dbPublicKid: pub ? license.kidOf(pub) : null,
-    file: config.license.file || null,
-    fileMode,
-    revokedKids: config.license.revokedKids,
+  const { one } = require('../src/db');
+  const used = await one(`SELECT (SELECT count(*) FROM pump_offline_codes) + (SELECT count(*) FROM shop_offline_codes)
+    + (SELECT count(*) FROM devices WHERE platform = 'license') AS n`);
+  if (Number(used && used.n) > 0) {
+    throw Object.assign(new Error('این پایگاه‌داده کد یا مجوزی با کلیدی پیشین دارد (جابه‌جایی؟). کلیدِ تازه نمی‌سازم؛'
+      + ' کلیدِ سرورِ پیشین را با export بیاورید.'), { code: 'license_key_used' });
+  }
+  const text = license.newPem();
+  writeKey(out, text, pem);
+  return { kid: license.kidOf(require('crypto').createPublicKey(text).export({ type: 'spki', format: 'der' }).toString('base64')) };
+}
+
+async function purgeDb() {
+  const config = require('../src/config');
+  if (config.license.mode !== 'env') throw new Error('ابتدا کلید بیرون از دیتابیس را تنظیم کنید');
+  const active = await license.existing();
+  const { tx, now } = require('../src/db');
+  return tx(async (client) => {
+    const rows = (await client.query("SELECT key,value FROM app_config WHERE key IN ('license_private_key','license_public_key') ORDER BY key FOR UPDATE")).rows;
+    const oldPrivate = rows.find((r) => r.key === 'license_private_key');
+    if (!oldPrivate) return;
+    const crypto = require('crypto');
+    const spki = crypto.createPublicKey(oldPrivate.value).export({type:'spki',format:'der'}).toString('base64');
+    const oldPublic = rows.find((r) => r.key === 'license_public_key');
+    if (spki !== active.publicSpki || (oldPublic && oldPublic.value !== spki)) throw new Error('کلید بیرونی با کلید دیتابیس یکی نیست');
+    await client.query("INSERT INTO app_config (key,value,updated_at) VALUES ('license_public_key',$1,$2) ON CONFLICT (key) DO NOTHING", [spki,now()]);
+    const stored = (await client.query("SELECT value FROM app_config WHERE key='license_public_key' FOR UPDATE")).rows[0];
+    if (stored.value !== spki) throw new Error('کلید عمومی با کلید دیتابیس یکی نیست');
+    await client.query("DELETE FROM app_config WHERE key='license_private_key'");
   });
-  return error ? 1 : 0;
 }
 
-async function exportKey(file, out) {
-  if (!file) throw new Error('مسیرِ فایل را بدهید: export <file>');
-  let pem = null;
-  let source = null;
-  if (process.env.LICENSE_PRIVATE_KEY && process.env.LICENSE_PRIVATE_KEY.trim()) {
-    pem = process.env.LICENSE_PRIVATE_KEY.trim().replace(/\\n/g, '\n'); source = 'env';
-  } else {
-    const db = await dbKey();
-    if (db) { pem = db.pem; source = 'app_config'; }
+async function main(argv, outLog = console.log) {
+  const [cmd, out, ...rest] = argv;
+  if (cmd === 'purge-db') {
+    await purgeDb();
+    return 0;
   }
-  if (!pem) throw new Error('کلیدی برای بیرون آوردن نیست (نه LICENSE_PRIVATE_KEY، نه app_config)');
-  const key = crypto.createPrivateKey(pem);
-  //  PKCS#8 ِ یک‌دست، هر شکلی که پیش‌تر ذخیره شده بود
-  writeSecret(file, key.export({ type: 'pkcs8', format: 'pem' }));
-  out({ exported: file, from: source, kid: license.kidOf(license.spkiOf(key)), mode: '0600',
-    next: 'LICENSE_PRIVATE_KEY_FILE=<file> و LICENSE_KEY_MODE=env، راه‌اندازیِ دوباره، سپس purge-db' });
-  return 0;
-}
-
-async function purgeDb(out) {
-  const db = await dbKey();
-  if (!db) { out({ purged: false, reason: 'نسخه‌ای در app_config نیست' }); return 0; }
-  if (!config.license.file && !(process.env.LICENSE_PRIVATE_KEY || '').trim()) {
-    throw new Error('اول کلید را بیرون از دیتابیس بگذارید (LICENSE_PRIVATE_KEY_FILE)؛ وگرنه پاک کردن یعنی گم کردنِ کلید');
+  if (cmd === 'status') {
+    const k = await license.existing();
+    outLog(`کلیدِ امضای مجوز از ${SOURCE_FA[k.source]} خوانده می‌شود (kid=${k.kid}).`);
+    return 0;
   }
-  license._reset();
-  const active = await license.preflight();
-  if (active.source === 'db' || active.kid !== db.kid) {
-    throw new Error(`kidِ کلیدِ فایل/محیط (${active.kid}) با app_config (${db.kid}) یکی نیست — پاک نمی‌شود`);
+  if (cmd === 'export' && out) {
+    const r = await exportKey(out, { pem: rest.includes('--pem') });
+    outLog(`کلید (از ${SOURCE_FA[r.source]}، kid=${r.kid}) در ${path.resolve(out)} نوشته شد (فقط خواندنی برای همین کاربر).`);
+    if (!rest.includes('--pem')) outLog('پس از انتقال به .env، فایل موقت را پاک کنید.');
+    return 0;
   }
-  //  کلیدِ عمومی می‌ماند: نشانهٔ «کلیدی بوده» تا سرور هرگز بی‌صدا کلیدِ تازه نسازد
-  await plans.setConfig(license.KEY_PUBLIC, await license.publicKey());
-  await query('DELETE FROM app_config WHERE key=$1', [license.KEY_PRIVATE]);
-  out({ purged: true, kid: db.kid, note: 'پشتیبان‌های پیش از امروز هنوز کلید را دارند؛ اگر بیرون رفته‌اند ⇒ چرخش' });
-  return 0;
-}
-
-async function generate(file, out) {
-  if (!file) throw new Error('مسیرِ فایل را بدهید: generate <file>');
-  const pair = crypto.generateKeyPairSync('ec', {
-    namedCurve: 'prime256v1',
-    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
-    publicKeyEncoding: { type: 'spki', format: 'der' },
-  });
-  writeSecret(file, pair.privateKey);
-  const spki = Buffer.from(pair.publicKey).toString('base64');
-  out({ generated: file, kid: license.kidOf(spki), publicKey: spki, mode: '0600',
-    next: 'کلیدِ عمومی را در برنامه‌ها سنجاق کنید (TOHID_LICENSE_PUBLIC_KEY) و پس از به‌روز شدنِ نصب‌ها LICENSE_PRIVATE_KEY_FILE را به این فایل ببرید؛ kidِ قدیم ⇒ LICENSE_REVOKED_KIDS' });
-  return 0;
-}
-
-async function main(argv, out = (o) => console.log(JSON.stringify(o, null, 2))) {
-  const [cmd, arg] = argv;
-  if (cmd === 'status') return status(out);
-  if (cmd === 'export') return exportKey(arg, out);
-  if (cmd === 'purge-db') return purgeDb(out);
-  if (cmd === 'generate') return generate(arg, out);
-  console.error('کاربرد: node scripts/license-key.js status | export <file> | purge-db | generate <file>');
+  if (cmd === 'generate' && out) {
+    const r = await generateKey(out, { pem: rest.includes('--pem') });
+    outLog(`کلیدِ تازه (kid=${r.kid}) در ${path.resolve(out)} نوشته شد (فقط خواندنی برای همین کاربر). فقط برای سرورِ نو؛`
+      + ' آن را در .env بگذارید، فایل را پاک کنید و کلیدِ عمومیِ GET /api/license/public-key را در ساختِ برنامه‌ها سنجاق کنید.');
+    return 0;
+  }
+  console.error('کاربرد: node scripts/license-key.js status | export <فایل> [--pem] | generate <فایل> [--pem]');
   return 2;
 }
 
-module.exports = { main };
+module.exports = { exportKey, generateKey, main };
 
 if (require.main === module) {
   main(process.argv.slice(2))
-    .then(async (code) => { await closeDb(); process.exit(code); })
-    .catch(async (e) => { console.error('✖', e.message); await closeDb().catch(() => {}); process.exit(1); });
+    .catch((err) => {
+      //  ⛔ فقط کد و پیامِ خودِ ما؛ هیچ چیزی از کلید در پیام‌های `license.js` نیست
+      if (err && err.code === 'EEXIST') console.error('این فایل از پیش هست؛ نشانیِ تازه‌ای بدهید (روی فایلِ موجود نوشته نمی‌شود).');
+      else console.error(`نشد: ${(err && err.code) || ''} ${(err && err.message) || err}`);
+      return 1;
+    })
+    .then(async (code) => {
+      try { await require('../src/db').closeDb(); } catch { /* پایگاه‌داده باز نشده بود */ }
+      process.exit(code);
+    });
 }
