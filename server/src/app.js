@@ -47,55 +47,7 @@ async function createApp({ runMigrations = true } = {}) {
   //  فاز ۳: «مالکِ اصلی» (پیشین‌ترین ارشد) نشان بخورد — مدیرِ دیگری غیرفعال یا تنزلش نمی‌دهد
   await require('./lib/admin-owner').ownerId();
 
-  //  ⛔ SEC-API-02 (پمپ): بدنهٔ ‎/pump/device/state‎ و ‎/report/‎ این‌جا خوانده **نمی‌شود** — پایین‌تر،
-  //  پس از سقفِ نرخ و توکنِ دستگاه (`DEVICE_BODY`). بقیهٔ درها همان پیش.
   const DEVICE_BODY = /^\/api(?:\/v1)?\/pump\/device\/(?:state|report)(?:\/|$)/i;
-  //  وب‌هوکِ درگاهِ پرداخت (حساب‌پی): امضا روی **بایت‌های خام** است ⇒ بدنهٔ خام، پیش از پارسرِ
-  //  همگانی (او بدنهٔ خوانده‌شده را دوباره نمی‌خواند). سقفِ کوچک: رویدادِ پرداخت چند صد بایت است.
-  app.use(['/api/payments/webhook', '/api/v1/payments/webhook'], express.raw({ type: () => true, limit: '64kb' }));
-  const defaultJson = require('./middleware/json-body').jsonBody();
-  app.use(function jsonExceptDeviceBody(req, res, next) {
-    return DEVICE_BODY.test(req.path) ? next() : defaultJson(req, res, next);
-  });
-
-  /*
-   *  بدنه‌ای که JSON نیست.
-   *
-   *  ── چه چیزی را می‌بندد ──────────────────────────────────────────
-   *  خواننده‌ی JSON خودش خطا می‌سازد و آن خطا `expose` دارد، پس پیامش
-   *  همان‌طور که هست بیرون می‌رفت:
-   *
-   *      Unexpected token } in JSON at position 42
-   *
-   *  یعنی یک جمله‌ی انگلیسیِ داخلیِ Node، با شماره‌ی بایت، به دستِ
-   *  کاربرِ فارسی‌زبان. نه او می‌فهمید چه شده، نه ما می‌خواستیم درونِ
-   *  کتابخانه‌مان را نشان بدهیم. بدنه‌ی بزرگ‌تر از سقف هم همین‌طور.
-   *
-   *  حالا هر دو یک پاسخِ تمیز می‌گیرند و جزئیات فقط در لاگِ خودمان
-   *  می‌ماند — بی بدنه، چون بدنه ممکن است رمز داشته باشد.
-   *  ──────────────────────────────────────────────────────────────
-   */
-  function bodyError(err, req, res, next) {
-    //  SYN-04: بدنهٔ فشرده (`Content-Encoding`) — gzip ِ خراب خطای zlib است (`Z_DATA_ERROR`، متنِ انگلیسی) و
-    //  کدگذاریِ ناشناخته `encoding.unsupported`؛ هر دو همان پاسخِ تمیز. سقفِ بالا روی بدنهٔ **باز‌شده** است (بمبِ فشرده ۴۱۳).
-    const zlibBad = !!err && /^Z_[A-Z_]+$/.test(String(err.code || ''));
-    const badEncoding = !!err && err.type === 'encoding.unsupported';
-    if (!err || (err.type !== 'entity.parse.failed' && err.type !== 'entity.too.large' && !zlibBad && !badEncoding)) {
-      return next(err);
-    }
-    const tooBig = err.type === 'entity.too.large';
-    console.warn(`[body] ${req.method} ${redactPath(req.originalUrl)} — ${err.type || err.code}`);
-    if (badEncoding) {
-      return res.status(415).json({ error: { code: 'unsupported_encoding', message: 'فشرده‌سازیِ این درخواست شناخته نشد' } });
-    }
-    res.status(tooBig ? 413 : 400).json({
-      error: {
-        code: tooBig ? 'body_too_large' : 'bad_json',
-        message: tooBig ? 'حجم درخواست بیش از حد مجاز است' : 'بدنه‌ی درخواست درست نبود',
-      },
-    });
-  }
-  app.use(bodyError);
 
   // ---- سرآیندهای امنیتی ----
   app.use((req, res, next) => {
@@ -103,9 +55,7 @@ async function createApp({ runMigrations = true } = {}) {
     res.set('X-Frame-Options', 'DENY');
     res.set('Referrer-Policy', 'no-referrer');
     res.set('Cross-Origin-Opener-Policy', 'same-origin');
-    //  ⛔ SEC-API-05 (پمپ): پاسخِ درهای پمپ هرگز صفحه نیست — باز شدنِ مستقیمِ نشانیِ رسانهٔ چتِ کیوآر
-    //  یا هر پاسخِ دیگر در مرورگر: نه اسکریپت، نه قاب، نه فرم. مسیری که CSP ِ خودش را دارد پس از این می‌نویسد.
-    if (/^\/api(?:\/v1)?\/(?:admin\/)?pump(?:\/|$)/.test(req.path)) {
+    if (/^\/api\//i.test(req.path)) {
       res.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; sandbox");
     }
     //  وقتی درخواست از HTTPS آمده، به مرورگر می‌گوییم از این به بعد
@@ -219,6 +169,33 @@ async function createApp({ runMigrations = true } = {}) {
   const { requireDevice } = require('./routes/pump-device');
   app.use(['/api/pump/device/state', '/api/v1/pump/device/state'], requireDevice, express.json({ limit: '4mb' }));
   app.use(['/api/pump/device/report', '/api/v1/pump/device/report'], requireDevice, express.json({ limit: '34mb' }));
+
+  app.use(['/api/payments/webhook', '/api/v1/payments/webhook'], express.raw({ type: () => true, limit: '64kb' }));
+  const defaultJson = require('./middleware/json-body').jsonBody();
+  app.use(function jsonExceptDeviceBody(req, res, next) {
+    return DEVICE_BODY.test(req.path) ? next() : defaultJson(req, res, next);
+  });
+  function bodyError(err, req, res, next) {
+    //  SYN-04: بدنهٔ فشرده (`Content-Encoding`) — gzip ِ خراب خطای zlib است (`Z_DATA_ERROR`، متنِ انگلیسی) و
+    //  کدگذاریِ ناشناخته `encoding.unsupported`؛ هر دو همان پاسخِ تمیز. سقفِ بالا روی بدنهٔ **باز‌شده** است (بمبِ فشرده ۴۱۳).
+    const zlibBad = !!err && /^Z_[A-Z_]+$/.test(String(err.code || ''));
+    const badEncoding = !!err && err.type === 'encoding.unsupported';
+    if (!err || (err.type !== 'entity.parse.failed' && err.type !== 'entity.too.large' && !zlibBad && !badEncoding)) {
+      return next(err);
+    }
+    const tooBig = err.type === 'entity.too.large';
+    console.warn(`[body] ${req.method} ${redactPath(req.originalUrl)} — ${err.type || err.code}`);
+    if (badEncoding) {
+      return res.status(415).json({ error: { code: 'unsupported_encoding', message: 'فشرده‌سازیِ این درخواست شناخته نشد' } });
+    }
+    res.status(tooBig ? 413 : 400).json({
+      error: {
+        code: tooBig ? 'body_too_large' : 'bad_json',
+        message: tooBig ? 'حجم درخواست بیش از حد مجاز است' : 'بدنه‌ی درخواست درست نبود',
+      },
+    });
+  }
+
   app.use(bodyError);
 
   // ---- بررسی سلامت ----
@@ -775,6 +752,16 @@ async function createApp({ runMigrations = true } = {}) {
   app.get('/', (req, res) => res.redirect('/admin/'));
 
   app.use('/legal', require('./routes/legal-pages'));   // ---- حریمِ خصوصی و شرایط (عمومی، نشانیِ فروشگاه‌ها)؛ پورتالِ مشتری و SDK ----
+  // ---- پورتالِ مشتری و SDK ----
+  //  ⛔ SEC-API-05 — پورتال توکنِ کاربر را دارد (sessionStorage) و تا ۲.۱۴.۴ هیچ CSP ای نداشت؛
+  //  حالا همان دیوارِ پنل: نه اسکریپتِ درون‌خطی، نه منبعِ بیرونی، نه قاب.
+  app.use('/portal', (req, res, next) => {
+    res.set('Content-Security-Policy',
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
+      "connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+    next();
+  });
   app.use('/portal', express.static(path.join(__dirname, '..', 'public', 'portal'), {
     index: 'index.html', maxAge: 0, etag: true,
   }));

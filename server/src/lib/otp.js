@@ -453,7 +453,7 @@ async function request(destination, { purpose = 'login', ip = '', app = '' } = {
   //  فقط بیرون از production و فقط وقتی هیچ راه ارسالی تنظیم نشده — وگرنه
   //  کد در پاسخ HTTP برمی‌گشت و کسی که شماره‌ی دیگری را می‌زد کدش را می‌دید.
   //  SEC-AUTH-06: فقط با `NODE_ENV`ِ صریحِ development/test — نبودنش production حساب می‌شود
-  if (config.env !== 'production' && config.devCodes && via === 'log') out.devCode = code;
+  if (config.env !== 'production' && config.devCodes && config.otp.devEcho === true && via === 'log') out.devCode = code;
   return out;
 }
 
