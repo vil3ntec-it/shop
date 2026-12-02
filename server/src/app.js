@@ -144,7 +144,16 @@ async function createApp({ runMigrations = true } = {}) {
   //  ترافیکِ اثبات‌شدهٔ مدیر/پلِ پنل سطلِ خودش را دارد؛ بقیه همین سطلِ IP (`middleware/admin-bucket.js`)
   const general = require('./middleware/admin-bucket').withAdminBucket(
     rateLimit({ max: config.rateLimit.generalMax, keyPrefix: 'general' }));
-  app.use((req, res, next) => (/^\/api\/sync\/v[13]\//.test(req.path) ? next() : general(req, res, next)));
+  const marketLoad = require('./lib/market-load');
+  const publicRate = rateLimit({ max: config.rateLimit.publicMax, keyPrefix: 'public' });
+  app.use((req, res, next) => {
+    if (/^\/api\/sync\/v[13]\//.test(req.path)) return next();
+    if (!marketLoad.isPublic(req.path)) return general(req, res, next);
+    marketLoad.enabled().then((on) => {
+      if (!on) return general(req, res, next);
+      publicRate(req, res, (err) => (err ? next(err) : marketLoad.concurrency(req, res, next)));
+    }, next);
+  });
 
   /*
    *  ⛔ SEC-API-02 (پمپ) — بدنهٔ بزرگِ کامپیوترِ پمپ **پس از** سقفِ نرخ و **پس از** توکنِ دستگاه.
