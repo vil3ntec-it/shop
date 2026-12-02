@@ -73,6 +73,8 @@ object StrAuth {
   val acceptTerms: String get() = t("شرایط و ضوابط را خوانده‌ام و می‌پذیرم.", "I have read and accept the terms and conditions.", "شرایط او مقررات مې لوستي او منم یې.")
   val mustAcceptTerms: String get() = t("برای ساختن حساب باید شرایط و ضوابط را بپذیرید.", "You must accept the terms and conditions to create an account.", "د حساب جوړولو لپاره باید شرایط او مقررات ومنئ.")
   val createAndSignIn: String get() = t("ساخت حساب و ورود", "Create account and sign in", "حساب جوړ کړئ او ننوځئ")
+  val continueEmail: String get() = t("ادامه با ایمیل", "Continue with email", "په ایمیل دوام ورکړئ")
+  val nameAndEmail: String get() = t("نام و ایمیل", "Name and email", "نوم او ایمیل")
   val stepEmail: String get() = t("ایمیل و رمز", "Email & password", "ایمیل او پټنوم")
   val stepCode: String get() = t("کد تأیید", "Verification code", "د تایید کوډ")
   val stepLocation: String get() = t("لوکیشن و شرایط", "Location & terms", "موقعیت او شرایط")

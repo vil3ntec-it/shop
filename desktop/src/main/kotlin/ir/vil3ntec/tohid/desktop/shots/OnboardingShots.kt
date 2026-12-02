@@ -55,6 +55,8 @@ import ir.vil3ntec.tohid.ui.v3.onboarding.TermsPage
 object OnboardingShots : GroupShots {
   override val group = "onboarding"
   override val shots = listOf(
+    Shot("welcome", content = { AuthFlow(AuthUi(step = AuthStep.WELCOME), env().copy(showGoogle = true, google = true), NoActions, null) }),
+    Shot("welcome-ios", content = { AuthFlow(AuthUi(step = AuthStep.WELCOME), env().copy(showGoogle = true, showApple = true, apple = true), NoActions, null) }),
     Shot("signin", content = { Flow(AuthUi()) }),
     Shot("signin-error", content = {
       Flow(AuthUi(email = "karim@gmail", password = "secret", emailIssue = EmailIssue.INCOMPLETE))
@@ -63,7 +65,8 @@ object OnboardingShots : GroupShots {
     Shot("signup-1", content = {
       Flow(AuthUi(register = true, name = "کریم", email = "karim@gmail.com", password = "12345678", password2 = "12345678"))
     }),
-    Shot("signup-2-code", content = {
+    Shot("signup-password", content = { Flow(AuthUi(step = AuthStep.PASSWORD, register = true)) }),
+    Shot("signup-3-code", content = {
       CodeStep(AuthUi(step = AuthStep.CODE, purpose = CodePurpose.REGISTER, register = true, email = "karim@gmail.com"), env(), NoActions, {}, initialCode = "4821")
     }),
     Shot("signup-3-found", content = {

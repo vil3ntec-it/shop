@@ -31,17 +31,11 @@ import ir.vil3ntec.tohid.ui.v3.V3TextButton
 import ir.vil3ntec.tohid.ui.v3.V3TextField
 import ir.vil3ntec.tohid.ui.v3.V3Type
 
-/**
- *  کلیدِ «ورود با حساب گوگل» — فعلاً خاموش: تا کلاینت‌های Android و Web در Google Cloud ساخته نشوند
- *  و `GOOGLE_CLIENT_ID` روی سرور ننشیند، زدنش فقط خطا می‌دهد. هیچ کدی پاک نشده؛ `true` ⇒ برمی‌گردد.
- */
-internal const val GOOGLE_LOGIN = false
-
 /** دکمهٔ خنثیِ گوگل با نشانِ رسمیِ چهاررنگ در آغاز (راهِ اصلی نیست، پس آرام‌تر از دکمهٔ اصلی) */
 @Composable
 internal fun GoogleButton(enabled: Boolean, onClick: () -> Unit) {
   Box(Modifier.fillMaxWidth()) {
-    V3Button(StrAuth.googleSignIn, onClick, Modifier.fillMaxWidth(), kind = V3ButtonKind.NEUTRAL, enabled = enabled, height = GATE_BUTTON)
+    V3Button(StrAuth.googleSignIn, onClick, Modifier.fillMaxWidth(), kind = V3ButtonKind.NEUTRAL, enabled = enabled, height = GATE_BUTTON, pill = true)
     Box(Modifier.align(Alignment.CenterStart).padding(start = 18.dp)) { GoogleMark() }
   }
 }

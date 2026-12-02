@@ -55,7 +55,13 @@ internal fun CodeStep(ui: AuthUi, env: AuthEnv, act: AuthActions, onBack: (() ->
       subtitle = if (reset) StrAuth.codeSentReset(destination) else StrAuth.codeSent6(destination),
       onBack = onBack,
       stage = AuthRules.signupStage(ui),
-      footer = { onBack?.let { GateLink(StrAuth.changeAddress, it) } },
+      footer = {
+        onBack?.let { back ->
+          GateLink(StrAuth.changeAddress, if (ui.purpose == CodePurpose.REGISTER) {
+            { act.edit { it.backToForm() } }
+          } else back)
+        }
+      },
     ) {
       CodeCells(
         code = code,

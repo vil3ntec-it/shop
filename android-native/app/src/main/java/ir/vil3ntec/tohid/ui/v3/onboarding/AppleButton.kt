@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.core.i18n.StrAuth
 import ir.vil3ntec.tohid.ui.screens.v3Text
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
-import ir.vil3ntec.tohid.ui.theme.V3Space
 import ir.vil3ntec.tohid.ui.v3.v3Pressable
 
 /**
@@ -41,11 +40,11 @@ internal fun AppleButton(enabled: Boolean, onClick: () -> Unit) {
   Row(
     Modifier
       .fillMaxWidth()
-      .v3Pressable(enabled = enabled, label = StrAuth.appleSignIn, onClick = onClick)
+      .v3Pressable(enabled = enabled, label = StrAuth.appleSignIn, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
       .heightIn(min = GATE_BUTTON)
-      .clip(RoundedCornerShape(V3Space.controlRadius))
-      .background(c.ink)
       .alpha(if (enabled) 1f else 0.5f)
+      .clip(RoundedCornerShape(percent = 50))
+      .background(c.ink)
       .padding(horizontal = 18.dp),
     horizontalArrangement = Arrangement.Center,
     verticalAlignment = Alignment.CenterVertically,
