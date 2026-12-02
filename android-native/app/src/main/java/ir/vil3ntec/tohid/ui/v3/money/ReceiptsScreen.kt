@@ -217,6 +217,11 @@ private fun ReceiptRow(row: ReceiptsModel.Row, first: Boolean, last: Boolean, ta
 /** قرض‌دار برای فیلتر — با شناسه، نه با نام (دو نفر ممکن است هم‌نام باشند) */
 @Composable
 private fun DebtorFilterSheet(d: ShopData, selected: String?, onPick: (String?) -> Unit, onDismiss: () -> Unit) {
-  val options = remember(d, I18n.lang) { listOf(PickOption(null, StrMoney.allDebtors)) + CustomerCrm.active(d).map { PickOption(it.id, it.name, it.phone.ifBlank { null }) } }
+  val contacts = ir.vil3ntec.tohid.ui.components.rememberCanSeeContacts()
+  val options = remember(d, I18n.lang, contacts) {
+    listOf(PickOption(null, StrMoney.allDebtors)) + CustomerCrm.active(d).map { debtor ->
+      PickOption(debtor.id, debtor.name, debtor.phone.takeIf { it.isNotBlank() }?.let { ir.vil3ntec.tohid.ui.components.customerPhone(it, contacts) })
+    }
+  }
   IdPickerSheet(StrMoney.debtor, options, selected, onPick, onDismiss)
 }
