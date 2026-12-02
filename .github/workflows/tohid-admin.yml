@@ -46,7 +46,12 @@ jobs:
 
       # همان کلیدِ برنامهٔ مشتری. بسته‌ی این برنامه جداست، پس یک کلید
       # برای هر دو مشکلی ندارد و یک چیز کمتر برای گم کردن است.
+      - name: امضای موقت برای آزمون ساخت
+        if: ${{ !(github.ref == 'refs/heads/main' && github.event_name != 'pull_request') }}
+        run: bash android-native/tools/ci-test-signing.sh
+
       - name: کلیدِ امضا
+        if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         env:
           KEYSTORE_B64: ${{ secrets.TOHID_KEYSTORE_B64 }}
         run: |
@@ -55,7 +60,9 @@ jobs:
             echo "TOHID_KEYSTORE=$RUNNER_TEMP/tohid-release.jks" >> "$GITHUB_ENV"
             echo "کلید از secret خوانده شد"
           else
-            echo "::warning::secret به نام TOHID_KEYSTORE_B64 تنظیم نشده — فعلاً کلیدِ داخلِ مخزن استفاده می‌شود"
+            #  ⛔ SEC-ART-05: کلیدی در مخزن نیست و برگشتی هم نیست — بی secret، ساختِ release ممکن نیست
+            echo "::error::secret به نام TOHID_KEYSTORE_B64 (و TOHID_KEYSTORE_PASSWORD، TOHID_KEY_ALIAS) تنظیم نشده — راهنما: android-native/KEYSTORE.md"
+            exit 1
           fi
 
       # F0-12: پیش از ساخت و انتشار. امروز آزمونِ واحدی در admin-android نیست،
@@ -68,9 +75,9 @@ jobs:
       - name: ساخت APK
         working-directory: admin-android
         env:
-          TOHID_KEYSTORE_PASSWORD: ${{ secrets.TOHID_KEYSTORE_PASSWORD }}
-          TOHID_KEY_ALIAS: ${{ secrets.TOHID_KEY_ALIAS }}
-          TOHID_KEY_PASSWORD: ${{ secrets.TOHID_KEY_PASSWORD }}
+          TOHID_KEYSTORE_PASSWORD: ${{ (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') && secrets.TOHID_KEYSTORE_PASSWORD || env.CI_TEST_STORE_PASSWORD }}
+          TOHID_KEY_ALIAS: ${{ (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') && secrets.TOHID_KEY_ALIAS || env.CI_TEST_KEY_ALIAS }}
+          TOHID_KEY_PASSWORD: ${{ (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') && secrets.TOHID_KEY_PASSWORD || env.CI_TEST_STORE_PASSWORD }}
         run: gradle --no-daemon assembleRelease -PbuildNumber=${{ github.run_number }}
       #  SEC-ART-01/05: خودِ محتوای APKِ مدیر — بی کلیدِ خصوصی، انبارِ کلید، .env، پشتیبان، سورسِ بک‌اند و
       #  رازِ شناخته (tools/security/artifact-gate.mjs)؛ پیش از upload و انتشار.

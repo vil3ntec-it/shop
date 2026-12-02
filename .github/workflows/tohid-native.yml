@@ -135,12 +135,14 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
 
-      # کلیدِ امضا از secret می‌آید، نه از داخلِ مخزن.
-      #
-      # تا وقتی secret تنظیم نشده باشد، همان فایلِ داخلِ مخزن استفاده
-      # می‌شود و ساخت نمی‌شکند. بعد از تنظیمِ secret، آن فایل را می‌شود
-      # از مخزن برداشت و از آن لحظه کلید فقط اینجا باز می‌شود.
+      # کلیدِ امضا فقط از secret می‌آید. ⛔ SEC-ART-05: فایلِ کلید و رمزِ پیش‌فرضش از مخزنِ (عمومیِ)
+      # پیشین برداشته شدند و هیچ برگشتی به آن‌ها نیست؛ secret نباشد ⇒ کار قرمز (android-native/KEYSTORE.md).
+      - name: امضای موقت برای آزمون ساخت
+        if: ${{ !(github.ref == 'refs/heads/main' && github.event_name != 'pull_request') }}
+        run: bash android-native/tools/ci-test-signing.sh
+
       - name: کلیدِ امضا
+        if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         env:
           KEYSTORE_B64: ${{ secrets.TOHID_KEYSTORE_B64 }}
         run: |
@@ -149,7 +151,9 @@ jobs:
             echo "TOHID_KEYSTORE=$RUNNER_TEMP/tohid-release.jks" >> "$GITHUB_ENV"
             echo "کلید از secret خوانده شد"
           else
-            echo "::warning::secret به نام TOHID_KEYSTORE_B64 تنظیم نشده — فعلاً کلیدِ داخلِ مخزن استفاده می‌شود"
+            #  ⛔ SEC-ART-05: کلیدی در مخزن نیست و برگشتی هم نیست — بی secret، ساختِ release ممکن نیست
+            echo "::error::secret به نام TOHID_KEYSTORE_B64 (و TOHID_KEYSTORE_PASSWORD، TOHID_KEY_ALIAS) تنظیم نشده — راهنما: android-native/KEYSTORE.md"
+            exit 1
           fi
 
       #  پوشِ گوشی (Firebase، O-01؛ docs/FIREBASE-SETUP-fa.md): `app/google-services.json` از secret ِ
@@ -176,11 +180,11 @@ jobs:
       - name: ساخت APK
         working-directory: android-native
         env:
-          TOHID_KEYSTORE_PASSWORD: ${{ secrets.TOHID_KEYSTORE_PASSWORD }}
+          TOHID_KEYSTORE_PASSWORD: ${{ (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') && secrets.TOHID_KEYSTORE_PASSWORD || env.CI_TEST_STORE_PASSWORD }}
           #  F0-09 گامِ ۳: اثرِ انگشت‌های پذیرفتهٔ دیگر برای چرخشِ کلید (متغیرِ مخزن، نه secret — اثرِ انگشت راز نیست)
           TOHID_SIGNING_SHA256_EXTRA: ${{ vars.TOHID_SIGNING_SHA256_EXTRA }}
-          TOHID_KEY_ALIAS: ${{ secrets.TOHID_KEY_ALIAS }}
-          TOHID_KEY_PASSWORD: ${{ secrets.TOHID_KEY_PASSWORD }}
+          TOHID_KEY_ALIAS: ${{ (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') && secrets.TOHID_KEY_ALIAS || env.CI_TEST_KEY_ALIAS }}
+          TOHID_KEY_PASSWORD: ${{ (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') && secrets.TOHID_KEY_PASSWORD || env.CI_TEST_STORE_PASSWORD }}
           #  دامنهٔ عمومیِ API.
           #
           #  `vars` است نه `secrets`: این نشانی راز نیست — هر کسی که
@@ -266,11 +270,11 @@ jobs:
       - name: نسخهٔ کافه‌بازار
         working-directory: android-native
         env:
-          TOHID_KEYSTORE_PASSWORD: ${{ secrets.TOHID_KEYSTORE_PASSWORD }}
+          TOHID_KEYSTORE_PASSWORD: ${{ (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') && secrets.TOHID_KEYSTORE_PASSWORD || env.CI_TEST_STORE_PASSWORD }}
           #  F0-09 گامِ ۳: اثرِ انگشت‌های پذیرفتهٔ دیگر برای چرخشِ کلید (متغیرِ مخزن، نه secret — اثرِ انگشت راز نیست)
           TOHID_SIGNING_SHA256_EXTRA: ${{ vars.TOHID_SIGNING_SHA256_EXTRA }}
-          TOHID_KEY_ALIAS: ${{ secrets.TOHID_KEY_ALIAS }}
-          TOHID_KEY_PASSWORD: ${{ secrets.TOHID_KEY_PASSWORD }}
+          TOHID_KEY_ALIAS: ${{ (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') && secrets.TOHID_KEY_ALIAS || env.CI_TEST_KEY_ALIAS }}
+          TOHID_KEY_PASSWORD: ${{ (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') && secrets.TOHID_KEY_PASSWORD || env.CI_TEST_STORE_PASSWORD }}
           TOHID_API_BASE: ${{ vars.TOHID_API_BASE }}
           TOHID_UPDATE_PUBLIC_KEY: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
           TOHID_LICENSE_PUBLIC_KEY: ${{ vars.TOHID_LICENSE_PUBLIC_KEY }}
@@ -365,7 +369,12 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
 
+      - name: امضای موقت برای آزمون ساخت
+        if: ${{ !(github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.channel == 'stable') }}
+        run: bash android-native/tools/ci-test-signing.sh
+
       - name: کلید بارگذاری Google Play
+        if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.channel == 'stable' }}
         env:
           KEYSTORE_B64: ${{ secrets.TOHID_PLAY_KEYSTORE_B64 }}
           STORE_PASSWORD: ${{ secrets.TOHID_PLAY_KEYSTORE_PASSWORD }}
@@ -399,9 +408,9 @@ jobs:
       - name: ساختِ AAB ِ Play
         working-directory: android-native
         env:
-          TOHID_KEYSTORE_PASSWORD: ${{ secrets.TOHID_PLAY_KEYSTORE_PASSWORD }}
-          TOHID_KEY_ALIAS: ${{ secrets.TOHID_PLAY_KEY_ALIAS }}
-          TOHID_KEY_PASSWORD: ${{ secrets.TOHID_PLAY_KEY_PASSWORD }}
+          TOHID_KEYSTORE_PASSWORD: ${{ (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.channel == 'stable') && secrets.TOHID_PLAY_KEYSTORE_PASSWORD || env.CI_TEST_STORE_PASSWORD }}
+          TOHID_KEY_ALIAS: ${{ (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.channel == 'stable') && secrets.TOHID_PLAY_KEY_ALIAS || env.CI_TEST_KEY_ALIAS }}
+          TOHID_KEY_PASSWORD: ${{ (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.channel == 'stable') && secrets.TOHID_PLAY_KEY_PASSWORD || env.CI_TEST_STORE_PASSWORD }}
           TOHID_PLAY_APP_SIGNING_SHA256: ${{ vars.TOHID_PLAY_APP_SIGNING_SHA256 }}
           TOHID_API_BASE: ${{ vars.TOHID_API_BASE }}
           TOHID_UPDATE_PUBLIC_KEY: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}

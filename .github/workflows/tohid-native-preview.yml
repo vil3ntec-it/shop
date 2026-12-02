@@ -71,7 +71,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       #  همان راهِ ورک‌فلوِ انتشار (`tohid-native.yml`)؛ هیچ رازی چاپ نمی‌شود
+      - name: امضای موقت برای آزمون ساخت
+        if: ${{ !(github.ref == 'refs/heads/main' && github.event_name != 'pull_request') }}
+        run: bash android-native/tools/ci-test-signing.sh
+
       - name: کلیدِ امضا
+        if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         env:
           KEYSTORE_B64: ${{ secrets.TOHID_KEYSTORE_B64 }}
         run: |
@@ -80,7 +85,8 @@ jobs:
             echo "TOHID_KEYSTORE=$RUNNER_TEMP/tohid-release.jks" >> "$GITHUB_ENV"
             echo "کلید از secret خوانده شد"
           else
-            echo "::warning::secret به نام TOHID_KEYSTORE_B64 تنظیم نشده — کلیدِ داخلِ مخزن استفاده می‌شود"
+            echo "::error::Configure the APK signing secret before publishing a preview"
+            exit 1
           fi
 
       #  پوشِ گوشی (Firebase، O-01؛ docs/FIREBASE-SETUP-fa.md): `app/google-services.json` از secret ِ
@@ -93,9 +99,9 @@ jobs:
       - name: ساختِ نسخهٔ پیش‌نمایش
         working-directory: android-native
         env:
-          TOHID_KEYSTORE_PASSWORD: ${{ secrets.TOHID_KEYSTORE_PASSWORD }}
-          TOHID_KEY_ALIAS: ${{ secrets.TOHID_KEY_ALIAS }}
-          TOHID_KEY_PASSWORD: ${{ secrets.TOHID_KEY_PASSWORD }}
+          TOHID_KEYSTORE_PASSWORD: ${{ (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') && secrets.TOHID_KEYSTORE_PASSWORD || env.CI_TEST_STORE_PASSWORD }}
+          TOHID_KEY_ALIAS: ${{ (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') && secrets.TOHID_KEY_ALIAS || env.CI_TEST_KEY_ALIAS }}
+          TOHID_KEY_PASSWORD: ${{ (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') && secrets.TOHID_KEY_PASSWORD || env.CI_TEST_STORE_PASSWORD }}
           TOHID_API_BASE: ${{ vars.TOHID_API_BASE }}
           TOHID_UPDATE_PUBLIC_KEY: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
           TOHID_LICENSE_PUBLIC_KEY: ${{ vars.TOHID_LICENSE_PUBLIC_KEY }}
@@ -106,7 +112,8 @@ jobs:
       - name: سنجش و بسته‌بندی
         working-directory: android-native
         env:
-          UPDATE_SIGNING_KEY: ${{ secrets.SHOP_UPDATE_SIGNING_KEY }}
+          PUBLISH_PREVIEW: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+          UPDATE_SIGNING_KEY: ${{ (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') && secrets.SHOP_UPDATE_SIGNING_KEY || '' }}
           TOHID_UPDATE_PUBLIC_KEY: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
         run: |
           set -euo pipefail
@@ -141,7 +148,7 @@ jobs:
             openssl dgst -sha256 -sign "$RUNNER_TEMP/update.pem" SHA256SUMS.txt | base64 -w0 > SHA256SUMS.txt.sig
             rm -f "$RUNNER_TEMP/update.pem"
             echo "فهرست امضا شد"
-          elif [ -n "$TOHID_UPDATE_PUBLIC_KEY" ]; then
+          elif [[ "$PUBLISH_PREVIEW" == true && -n "$TOHID_UPDATE_PUBLIC_KEY" ]]; then
             echo "::error::کلیدِ عمومیِ به‌روزرسانی سنجاق شده ولی secretِ SHOP_UPDATE_SIGNING_KEY نیست"
             exit 1
           fi
@@ -156,7 +163,7 @@ jobs:
           retention-days: 7
 
       - name: انتشار در tohid-native-preview
-        if: ${{ github.event_name != 'pull_request' }}
+        if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         working-directory: android-native/out
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
