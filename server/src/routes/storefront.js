@@ -105,10 +105,23 @@ const customer = async (req, res, next) => {
   next();
 };
 
+/**
+ * S8 (پرچمِ `market.load`): پروفایل و نمای کالا داده‌ای همگانی‌اند ⇒ `no-cache` به‌جای `no-store`، تا
+ * مرورگر با `ETag` ِ خودکارِ Express (`If-None-Match`) بازپرسی کند و ۳۰۴ ِ بی بدنه بگیرد. باز هم هر
+ * بار با سرور سنجیده می‌شود (قیمت و وضعیت زنده می‌مانند). خاموش ⇒ همان `no-store`.
+ */
+const revalidate = async (req, res, next) => {
+  if (await require('../lib/market-load').enabled()) {
+    const authenticated = req.headers.authorization || req.headers['x-store-session'] || req.headers['x-store-ticket'];
+    res.set('Cache-Control', authenticated ? 'private, no-cache' : 'no-cache');
+  }
+  next();
+};
+
 //  S3: شناسهٔ عمومیِ پایدار (`public_id`) و نشانیِ پیشین ⇐ تازه (۳۰۸ از `/:slug`) می‌مانند؛ درِ `GET /api/store?id=`
 //  صدازننده نداشت (نه ویترین، نه بازارچه، نه برنامه) و برداشته شد (B15 ِ `docs/SECURITY-AUDIT-fa.md`)
 
-router.get('/:slug', readLimit, store, async (req, res) => {
+router.get('/:slug', readLimit, store, revalidate, async (req, res) => {
   const [cats, status, delivery, seo, media, pid] = await Promise.all([
     sf.categories(req.store.shop_id, { hide: req.store.hide_out_of_stock === true }), sf.statusOf(req.store).then((st) => orderDesk.overlay(req.store.shop_id, st)), sfd.publicInfo(req.store),
     storeSeo.publicInfo(req.store), sfm.publicView(req.store), sf.publicIdOn(req.store.shop_id),
@@ -255,7 +268,7 @@ router.get('/:slug/products', readLimit, store, replicaReads, async (req, res) =
 });
 
 //  ── WEB-08: صفحهٔ کالا ───────────────────────────────────────────────
-router.get('/:slug/products/:id', readLimit, store, async (req, res) => {
+router.get('/:slug/products/:id', readLimit, store, revalidate, async (req, res) => {
   res.json(await sf.productDetail(req.store.shop_id, req.params.id));
 });
 

@@ -187,7 +187,9 @@ test('فروشِ حضوری نگه‌داشته را برد ⇒ یک ردیفِ 
   assert.equal(m.data.shopId, s.shopId);
   assert.equal(String(m.data.notifId), String(rows[0].id));
   assert.equal(String(m.data.orderNo), String(o.orderNo));
+  assert.equal(m.tag, `order-${o.id}-review`);
   const bare = JSON.parse(JSON.stringify(m));
+  delete bare.tag;
   for (const k of ['shopId', 'notifId', 'orderId', 'orderNo']) delete bare.data[k];
   const text = JSON.stringify(bare);
   for (const secret of [CUSTOMER.name, CUSTOMER.phone, '791234567', 'کالای r1', '5000', '50']) {
