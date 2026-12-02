@@ -87,6 +87,19 @@ const ownShopOnly = (req, res, next) => {
   next();
 };
 
+/**
+ * S7 (§۳۱.۲ بندِ ۴): ضربانِ سبکِ دستگاهی که باز است ولی چیزی برای همگام‌سازی ندارد ⇒ «آخرین تماس»
+ * ِ ویترین، حداکثر هر ۳۰ ثانیه یک نوشتن. هر عضوِ دکان (دستگاهِ باز، نه تنظیم)، ولی مثلِ بقیهٔ نوشتنی‌های
+ * ویترین پولی است (`needWrite`، SUB-10: اشتراکِ تمام‌شده ⇒ ۴۰۳ subscription_*). فقط با پرچمِ
+ * `market.load` (all)؛ خاموش ⇒ ۴۰۴ و هیچ نوشتنی (حضور همان از `sync_devices` است).
+ */
+router.post('/heartbeat', ownShopOnly, needFlag, needWrite, async (req, res) => {
+  if (!(await require('../lib/market-load').enabled())) throw notFound('ضربانِ ویترین روشن نیست', 'heartbeat_disabled');
+  const at = Date.now();
+  const written = await sf.noteSeen(req.shopId, at);
+  res.json({ ok: true, recorded: written !== null, serverTime: at, nextInMs: Number(config.market.seenWriteMs) || 0 });
+});
+
 router.post('/presence', ownShopOnly, requirePermission('settings.write'), needFlag, needWrite, async (req, res) => {
   const out = await sf.declarePresence(req.shopId, req.body, {
     userId: req.user.id, deviceId: req.get('x-device') || '',

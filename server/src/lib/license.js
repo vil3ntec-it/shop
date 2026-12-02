@@ -27,6 +27,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const plans = require('./plans');
+const config = require('../config');
 const { ApiError } = require('../middleware/errors');
 
 const ISSUER = 'tohid-license-server';
@@ -85,8 +86,15 @@ function parsePem(pem, source) {
 function configured() {
   const env = String(process.env.LICENSE_PRIVATE_KEY || '').trim();
   if (env) return { pem: env.replace(/\\n/g, '\n'), source: 'env' };
-  const file = String(process.env.LICENSE_PRIVATE_KEY_FILE || '').trim();
+  const file = String(process.env.LICENSE_PRIVATE_KEY_FILE || config.license.file || '').trim();
   if (!file) return null;
+  if (config.license.mode === 'env') {
+    let stat;
+    try { stat = fs.statSync(file); } catch { throw new ApiError(503, 'license_key_file_missing', 'فایل کلید مجوز پیدا نشد'); }
+    if (process.platform !== 'win32' && (stat.mode & 0o077)) {
+      throw new ApiError(503, 'license_key_file_mode', 'فقط مالک فایل کلید مجوز باید بتواند آن را بخواند');
+    }
+  }
   let pem = '';
   try { pem = fs.readFileSync(file, 'utf8').trim(); } catch { throw invalid('file'); }
   return { pem, source: 'file' };
@@ -99,6 +107,7 @@ function mismatch() {
 
 async function matchPublicKey(privateKey, source, inspect) {
   const publicSpki = spkiOf(privateKey);
+  approved({ publicSpki });
   let previous;
   try {
     previous = await plans.getConfig(KEY_PUBLIC, '');
@@ -123,6 +132,7 @@ async function load({ generate, inspect = false }) {
     return { privateKey, publicSpki: await matchPublicKey(privateKey, conf.source, inspect), source: conf.source };
   }
 
+  if (config.license.mode === 'env') throw missing();
   const stored = await plans.getConfig(KEY_PRIVATE, '');
   if (stored) {
     const privateKey = parsePem(stored, 'db');
@@ -156,11 +166,18 @@ function newPem() {
  *  دو درخواستِ هم‌زمانِ نخست یک بارگذاری را می‌بینند (پیش‌تر هر کدام کلیدِ خودش را می‌ساخت).
  *  شکست نگه داشته نمی‌شود: کلیدی که با بازیابی به پایگاه‌داده برگشت، بی راه‌اندازیِ دوباره کار می‌کند.
  */
+function approved(key) {
+  if (config.license.revokedKids.includes(kidOf(key.publicSpki))) {
+    throw new ApiError(503, 'license_key_revoked', 'کلید امضای مجوز باطل شده است');
+  }
+  return key;
+}
+
 async function keys() {
-  if (cached) return cached;
+  if (cached) return approved(cached);
   if (!loading) {
     loading = load({ generate: mayGenerate() })
-      .then((k) => { cached = k; return k; })
+      .then((k) => { cached = approved(k); return cached; })
       .finally(() => { loading = null; });
   }
   return loading;
@@ -201,7 +218,7 @@ async function startupCheck(log = console) {
 
 /** کلیدِ موجود برای `scripts/license-key.js` — ⛔ هرگز نمی‌سازد، حتی در development */
 async function existing() {
-  const k = await load({ generate: false, inspect: true });
+  const k = approved(await load({ generate: false, inspect: true }));
   return { ...k, kid: kidOf(k.publicSpki) };
 }
 
@@ -240,7 +257,7 @@ function spkiOf(privateKey) {
 async function publicKey() {
   try { return (await keys()).publicSpki; } catch (err) {
     const stored = err instanceof ApiError ? await plans.getConfig(KEY_PUBLIC, '') : '';
-    if (!stored) throw err;
+    if (!stored || config.license.revokedKids.includes(kidOf(stored))) throw err;
     return stored;
   }
 }
