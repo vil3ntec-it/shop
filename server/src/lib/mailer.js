@@ -152,6 +152,7 @@ function readiness(s) {
  * پیام عمومیِ ما گویاتر است.
  */
 function smtpSend(cfg, mail) {
+  mail.signal?.throwIfAborted();
   const port = Number(cfg.port) || 587;
   const useTls = String(cfg.secure).toLowerCase() === 'ssl' || port === 465;
 
@@ -165,13 +166,19 @@ function smtpSend(cfg, mail) {
     let waiting = null;      // { expect, resolve, reject }
     const log = [];
 
+    const onAbort = () => fail(mail.signal.reason || new DOMException('Email send cancelled', 'AbortError'));
     const timer = setTimeout(() => fail(new Error('سرور ایمیل پاسخ نداد (۳۰ ثانیه)')), 30000);
+    mail.signal?.addEventListener('abort', onAbort, { once: true });
 
     function fail(err) {
       if (done) return;
       done = true;
       clearTimeout(timer);
+      mail.signal?.removeEventListener('abort', onAbort);
       try { socket.destroy(); } catch { /* بسته بوده */ }
+      const waiter = waiting;
+      waiting = null;
+      if (waiter) waiter.rej(err);
       reject(err);
     }
 
@@ -179,6 +186,7 @@ function smtpSend(cfg, mail) {
       if (done) return;
       done = true;
       clearTimeout(timer);
+      mail.signal?.removeEventListener('abort', onAbort);
       try { socket.end(); } catch { /* بسته بوده */ }
       resolve(value);
     }
@@ -406,9 +414,11 @@ async function apiSend(cfg, mail) {
       //  تصویرِ `cid:`ِ نرسیده نشانِ «تصویرِ شکسته» می‌شود، پس برداشته می‌شود.
       html: String(mail.html || mail.text || '').replace(/<img[^>]*src="cid:[^"]*"[^>]*>/g, ''),
     }),
-    signal: AbortSignal.timeout(20000),
+    signal: mail.signal
+      ? AbortSignal.any([mail.signal, AbortSignal.timeout(20000)])
+      : AbortSignal.timeout(20000),
   });
-  const body = await res.text().catch(() => '');
+  const body = await res.text();
   if (!res.ok) throw new Error(`سرویس ایمیل پاسخ ${res.status} داد: ${body.slice(0, 200)}`);
   return { delivered: true, via: 'api', response: body.slice(0, 200) };
 }
@@ -428,6 +438,7 @@ function maskAddress(to) {
  * @param {{to:string, subject:string, text:string, html?:string}} mail
  */
 async function send(mail) {
+  mail.signal?.throwIfAborted();
   const cfg = await current();
   const to = String(mail.to || '').trim();
   if (!to || !to.includes('@')) throw new Error('نشانی ایمیل درست نیست');

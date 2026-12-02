@@ -18,7 +18,6 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
@@ -29,7 +28,6 @@ import ir.vil3ntec.tohid.core.i18n.Lang
 import ir.vil3ntec.tohid.core.i18n.Str
 import ir.vil3ntec.tohid.core.i18n.StrDeskWork
 import ir.vil3ntec.tohid.core.i18n.StrHistory
-import ir.vil3ntec.tohid.core.i18n.StrHome
 import ir.vil3ntec.tohid.core.i18n.StrProductPages
 import ir.vil3ntec.tohid.core.i18n.StrProducts
 import ir.vil3ntec.tohid.data.ShopData
@@ -59,6 +57,7 @@ class DeskProductsD3aUiTest {
 
   private val warehouse = ArrayList<String?>()
   private val opened = ArrayList<String>()
+  private val newProducts = ArrayList<String?>()
 
   @Before fun before() {
     I18n.source = { Lang.FA }
@@ -75,7 +74,7 @@ class DeskProductsD3aUiTest {
       ) {
         TohidTheme(ThemeChoice.LIGHT) {
           val live by store.data.collectAsState()
-          DeskProductsScreen(store, live, remember { SnackbarHostState() }, onOpenWarehouse = { warehouse += it }, onOpenProduct = { opened += it })
+          DeskProductsScreen(store, live, remember { SnackbarHostState() }, onOpenWarehouse = { warehouse += it }, onOpenProduct = { opened += it }, onNewProduct = { newProducts += it })
         }
       }
     }
@@ -106,10 +105,8 @@ class DeskProductsD3aUiTest {
     tap(clickLabel(StrProductPages.stockIn))
     assertEquals(listOf<String?>(null), warehouse)
     for (label in listOf(StrHistory.print, StrProductPages.excelExport, StrProductPages.addItem)) assertTrue("«$label» زدنی نیست", nodes(clickLabel(label)).isNotEmpty())
-    //  «افزودن کالا» ⇐ فوکوس روی خانهٔ نامِ ردیفِ «کالای تازه»
     tap(clickLabel(StrProductPages.addItem))
-    val focused = rule.onAllNodes(isFocused(), useUnmergedTree = true).fetchSemanticsNodes()
-    assertTrue("خانهٔ نامِ کالای تازه فوکوس نگرفت", focused.any { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(StrHome.newItem) == true })
+    assertEquals(listOf<String?>(null), newProducts)
     //  کارتِ «کم‌موجود» ⇐ فقط کالاهای کم (زبانهٔ LOW)
     val stockOf: (String) -> Double = { ShopStore.stock(d, it) }
     val low = ProductListModel.rows(d.products, stockOf, "", ProductListModel.Tab.LOW, null, ProductListModel.Sort.NAME, true)

@@ -37,6 +37,8 @@ import ir.vil3ntec.tohid.core.i18n.StrMoney
 import ir.vil3ntec.tohid.core.i18n.StrPlaces
 import ir.vil3ntec.tohid.core.i18n.StrPriceCheck
 import ir.vil3ntec.tohid.core.i18n.StrPurchasePages
+import ir.vil3ntec.tohid.core.i18n.StrPurchaseWorkflow
+import ir.vil3ntec.tohid.core.i18n.StrPurchases
 import ir.vil3ntec.tohid.core.i18n.StrReach
 import ir.vil3ntec.tohid.core.i18n.StrReports
 import ir.vil3ntec.tohid.core.i18n.StrReturnPages
@@ -113,12 +115,22 @@ import ir.vil3ntec.tohid.ui.desk.rememberDeskLoad
  *  منطق: `PurchaseBook` (هر ردیف همان `LedgerEngine.addPurchase`).
  */
 @Composable
-fun DeskPurchasingScreen(store: ShopStore, d: ShopData, snackbar: SnackbarHostState) {
+fun DeskPurchasingScreen(
+  store: ShopStore,
+  d: ShopData,
+  snackbar: SnackbarHostState,
+  onNewPurchase: ((String?) -> Unit)? = null,
+  onSupplierLedger: ((String) -> Unit)? = null,
+  onNewSupplier: (() -> Unit)? = null,
+  onPaySupplier: ((String) -> Unit)? = null,
+  onConfirmDelivery: ((String) -> Unit)? = null,
+) {
   val scope = rememberCoroutineScope()
   fun toast(t: String) { scope.launch { snackbar.showSnackbar(t) } }
   var tab by remember { mutableStateOf(0) }
   var editing by remember { mutableStateOf(false) }
   val unitsOn = purchaseUnitsOn()
+  val launchPurchase by rememberUpdatedState(onNewPurchase)
   val pending = remember { mutableStateListOf<Scan>() }
   //  عکسِ CI (`D3bShotsTest`): زبانهٔ «تأمین‌کنندگان»
   val shotTab = DeskDataShot.tab.value
@@ -132,14 +144,19 @@ fun DeskPurchasingScreen(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
       //  PRD-07: بارکدِ واحدِ خرید (کارتنِ ۲۴ ِ تأمین‌کنندهٔ ب) همان واحد را برمی‌گزیند — فقط با `ShopPolicy.productTools`
       val unitHit = if (unitsOn) ShopStore.purchaseUnitIndex(latest).find(code) else null
       val id = unitHit?.productId ?: ShopStore.barcodeIndex(latest)[code]
-      if (id == null) { toast(StrPurchasePages.barcodeUnknown(code)); true }
-      else { pending += Scan(id, unitHit?.unit?.name); editing = true; true }
+      val launch = launchPurchase
+      when {
+        launch != null -> launch(code)
+        id != null -> { pending += Scan(id, unitHit?.unit?.name); editing = true }
+        else -> toast(StrPurchasePages.barcodeUnknown(code))
+      }
+      true
     }
     onDispose { ir.vil3ntec.tohid.scan.ScanRouter.unregister(owner) }
   }
 
   //  Ctrl+N (پنجره) و دکمهٔ «+» ⇐ فاکتورِ خریدِ تازه
-  val add = remember { { editing = true } }
+  val add = remember { { launchPurchase?.invoke(null) ?: run { editing = true } } }
   DisposableEffect(Unit) {
     ir.vil3ntec.tohid.ui.AppNav.addAction.value = add
     onDispose { if (ir.vil3ntec.tohid.ui.AppNav.addAction.value === add) ir.vil3ntec.tohid.ui.AppNav.addAction.value = null }
@@ -152,7 +169,7 @@ fun DeskPurchasingScreen(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
 
   DeskPage(
     Modifier.onPreviewKeyEvent { e ->
-      if (e.type == KeyEventType.KeyDown && e.isPrimaryModifier && e.key == Key.N) { editing = true; true } else false
+      if (e.type == KeyEventType.KeyDown && e.isPrimaryModifier && e.key == Key.N) { add(); true } else false
     },
   ) {
     PurchaseKpis(d)
@@ -160,12 +177,12 @@ fun DeskPurchasingScreen(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
       end = {
         //  PUR-02/04: فقط با پرچمِ سرورِ `shop.purchase_orders` دیده می‌شود
         PurchaseOrdersEntry(store, d, ::toast)
-        DeskButton(StrPurchasePages.newPurchaseKey, { editing = true }, kind = DeskButtonKind.PRIMARY)
+        DeskButton(StrPurchasePages.newPurchaseKey, add, kind = DeskButtonKind.PRIMARY)
       },
     ) {
       DeskSegmented(listOf(0 to StrPurchasePages.purchaseInvoices, 1 to StrPurchasePages.suppliers), tab, { tab = it })
     }
-    if (tab == 0) PurchaseInvoices(d, ::toast) else Suppliers(store, d, ::toast)
+    if (tab == 0) PurchaseInvoices(d, ::toast, onConfirmDelivery) else Suppliers(store, d, ::toast, onSupplierLedger, onNewSupplier, onPaySupplier)
   }
 }
 
@@ -193,12 +210,16 @@ private fun PurchaseKpis(d: ShopData) {
 /* ══════════════════════════ فهرستِ فاکتورها ══════════════════════════ */
 
 @Composable
-private fun ColumnScope.PurchaseInvoices(d: ShopData, toast: (String) -> Unit) {
+private fun ColumnScope.PurchaseInvoices(d: ShopData, toast: (String) -> Unit, onConfirmDelivery: ((String) -> Unit)?) {
   var supplier by remember { mutableStateOf<String?>(null) }
   var picked by remember { mutableStateOf<String?>(null) }
   val list = rememberDeskLoad(d, supplier) { PurchaseBook.invoices(d, supplier) }.orEmpty()
   //  ماندهٔ واقعیِ هر فاکتور (پرداخت‌های بعدی و سندِ کسر FIFO) — برای رنگِ سررسید
   val remaining = remember(d) { PurchaseBook.open(d).associate { it.invoice.key to it.remaining } }
+  val awaiting = remember(d, list) {
+    val receipts = PurchaseBook.receivedPurchases(d)
+    list.filter { invoice -> invoice.lines.any { PurchaseBook.awaitsDelivery(it, receipts) } }.mapTo(HashSet()) { it.key }
+  }
   val names = remember(d) { d.suppliers.associate { it.id to it.name } }
   val today = ir.vil3ntec.tohid.todayIso()
   val shotPick = DeskDataShot.pick.value
@@ -246,7 +267,10 @@ private fun ColumnScope.PurchaseInvoices(d: ShopData, toast: (String) -> Unit) {
       when (col) {
         0 -> DeskCell(if (v.isReturn) StrHistory.returns else if (v.no > 0) "#${v.no}" else "—", muted = v.isReturn)
         1 -> DeskCell(formatDate(v.date), muted = true)
-        2 -> DeskCell(names[v.supplierId] ?: "—")
+        2 -> {
+          val supplierName = names[v.supplierId] ?: "—"
+          DeskCell(if (v.key in awaiting) "$supplierName · ${StrPurchaseWorkflow.inTransit}" else supplierName)
+        }
         3 -> DeskCell(ir.vil3ntec.tohid.plain(v.lines.size), muted = true)
         4 -> DeskCell(money(v.total), strong = true)
         5 -> DeskCell(money(v.paid), muted = true)
@@ -254,14 +278,22 @@ private fun ColumnScope.PurchaseInvoices(d: ShopData, toast: (String) -> Unit) {
       }
     }
    }
-   if (inv != null) Box(Modifier.width(paneW).fillMaxHeight()) { PurchasePane(d, inv, names, remaining, today, toast, onClose = { picked = null }) }
+   if (inv != null) Box(Modifier.width(paneW).fillMaxHeight()) {
+     PurchasePane(
+       d, inv, names, remaining, today, toast, onClose = { picked = null },
+       awaiting = inv.key in awaiting, onConfirmDelivery = onConfirmDelivery?.let { confirm -> { confirm(inv.key) } },
+     )
+   }
    }
   }
 }
 
 /** پنلِ فاکتورِ خریدِ برگزیده: ردیف‌ها، جمع‌ها، سررسید و چاپ/اکسل */
 @Composable
-private fun PurchasePane(d: ShopData, inv: PurchaseBook.Invoice, names: Map<String, String>, remaining: Map<String, Double>, today: String, toast: (String) -> Unit, onClose: () -> Unit) {
+private fun PurchasePane(
+  d: ShopData, inv: PurchaseBook.Invoice, names: Map<String, String>, remaining: Map<String, Double>,
+  today: String, toast: (String) -> Unit, onClose: () -> Unit, awaiting: Boolean, onConfirmDelivery: (() -> Unit)?,
+) {
   val context = LocalContext.current
   val c = Desk.colors
   val late = inv.dueDate?.let { due -> !inv.isReturn && due < today && (remaining[inv.key] ?: 0.0) > 0.5 } == true
@@ -277,6 +309,12 @@ private fun PurchasePane(d: ShopData, inv: PurchaseBook.Invoice, names: Map<Stri
       }, Modifier.weight(1f), icon = Icons.Outlined.TableChart)
     },
   ) {
+    if (inv.deliveryInvoiceId != null) {
+      DeskNote(if (awaiting) StrPurchaseWorkflow.inTransit else StrPurchases.received)
+      if (awaiting && onConfirmDelivery != null) {
+        DeskButton(StrPurchaseWorkflow.confirmDelivery, onConfirmDelivery, kind = DeskButtonKind.PRIMARY, icon = Icons.Outlined.LocalShipping)
+      }
+    }
     inv.dueDate?.takeIf { !inv.isReturn }?.let { due ->
       DeskNote(StrPurchasePages.dueOn(formatDate(due)))
       if (late) Text(StrPurchasePages.overdue, style = DeskType.label, color = c.negative)
@@ -544,7 +582,14 @@ private fun NewPurchaseInvoice(
  *  تأمین‌کنندهٔ برگزیده در کنار: بدهیِ ما، چهار عددِ آرام، F7 پرداخت (و «برگشت» با دفترِ موجودی)، چاپ و اکسل.
  */
 @Composable
-private fun ColumnScope.Suppliers(store: ShopStore, d: ShopData, toast: (String) -> Unit) {
+private fun ColumnScope.Suppliers(
+  store: ShopStore,
+  d: ShopData,
+  toast: (String) -> Unit,
+  onSupplierLedger: ((String) -> Unit)?,
+  onNewSupplier: (() -> Unit)?,
+  onPaySupplier: ((String) -> Unit)?,
+) {
   val scope = rememberCoroutineScope()
   var openId by remember { mutableStateOf<String?>(null) }
   val today = ir.vil3ntec.tohid.todayIso()
@@ -558,19 +603,23 @@ private fun ColumnScope.Suppliers(store: ShopStore, d: ShopData, toast: (String)
     val listW = (maxWidth * 0.34f).coerceIn(320.dp, 420.dp)
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
       Column(Modifier.width(listW).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
-        var name by remember { mutableStateOf("") }
-        var phone by remember { mutableStateOf("") }
-        fun add() {
-          if (name.isBlank()) return
-          when (val r = LedgerEngine.addSupplier(d, LedgerEngine.SupplierDraft(name = name, phone = phone), System.currentTimeMillis(), ::newId)) {
-            is LedgerEngine.Result.Failed -> toast(r.message)
-            is LedgerEngine.Result.Ok -> { scope.launch { store.save(d, r.data) }; name = ""; phone = "" }
+        if (onNewSupplier != null) {
+          DeskButton(StrMoney.newSupplier, onNewSupplier, kind = DeskButtonKind.PRIMARY)
+        } else {
+          var name by remember { mutableStateOf("") }
+          var phone by remember { mutableStateOf("") }
+          fun add() {
+            if (name.isBlank()) return
+            when (val r = LedgerEngine.addSupplier(d, LedgerEngine.SupplierDraft(name = name, phone = phone), System.currentTimeMillis(), ::newId)) {
+              is LedgerEngine.Result.Failed -> toast(r.message)
+              is LedgerEngine.Result.Ok -> { scope.launch { store.save(d, r.data) }; name = ""; phone = "" }
+            }
           }
-        }
-        DeskTextField(name, { name = it }, StrPurchasePages.newSupplierName, Modifier.fillMaxWidth(), onEnter = ::add)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
-          DeskTextField(phone, { phone = it }, StrCustomerPages.phone, Modifier.weight(1f), onEnter = ::add)
-          DeskButton(StrCustomerPages.addKey, ::add, kind = DeskButtonKind.PRIMARY, enabled = name.isNotBlank())
+          DeskTextField(name, { name = it }, StrPurchasePages.newSupplierName, Modifier.fillMaxWidth(), onEnter = ::add)
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
+            DeskTextField(phone, { phone = it }, StrCustomerPages.phone, Modifier.weight(1f), onEnter = ::add)
+            DeskButton(StrCustomerPages.addKey, ::add, kind = DeskButtonKind.PRIMARY, enabled = name.isNotBlank())
+          }
         }
         if (all.isEmpty()) Box(Modifier.fillMaxWidth().weight(1f).deskCard(c), contentAlignment = Alignment.Center) {
           ir.vil3ntec.tohid.ui.v3.V3EmptyState(Icons.Outlined.Storefront, StrPurchasePages.noBuyOrPay)
@@ -593,7 +642,13 @@ private fun ColumnScope.Suppliers(store: ShopStore, d: ShopData, toast: (String)
       }
       Box(Modifier.weight(1f).fillMaxHeight()) {
         if (open == null) DeskPaneHint(Icons.Outlined.Storefront, StrDeskData.pickSupplier, Modifier.fillMaxSize())
-        else key(open.supplier.id) { SupplierFile(store, d, open, today, toast) { openId = null } }
+        else key(open.supplier.id) {
+          SupplierFile(
+            store, d, open, today, toast,
+            onSupplierLedger?.let { go -> { go(open.supplier.id) } },
+            onPaySupplier?.let { go -> { go(open.supplier.id) } },
+          ) { openId = null }
+        }
       }
     }
   }
@@ -601,11 +656,15 @@ private fun ColumnScope.Suppliers(store: ShopStore, d: ShopData, toast: (String)
 
 /** صورت‌حسابِ یک تأمین‌کننده — پنلِ کنارِ فهرست */
 @Composable
-private fun SupplierFile(store: ShopStore, d: ShopData, open: PurchaseBook.SupplierSummary, today: String, toast: (String) -> Unit, onClose: () -> Unit) {
+private fun SupplierFile(
+  store: ShopStore, d: ShopData, open: PurchaseBook.SupplierSummary, today: String,
+  toast: (String) -> Unit, onSupplierLedger: (() -> Unit)?, onPaySupplier: (() -> Unit)?, onClose: () -> Unit,
+) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val c = Desk.colors
   var paying by remember { mutableStateOf(false) }
+  val openPay = onPaySupplier ?: { paying = true }
   var returning by remember { mutableStateOf(false) }
   var amount by remember { mutableStateOf("") }
   val stockOn = remember(d.auditLog, ir.vil3ntec.tohid.data.StockLedger.serverFlag) { ir.vil3ntec.tohid.data.StockLedger.isOn(d) }
@@ -619,7 +678,7 @@ private fun SupplierFile(store: ShopStore, d: ShopData, open: PurchaseBook.Suppl
     Modifier.fillMaxSize().deskCard(c).onPreviewKeyEvent { e ->
       if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
       when {
-        e.key == Key.F7 -> { paying = true; true }
+        e.key == Key.F7 -> { openPay(); true }
         e.key == Key.Escape && !paying && !returning -> { onClose(); true }
         else -> false
       }
@@ -657,7 +716,10 @@ private fun SupplierFile(store: ShopStore, d: ShopData, open: PurchaseBook.Suppl
           DeskButton(StrReports.excel, { val sh = sheet(); Platform.saveFile("${sh.name}.xlsx", Xlsx.of(sh))?.let { toast(StrSale.savedTo(it)) } }, icon = Icons.Outlined.TableChart)
         },
       ) {
-        DeskButton(StrPurchasePages.paySupplierKey, { paying = true }, kind = DeskButtonKind.PRIMARY)
+        DeskButton(StrPurchasePages.paySupplierKey, openPay, kind = DeskButtonKind.PRIMARY)
+        if (onSupplierLedger != null) {
+          DeskButton(ir.vil3ntec.tohid.core.i18n.StrPurchaseWorkflow.statement, onSupplierLedger)
+        }
         if (stockOn) DeskButton(StrPurchasePages.returnCredit, { returning = true })
       }
       if (returning) {

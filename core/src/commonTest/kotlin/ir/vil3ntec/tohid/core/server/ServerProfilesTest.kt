@@ -227,10 +227,18 @@ class ServerProfilesTest {
   @Test
   fun newBuildUrlReplacesDefaultPrimaryAndDropsItsPin() {
     var ps = ServerProfiles.initial(build)
-    ps = assertIs<ServerProfiles.Change.Ok>(ps.update(ps.default.copy(serverId = idA))).profiles
-    val moved = ServerProfiles.decode(ps.encode(), "https://api.new-domain.example")
-    assertEquals("https://api.new-domain.example", moved.default.primary)
-    assertNull(moved.default.serverId)
+    val alternate = "https://192.168.1.10:3443"
+    val newUrl = "https://api.new-domain.example"
+    val shop = ServerProfile("shop", "shop", listOf("https://shop.example.com"), serverId = idB)
+    ps = assertIs<ServerProfiles.Change.Ok>(ps.add(shop)).profiles
+    ps = assertIs<ServerProfiles.Change.Ok>(ps.activate(shop.id)).profiles
+    ps = assertIs<ServerProfiles.Change.Ok>(ps.update(ps.default.copy(serverId = idA, lan = true))).profiles
+    ps = assertIs<ServerProfiles.Change.Ok>(ps.addAlternate("default", alternate, "ab".repeat(32))).profiles
+    ps = assertIs<ServerProfiles.Change.Ok>(ps.addAlternate("default", newUrl, "cd".repeat(32))).profiles
+    assertEquals(ps, ServerProfiles.decode(ps.encode(), build))
+    val moved = ServerProfiles.decode(ps.encode(), newUrl)
+    assertEquals(ServerProfiles.initial(newUrl).default, moved.default)
+    assertEquals(shop, moved.active)
   }
 
   /* ------------------------------ جابه‌جاییِ نشانی ------------------------------ */

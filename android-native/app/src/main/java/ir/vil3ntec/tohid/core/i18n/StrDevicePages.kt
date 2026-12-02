@@ -25,11 +25,6 @@ object StrDevicePages {
   val previewLabel: String get() = t("پیش‌نمایشِ برچسبِ ۴۰×۳۰", "40×30 label preview", "د ۴۰×۳۰ لیبل مخکتنه")
   val previewA4: String get() = t("پیش‌نمایشِ برگهٔ A4 (۳×۸)", "A4 sheet preview (3×8)", "د A4 پاڼې مخکتنه (۳×۸)")
   val printQueue: String get() = t("صفِ چاپ", "Print queue", "د چاپ کتار")
-  val queueNote: String get() = t(
-    "فروش همیشه ثبت می‌شود؛ رسیدی که چاپ نشد این‌جا به ترتیب می‌ماند و دوباره تلاش می‌شود.",
-    "The sale is always recorded; a receipt that didn't print stays here in order and is retried.",
-    "پلور تل ثبتېږي؛ هغه رسید چې چاپ نه شو دلته په ترتیب پاتې کېږي او بیا هڅه کېږي.",
-  )
   fun lastError(error: Any?): String = t("آخرین خطا: ${asIs(error)}", "Last error: $error", "وروستۍ تېروتنه: $error")
   val reprintSuffix: String get() = t(" — چاپِ دوباره", " — reprint", " — بیا چاپ")
   fun attempts(n: Any?): String = t("${asIs(n)} تلاش", "$n ${pl(n ?: 0, "attempt", "attempts")}", "$n هڅې")
@@ -39,23 +34,8 @@ object StrDevicePages {
     "له کتار څخه لرې شو — پلور نه دی بدل شوی",
   )
   val autoPrint: String get() = t("چاپِ خودکارِ فاکتور پس از هر فروش", "Auto-print the invoice after each sale", "د هر پلور وروسته د بل اتومات چاپ")
-  val autoPrintNote: String get() = t(
-    "روی چاپگرِ پیش‌فرض. خاموش = مثلِ همیشه فقط با دکمهٔ «چاپ».",
-    "On the default printer. Off = as always, only with the “Print” button.",
-    "پر اصلي چاپګر. بند = د تل په څېر یوازې د «چاپ» تڼۍ سره.",
-  )
   val autoCopies: String get() = t("تعدادِ نسخهٔ چاپِ خودکار", "Number of auto-print copies", "د اتومات چاپ د نسخو شمېر")
-  val copiesNote: String get() = t(
-    "نسخهٔ دوم به بعد روی کاغذ «نسخهٔ ۲ از …» دارد تا با اصل اشتباه نشود.",
-    "From the second copy on, the paper says “Copy 2 of …” so it isn't mistaken for the original.",
-    "له دویمې نسخې وروسته پر کاغذ «۲ نسخه له …» لیکل کېږي چې له اصلي سره ګډه نه شي.",
-  )
-  val deferredPrint: String get() = t("چاپِ معوق", "Deferred printing", "ځنډنی چاپ")
-  val deferredNote: String get() = t(
-    "روشن: تا چاپگر برگردد خودش هر دقیقه تلاش می‌کند. خاموش: پس از چند تلاش می‌ایستد و می‌پرسد.",
-    "On: retries every minute until the printer is back. Off: stops after a few tries and asks.",
-    "روښانه: تر هغه چې چاپګر بېرته راشي هره دقیقه هڅه کوي. بند: له څو هڅو وروسته درېږي او پوښتنه کوي.",
-  )
+  val deferredPrint: String get() = t("تلاش پیوسته برای چاپ", "Keep retrying print jobs", "د چاپ لپاره پرله‌پسې هڅه")
   fun autoSummary(auto: Any?, deferred: Any?): String = t(
     "چاپِ خودکار: ${asIs(auto)} · چاپِ معوق: ${asIs(deferred)} — تنظیمش با صاحب یا مدیرِ دکان است.",
     "Auto-print: $auto · deferred printing: $deferred — set by the shop's owner or manager.",
@@ -75,11 +55,6 @@ object StrDevicePages {
   )
   val recentReprints: String get() = t("چاپ‌های دوبارهٔ اخیر", "Recent reprints", "وروستي بیا چاپونه")
   val newHwTools: String get() = t("ابزارهای تازهٔ دستگاه (آزمایشی)", "New device tools (experimental)", "د وسیلو نوې اوزار (ازمایښتي)")
-  val newHwToolsNote: String get() = t(
-    "بررسیِ کاملِ چاپگر (درِ باز، آفلاین، تیغه، کاغذ) و «کدام روش؟» برای چاپگری که رسید را بی‌معنا می‌زند. انتخابِ همین دستگاه است.",
-    "Full printer check (cover open, offline, cutter, paper) and “Which method?” for a printer that prints garbage receipts. Chosen per device.",
-    "د چاپګر بشپړه کتنه (پرانیستې دروازه، آفلاین، چاقو، کاغذ) او «کومه طریقه؟» د هغه چاپګر لپاره چې رسید بې‌معنا چاپوي. د همدې وسیلې ټاکنه ده.",
-  )
   fun errorIs(error: Any?): String = t("خطا: ${asIs(error)}", "Error: $error", "تېروتنه: $error")
 
   // تنظیمِ چاپگر
@@ -172,11 +147,6 @@ object StrDevicePages {
   fun unknownBytes(bytes: Any?): String = t("بایتِ ناشناخته: ${asIs(bytes)}", "Unknown bytes: $bytes", "نامعلوم بایټونه: $bytes")
 
   // برچسبِ کالا
-  val labelSpec: String get() = t(
-    "۴۰×۳۰ میلی‌متر: نامِ دری، قیمت و بارکدِ همان کالا (EAN-13 یا Code128).",
-    "40×30 mm: the item's Dari name, price and barcode (EAN-13 or Code128).",
-    "۴۰×۳۰ ملي‌متره: د توکي دري نوم، بیه او بارکوډ (EAN-13 یا Code128).",
-  )
   val nameOrBarcode: String get() = t("نام یا بارکدِ کالا", "Item name or barcode", "د توکي نوم یا بارکوډ")
   val noBarcode: String get() = t(" · بی‌بارکد", " · no barcode", " · بې بارکوډه")
   val countColon: String get() = t("تعداد:", "Count:", "شمېر:")

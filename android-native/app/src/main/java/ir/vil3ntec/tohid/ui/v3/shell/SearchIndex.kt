@@ -94,14 +94,24 @@ object SearchIndex {
     return if (at < 0 || at + q.length > text.length) null else at until at + q.length
   }
 
-  fun search(d: ShopData, query: String, sections: List<Section> = sections()): Results {
+  fun search(
+    d: ShopData, query: String, sections: List<Section> = sections(),
+    availability: ir.vil3ntec.tohid.ui.v3.nav.SectionAvailability = ir.vil3ntec.tohid.ui.v3.nav.SectionAvailability(),
+  ): Results {
     val q = norm(query).trim()
-    val pages = sections.filter { s -> q.isEmpty() || norm(s.label).contains(q) || s.keys.any { norm(it).contains(q) } }
+    val pages = sections.filter { s ->
+      availability.visible(s.route) && (q.isEmpty() || norm(s.label).contains(q) || s.keys.any { norm(it).contains(q) })
+    }
       .map { Hit(Kind.SECTION, it.route, it.label, null, it.route, matchIn(it.label, q)) }
     if (q.isEmpty()) return Results(query, listOf(Group(Kind.SECTION, pages, pages.size)))
     return Results(
       query,
-      listOf(products(d, q), debtors(d, q), invoices(d, q), Group(Kind.SECTION, pages, pages.size)),
+      buildList {
+        if (availability.visible(ProductsPaths.LIST)) add(products(d, q))
+        if (availability.visible(MoneyPaths.DEBTORS)) add(debtors(d, q))
+        if (availability.visible(SalesPaths.HISTORY)) add(invoices(d, q))
+        add(Group(Kind.SECTION, pages, pages.size))
+      },
     )
   }
 

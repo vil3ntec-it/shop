@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
@@ -70,14 +71,19 @@ object MoneyPaths {
   fun editSupplier(id: String) = supplier(id) + "/edit"
   fun paySupplier(id: String) = supplier(id) + "/pay"
   /** e-rows-63b: «پرداخت» ِ یک خرید — برگهٔ همان تأمین‌کننده با ماندهٔ خرید و شمارهٔ فاکتور (یادداشتِ `PurchaseBook.payNote`) */
-  fun payPurchase(id: String, amount: Double, invoiceNo: Int?, currency: String? = null) =
-    RoutePaths.withQuery(paySupplier(id), "amount" to PoForms.num(Math.round(amount * 100.0) / 100.0), "invoice" to invoiceNo?.toString(), "currency" to currency)
+  fun payPurchase(id: String, amount: Double, invoiceNo: Int?, currency: String? = null, invoiceId: String? = null) =
+    RoutePaths.withQuery(
+      paySupplier(id), "amount" to PoForms.num(Math.round(amount * 100.0) / 100.0),
+      "invoice" to invoiceNo?.toString(), "currency" to currency, "invoiceId" to invoiceId,
+    )
   /** e-rows-63b: جزئیاتِ یک خرید با کلیدِ `PurchaseViews.View.key` */
   fun purchase(key: String) = "purchasing/purchases/" + RoutePaths.encode(key)
+  fun purchaseDelivery(key: String) = RoutePaths.withQuery(purchase(key), "receive" to "1")
   /** زبانهٔ خرید با زبانهٔ آغازین (`suppliers`) یا پالایهٔ پرداخت (`unpaid`، `overdue`) */
   fun purchasing(tab: String? = null, pay: String? = null) = RoutePaths.withQuery(PURCHASING, "tab" to tab, "pay" to pay)
   fun returnSupplier(id: String) = supplier(id) + "/return"
-  fun newPurchase(supplier: String? = null) = RoutePaths.withQuery("purchasing/new", "supplier" to supplier)
+  fun newPurchase(supplier: String? = null, barcode: String? = null) =
+    RoutePaths.withQuery("purchasing/new", "supplier" to supplier, "barcode" to barcode)
   /** PUR-14: فاکتورهای تأمین‌کننده در گوشی — درش فقط با پرچمِ `shop.purchase_orders` و برای مدیر/صاحب (`rememberSupplierBillsDoor`) */
   const val SUPPLIER_BILLS = "purchasing/bills"
   fun supplierBill(orderId: String) = SUPPLIER_BILLS + "/" + RoutePaths.encode(orderId)
@@ -149,7 +155,6 @@ val MoneyModule = AppModule(
       val id = CustomerCrm.resolve(data, args["id"].orEmpty())
       val remindScope = rememberCoroutineScope()
       val viewed = ir.vil3ntec.tohid.ui.screens.rememberCustomerAccessNote(store) // CRM-15
-      val chainOn = rememberDocChainOn() // S89: «حذف» با کلیدِ `shop.doc_chain` سندِ معکوس است
       VipGate(Str.debtors, feature = "debtors") {
         DebtorLedgerScreen(
           id = id,
@@ -161,7 +166,7 @@ val MoneyModule = AppModule(
             onEdit = { nav.open(MoneyPaths.editDebtor(id)) },
             onDelete = { nav.open(MoneyPaths.deleteDebtor(id)) },
             onOpenTx = { nav.open(MoneyPaths.txDetail(id, it)) },
-            onDeleteTx = { MoneyUndo.removeTxLater(store, snackbar, it, chainOn) },
+            onDeleteTx = { nav.open(RoutePaths.withQuery(MoneyPaths.txDetail(id, it), "confirm" to "1")) },
             onOpenSale = { nav.open(SalesPaths.invoice(it)) },
             onOlderSales = { nav.open(SalesPaths.history(q = data.debtors.find { d -> d.id == id }?.name)) },
             //  CRM-06: یک ردِ `debt_reminder` در روز برای هر راه (زمان‌بندیِ «یادآوریِ امروز»)
@@ -211,8 +216,14 @@ val MoneyModule = AppModule(
 
     /* --------------------------- خرید و تأمین‌کننده --------------------------- */
     V3Route(MoneyPaths.PURCHASING, RouteKind.TAB, { Str.purchasing }, chrome = Chrome.OWN) {
-      if (desk) DeskPurchasingScreen(store, data, snackbar)
-      else {
+      if (desk) DeskPurchasingScreen(
+        store, data, snackbar,
+        onNewPurchase = { barcode -> nav.open(MoneyPaths.newPurchase(barcode = barcode)) },
+        onSupplierLedger = { id -> nav.open(MoneyPaths.supplier(id)) },
+        onNewSupplier = { nav.open(MoneyPaths.NEW_SUPPLIER) },
+        onPaySupplier = { id -> nav.open(MoneyPaths.paySupplier(id)) },
+        onConfirmDelivery = { key -> nav.open(MoneyPaths.purchaseDelivery(key)) },
+      ) else {
         //  PUR-14: فاکتورِ تأمین‌کننده و «باطل» روی گوشی هم (پیش‌تر فقط پنجرهٔ «سفارش‌های خرید» ِ کامپیوتر)
         val billsDoor = rememberSupplierBillsDoor()
         //  PUR-02/03/04: «سفارش‌های خرید» روی گوشی هم (پیش‌تر فقط پنجرهٔ کامپیوتر) — همان پرچم
@@ -289,26 +300,27 @@ val MoneyModule = AppModule(
       PurchaseFormScreen(
         d = data,
         supplierArg = args.query("supplier"),
+        initialBarcode = args.query("barcode"),
         onBack = { back() },
-        onNewProduct = { nav.open(ProductsPaths.new()) },
+        onCategory = { selected, done -> nav.openForResult(ProductsPaths.categories(pick = true, selected = selected), done) },
         //  PUR-05: همان فاکتورِ چندردیفهٔ کامپیوتر (`DeskPurchasing`)، با هزینهٔ جانبی (PUR-06) و سررسید (PUR-07)
         onSaveMany = { supplierId, lines, paid, date, notes, extras ->
-          MoneyWriter.purchase(
-            store, toasts, context,
-            data,
-            //  PUR-11: ارز و نرخِ فاکتور و پرداختِ هنگامِ خرید به همان ارز (`extras.fx`؛ افغانی ⇒ null و ۰، همان پیشین)
-            ir.vil3ntec.tohid.data.PurchaseBook.record(data, supplierId, lines, paid, date, notes, todayIso(), System.currentTimeMillis(), ::moneyId, landedTotal = extras.landedTotal, dueDate = extras.dueDate, key = saveKey, fx = extras.fx, fxPaid = extras.fxPaid),
-            StrMoney.purchaseSaved,
-          ) != null
+          val today = todayIso()
+          val now = System.currentTimeMillis()
+          MoneyWriter.recordPurchase(store, toasts, context) { latest ->
+            ir.vil3ntec.tohid.data.PurchaseBook.record(
+              latest, supplierId, lines, paid, date, notes, today, now, ::moneyId,
+              landedTotal = extras.landedTotal, dueDate = extras.dueDate, key = saveKey, fx = extras.fx, fxPaid = extras.fxPaid,
+              awaitDelivery = extras.awaitDelivery,
+            )
+          }
         },
         //  همان شرطِ کامپیوتر (`DeskPurchasing.stockOn`)
         extrasOn = remember(data.auditLog, ir.vil3ntec.tohid.data.StockLedger.serverFlag) { ir.vil3ntec.tohid.data.StockLedger.isOn(data) },
         notify = { tone, text -> toasts.show(text, tone) },
-        //  e-rows-63b: تأمین‌کنندهٔ تازه از همان برگهٔ انتخاب، اسکن با دوربین، و «الان رسیده؟ نه» ⇒ سفارشِ خرید (همان کلیدِ فرم)
+        //  تأمین‌کنندهٔ تازه از همان برگهٔ انتخاب و اسکن با دوربین
         onNewSupplier = { picked -> nav.openForResult(MoneyPaths.NEW_SUPPLIER) { picked(it) } },
         onScan = purchaseScan(),
-        laterOn = rememberPoManage(rememberPurchaseOrdersDoor()),
-        onSaveLater = rememberSaveLater(saveKey),
         //  PUR-12/AI-10: «از عکسِ فاکتور» — دکمه فقط با پرچمِ روشن و اجازهٔ خرید (`GET /shop/purchase-ocr/config`)
         ocr = ir.vil3ntec.tohid.ui.screens.rememberInvoiceOcr(data.products),
         //  PUR-11: ارزهای گاوصندوق (+ ارزهای دفترِ خرید) و آخرین نرخِ هر ارز (خرید/پرداخت، وگرنه نرخِ صندوقِ PAY-10)؛
@@ -385,7 +397,30 @@ private fun RouteScope.DebtorTxRoute() {
   val chainOn = rememberDocChainOn()
   val removable = remember(data, txId, chainOn) { !chainOn || ir.vil3ntec.tohid.data.DebtReverse.refusalOf(data, txId) == null }
   val removeLabel = if (!removable) null else if (chainOn) StrMoney.reverse else StrMoney.delete
+  val confirmOnly = args.query("confirm") == "1"
+  var confirmRemoval by rememberSaveable(txId, confirmOnly) { mutableStateOf(confirmOnly) }
   VipGate(Str.debtors, feature = "debtors") {
+    if (confirmRemoval) {
+      V3ConfirmSheet(
+        title = if (chainOn && removable) StrMoney.reverse else StrMoney.deleteTxTitle,
+        message = when {
+          !removable -> StrMoney.txCannotRemove
+          chainOn -> StrMoney.reverseTxBody
+          else -> StrMoney.deleteTxBody
+        },
+        confirm = removeLabel ?: ir.vil3ntec.tohid.core.i18n.StrKit.close,
+        icon = Icons.Outlined.DeleteOutline,
+        danger = removable,
+        onConfirm = {
+          if (removable) {
+            if (!confirmOnly) back()
+            MoneyUndo.removeTxLater(store, snackbar, txId, chainOn)
+          }
+        },
+        onDismiss = { if (confirmOnly) back() else confirmRemoval = false },
+      )
+      return@VipGate
+    }
     DebtorTxSheet(
       tx = tx,
       book = book,
@@ -394,7 +429,7 @@ private fun RouteScope.DebtorTxRoute() {
       removeLabel = removeLabel,
       actions = DebtorTxSheetActions(
         onClose = { back() },
-        onDelete = { MoneyUndo.removeTxLater(store, snackbar, txId, chainOn) },
+        onDelete = { confirmRemoval = true },
         onSaveDue = { due -> MoneyWriter.debtor(store, toasts, context, data, DebtorEngine.setDueDate(data, txId, due), StrMoney.dueSaved) },
       ),
     )
@@ -563,6 +598,9 @@ private fun RouteScope.PayRoute() {
   val payKey = remember(id) { moneyId() }
   //  e-rows-63b: «پرداخت» ِ یک خرید ⇒ ماندهٔ همان خرید و یادداشتی که فاکتور را نام می‌برد (`PurchaseBook.open` اول همان را صاف می‌کند)
   val invoiceNo = args.query("invoice")?.toIntOrNull()?.takeIf { it > 0 }
+  val invoiceId = args.query("invoiceId")?.takeIf { key ->
+    data.purchases.any { it.supplierId == id && it.delivery?.invoiceId == key }
+  }
   //  PUR-11: «پرداخت» ِ خریدِ ارزی ⇒ حسابِ همان ارز با ماندهٔ همان ارز و آخرین نرخ
   val payCurrency = args.query("currency")?.takeIf { ir.vil3ntec.tohid.data.SupplierFx.cur(it) != null }
   val tillRates = remember { ir.vil3ntec.tohid.data.FxTillPref.rates(context) }
@@ -585,8 +623,8 @@ private fun RouteScope.PayRoute() {
       val now = System.currentTimeMillis()
       val result = if (code != null) {
         if (rate == null || minor == null) LedgerEngine.Result.Failed(ir.vil3ntec.tohid.core.i18n.StrPurchaseFx.amountBad)
-        else ir.vil3ntec.tohid.data.SupplierFx.pay(data, id, code, minor, f.inAfn, rate, f.date, f.notes, todayIso(), now, ::moneyId, key = payKey)
-      } else LedgerEngine.paySupplier(data, id, LedgerFormsModel.payAmount(f), f.date, f.notes, todayIso(), now, ::moneyId, key = payKey)
+        else ir.vil3ntec.tohid.data.SupplierFx.pay(data, id, code, minor, f.inAfn, rate, f.date, f.notes, todayIso(), now, ::moneyId, key = payKey, purchaseInvoiceId = invoiceId)
+      } else LedgerEngine.paySupplier(data, id, LedgerFormsModel.payAmount(f), f.date, f.notes, todayIso(), now, ::moneyId, key = payKey, purchaseInvoiceId = invoiceId)
       MoneyWriter.ledger(store, toasts, context, data, result, StrMoney.saved) != null
     },
     onSaved = { back() },

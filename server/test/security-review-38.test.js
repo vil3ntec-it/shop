@@ -11,6 +11,14 @@ const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
+// Use a real Node child to keep pg_dump stdout open on Windows as well as POSIX.
+const childProcess = require('node:child_process');
+const spawnOriginal = childProcess.spawn;
+let slowDump = null;
+const spawnMock = test.mock.method(childProcess, 'spawn', (command, args, options) =>
+  slowDump && command === slowDump.command
+    ? spawnOriginal(process.execPath, [slowDump.script, command, ...args], options)
+    : spawnOriginal(command, args, options));
 const h = require('./helpers');
 const config = require('../src/config');
 const { query } = require('../src/db');
@@ -39,6 +47,7 @@ test.before(async () => {
   config.backup.secrets = 'plain';
 });
 test.after(async () => {
+  spawnMock.mock.restore();
   config.backup.secrets = 'plain';
   delete process.env.BACKUP_SECRETS_KEY;
   await h.stop();
@@ -130,13 +139,16 @@ test('SR38-1 seal روی PGlite: پس از ANALYZE ِ دوره‌ای هیچ ر�
 test('SR38-3 PostgreSQL: pg_dump بلندتر از PG_IDLE_TX_TIMEOUT_MS ⇒ پشتیبان (plain و seal) می‌نشیند و فرایند نمی‌افتد', { skip: onPglite ? 'PGlite گزینهٔ استخر ندارد' : !hasPgDump && 'pg_dump روی این ماشین نیست' }, async () => {
   assert.equal(config.db.idleTxTimeoutMs, 800);
   await fs.mkdir(BACKUP_DIR, { recursive: true });
-  const wrap = path.join(BACKUP_DIR, 'slow-pg-dump.sh');
-  await fs.writeFile(wrap, `#!/bin/sh\n"${config.backup.pgDump}" "$@"\nrc=$?\nsleep 1.5\nexit $rc\n`, { mode: 0o755 });
+  const wrap = path.join(BACKUP_DIR, 'slow-pg-dump.cjs');
+  await fs.writeFile(wrap, `const { spawn } = require('node:child_process');
+const child = spawn(process.argv[2], process.argv.slice(3), { stdio: ['ignore', 'inherit', 'inherit'] });
+child.once('error', () => process.exit(1));
+child.once('close', (code) => setTimeout(() => process.exit(code ?? 1), 1500));
+`);
   const crashes = [];
   const onCrash = (e) => crashes.push(e);
   process.prependListener('uncaughtException', onCrash);
-  const saved = config.backup.pgDump;
-  config.backup.pgDump = wrap;
+  slowDump = { command: config.backup.pgDump, script: wrap };
   process.env.BACKUP_SECRETS_KEY = KEY;
   for (const [k, v] of Object.entries(PLANTED)) await plans.setConfig(k, v);
   try {
@@ -152,7 +164,7 @@ test('SR38-3 PostgreSQL: pg_dump بلندتر از PG_IDLE_TX_TIMEOUT_MS ⇒ پ�
     assert.equal((await query('SELECT 1 AS n')).rows[0].n, 1, 'استخر سالم');
   } finally {
     process.off('uncaughtException', onCrash);
-    config.backup.pgDump = saved;
+    slowDump = null;
     config.backup.secrets = 'plain';
   }
 });

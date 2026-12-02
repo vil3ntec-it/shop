@@ -24,7 +24,7 @@ object I18nTables {
     StrRate, // RATE-01: برگهٔ «ستاره بدهید» (Play/بازار)
     StrOnline, StrSearch, StrTouch, StrPick, StrStaffTime, StrShiftReview, StrWhy, StrLocalNet, StrShrink,
     StrPriceCheck, StrChat, StrLabel, StrOrderSlip, StrCount, StrGift, StrRetPolicy, StrDeliver, StrProduct, StrGrid,
-    StrRisk, StrPay, StrAdmin, StrShift, StrCourier, StrOrderOps, StrPayFix, StrSpecialOrder, StrSafe, StrGiftCard,
+    StrRisk, StrPay, StrAdmin, StrStockDecisions, StrShift, StrCourier, StrOrderOps, StrPayFix, StrSpecialOrder, StrSafe, StrGiftCard,
     StrTaxQuarter, StrCustomerCard, StrOrderFeedback, StrLayaway, StrVisualSearch,
     StrInvoiceOcr, // PUR-12/AI-10: «از عکسِ فاکتور» و بازبینیِ ردیف‌به‌ردیف
     StrTill, // S28b، S45، S46، S50
@@ -34,6 +34,7 @@ object I18nTables {
     StrSaleTax, // POS-37: مالیاتِ فاکتور
     StrFx, // PAY-10: ارزِ نقد در صندوق
     StrSafeCur, // PAY-18: ارزهای گاوصندوق
+    StrPurchaseWorkflow,
     StrPurchaseFx, // PUR-11: خرید به ارزِ دیگر
     StrSettingsHelp, // تنظیماتِ کم (۱۴۰۵/۰۸/۱۱): خطِ ساده و «این چه می‌کند؟»
     StrSettingsHome, // تنظیماتِ نسخهٔ دوم (۱۴۰۵/۰۸/۱۱): جست‌وجو، شش دسته و «قابلیت‌ها»

@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -207,7 +209,9 @@ private fun AppRootActive(
   }
 
   //  همگام‌سازیِ خودکار هر بار که برنامه جلوی چشم می‌آید؛ در پس‌زمینه خاموش
+  var navigationActive by remember { mutableStateOf(true) }
   LifecycleEventEffect(Lifecycle.Event.ON_START) {
+    navigationActive = true
     ir.vil3ntec.tohid.data.push.DevicePush.syncSoon(context)   //  O-01: پوشِ گوشی — حداکثر هر ۱۰ دقیقه، پرچمِ دکان
     ir.vil3ntec.tohid.data.StaffDeviceKey.ensureSoon(context)   //  رازِ دستگاهِ شاگرد برای نشستِ پیش از ۲.۱۴.۵ (یک بار)
     if (loaded) {
@@ -217,6 +221,7 @@ private fun AppRootActive(
     }
   }
   LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+    navigationActive = false
     ir.vil3ntec.tohid.sync.AutoSync.stopPolling()
   }
   //  بخشِ «سفارش‌ها»: فقط اگر سرور برای این دکان روشن گفته، و فقط وقتی برنامه جلوی چشم است
@@ -408,9 +413,13 @@ private fun AppRootActive(
   //  نوارِ پایینِ گوشی قابلِ تنظیم است (`NavLayouts`): هر چه در نوار نشسته «تب» است
   val phoneNav = !wide
   val canManage = ir.vil3ntec.tohid.data.ShopRole.canOpenSettings(context)
-  val navAllowed = NavCatalog.allowed(canManage = canManage, ordersLive = OrdersLive.enabled)
   val navUser = runCatching { syncState.accountId }.getOrDefault("")
-  LaunchedEffect(navUser, navAllowed) { PhoneNav.layout.value = PhoneNav.load(context, navAllowed) }
+  val availability = ir.vil3ntec.tohid.ui.v3.nav.rememberSectionAvailability(
+    context, hasAccount, navUser, ir.vil3ntec.tohid.data.ShopRole.shopId(context), navigationActive,
+  )
+  val roleAllowed = NavCatalog.allowed(canManage = canManage, ordersLive = OrdersLive.enabled)
+  val navAllowed = roleAllowed.filterTo(HashSet()) { id -> NavCatalog.of(id)?.let { availability.visible(it.route) } == true }
+  LaunchedEffect(navUser, roleAllowed) { PhoneNav.layout.value = PhoneNav.load(context, roleAllowed) }
   LaunchedEffect(Unit) { ModuleFlags.load(context) }
   val navLayout = NavLayouts.normalize(PhoneNav.layout.value, navAllowed)
   val navRoutes = navLayout.ids.mapNotNull { NavCatalog.of(it)?.route?.substringBefore('?') }.toSet() + "home"
@@ -421,9 +430,10 @@ private fun AppRootActive(
   BackHandler(enabled = nav.canBack) { nav.back() }
 
   //  اشتراکی که تا ۳ روزِ دیگر تمام می‌شود ⇒ قرصِ سیاهِ «تمدیدِ اشتراک» بالای نوار (r10)
-  var renewDays by remember { mutableStateOf<Int?>(null) }
+  var renewal by remember { mutableStateOf<Int?>(null) }
+  val renewDays = renewal.takeIf { availability.visible("subscription") }
   LaunchedEffect(nav.current, loaded) {
-    renewDays = runCatching { ir.vil3ntec.tohid.sync.v1.SoftLock.warnDays(context) }.getOrNull()?.takeIf { it in 0..3 }
+    renewal = runCatching { ir.vil3ntec.tohid.sync.v1.SoftLock.warnDays(context) }.getOrNull()?.takeIf { it in 0..3 }
   }
   val current = nav.current
   val base = RoutePaths.normalize(current.substringBefore('?'))
@@ -435,6 +445,9 @@ private fun AppRootActive(
     sheetOnTop = nav.current != nav.page, keyboard = ir.vil3ntec.tohid.ui.v3.nav.rememberKeyboardOpen(),
   )
   val navVisible = ShellFrame.navVisible(bar)
+  val saleNavigation = !Platform.DESKTOP && availability.enabled(current) && page == ir.vil3ntec.tohid.ui.v3.sales.SalesPaths.SALE && nav.gate == null
+  Platform.SaleNavigationBar(saleNavigation, PhoneV3.colors.source.isDark)
+  val saleNavigationColor = remember { ir.vil3ntec.tohid.ui.v3.sales.cart.tillCartColors().backgroundSubtle }
   //  ۶۳w: دکمهٔ جست‌وجوی نوار روی این بخش ⇒ جست‌وجوی همین بخش؛ نه ⇒ ذره‌بینِ سربرگ (`LocalV3NavSearch`)
   val navSearch = ShellFrame.navSearch(phoneNav, page, navRoutes, V3Modules.sections, nav.gate != null, NavCatalog.SEARCH in navLayout.ids)
   val navReserve = PhoneNav.RESERVE + (if (renewDays != null) PhoneNav.RENEW_RESERVE else 0.dp)
@@ -489,7 +502,7 @@ private fun AppRootActive(
         nav.open(
           when (t) {
             ir.vil3ntec.tohid.core.hw.ScanTarget.COUNT -> StockPaths.COUNT
-            ir.vil3ntec.tohid.core.hw.ScanTarget.RECEIVE -> StockPaths.ENTRY_BULK
+            ir.vil3ntec.tohid.core.hw.ScanTarget.RECEIVE -> StockPaths.entry()
             ir.vil3ntec.tohid.core.hw.ScanTarget.SALE -> ir.vil3ntec.tohid.ui.v3.sales.SalesPaths.SALE
           },
         )
@@ -537,14 +550,17 @@ private fun AppRootActive(
     store = store, data = data, cart = cartStore, snackbar = snackbar, toasts = toasts,
     theme = theme, onTheme = onTheme, bottomReserve = navReserve, wide = wide, access = access,
     navAllowed = navAllowed,
+    pinnedRoutes = if (phoneNav) navRoutes else emptySet(),
+    availability = availability,
     afterSignIn = {
       askShop = true
       ir.vil3ntec.tohid.data.push.DevicePush.syncSoon(context, force = true)
       ir.vil3ntec.tohid.sync.AutoSync.now(context, store)
     },
   )
-  val title = nav.resolve(current)?.route?.title?.invoke().orEmpty().ifBlank { ir.vil3ntec.tohid.core.i18n.Str.appName }
+  val title = nav.resolve(current)?.takeIf { availability.visible(current) }?.route?.title?.invoke().orEmpty().ifBlank { ir.vil3ntec.tohid.core.i18n.Str.appName }
 
+  CompositionLocalProvider(ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability provides availability) {
   Box(Modifier.fillMaxSize().background(PhoneV3.colors.bg)) {
   Scaffold(
     //  STF-05: هر لمس یا کلید (بی آنکه مصرفش کند) ساعتِ بی‌کاری را صفر می‌کند
@@ -594,7 +610,7 @@ private fun AppRootActive(
       //  دوربینِ گوشی برای کامپیوتر — درخواست، فرستادن و استودیو
       PhoneLinkHost(store, data, snackbar)
       //  OPS-05: «چه چیزی تازه است» یک بار پس از به‌روزرسانی (نخستین اجرا هیچ) — پشتِ قفل‌ها و دروازه‌ها نه
-      ir.vil3ntec.tohid.ui.screens.WhatsNewOnUpdate()
+      if (availability.enabled("whats-new")) ir.vil3ntec.tohid.ui.screens.WhatsNewOnUpdate()
       //  جست‌وجوی سریع (Ctrl+K)
       if (AppNav.palette.value) {
         CommandPalette(data, onDismiss = { AppNav.palette.value = false }) { hit ->
@@ -644,7 +660,7 @@ private fun AppRootActive(
         if (Platform.DESKTOP) Column(Modifier.padding(start = railPad).fillMaxSize()) {
           //  کامپیوتر: سربرگِ همین ستون (عنوان، مسیر، جست‌وجو، کارِ اصلی)، سپس نوارِ اشتراک و نسخهٔ تازه، سپس صفحه
           val crumbs = nav.stack.entries.dropLast(1).filter { nav.resolve(it)?.route?.kind != ir.vil3ntec.tohid.ui.v3.nav.RouteKind.SHEET }
-            .takeLast(2).mapNotNull { p -> nav.resolve(p)?.route?.title?.invoke()?.takeIf { it.isNotBlank() }?.let { it to p } }
+            .filter(availability::visible).takeLast(2).mapNotNull { p -> nav.resolve(p)?.route?.title?.invoke()?.takeIf { it.isNotBlank() }?.let { it to p } }
           DeskHeader(
             title = title,
             d = data,
@@ -674,6 +690,9 @@ private fun AppRootActive(
           }
         }
       }
+      if (saleNavigation && navInset > 0.dp) {
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(navInset).background(saleNavigationColor))
+      }
       //  نوارِ شناورِ r10 — دایرهٔ شروع، قرص، دایرهٔ پایان؛ نگه‌داشتن = ویرایشگر
       if (navVisible) PhoneNavBar(
         layout = navLayout,
@@ -689,6 +708,7 @@ private fun AppRootActive(
     }
   }
   }
+}
 }
 
 /** تب‌های کامپیوتر (منوی کناری ریشه‌هایش را هم‌سطح باز می‌کند) */

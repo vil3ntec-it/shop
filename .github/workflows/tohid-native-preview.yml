@@ -20,12 +20,19 @@ on:
       - ccr-3a0d593c-ac0jpj-v3-foundation
     paths:
       - 'android-native/**'
+      - 'desktop/**'
+      - 'ios/**'
       - 'core/**'
+      - '!core/test-vectors/**'
+      - 'install.ps1'
+      - '.github/workflows/tohid-native.yml'
+      - '.github/workflows/tohid-desktop.yml'
       - '.github/workflows/tohid-native-preview.yml'
   #  PR فقط ساخته و سنجیده می‌شود (هرگز منتشر نمی‌شود) تا buildTypeِ preview پیش از مرج دیده شود
   pull_request:
     paths:
       - 'android-native/app/build.gradle.kts'
+      - 'core/shop-version.*'
       - '.github/workflows/tohid-native-preview.yml'
   workflow_dispatch:
 
@@ -48,6 +55,13 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: شمارهٔ مشترک دیلی‌شاپ
+        shell: bash
+        run: |
+          version=$(bash core/shop-version.sh)
+          echo "SHOP_VERSION=$version" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@v4
         with:
@@ -87,12 +101,12 @@ jobs:
           TOHID_LICENSE_PUBLIC_KEY: ${{ vars.TOHID_LICENSE_PUBLIC_KEY }}
         run: gradle --no-daemon assemblePreview -PbuildNumber=${{ github.run_number }}
 
-      #  بسته باید `.preview` باشد (هرگز روی برنامهٔ اصلی ننشیند)، نسخه `-preview`
+      #  بسته باید `.preview` باشد (هرگز روی برنامهٔ اصلی ننشیند)، نسخهٔ عمومیِ مشترک
       #  و versionCode همان «۱۰۰ + شمارهٔ اجرا» (همیشه رو به بالا)
       - name: سنجش و بسته‌بندی
         working-directory: android-native
         env:
-          UPDATE_SIGNING_KEY: ${{ secrets.TOHID_UPDATE_SIGNING_KEY }}
+          UPDATE_SIGNING_KEY: ${{ secrets.SHOP_UPDATE_SIGNING_KEY }}
           TOHID_UPDATE_PUBLIC_KEY: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
         run: |
           set -euo pipefail
@@ -106,8 +120,10 @@ jobs:
           echo "بسته: $pkg · نسخه: $ver · versionCode: $code"
           [ "$pkg" = com.vill3n.dailyshop.preview ] || { echo "::error::بسته باید com.vill3n.dailyshop.preview باشد، نه $pkg"; exit 1; }
           [ "$code" = "$((100 + ${{ github.run_number }}))" ] || { echo "::error::versionCode نادرست: $code"; exit 1; }
-          [[ "$ver" =~ \.[0-9]+-preview$ ]] || { echo "::error::نامِ نسخه باید با preview تمام شود: $ver"; exit 1; }
+          [[ "$ver" == "$SHOP_VERSION" ]] || { echo "::error::شمارهٔ عمومی با نسخهٔ مشترک نمی‌خواند: $ver"; exit 1; }
           echo "VERSION=$ver" >> "$GITHUB_ENV"
+          feed=$(cd "$GITHUB_WORKSPACE" && bash core/shop-version.sh --android-feed)
+          echo "FEED_VERSION=$feed-preview" >> "$GITHUB_ENV"
 
           rm -rf out && mkdir out && cd out
           cp "../$apk" tohid-preview.apk.preview
@@ -126,7 +142,7 @@ jobs:
             rm -f "$RUNNER_TEMP/update.pem"
             echo "فهرست امضا شد"
           elif [ -n "$TOHID_UPDATE_PUBLIC_KEY" ]; then
-            echo "::error::کلیدِ عمومیِ به‌روزرسانی سنجاق شده ولی secretِ TOHID_UPDATE_SIGNING_KEY نیست"
+            echo "::error::کلیدِ عمومیِ به‌روزرسانی سنجاق شده ولی secretِ SHOP_UPDATE_SIGNING_KEY نیست"
             exit 1
           fi
           if ls -1 | grep -i '\.apk$'; then echo "::error::هیچ فایلِ .apkی نباید منتشر شود"; exit 1; fi
@@ -188,7 +204,7 @@ jobs:
           if [ -f SHA256SUMS.txt.sig ]; then up SHA256SUMS.txt.sig; fi
           up app-id.txt
           up tohid-preview.zip
-          up "tohid-preview.apk.preview#$VERSION"
+          up "tohid-preview.apk.preview#$FEED_VERSION"
 
           rel=$(gh api "repos/$REPO/releases/tags/$TAG")
           names=$(jq -r '.assets[].name' <<<"$rel")
@@ -196,7 +212,7 @@ jobs:
             grep -qx "$f" <<<"$names" || { echo "::error::$f روی انتشار نیست"; exit 1; }
           done
           label=$(jq -r '.assets[] | select(.name == "tohid-preview.apk.preview") | .label' <<<"$rel")
-          [ "$label" = "$VERSION" ] || { echo "::error::labelِ نصبی «$label» است، نه $VERSION"; exit 1; }
+          [ "$label" = "$FEED_VERSION" ] || { echo "::error::labelِ نصبی «$label» است، نه $FEED_VERSION"; exit 1; }
           [ "$(jq -r '.prerelease' <<<"$rel")" = true ] || { echo "::error::انتشار باید prerelease باشد"; exit 1; }
 
           #  هر چیزِ دیگری برداشته می‌شود

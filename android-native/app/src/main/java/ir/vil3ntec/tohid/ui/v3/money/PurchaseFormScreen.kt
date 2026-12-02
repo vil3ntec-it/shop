@@ -1,10 +1,14 @@
 package ir.vil3ntec.tohid.ui.v3.money
 
 import ir.vil3ntec.tohid.core.i18n.StrPurchases
-import ir.vil3ntec.tohid.core.i18n.StrKit
 import ir.vil3ntec.tohid.ui.v3.V3Segmented
-import ir.vil3ntec.tohid.money
-import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,7 +17,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.heightIn
+import ir.vil3ntec.tohid.ui.v3.V3ListRow
+import ir.vil3ntec.tohid.ui.v3.V3Sheet
 import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,26 +33,39 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import ir.vil3ntec.tohid.ui.screens.isPrimaryModifier
+import ir.vil3ntec.tohid.ui.v3.nav.LocalDeskLayout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import ir.vil3ntec.tohid.core.i18n.StrPurchaseWorkflow as Workflow
+import ir.vil3ntec.tohid.core.i18n.StrSheets
 import ir.vil3ntec.tohid.core.i18n.StrMoney
 import ir.vil3ntec.tohid.core.i18n.StrPurchaseFx
 import ir.vil3ntec.tohid.core.i18n.StrSafeCur
 import ir.vil3ntec.tohid.data.SafeCurrencies
+import ir.vil3ntec.tohid.data.Product
 import ir.vil3ntec.tohid.ui.v3.V3Chip
 import ir.vil3ntec.tohid.ui.v3.V3ChipRow
 import androidx.compose.material.icons.outlined.CurrencyExchange
 import ir.vil3ntec.tohid.core.i18n.StrPurchasePages
 import ir.vil3ntec.tohid.core.i18n.StrPurchaseUnits
+import ir.vil3ntec.tohid.core.i18n.StrProducts
 import ir.vil3ntec.tohid.core.i18n.StrStock
 import ir.vil3ntec.tohid.core.purchase.SupplierPricing
-import ir.vil3ntec.tohid.data.LedgerEngine
 import ir.vil3ntec.tohid.data.PurchaseBook
+import ir.vil3ntec.tohid.data.PurchaseCatalog
 import ir.vil3ntec.tohid.data.PurchaseOrderBook
 import ir.vil3ntec.tohid.formatDate
 import ir.vil3ntec.tohid.data.ShopData
@@ -55,8 +78,11 @@ import ir.vil3ntec.tohid.ui.theme.PhoneV3
 import ir.vil3ntec.tohid.ui.theme.V3ButtonKind
 import ir.vil3ntec.tohid.ui.theme.V3Tone
 import ir.vil3ntec.tohid.ui.v3.V3Button
-import ir.vil3ntec.tohid.ui.v3.V3DateField
+import ir.vil3ntec.tohid.ui.v3.V3Choice
+import ir.vil3ntec.tohid.ui.v3.V3Dropdown
+import ir.vil3ntec.tohid.ui.v3.V3TextButton
 import ir.vil3ntec.tohid.ui.v3.V3Divider
+import ir.vil3ntec.tohid.ui.v3.V3DateField
 import ir.vil3ntec.tohid.ui.v3.V3FieldKind
 import ir.vil3ntec.tohid.ui.v3.V3Form
 import ir.vil3ntec.tohid.ui.v3.V3Message
@@ -67,6 +93,7 @@ import ir.vil3ntec.tohid.ui.v3.V3Type
 import ir.vil3ntec.tohid.ui.v3.v3Shake
 
 private enum class PurchasePicker { SUPPLIER, PRODUCT, CURRENCY }
+private const val MANAGE_CATEGORIES = "\u0000"
 
 private val PurchaseFormSaver = listSaver<PurchaseForm, String>(
   //  هشت کادرِ ردیفِ نخست (با انقضا)، سپس چهارتایی‌های ردیف‌های افزوده (PUR-05)، و در پایان دوتاییِ «هزینهٔ جانبی» و
@@ -111,6 +138,40 @@ private val PurchaseFormFxSaver = listSaver<PurchaseForm, String>(
     val n = v.lastOrNull()?.toIntOrNull()?.takeIf { it + 4 == v.size }
     if (n == null) PurchaseFormFlowSaver.restore(v)
     else PurchaseFormFlowSaver.restore(v.take(n))?.copy(currency = v[n].ifEmpty { null }, rate = v[n + 1], per = v[n + 2].toLongOrNull() ?: 1L)
+  },
+)
+
+/** Row fields from earlier versions remain readable when the activity restores a draft. */
+private val PurchaseFormPackagingSaver = listSaver<PurchaseForm, String>(
+  save = { form ->
+    @Suppress("UNCHECKED_CAST")
+    val base = with(PurchaseFormFxSaver) { save(form) } as List<String>
+    base + (listOf(PurchaseFormModel.first(form)) + form.more).flatMap { row ->
+      val pack = row.packaging
+      val item = row.identity
+      listOf(if (pack.carton) "1" else "0", pack.pieces, pack.production, pack.barcode, item.name, item.category, item.salePrice)
+    } + listOf(base.size.toString(), "purchase-rows")
+  },
+  restore = { values ->
+    val width = when (values.lastOrNull()) {
+      "purchase-rows" -> 7
+      "packages" -> 4
+      else -> 0
+    }
+    if (width == 0) PurchaseFormFxSaver.restore(values)
+    else {
+      val end = values[values.size - 2].toInt()
+      val fields = values.subList(end, values.size - 2).chunked(width)
+      PurchaseFormFxSaver.restore(values.take(end))?.let { form ->
+        val restored = (listOf(PurchaseFormModel.first(form)) + form.more).zip(fields) { row, it ->
+          row.copy(
+            packaging = PurchasePackaging(it[0] == "1", it[1], it[2], it[3]),
+            identity = if (width == 7) PurchaseIdentity(it[4], it[5], it[6]) else row.identity,
+          )
+        }
+        PurchaseFormModel.withFirst(form.copy(more = restored.drop(1)), restored.first())
+      }
+    }
   },
 )
 
@@ -160,28 +221,18 @@ private fun ExpiryField(value: String, onValue: (String) -> Unit, error: String?
   )
 }
 
-/**
- *  «ثبت خرید» (`purchasing/new?supplier=`، صفحه): گروه‌های «تأمین‌کننده» (پیش‌پُر از حسابِ همان
- *  تأمین‌کننده)، «کالا» (انبارِ خالی ⇒ راهنما و پیوندِ «کالای تازه»)، «مقدار و قیمت» با «جمع خرید»
- *  ِ زنده، «پرداخت» (خالی یعنی نسیه) با «باقی‌مانده» ِ زنده، تاریخ و توضیحات. دکمهٔ چسبانِ «ثبت خرید»؛
- *  نوشتهٔ ذخیره‌نشده ⇒ «دور ریخته شود؟».
- *  PUR-05: «افزودنِ ردیفِ کالا» ⇒ فاکتورِ چندردیفه (کالا، مقدار و قیمتِ هر ردیف، یک پرداخت برای کل).
- *  e-rows-63b (سادهٔ صاحب‌کار): تأمین‌کننده یا کالای تازه از همان برگهٔ انتخاب، افزودن با اسکن (دوربین و بارکدخوان)، «پرداخت»
- *  با سه گزینه (کامل / بخشی / بعداً با سررسید) و «الان رسیده؟». رسیده ⇒ **همیشه** یک فاکتورِ شماره‌دار با `PurchaseBook.record`
- *  ([onSaveMany]، اثرِ هر ردیف همان `addPurchase`: انبار، حرکت، بدهی، بهای خرید)، با یک کلید برای همین فرم (دو لمس یک خرید)؛
- *  نرسیده ⇒ سفارشِ خرید ([onSaveLater]) و کالا با «دریافتِ کالا» می‌آید.
- */
+/** Shared purchase form for catalog matching, payment and physical delivery. */
 @Composable
 internal fun PurchaseFormScreen(
   d: ShopData,
   supplierArg: String?,
   onBack: () -> Unit,
-  onNewProduct: () -> Unit,
+  onCategory: ((String?, (String?) -> Unit) -> Unit)? = null,
   /**
    *  PUR-05: فاکتورِ دفترِ خرید (تأمین‌کننده، ردیف‌ها، پرداخت، تاریخ، توضیح، هزینهٔ جانبی و سررسید) ⇒ `PurchaseBook.record`؛
    *  `true` ⇐ پذیرفته
    */
-  onSaveMany: (String, List<PurchaseBook.Line>, Double, String, String, PurchaseFormModel.Extras) -> Boolean,
+  onSaveMany: suspend (String, List<PurchaseBook.Line>, Double, String, String, PurchaseFormModel.Extras) -> Boolean,
   /**
    *  موتورِ تازهٔ موجودی (`StockLedger.isOn`) ⇒ کادرهای «هزینهٔ جانبی» (PUR-06) و «سررسیدِ پرداخت» (PUR-07) — همان شرطِ
    *  فرمِ خریدِ کامپیوتر (`DeskPurchasing`)؛ خاموش ⇒ همان فرمِ پیشین
@@ -193,10 +244,6 @@ internal fun PurchaseFormScreen(
   onNewSupplier: ((String?) -> Unit) -> Unit = {},
   /** e-rows-63b: دکمهٔ «اسکنِ بارکد» (دوربین) ⇒ همان افزودنِ ردیفِ بارکدخوان؛ null ⇒ نیست */
   onScan: (((String) -> Unit) -> Unit)? = null,
-  /** e-rows-63b: «الان رسیده؟ نه» شدنی است؟ (پرچمِ سفارشِ خرید روشن، اینترنت، نقشِ مدیر) */
-  laterOn: Boolean = false,
-  /** e-rows-63b: کالای نرسیده ⇒ سفارشِ خرید (و پیش‌پرداخت)؛ پاسخ با `true` ⇐ فرستاده شد */
-  onSaveLater: (PurchaseForm, (Boolean) -> Unit) -> Unit = { _, done -> done(false) },
   /** PUR-12/AI-10: «از عکسِ فاکتور» (`ui/screens/InvoiceOcrUi.kt`)؛ null یا پرچمِ خاموش ⇒ نه دکمه، نه برگه */
   ocr: ir.vil3ntec.tohid.ui.screens.InvoiceOcrController? = null,
   /**
@@ -206,12 +253,23 @@ internal fun PurchaseFormScreen(
   currencies: List<String> = listOf(ir.vil3ntec.tohid.core.purchase.PurchaseFx.AFN),
   currencyName: (String) -> String = { it },
   lastRate: (String) -> ir.vil3ntec.tohid.core.purchase.PurchaseFx.Rate? = { null },
+  initialBarcode: String? = null,
 ) {
-  val initial = remember(supplierArg) { PurchaseFormModel.initial(supplierArg?.takeIf { id -> d.suppliers.any { it.id == id } }, todayIso()) }
+  val initial = remember(supplierArg) { PurchaseFormModel.initial(supplierArg?.takeIf { id -> d.suppliers.any { it.id == id } }, todayIso()).copy(pay = null) }
   //  نوشته‌ها با چرخشِ گوشی و برگشت از «کالای تازه» نمی‌روند
-  var form by rememberSaveable(supplierArg, stateSaver = PurchaseFormFxSaver) { mutableStateOf(initial) }
+  var form by rememberSaveable(supplierArg, stateSaver = PurchaseFormPackagingSaver) { mutableStateOf(initial) }
   var busy by remember { mutableStateOf(false) }
+  val scope = rememberCoroutineScope()
+  val listState = rememberLazyListState()
   var tried by rememberSaveable { mutableStateOf(false) }
+  var confirming by rememberSaveable { mutableStateOf(false) }
+  var triedPayment by rememberSaveable { mutableStateOf(false) }
+  var expandedRow by rememberSaveable { mutableStateOf(0) }
+  var scrollToRow by remember { mutableStateOf<Int?>(null) }
+  LaunchedEffect(scrollToRow) {
+    scrollToRow?.let { listState.scrollToItem(it) }
+    scrollToRow = null
+  }
   //  کادرهای پنهان (موتورِ تازه خاموش) هیچ اثری ندارند — نوشتهٔ برگشته از چرخشِ صفحه هم پاک می‌شود
   LaunchedEffect(extrasOn) {
     if (!extrasOn && form.landed.isNotEmpty()) form = form.copy(landed = "")
@@ -224,13 +282,27 @@ internal fun PurchaseFormScreen(
   LaunchedEffect(unitsOn) { if (!unitsOn && PurchaseFormModel.hasUnits(form)) form = PurchaseFormModel.withoutUnits(form, d) }
   //  بارکدخوانِ وصل یا گوشیِ جفت‌شده تا این صفحه باز است همین‌جا (نه صندوق) — همان راهِ دریافتِ سفارشِ خرید؛ فقط با همان
   //  پرچم (خاموش ⇒ همان صفحهٔ پیشین، بی بارکدخوان)
-  val barcodes = remember(d) { ShopStore.barcodeIndex(d) }
+  val barcodes = remember(d.products) { ShopStore.barcodeIndex(d) }
+  val catalog = remember(d.products) { PurchaseCatalog.Index(d.products) }
   val unitIndex = remember(d, unitsOn) { if (unitsOn) ShopStore.purchaseUnitIndex(d) else null }
+  fun setRowBarcode(at: Int, code: String) {
+    val row = PurchaseFormModel.row(form, at) ?: return
+    form = PurchaseFormModel.put(form, at, row.copy(packaging = row.packaging.copy(barcode = code.trim().take(128))))
+  }
   val onScanCode by rememberUpdatedState<(String) -> Unit> { code ->
     when (val r = PurchaseFormModel.scan(form, d, code, barcodes, unitIndex)) {
       is PurchaseFormModel.Scan.Added -> { form = r.form; r.unit?.let { notify(V3Tone.SUCCESS, StrPurchaseUnits.scanned(r.name, it)) } }
-      is PurchaseFormModel.Scan.Unknown -> notify(V3Tone.ERROR, StrPurchasePages.barcodeUnknown(r.code))
-      PurchaseFormModel.Scan.Full -> notify(V3Tone.ERROR, StrMoney.purchaseRowsFull(PurchaseFormModel.MAX_ROWS))
+      is PurchaseFormModel.Scan.Unknown -> {
+        if (PurchaseCatalog.barcode(r.code) != null) setRowBarcode(expandedRow.coerceAtLeast(0) - 1, r.code)
+        else notify(V3Tone.ERROR, Workflow.invalidBarcode)
+      }
+    }
+  }
+  var initialScanHandled by rememberSaveable(initialBarcode) { mutableStateOf(false) }
+  LaunchedEffect(initialBarcode) {
+    if (!initialScanHandled && !initialBarcode.isNullOrBlank()) {
+      initialScanHandled = true
+      onScanCode(initialBarcode)
     }
   }
   val scanOwner = remember { Any() }
@@ -239,25 +311,17 @@ internal fun PurchaseFormScreen(
     ScanRouter.register(scanOwner) { code -> onScanCode(code); true }
     onDispose { ScanRouter.unregister(scanOwner) }
   }
-  //  کالای تازه از همین فرم (فرمِ «کالای جدید» دست نمی‌خورد): کالایی که پس از رفتن به آن فرم پیدا شد، ردیفِ همان‌جا می‌شود
-  var waitingProduct by remember { mutableStateOf<Set<String>?>(null) }
-  var pickRowAtAdd by remember { mutableStateOf(-1) }
-  LaunchedEffect(d.products) {
-    val before = waitingProduct ?: return@LaunchedEffect
-    val added = d.products.filter { it.id !in before }
-    if (added.size == 1) {
-      val p = added.single()
-      form = if (pickRowAtAdd < 0) PurchaseFormModel.pickProduct(form, p, unitsOn) else PurchaseFormModel.pickRowProduct(form, pickRowAtAdd, p, unitsOn)
-    }
-    if (added.isNotEmpty()) waitingProduct = null
-  }
   var shake by remember { mutableStateOf(0) }
   var picker by remember { mutableStateOf<PurchasePicker?>(null) }
   //  کالای کدام ردیف انتخاب می‌شود: -1 = ردیفِ نخست، وگرنه شمارهٔ ردیفِ افزوده (PUR-05)
   var pickRow by remember { mutableStateOf(-1) }
-  val errors = PurchaseFormModel.errors(form, d)
+  var deliverySettings by rememberSaveable { mutableStateOf(false) }
+  val errors = remember(form, d) { PurchaseFormModel.errors(form, d, catalog) }
   val shownErrors = if (tried) errors else PurchaseFormModel.Errors()
-  val product = d.products.find { it.id == form.productId }
+  fun rowErrors(index: Int, from: PurchaseFormModel.Errors = errors) = if (index == 0) PurchaseFormModel.RowErrors(
+    from.product, from.quantity, from.price, from.expiry, from.unit, from.packaging, from.production, from.salePrice,
+  ) else from.rows.getOrNull(index - 1) ?: PurchaseFormModel.RowErrors()
+  val productById = remember(d.products) { d.products.associateBy { it.id } }
   val supplier = d.suppliers.find { it.id == form.supplierId }
   val total = PurchaseFormModel.total(form)
   //  PUR-11: فاکتورِ ارزی — جمع و پرداخت به همان ارز، معادلِ افغانی با نرخِ همین فاکتور
@@ -265,7 +329,7 @@ internal fun PurchaseFormScreen(
   val fxTotal = PurchaseFormModel.fxTotal(form)
   fun fx(minor: Long): String = SafeCurrencies.format(minor, fxCode ?: ir.vil3ntec.tohid.core.purchase.PurchaseFx.AFN)
   //  PUR-09: آخرین فیِ همین تأمین‌کننده برای همین کالا، زیرِ «قیمت هر واحد»
-  val buys = remember(d) { PurchaseOrderBook.buys(d) }
+  val buys = remember(d.purchases) { PurchaseOrderBook.buys(d) }
   val lastPrice = remember(buys, form.productId, form.supplierId) {
     val pid = form.productId; val sid = form.supplierId
     if (pid == null || sid == null) null
@@ -274,229 +338,235 @@ internal fun PurchaseFormScreen(
     } ?: StrMoney.noSupplierBuyYet
   }
 
+  val openPayment: () -> Unit = {
+    val currentErrors = PurchaseFormModel.errors(form, d, catalog)
+    tried = true
+    when {
+      currentErrors.supplier != null || currentErrors.rate != null -> scrollToRow = 0
+      currentErrors.copy(paid = null, due = null, landed = null).any -> {
+        val index = (0..form.more.size).first { rowErrors(it, currentErrors).any }
+        expandedRow = index
+        scrollToRow = index + 1
+      }
+      else -> {
+        triedPayment = false
+        confirming = true
+      }
+    }
+  }
+  val submit: () -> Unit = submit@{
+    if (busy) return@submit
+    val snapshot = form
+    val invalid = PurchaseFormModel.errors(snapshot, d, catalog)
+    triedPayment = true
+    when {
+      snapshot.pay == null || invalid.paid != null -> Unit
+      invalid.any -> shake++
+      else -> {
+        busy = true
+        scope.launch {
+          try {
+            val saved = onSaveMany(
+              snapshot.supplierId.orEmpty(),
+              PurchaseFormModel.lines(snapshot) { id -> productById[id]?.unit.orEmpty() },
+              PurchaseFormModel.paid(snapshot), snapshot.date, snapshot.notes.trim(), PurchaseFormModel.extras(snapshot, extrasOn),
+            )
+            if (saved) { confirming = false; onBack() }
+          } finally {
+            busy = false
+          }
+        }
+      }
+    }
+  }
+
+  val desktop = LocalDeskLayout.current
+  val formModifier = Modifier.v3Shake(shake)
+  val keyboardModifier = if (desktop) formModifier.onPreviewKeyEvent { event ->
+    val save = event.type == KeyEventType.KeyDown &&
+      (event.key == Key.F9 || (event.isPrimaryModifier && (event.key == Key.Enter || event.key == Key.S)))
+    if (save && !busy && !confirming) openPayment()
+    save
+  } else formModifier
+  BackHandler(enabled = busy) {}
   V3Form(
     title = StrMoney.newPurchase,
     primary = StrMoney.newPurchase,
-    onPrimary = {
-      tried = true
-      when {
-        busy -> Unit
-        errors.any -> shake++
-        //  e-rows-63b: نرسیده ⇒ سفارشِ خرید (سرور)؛ بی آن پیامِ «روشن نیست» و هیچ ثبت
-        //  PUR-11: سفارشِ خرید فقط افغانی است
-        form.later && fxCode != null -> { shake++; notify(V3Tone.ERROR, StrPurchaseFx.laterAfnOnly) }
-        form.later && !laterOn -> { shake++; notify(V3Tone.ERROR, StrPurchases.laterOff) }
-        form.later -> { busy = true; onSaveLater(form) { ok -> busy = false; if (ok) onBack() } }
-        //  e-rows-63b: هر خرید یک فاکتورِ شماره‌دار (`PurchaseBook.record`) — تک‌ردیفه هم، تا «خریدِ #n» و «پرداخت» ِ همان خرید
-        //  (یادداشتِ `PurchaseBook.payNote`) کار کنند؛ اثرها همان `addPurchase` ِ هر ردیف است
-        onSaveMany(
-          form.supplierId.orEmpty(),
-          PurchaseFormModel.lines(form) { id -> d.products.find { it.id == id }?.unit.orEmpty() },
-          PurchaseFormModel.paid(form), form.date, form.notes.trim(), PurchaseFormModel.extras(form, extrasOn),
-        ) -> onBack()
-      }
-    },
-    onBack = onBack,
+    onPrimary = openPayment,
+    onBack = onBack.takeUnless { busy },
     dirty = PurchaseFormModel.dirty(form, initial),
     summary = when {
-      fxCode != null && fxTotal > 0 -> "${StrMoney.purchaseTotal}: ${ir.vil3ntec.tohid.data.SupplierFx.ltr("${fx(fxTotal)} = ${MoneyText.afn(total)}")}"
-      total > 0 -> "${StrMoney.purchaseTotal}: ${MoneyText.afn(total)}"
+      fxCode != null && fxTotal > 0 -> "${StrMoney.purchaseTotal}: ${ir.vil3ntec.tohid.data.SupplierFx.ltr("${fx(fxTotal)} = ${MoneyText.preciseAfn(total)}")}"
+      total > 0 -> "${StrMoney.purchaseTotal}: ${MoneyText.preciseAfn(total)}"
       else -> null
     },
-  ) {
-    Column(Modifier.v3Shake(shake)) {
-      //  PUR-12/AI-10: آغاز از عکسِ فاکتورِ کاغذی (بالای فرم، پیش از نوشتنِ ردیف‌ها) — فقط ردیف‌های تأییدشده به همین فرم می‌آیند؛
-      //  ثبت همان «ثبت» است. پرچمِ خاموش یا بی اجازه ⇒ هیچ
-      if (ocr != null && fxCode == null && d.products.isNotEmpty()) {
-        ir.vil3ntec.tohid.ui.screens.InvoiceOcrPhoneButton(ocr, Modifier.fillMaxWidth().padding(bottom = 8.dp))
-      }
-      //  تأمین‌کننده و کالا در یک کارت — برچسبِ هر ردیف خودش سرخط است
-      V3Section(null, padding = PaddingValues(vertical = 4.dp)) {
-        V3PickerRow(
-          label = StrMoney.supplierLabel,
-          value = supplier?.name,
-          placeholder = StrMoney.pickSupplier,
-          icon = Icons.Outlined.LocalShipping,
-          error = shownErrors.supplier,
-          onClick = { picker = PurchasePicker.SUPPLIER },
-        )
-        V3Divider(start = 64.dp)
-        if (d.products.isEmpty()) {
-          Column(Modifier.padding(12.dp)) {
-            V3Message(V3Tone.INFO, StrMoney.noProductsHint, action = StrMoney.addProduct, onAction = onNewProduct)
+    modifier = keyboardModifier,
+    loading = busy,
+    listState = listState,
+    listContent = {
+      item(key = "supplier-and-currency") { Column {
+        //  PUR-12/AI-10: آغاز از عکسِ فاکتورِ کاغذی (بالای فرم، پیش از نوشتنِ ردیف‌ها) — فقط ردیف‌های تأییدشده به همین فرم می‌آیند؛
+        //  ثبت همان «ثبت» است. پرچمِ خاموش یا بی اجازه ⇒ هیچ
+        if (ocr != null && fxCode == null && d.products.isNotEmpty()) {
+          ir.vil3ntec.tohid.ui.screens.InvoiceOcrPhoneButton(ocr, Modifier.fillMaxWidth().padding(bottom = 8.dp))
+        }
+        //  تأمین‌کننده و ارز برای همهٔ ردیف‌های فاکتور
+        V3Section(null, padding = PaddingValues(vertical = 4.dp)) {
+          V3PickerRow(
+            label = StrMoney.supplierLabel,
+            value = supplier?.name,
+            placeholder = StrMoney.pickSupplier,
+            icon = Icons.Outlined.LocalShipping,
+            error = shownErrors.supplier,
+            onClick = { picker = PurchasePicker.SUPPLIER },
+          )
+          //  PUR-11: ارزِ فاکتور — فقط وقتی دکان جز افغانی ارزی دارد (ارزهای گاوصندوق)؛ پیش‌فرض افغانی، همان فرمِ پیشین
+          if (currencies.size > 1) {
+            V3Divider(start = 64.dp)
+            V3PickerRow(
+              label = StrSafeCur.currency,
+              value = currencyName(fxCode ?: ir.vil3ntec.tohid.core.purchase.PurchaseFx.AFN),
+              icon = Icons.Outlined.CurrencyExchange,
+              onClick = { picker = PurchasePicker.CURRENCY },
+            )
           }
-        } else {
-          V3PickerRow(
-            label = StrMoney.item,
-            value = product?.name,
-            placeholder = StrMoney.pickItem,
-            icon = Icons.Outlined.Inventory2,
-            error = shownErrors.product,
-            onClick = { pickRow = -1; picker = PurchasePicker.PRODUCT },
-          )
         }
-        //  PUR-11: ارزِ فاکتور — فقط وقتی دکان جز افغانی ارزی دارد (ارزهای گاوصندوق)؛ پیش‌فرض افغانی، همان فرمِ پیشین
-        if (currencies.size > 1) {
-          V3Divider(start = 64.dp)
-          V3PickerRow(
-            label = StrSafeCur.currency,
-            value = currencyName(fxCode ?: ir.vil3ntec.tohid.core.purchase.PurchaseFx.AFN),
-            icon = Icons.Outlined.CurrencyExchange,
-            onClick = { picker = PurchasePicker.CURRENCY },
-          )
-        }
-      }
-      if (fxCode != null) {
-        V3Section(StrPurchaseFx.section, padding = PaddingValues(16.dp)) {
-          V3TextField(
-            value = form.rate,
-            onValueChange = { form = form.copy(rate = it) },
-            label = StrPurchaseFx.rateLabel(ir.vil3ntec.tohid.core.pay.FxTill.afnText(form.per * 100), fxCode),
-            kind = V3FieldKind.MONEY,
-            required = true,
-            helper = PurchaseFormModel.fxRate(form)?.let { StrPurchaseFx.rateLine(ir.vil3ntec.tohid.core.purchase.PurchaseFx.rateLine(it)) },
-            error = shownErrors.rate,
-          )
-          Spacer(Modifier.height(8.dp))
-          Text(StrPurchaseFx.per, style = V3Type.footnote, color = PhoneV3.colors.inkMuted)
-          Spacer(Modifier.height(4.dp))
-          V3ChipRow(contentPadding = PaddingValues(0.dp)) {
-            ir.vil3ntec.tohid.core.pay.Pay.FX_PER.forEach { p ->
-              V3Chip(ir.vil3ntec.tohid.data.SupplierFx.ltr("${ir.vil3ntec.tohid.core.pay.FxTill.afnText(p * 100)} $fxCode"), selected = form.per == p, onClick = { form = form.copy(per = p) })
+        if (fxCode != null) {
+          V3Section(StrPurchaseFx.section, padding = PaddingValues(16.dp)) {
+            V3TextField(
+              value = form.rate,
+              onValueChange = { form = form.copy(rate = it) },
+              label = StrPurchaseFx.rateLabel(ir.vil3ntec.tohid.core.pay.FxTill.afnText(form.per * 100), fxCode),
+              kind = V3FieldKind.MONEY,
+              required = true,
+              helper = PurchaseFormModel.fxRate(form)?.let { StrPurchaseFx.rateLine(ir.vil3ntec.tohid.core.purchase.PurchaseFx.rateLine(it)) },
+              error = shownErrors.rate,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(StrPurchaseFx.per, style = V3Type.footnote, color = PhoneV3.colors.inkMuted)
+            Spacer(Modifier.height(4.dp))
+            V3ChipRow(contentPadding = PaddingValues(0.dp)) {
+              ir.vil3ntec.tohid.core.pay.Pay.FX_PER.forEach { p ->
+                V3Chip(ir.vil3ntec.tohid.data.SupplierFx.ltr("${ir.vil3ntec.tohid.core.pay.FxTill.afnText(p * 100)} $fxCode"), selected = form.per == p, onClick = { form = form.copy(per = p) })
+              }
             }
+            Spacer(Modifier.height(8.dp))
+            Text(StrPurchaseFx.rateNote, style = V3Type.footnote, color = PhoneV3.colors.inkMuted)
           }
-          Spacer(Modifier.height(8.dp))
-          Text(StrPurchaseFx.rateNote, style = V3Type.footnote, color = PhoneV3.colors.inkMuted)
         }
-      }
-      V3Section(StrMoney.qtyAndPrice, padding = PaddingValues(16.dp)) {
-        V3TextField(
-          value = form.quantity,
-          onValueChange = { form = form.copy(quantity = it) },
-          label = StrMoney.quantity,
-          kind = V3FieldKind.NUMBER,
-          required = true,
-          suffix = (form.unitName ?: product?.unit)?.takeIf { it.isNotBlank() },
-          error = shownErrors.quantity,
+      } }
+      itemsIndexed(listOf(PurchaseFormModel.first(form)) + form.more) { index, row ->
+        val i = index - 1
+        val rowErrors = if (tried) rowErrors(index) else PurchaseFormModel.RowErrors()
+        val match = remember(row.productId, row.identity, row.packaging.barcode, catalog) { PurchaseFormModel.catalogMatch(row, catalog) }
+        val currentCategory = row.identity.category.ifBlank { match.product?.category.orEmpty() }
+        fun change(changed: PurchaseRow) { form = PurchaseFormModel.put(form, i, changed) }
+        PurchaseItemCard(
+          row = row, product = match.product, number = index + 1, errors = rowErrors,
+          expanded = expandedRow == index,
+          onToggle = { expandedRow = if (expandedRow == index) -1 else index },
+          onScan = onScan?.let { scan -> { scan { code -> setRowBarcode(i, code) } } },
+          form = form, d = d, unitsOn = unitsOn, lastPrice = lastPrice.takeIf { i < 0 },
+          onChoose = { pickRow = i; picker = PurchasePicker.PRODUCT },
+          canManageCategories = onCategory != null,
+          onCategory = { category ->
+            if (category == MANAGE_CATEGORIES) {
+              onCategory?.invoke(currentCategory.ifBlank { null }) { selected ->
+                val current = PurchaseFormModel.row(form, i)
+                if (selected != null && current != null && selected != currentCategory) {
+                  change(current.copy(productId = null, unitName = null, identity = current.identity.copy(category = selected)))
+                }
+              }
+            } else if (category != currentCategory) {
+              change(row.copy(productId = null, unitName = null, identity = row.identity.copy(category = category)))
+            }
+          },
+          onChange = ::change,
+          onPickUnit = { form = PurchaseFormModel.pickUnit(form, d, i, it) },
+          onRemove = if (i >= 0) ({
+            form = PurchaseFormModel.removeRow(form, i)
+            if (expandedRow == index) expandedRow = index - 1
+            else if (expandedRow > index) expandedRow--
+          }) else null,
         )
-        Spacer(Modifier.height(12.dp))
-        V3TextField(
-          value = form.price,
-          onValueChange = { form = form.copy(price = it) },
-          label = fxCode?.let(StrPurchaseFx::priceIn) ?: form.unitName?.let(StrPurchaseUnits::priceIn) ?: StrMoney.unitPrice,
-          kind = V3FieldKind.MONEY,
-          required = true,
-          helper = lastPrice,
-          error = shownErrors.price,
-        )
-        Spacer(Modifier.height(12.dp))
-        if (unitsOn) RowUnit(d, form.productId, form.unitName, form.quantity, form.price, shownErrors.unit, form) { u ->
-          form = PurchaseFormModel.pickUnit(form, d, -1, u)
-        }
-        //  کالای نرسیده انقضایش هنگامِ «دریافتِ کالا» ثبت می‌شود
-        if (!form.later) ExpiryField(form.expiry, { form = form.copy(expiry = it) }, shownErrors.expiry)
-        if (fxCode != null) {
-          LiveLine(StrPurchaseFx.totalIn(fxCode), fx(fxTotal))
-          LiveLine(StrPurchaseFx.afnEquivalent, MoneyText.afn(total))
-        } else LiveLine(StrMoney.purchaseTotal, MoneyText.afn(total))
       }
-      //  PUR-05: ردیف‌های افزوده — هر کدام کالا، مقدار و قیمتِ خودش
-      form.more.forEachIndexed { i, row ->
-        val rowProduct = d.products.find { it.id == row.productId }
-        val rowErrors = if (tried) shownErrors.rows.getOrNull(i) ?: PurchaseFormModel.RowErrors() else PurchaseFormModel.RowErrors()
-        V3Section(StrMoney.purchaseRow(i + 2), padding = PaddingValues(16.dp)) {
-          V3PickerRow(
-            label = StrMoney.item,
-            value = rowProduct?.name,
-            placeholder = StrMoney.pickItem,
-            icon = Icons.Outlined.Inventory2,
-            error = rowErrors.product,
-            onClick = { pickRow = i; picker = PurchasePicker.PRODUCT },
-          )
-          Spacer(Modifier.height(12.dp))
-          V3TextField(
-            value = row.quantity,
-            onValueChange = { form = PurchaseFormModel.setRow(form, i, row.copy(quantity = it)) },
-            label = StrMoney.quantity,
-            kind = V3FieldKind.NUMBER,
-            required = true,
-            suffix = (row.unitName ?: rowProduct?.unit)?.takeIf { it.isNotBlank() },
-            error = rowErrors.quantity,
-          )
-          Spacer(Modifier.height(12.dp))
-          V3TextField(
-            value = row.price,
-            onValueChange = { form = PurchaseFormModel.setRow(form, i, row.copy(price = it)) },
-            label = fxCode?.let(StrPurchaseFx::priceIn) ?: row.unitName?.let(StrPurchaseUnits::priceIn) ?: StrMoney.unitPrice,
-            kind = V3FieldKind.MONEY,
-            required = true,
-            error = rowErrors.price,
-          )
-          Spacer(Modifier.height(12.dp))
-          if (unitsOn) RowUnit(d, row.productId, row.unitName, row.quantity, row.price, rowErrors.unit, form) { u ->
-            form = PurchaseFormModel.pickUnit(form, d, i, u)
-          }
-          if (!form.later) ExpiryField(row.expiry, { form = PurchaseFormModel.setRow(form, i, row.copy(expiry = it)) }, rowErrors.expiry)
-          Spacer(Modifier.height(12.dp))
-          V3Button(StrMoney.removePurchaseRow, { form = PurchaseFormModel.removeRow(form, i) }, Modifier.fillMaxWidth(), kind = V3ButtonKind.NEUTRAL)
-        }
-      }
-      if (d.products.isNotEmpty() && form.more.size + 1 < PurchaseFormModel.MAX_ROWS) {
+      item(key = "add-items") {
         V3Button(
-          StrMoney.addPurchaseRow, { form = PurchaseFormModel.addRow(form) },
-          Modifier.fillMaxWidth().padding(vertical = 8.dp), kind = V3ButtonKind.SECONDARY,
+          StrMoney.addPurchaseRow,
+          {
+            form = PurchaseFormModel.addRow(form)
+            expandedRow = form.more.size
+            scrollToRow = expandedRow + 1
+          },
+          Modifier.fillMaxWidth().padding(vertical = 8.dp),
+          kind = V3ButtonKind.SECONDARY,
         )
       }
-      //  e-rows-63b: افزودنِ ردیف با دوربین — همان راهِ بارکدخوان (`PurchaseFormModel.scan`)
-      if (onScan != null && d.products.isNotEmpty()) {
-        V3Button(
-          StrKit.scanBarcode, { onScan { code -> onScanCode(code) } },
-          Modifier.fillMaxWidth().padding(bottom = 8.dp), kind = V3ButtonKind.SECONDARY, icon = Icons.Outlined.QrCodeScanner,
+    },
+  )
+
+  if (confirming) V3Sheet(
+    onDismiss = { confirming = false },
+    title = Workflow.paymentStatus,
+    dismissible = !busy,
+    detents = false,
+  ) {
+    V3Section(null, padding = PaddingValues(16.dp)) {
+      PaymentChoices(form.pay) { form = PurchaseFormModel.setPay(form, it) }
+      if (triedPayment && form.pay == null) V3Message(V3Tone.ERROR, Workflow.paymentRequired)
+      Spacer(Modifier.height(8.dp))
+      if (fxCode != null) {
+        LiveLine(StrPurchaseFx.totalIn(fxCode), fx(fxTotal))
+        LiveLine(StrPurchaseFx.afnEquivalent, MoneyText.preciseAfn(total))
+      } else LiveLine(StrMoney.purchaseTotal, MoneyText.preciseAfn(total))
+      Spacer(Modifier.height(12.dp))
+      if (form.pay == PurchasePay.PART) {
+        V3TextField(
+          value = form.paid,
+          onValueChange = { form = form.copy(paid = it) },
+          label = fxCode?.let(StrPurchaseFx::paidIn) ?: Workflow.paidAmount,
+          kind = V3FieldKind.MONEY, error = errors.paid.takeIf { triedPayment }, required = true,
         )
+      } else if (form.pay != null) {
+        val label = fxCode?.let(StrPurchaseFx::paidIn) ?: Workflow.paidAmount
+        val value = if (fxCode != null) fx(PurchaseFormModel.fxPaid(form)) else MoneyText.preciseAfn(PurchaseFormModel.paid(form))
+        LiveLine(label, value)
       }
-      //  e-rows-63b: «الان رسیده؟» — بله ⇒ فاکتورِ دفتر (کالا همین حالا به انبار)؛ نه ⇒ سفارشِ خرید و «دریافتِ کالا» ِ بعدی
-      V3Section(StrPurchases.receivedNow, padding = PaddingValues(16.dp)) {
-        V3Segmented(
-          listOf(StrPurchases.yesReceived, StrPurchases.laterReceived), if (form.later) 1 else 0,
-          { i -> form = PurchaseFormModel.setLater(form, i == 1) },
-        )
-        if (form.later) {
-          Spacer(Modifier.height(10.dp))
-          V3Message(if (laterOn) V3Tone.INFO else V3Tone.WARNING, if (laterOn) StrPurchases.laterHow else StrPurchases.laterOff)
-        }
-      }
-      V3Section(if (form.later) StrPurchases.prepay else StrMoney.paidSection, padding = PaddingValues(16.dp)) {
-        //  e-rows-63b: سه گزینهٔ روشن به‌جای «خالی یعنی نسیه»
-        val modes = PurchasePay.entries
-        V3Segmented(
-          listOf(StrPurchases.payFull, StrPurchases.payPart, StrPurchases.payLater),
-          modes.indexOf(form.pay ?: PurchasePay.PART),
-          { i -> form = PurchaseFormModel.setPay(form, modes[i]) },
-        )
+      val left = PurchaseFormModel.remaining(form)
+      if (fxCode != null) {
+        val fxLeft = (fxTotal - PurchaseFormModel.fxPaid(form)).coerceAtLeast(0L)
+        LiveLine(StrMoney.remainingLabel, ir.vil3ntec.tohid.data.SupplierFx.ltr("${fx(fxLeft)} = ${MoneyText.preciseAfn(left)}"), if (fxLeft > 0) LedgerTone.OWE else LedgerTone.SETTLED)
+        Spacer(Modifier.height(6.dp))
+        Text(StrPurchaseFx.drawerNote, style = V3Type.footnote, color = PhoneV3.colors.inkMuted)
+      } else LiveLine(StrMoney.remainingLabel, MoneyText.preciseAfn(left), if (left > 0) LedgerTone.OWE else LedgerTone.SETTLED)
+      if (form.pay != null && PurchaseFormModel.dueShown(form, extrasOn)) {
+        //  PUR-07: سررسیدِ کلِ فاکتور برای یادآورِ بدهی — با «بخشی/بعداً» همه‌جا (e-rows-63b)
         Spacer(Modifier.height(12.dp))
-        when {
-          PurchaseFormModel.typesPaid(form) -> V3TextField(
-            value = form.paid,
-            onValueChange = { form = form.copy(paid = it) },
-            label = fxCode?.let(StrPurchaseFx::paidIn) ?: StrMoney.paidField,
-            kind = V3FieldKind.MONEY,
-            helper = if (form.pay == null) StrMoney.paidHelper else null,
-            error = shownErrors.paid,
-          )
-          form.pay == PurchasePay.FULL && fxCode != null -> Text(StrPurchaseFx.paidAll(fx(fxTotal)), style = V3Type.subhead, color = PhoneV3.colors.inkMuted)
-          form.pay == PurchasePay.FULL -> Text(StrPurchases.paidAll(money(total)), style = V3Type.subhead, color = PhoneV3.colors.inkMuted)
-          else -> Text(StrPurchases.laterNote, style = V3Type.subhead, color = PhoneV3.colors.inkMuted)
-        }
-        val left = PurchaseFormModel.remaining(form)
-        if (fxCode != null) {
-          val fxLeft = (fxTotal - PurchaseFormModel.fxPaid(form)).coerceAtLeast(0L)
-          LiveLine(StrMoney.remainingLabel, ir.vil3ntec.tohid.data.SupplierFx.ltr("${fx(fxLeft)} = ${MoneyText.afn(left)}"), if (fxLeft > 0) LedgerTone.OWE else LedgerTone.SETTLED)
-          Spacer(Modifier.height(6.dp))
-          Text(StrPurchaseFx.drawerNote, style = V3Type.footnote, color = PhoneV3.colors.inkMuted)
-        } else LiveLine(StrMoney.remainingLabel, MoneyText.afn(left), if (left > 0) LedgerTone.OWE else LedgerTone.SETTLED)
-        Spacer(Modifier.height(12.dp))
+        V3TextField(
+          form.due, { form = form.copy(due = it) }, StrPurchasePages.payDue, Modifier.fillMaxWidth(),
+          kind = V3FieldKind.DATE,
+          placeholder = StrStock.datePlaceholder,
+          helper = PurchaseFormModel.dueIso(form)?.takeIf { it.isNotEmpty() }?.let(::formatDate) ?: StrPurchasePages.optionalReminder,
+          error = errors.due.takeIf { triedPayment },
+        )
+      }
+    }
+    V3Section(Workflow.deliveryStatus, padding = PaddingValues(16.dp)) {
+      V3Segmented(
+        listOf(StrPurchases.yesReceived, Workflow.inTransit),
+        if (form.later) 1 else 0,
+        { i -> form = form.copy(later = i == 1) },
+      )
+      if (form.later) {
+        Spacer(Modifier.height(10.dp))
+        V3Message(V3Tone.INFO, Workflow.awaitingStock)
+      }
+    }
+    V3TextButton(Workflow.purchaseDetails, { deliverySettings = !deliverySettings })
+    if (deliverySettings) {
+      V3Section(null, padding = PaddingValues(16.dp)) {
         V3DateField(form.date, { form = form.copy(date = it) }, StrMoney.date)
-        if (extrasOn && !form.later) {
+        if (extrasOn) {
           //  PUR-06: کرایه/گمرک روی بهای ردیف‌ها (نه بدهیِ تأمین‌کننده)
           Spacer(Modifier.height(12.dp))
           V3TextField(
@@ -505,26 +575,16 @@ internal fun PurchaseFormScreen(
             label = StrPurchasePages.landedAfn,
             kind = V3FieldKind.MONEY,
             helper = StrPurchasePages.landedNote,
-            error = shownErrors.landed,
-          )
-        }
-        if (PurchaseFormModel.dueShown(form, extrasOn)) {
-          //  PUR-07: سررسیدِ کلِ فاکتور برای یادآورِ بدهی — با «بخشی/بعداً» همه‌جا (e-rows-63b)
-          Spacer(Modifier.height(12.dp))
-          V3TextField(
-            form.due, { form = form.copy(due = it) }, StrPurchasePages.payDue, Modifier.fillMaxWidth(),
-            kind = V3FieldKind.DATE,
-            placeholder = StrStock.datePlaceholder,
-            helper = PurchaseFormModel.dueIso(form)?.takeIf { it.isNotEmpty() }?.let(::formatDate) ?: StrPurchasePages.optionalReminder,
-            error = shownErrors.due,
+            error = errors.landed.takeIf { triedPayment },
           )
         }
       }
       V3Section(StrMoney.notesSection, padding = PaddingValues(16.dp)) {
         V3TextField(form.notes, { form = form.copy(notes = it) }, StrMoney.notesField, singleLine = false)
       }
-      Spacer(Modifier.height(16.dp))
     }
+    Spacer(Modifier.height(12.dp))
+    V3Button(Workflow.confirmPurchase, submit, Modifier.fillMaxWidth(), loading = busy)
   }
 
   if (ocr != null && fxCode == null) {
@@ -539,7 +599,8 @@ internal fun PurchaseFormScreen(
   when (picker) {
     PurchasePicker.SUPPLIER -> IdPickerSheet(
       title = StrMoney.supplierLabel,
-      options = d.suppliers.map { PickOption(it.id, it.name, it.phone.ifBlank { null }) },
+      options = d.suppliers.sortedBy { it.name }.map { PickOption(it.id, it.name, listOf(it.phone, it.address).filter(String::isNotBlank).joinToString(" · ").ifBlank { null }) },
+      searchAlways = true,
       selected = form.supplierId,
       onPick = { id -> form = form.copy(supplierId = id) },
       onDismiss = { picker = null },
@@ -547,20 +608,21 @@ internal fun PurchaseFormScreen(
       onAdd = { onNewSupplier { id -> if (id != null) form = form.copy(supplierId = id) } },
     )
     PurchasePicker.PRODUCT -> {
-      val current = if (pickRow < 0) form.productId else form.more.getOrNull(pickRow)?.productId
+      val row = PurchaseFormModel.row(form, pickRow)
+      val current = row?.productId
+      val category = row?.identity?.category.orEmpty().ifBlank { productById[current]?.category.orEmpty() }
       IdPickerSheet(
         title = StrMoney.item,
-        options = d.products.filter { it.active || it.id == current }.map { PickOption(it.id, it.name, it.barcodes.firstOrNull()) },
+        options = d.products.filter { (it.active || it.id == current) && (category.isBlank() || it.category == category) }
+          .map { PickOption(it.id, it.name, listOfNotNull(it.category.takeIf(String::isNotBlank), it.barcodes.firstOrNull()).joinToString(" · ")) },
+        searchAlways = true,
         selected = current,
         onPick = { id ->
-          d.products.find { it.id == id }?.let { p ->
-            form = if (pickRow < 0) PurchaseFormModel.pickProduct(form, p, unitsOn) else PurchaseFormModel.pickRowProduct(form, pickRow, p, unitsOn)
+          productById[id]?.let { product ->
+            form = if (pickRow < 0) PurchaseFormModel.pickProduct(form, product, unitsOn) else PurchaseFormModel.pickRowProduct(form, pickRow, product, unitsOn)
           }
         },
         onDismiss = { picker = null },
-        //  کالای تازه: همان فرمِ «کالای جدید» (۶۳k) — پس از ذخیره، همان ردیف همان کالا را می‌گیرد
-        addLabel = StrMoney.addProduct,
-        onAdd = { waitingProduct = d.products.mapTo(HashSet()) { it.id }; pickRowAtAdd = pickRow; onNewProduct() },
       )
     }
     PurchasePicker.CURRENCY -> IdPickerSheet(
@@ -574,6 +636,28 @@ internal fun PurchaseFormScreen(
   }
 }
 
+@Composable
+private fun PaymentChoices(selected: PurchasePay?, onSelect: (PurchasePay) -> Unit) {
+  Column(Modifier.selectableGroup()) {
+    val choices = listOf(
+      PurchasePay.FULL to Workflow.paymentNow,
+      PurchasePay.PART to Workflow.paymentPart,
+      PurchasePay.LATER to Workflow.paymentLater,
+    )
+    choices.forEach { (option, label) ->
+      Row(
+        Modifier.fillMaxWidth().selectable(
+          selected = selected == option, role = Role.RadioButton, onClick = { onSelect(option) },
+        ).heightIn(min = 48.dp).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        RadioButton(selected = selected == option, onClick = null)
+        Text(label, Modifier.padding(start = 12.dp), style = V3Type.subhead, color = PhoneV3.colors.ink)
+      }
+    }
+  }
+}
+
 /** خطِ زندهٔ زیرِ کادرها («جمع خرید»، «باقی‌مانده») */
 @Composable
 private fun LiveLine(label: String, value: String, tone: LedgerTone = LedgerTone.NEUTRAL) {
@@ -581,5 +665,124 @@ private fun LiveLine(label: String, value: String, tone: LedgerTone = LedgerTone
   Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
     Text(label, style = v3Text(13, FontWeight.Medium, 18), color = c.inkMuted, modifier = Modifier.weight(1f))
     Text(value, style = v3Text(15, FontWeight.Bold, 20), color = if (tone == LedgerTone.NEUTRAL) c.ink else tone.ink())
+  }
+}
+
+@Composable
+private fun PurchaseItemCard(
+  row: PurchaseRow,
+  product: Product?,
+  number: Int,
+  errors: PurchaseFormModel.RowErrors,
+  form: PurchaseForm,
+  d: ShopData,
+  unitsOn: Boolean,
+  lastPrice: String?,
+  expanded: Boolean,
+  onToggle: () -> Unit,
+  onScan: (() -> Unit)?,
+  onChoose: () -> Unit,
+  canManageCategories: Boolean,
+  onCategory: (String) -> Unit,
+  onChange: (PurchaseRow) -> Unit,
+  onPickUnit: (String?) -> Unit,
+  onRemove: (() -> Unit)?,
+) {
+  val pack = row.packaging
+  var details by rememberSaveable(row.productId, number) { mutableStateOf(false) }
+  val gap = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)
+  V3Section(null, padding = PaddingValues(if (expanded) 14.dp else 0.dp)) {
+    V3ListRow(
+      title = StrMoney.purchaseRow(number),
+      subtitle = (product?.name ?: row.identity.name.takeIf { it.isNotBlank() }).takeUnless { expanded },
+      trailing = {
+        Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, contentDescription = null)
+      },
+      chevron = false,
+      onClick = onToggle,
+    )
+    if (expanded) Column(verticalArrangement = gap) {
+      Row(horizontalArrangement = gap, verticalAlignment = Alignment.CenterVertically) {
+        V3Button(
+          if (pack.carton) Workflow.carton else Workflow.loose,
+          { onChange(row.copy(unitName = null, quantity = "", price = "", packaging = pack.copy(carton = !pack.carton))) },
+          Modifier.weight(1f), kind = V3ButtonKind.SECONDARY, icon = Icons.Outlined.SwapHoriz, height = 44.dp,
+        )
+        val categories = d.productCategories + listOfNotNull(product?.category?.takeIf { it.isNotBlank() && it !in d.productCategories })
+        V3Dropdown(
+          value = row.identity.category.ifBlank { product?.category?.ifBlank { null } ?: StrProducts.pickCategory },
+          choices = listOf(V3Choice("", Workflow.allCategories)) + categories.map { V3Choice(it, it) } +
+            if (canManageCategories) listOf(V3Choice(MANAGE_CATEGORIES, StrProducts.categoriesTitle, divider = true)) else emptyList(),
+          selected = row.identity.category.ifBlank { product?.category.orEmpty() },
+          onSelect = onCategory, label = StrProducts.category, modifier = Modifier.weight(1f),
+        )
+      }
+      V3TextField(
+        row.identity.name.ifBlank { product?.name.orEmpty().takeIf { row.productId != null }.orEmpty() },
+        { entered ->
+          val category = row.identity.category.ifBlank { product?.category.orEmpty() }
+          onChange(row.copy(productId = null, unitName = null, identity = row.identity.copy(name = entered, category = category)))
+        },
+        StrProducts.name, placeholder = product?.name ?: StrProducts.namePlaceholder, error = errors.product,
+        helper = when {
+          product != null -> Workflow.productMatch
+          row.identity.name.isNotBlank() && errors.product == null -> Workflow.createsProduct
+          else -> null
+        },
+      )
+      if (d.products.any { (it.active || it.id == row.productId) && (row.identity.category.isBlank() || it.category == row.identity.category) }) {
+        V3TextButton(Workflow.findProduct, onChoose)
+      }
+      if (pack.carton) {
+        Row(horizontalArrangement = gap) {
+          V3TextField(row.quantity, { onChange(row.copy(quantity = it)) }, Workflow.cartons, Modifier.weight(1f), kind = V3FieldKind.NUMBER, required = true, error = errors.quantity)
+          V3TextField(pack.pieces, { onChange(row.copy(packaging = pack.copy(pieces = it))) }, Workflow.pieces, Modifier.weight(1f), kind = V3FieldKind.NUMBER, required = true, error = errors.packaging)
+        }
+        V3TextField(
+          row.price, { onChange(row.copy(price = it)) }, Workflow.cartonPrice,
+          kind = V3FieldKind.MONEY, required = true, error = errors.price,
+          suffix = form.currency ?: "؋",
+        )
+        val pieces = pack.piecesPerCarton()
+        val cartons = row.quantity.toLongOrNull()
+        val price = row.price.toDoubleOrNull()
+        if (pieces != null && cartons != null && cartons > 0 && cartons <= Long.MAX_VALUE / pieces && price != null && price.isFinite() && price >= 0) {
+          val currency = form.currency ?: ir.vil3ntec.tohid.core.purchase.PurchaseFx.AFN
+          val unitPrice = ir.vil3ntec.tohid.unitMoney(price / pieces)
+          Text(Workflow.basePrice(ir.vil3ntec.tohid.qty((cartons * pieces).toDouble()), "$unitPrice $currency"), style = V3Type.subhead, color = PhoneV3.colors.ink)
+        }
+      } else {
+        Row(horizontalArrangement = gap) {
+          V3TextField(
+            row.quantity, { onChange(row.copy(quantity = it)) }, StrMoney.quantity, Modifier.weight(1f),
+            kind = V3FieldKind.NUMBER, required = true, suffix = row.unitName ?: product?.unit, error = errors.quantity,
+          )
+          V3TextField(
+            row.price, { onChange(row.copy(price = it)) },
+            form.currency?.let(StrPurchaseFx::priceIn) ?: row.unitName?.let(StrPurchaseUnits::priceIn) ?: StrMoney.unitPrice,
+            Modifier.weight(1f), kind = V3FieldKind.MONEY, required = true, helper = lastPrice, error = errors.price,
+          )
+        }
+        if (unitsOn) RowUnit(d, row.productId, row.unitName, row.quantity, row.price, errors.unit, form, onPickUnit)
+      }
+      V3TextField(
+        pack.barcode, { onChange(row.copy(packaging = pack.copy(barcode = it.take(128)))) }, Workflow.optionalBarcode,
+        kind = V3FieldKind.BARCODE, onScan = onScan,
+      )
+      V3TextField(
+        row.identity.salePrice, { onChange(row.copy(identity = row.identity.copy(salePrice = it))) }, Workflow.newSalePrice,
+        kind = V3FieldKind.MONEY, placeholder = product?.let { ir.vil3ntec.tohid.unitMoney(it.salePrice) },
+        error = errors.salePrice, required = product == null,
+      )
+      V3TextButton(Workflow.productDates, { details = !details })
+      if (details || errors.expiry != null || errors.production != null) {
+        V3TextField(
+          pack.production, { onChange(row.copy(packaging = pack.copy(production = it))) }, StrSheets.productionDate,
+          kind = V3FieldKind.DATE, placeholder = StrStock.datePlaceholder, error = errors.production,
+        )
+        ExpiryField(row.expiry, { onChange(row.copy(expiry = it)) }, errors.expiry)
+      }
+      if (onRemove != null) ir.vil3ntec.tohid.ui.v3.V3TextButton(StrMoney.removePurchaseRow, onRemove, danger = true)
+    }
   }
 }

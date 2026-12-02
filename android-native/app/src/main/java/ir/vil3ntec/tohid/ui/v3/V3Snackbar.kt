@@ -69,8 +69,18 @@ class V3SnackVisuals(
  */
 @Stable
 class V3Toasts(val host: SnackbarHostState, private val scope: CoroutineScope) {
+  private val pendingWarnings = mutableSetOf<String>()
+
   fun show(text: String, tone: V3Tone = toneOf(text)) {
-    scope.launch { host.showSnackbar(V3SnackVisuals(text, tone)) }
+    scope.launch {
+      val warning = tone == V3Tone.WARNING
+      if (warning && !pendingWarnings.add(text)) return@launch
+      try {
+        host.showSnackbar(V3SnackVisuals(text, tone))
+      } finally {
+        if (warning) pendingWarnings.remove(text)
+      }
+    }
   }
 
   fun undo(text: String, onUndo: () -> Unit) {

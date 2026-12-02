@@ -1,15 +1,12 @@
 package ir.vil3ntec.tohid.ui.v3.settings
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.SearchOff
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,7 +22,6 @@ import ir.vil3ntec.tohid.core.i18n.StrSettingsHome
 import ir.vil3ntec.tohid.ui.Platform
 import ir.vil3ntec.tohid.ui.screens.SettingsLayout
 import ir.vil3ntec.tohid.ui.screens.SettingsSearchIndex
-import ir.vil3ntec.tohid.ui.theme.PhoneV3
 import ir.vil3ntec.tohid.ui.theme.V3Status
 import ir.vil3ntec.tohid.ui.v3.V3Divider
 import ir.vil3ntec.tohid.ui.v3.V3EmptyState
@@ -34,7 +30,6 @@ import ir.vil3ntec.tohid.ui.v3.V3SearchField
 import ir.vil3ntec.tohid.ui.v3.V3Section
 import ir.vil3ntec.tohid.ui.v3.V3StatusPill
 import ir.vil3ntec.tohid.ui.v3.V3TextButton
-import ir.vil3ntec.tohid.ui.v3.V3Type
 import ir.vil3ntec.tohid.ui.v3.nav.RouteScope
 import ir.vil3ntec.tohid.ui.v3.nav.V3Modules
 import ir.vil3ntec.tohid.ui.v3.settings.sections.RemovePinSheet
@@ -84,13 +79,22 @@ internal fun RouteScope.CategoryBody(
 ) {
   val parts = rememberCategoryParts(group, facts, rememberFeatureStates().on)
   val lockToggle = rememberLockToggle()
+  var expanded by rememberSaveable(group) { mutableStateOf(false) }
+  val common = parts.map(CategoryPart::commonOnly).filter { it.rows.isNotEmpty() }
+  val canExpand = common.isNotEmpty() && parts.any(CategoryPart::hasAdvanced)
+  val shown = if (canExpand && !expanded) common else parts
   SettingsPageFrame(title = SettingsLayout.groupLabel(group), onBack = onBack) {
-    parts.forEach { p ->
+    shown.forEach { p ->
       item(key = p.id) {
         PartCard(
           p, facts, onRow, onExtra, lockToggle,
           footer = if (p.id == "access") StrSettings.securityHelp else null,
         )
+      }
+    }
+    if (canExpand) {
+      item(key = "advanced-settings") {
+        V3TextButton(if (expanded) StrSettingsHome.hideAdvanced else StrSettingsHome.showAdvanced, { expanded = !expanded })
       }
     }
   }
@@ -102,7 +106,7 @@ internal fun SettingsSearchBox(query: String, onChange: (String) -> Unit) {
   V3SearchField(query, onChange, StrSettingsHome.searchHint, Modifier.fillMaxWidth().padding(top = 8.dp))
 }
 
-/** شش دستهٔ صفحهٔ اول: همان ردیفِ «بیشتر» (`V3NavRow`) — کاشیِ رنگیِ دسته، نام و یک خطِ ساده؛ `selected` (کامپیوتر) دستهٔ بازِ ستونِ کناری */
+/** شش دستهٔ صفحهٔ اول: همان ردیفِ «بیشتر» (`V3NavRow`) — نام و آیکونِ دسته؛ `selected` (کامپیوتر) دستهٔ بازِ ستونِ کناری */
 @Composable
 internal fun SettingsHomeCard(selected: String?, onOpen: (String) -> Unit) {
   V3Section(null) {
@@ -112,8 +116,7 @@ internal fun SettingsHomeCard(selected: String?, onOpen: (String) -> Unit) {
         V3NavRow(
           SettingsLayout.groupLabel(g.title),
           icon = SettingsPages.icon(g.title),
-          hue = SettingsHues.of(g.title),
-          help = SettingsLayout.groupLine(g.title),
+          hue = null,
           onClick = { onOpen(g.title) },
         )
         if (g.title == selected) SelectedMark(Modifier.align(Alignment.CenterStart))
@@ -122,16 +125,11 @@ internal fun SettingsHomeCard(selected: String?, onOpen: (String) -> Unit) {
   }
 }
 
-/** پیوندِ کوچکِ «قابلیت‌ها» زیرِ شش دسته — نوشتهٔ کوچک و یک دکمهٔ متنی، نه ردیفِ هفتم */
+/** «قابلیت‌ها» زیرِ دسته‌های اصلی */
 @Composable
 internal fun FeaturesLink(onOpen: () -> Unit) {
-  Row(
-    Modifier.fillMaxWidth().padding(top = 14.dp, start = 6.dp, end = 6.dp),
-    horizontalArrangement = Arrangement.spacedBy(4.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Text(StrSettingsHome.featuresLine, style = V3Type.rowHelp, color = PhoneV3.colors.inkMuted, modifier = Modifier.weight(1f))
-    V3TextButton(StrSettingsHome.features, onOpen)
+  V3Section(null) {
+    V3NavRow(StrSettingsHome.features, icon = Icons.Outlined.Extension, hue = null, onClick = onOpen)
   }
 }
 
@@ -160,22 +158,14 @@ internal fun LazyListScope.searchResults(hits: List<SettingsSearchIndex.Doc>, qu
             SettingsSearchIndex.Kind.FEATURES -> Icons.Outlined.Extension
             else -> SettingsPages.icon(d.key)
           },
-          hue = searchHue(d),
-          help = d.place.ifBlank { d.subtitle ?: StrSettingsHome.categoryHit },
+          hue = null,
+          help = d.place.takeIf { it.isNotBlank() },
           trailing = if (d.experimental) ({ V3StatusPill(V3Status.WARNING, StrSettingsHome.experimental) }) else null,
           onClick = { onOpen(d) },
         )
       }
     }
   }
-}
-
-/** رنگِ کاشیِ نتیجهٔ جست‌وجو — همان رنگی که ردیف در جای خودش دارد (`SettingsHues`) */
-private fun searchHue(d: SettingsSearchIndex.Doc): ir.vil3ntec.tohid.ui.v3.V3Hue = when (d.kind) {
-  SettingsSearchIndex.Kind.FEATURES -> SettingsHues.FEATURES
-  SettingsSearchIndex.Kind.EXTRA ->
-    V3Modules.ALL.asSequence().flatMap { it.settings.asSequence() }.firstOrNull { it.route == d.key }?.let { SettingsHues.extra(it.group, it.part) } ?: SettingsHues.FEATURES
-  else -> SettingsHues.of(d.key)
 }
 
 /**

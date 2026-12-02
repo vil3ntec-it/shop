@@ -165,7 +165,7 @@ object V3NavRowSpec {
 
 /**
  *  **ردیفِ ناوبری و تنظیماتِ همهٔ برنامه** (۶۵r) — «بیشتر»، صفحهٔ اول و دسته‌های تنظیمات، صفحه‌های بخش، دستگاه‌ها،
- *  «حساب من»، مرکزِ مدیریت و پشتیبانی همین را می‌کشند: کاشیِ رنگیِ آیکن (`V3IconTile`، رنگ از نقشهٔ همان بخش)،
+ *  «حساب من»، مرکزِ مدیریت و پشتیبانی همین را می‌کشند: کاشیِ خنثیِ آیکن (`V3IconTile`)،
  *  عنوانِ یک‌خطی، خطِ راهنمای یک‌خطیِ کم‌رنگ (`help`، هرگز دو خط)، و در پایان یا مقدارِ کم‌رنگ کنارِ پیکان
  *  (`value`، با نقطهٔ وضعیتِ اختیاریِ `valueDot`)، یا کلید (`toggle`/`onToggle`)، یا `trailing` ِ دلخواه (برچسبِ «آزمایشی»).
  *  آیکنِ بی‌کاشی در این ردیف نیست؛ ردیفِ بی آیکن (فهرستِ وضعیت) فقط متن دارد.
@@ -267,7 +267,7 @@ fun V3ListRow(
   val data = shownLook == V3RowLook.DATA
   //  ردیفِ ناوبری و داده آیکنِ بی‌کاشی ندارد (۶۵r)؛ رنگِ نگفته ⇐ رنگِ بخشِ صفحه
   val tiled = icon != null && (tile || nav || data)
-  val tileHue = hue ?: if (nav) LocalV3RowHue.current else null
+  val tileHue = if (nav) null else hue
   val minH = when {
     nav -> maxOf(minHeight, V3NavRowSpec.MIN_HEIGHT)
     data -> maxOf(minHeight, if (dense) V3DataRowSpec.DENSE_MIN_HEIGHT else V3DataRowSpec.MIN_HEIGHT)

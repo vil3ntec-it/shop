@@ -325,7 +325,7 @@ class DataSafetyGuardTest {
       "tohid-doc-chain", "tohid-doc-series", "tohid-hesabpay", "tohid-courier", "tohid-staff-time", "tohid-imgbank",
       "tohid-photos", "tohid-photobot", "device-push",
       //  LOC-04: نسخهٔ محلیِ جدولِ تعطیلاتِ رسمیِ سرور (`ShopDayChoice`، روزی یک بار)؛ تنظیمِ دکان نیست
-      "tohid-holidays",
+      "tohid-holidays", "store-update",
       //  POS-04: نسخهٔ محلیِ فهرستِ مرکزیِ مترادفِ سرور (`TillSynonyms`، روزی یک بار)؛ تنظیمِ دکان نیست
       "tohid-synonyms",
       //  POS-05/INV-03: آخرین نمای رزروِ سفارش‌های اینترنتی (`OnlineHoldsStore`، هر دقیقه از سرور)؛ تنظیمِ دکان نیست
@@ -336,6 +336,7 @@ class DataSafetyGuardTest {
       "tohid-customer-access",
       //  SYN-07/S28: صفِ تصمیم‌های صندوقِ تعارضِ v3 تا رسیدن به سرور (`V3InboxOutboxAndroid`، پرچمِ `shop.sync_v3_inbox`)
       "tohid-v3-inbox",
+      "shop-navigation",
     ).forEach { put(it, Kind.SERVER) }
     //  عمداً مالِ همین دستگاه: نشست و همگام‌سازی، سرور، قفل، زبان و ظاهر، چاپگر/دستگاه‌ها، پیش‌نویس‌ها
     listOf(
@@ -358,6 +359,7 @@ class DataSafetyGuardTest {
       "tohid-hub-link", "tohid-hub-secure-plain",
       //  «هیچ جزئیاتِ فنی در صفحه»: اثر، زمان و شناسهٔ آخرین گزارشِ پشتیبانیِ همگام‌سازی (`SupportDiagAndroid`) — فقط یادِ «فرستاده شد؟»
       "tohid-support-diag",
+      "section-order", // Personal card and group order on this device.
     ).forEach { put(it, Kind.DEVICE) }
     //  مانده (DATA-SAFETY §۶): رمزِ کارمندان عمداً از پشتیبان بیرون است — دوباره گذاشته می‌شود
     put("tohid-staff-pins", Kind.GAP)

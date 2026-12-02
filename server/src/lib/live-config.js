@@ -37,10 +37,18 @@ const versions = new Map();
  *  خوانده شود. بی آن، پمپی که به نمونهٔ دیگر وصل بود تغییرِ پیکربندی را تا راه‌اندازیِ دوباره نمی‌دید.
  */
 const cluster = require('./cluster');
-cluster.subscribe('live-config', (d) => { if (d.s && Number.isFinite(Number(d.v))) raise(String(d.s), Number(d.v)); });
+cluster.subscribe('live-config', (d) => {
+  if (!d.s || !Number.isFinite(Number(d.v))) return;
+  const scope = String(d.s);
+  raise(scope, Number(d.v));
+  if (d.k) flagsChanged(scope, d.k);
+});
 cluster.onResync(() => versions.clear());
 /** پرچم‌های حافظهٔ کوتاهِ `orders.flagOf` (`lib/hot-cache.js`): `all` ⇒ همه، دکان ⇒ همان دکان */
-const flagsChanged = (s) => require('./hot-cache').invalidate('flag', s === ALL ? '' : `${s}\u0000`);
+function flagsChanged(s, key) {
+  require('./hot-cache').invalidate('flag', s === ALL ? '' : `${s}\u0000`);
+  require('./shop-navigation').changed(s, key);
+}
 
 const { badRequest: badInput, conflict } = require('../middleware/errors');
 
@@ -192,8 +200,8 @@ async function set(scope, key, value, by = '', meta = {}) {
     version = await bump(client, s);
   });
   raise(s, version);
-  cluster.publish('live-config', { s, v: version });
-  flagsChanged(s);
+  cluster.publish('live-config', { s, v: version, k });
+  flagsChanged(s, k);
   return { scope: s, key: k, value, version };
 }
 
@@ -222,8 +230,8 @@ async function setIf(scope, key, expected, value, by = '', meta = {}) {
   });
   if (changed) {
     raise(s, version);
-    cluster.publish('live-config', { s, v: version });
-    flagsChanged(s);
+    cluster.publish('live-config', { s, v: version, k });
+    flagsChanged(s, k);
   }
   return { changed, version };
 }
@@ -249,8 +257,40 @@ async function setOnce(scope, key, value, by = '') {
     version = await bump(client, s);
     return true;
   });
-  if (inserted) { raise(s, version); cluster.publish('live-config', { s, v: version }); flagsChanged(s); }
+  if (inserted) { raise(s, version); cluster.publish('live-config', { s, v: version, k }); flagsChanged(s, k); }
   return { inserted };
+}
+
+// Restore the previous global menu state even after a panel reload. Read and write
+// under the same row lock so showing a section never overwrites a newer decision.
+async function showNavigation(key, by, meta) {
+  const scope = ALL;
+  const hidden = JSON.stringify('hidden');
+  const result = await tx(async (client) => {
+    const args = [scope, key];
+    const { rows } = await client.query('SELECT value FROM live_config WHERE scope=$1 AND key=$2 FOR UPDATE', args);
+    if (rows[0]?.value !== hidden) return { state: rows.length ? decode(rows[0].value) : 'available', changed: false };
+    const previous = await client.query(
+      `SELECT old_value FROM live_config_history
+       WHERE scope=$1 AND key=$2 AND new_value=$3 AND old_value IS DISTINCT FROM $3
+       ORDER BY created_at DESC, id DESC LIMIT 1`, [...args, hidden]);
+    const old = previous.rows[0]?.old_value;
+    const value = (old === '"disabled"' || old === '"available"') ? old : null;
+    if (value === null) {
+      await client.query('DELETE FROM live_config WHERE scope=$1 AND key=$2', args);
+    } else {
+      await client.query('UPDATE live_config SET value=$3, updated_at=$4, updated_by=$5 WHERE scope=$1 AND key=$2',
+        [...args, value, now(), by]);
+    }
+    await recordHistory(client, { scope, key, action: value === null ? 'remove' : 'set', oldValue: hidden, newValue: value, by, meta });
+    return { state: value === null ? 'available' : decode(value), changed: true, version: await bump(client, scope) };
+  });
+  if (result.changed) {
+    raise(scope, result.version);
+    cluster.publish('live-config', { s: scope, v: result.version, k: key });
+    flagsChanged(scope, key);
+  }
+  return result;
 }
 
 async function remove(scope, key, by = '', meta = {}) {
@@ -267,12 +307,12 @@ async function remove(scope, key, by = '', meta = {}) {
     }
   });
   raise(s, version);
-  cluster.publish('live-config', { s, v: version });
-  flagsChanged(s);
+  cluster.publish('live-config', { s, v: version, k });
+  flagsChanged(s, k);
   return { scope: s, key: k, removed, version };
 }
 
 /** فقط برای سنجه‌ها: حافظه را خالی کن تا از دیتابیس خوانده شود. */
 function _forget() { versions.clear(); }
 
-module.exports = { ALL, KEY_RE, MAX_VALUE, MAX_KEYS, RESERVED, versionOf, snapshot, list, set, setIf, setOnce, remove, history, checkScope, checkKey, _forget };
+module.exports = { ALL, KEY_RE, MAX_VALUE, MAX_KEYS, RESERVED, versionOf, snapshot, list, set, setIf, setOnce, remove, showNavigation, history, checkScope, checkKey, _forget };

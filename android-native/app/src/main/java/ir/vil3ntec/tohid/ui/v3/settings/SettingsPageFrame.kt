@@ -1,11 +1,9 @@
 package ir.vil3ntec.tohid.ui.v3.settings
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -15,10 +13,16 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -29,7 +33,9 @@ import ir.vil3ntec.tohid.ui.v3.V3Action
 import ir.vil3ntec.tohid.ui.v3.LocalV3RowHue
 import ir.vil3ntec.tohid.ui.v3.LocalV3RowLook
 import ir.vil3ntec.tohid.ui.v3.V3Card
-import ir.vil3ntec.tohid.ui.v3.V3IconTile
+import ir.vil3ntec.tohid.ui.v3.V3NavRow
+import ir.vil3ntec.tohid.ui.v3.V3Section
+import ir.vil3ntec.tohid.ui.v3.V3Sheet
 import ir.vil3ntec.tohid.ui.v3.V3NavRowSpec
 import ir.vil3ntec.tohid.ui.v3.V3NavRows
 import ir.vil3ntec.tohid.ui.v3.V3RowLook
@@ -44,8 +50,7 @@ import ir.vil3ntec.tohid.ui.v3.v3Stagger
  *  قابِ هر صفحهٔ تنظیمات: `V3Scaffold` با **عنوانِ کوچکِ وسطِ سربرگ** (۶۵r، مثلِ «قرض‌داران» — عنوانِ درشت در بدنه
  *  نیست) و برگشتِ گرد، و یک فهرستِ پیمایشی با کناره‌های «بیشتر» (`V3NavRowSpec.GUTTER`). روی کامپیوتر همین قاب در
  *  ستونِ پایان کشیده می‌شود، بی دکمهٔ برگشت (`onBack = null`). هر ردیفِ فهرست بارِ اول با ورودِ پلکانیِ کیت می‌آید
- *  (`v3Stagger`: محو + بالا آمدن، ۳۰ms، ده تای اول). رنگِ کاشیِ ردیف‌های صفحهٔ یک بخش از همان بخش است
- *  (`LocalSettingsHue` ⇐ `SettingsHues.of`).
+ *  (`v3Stagger`: محو + بالا آمدن، ۳۰ms، ده تای اول).
  */
 @Composable
 internal fun SettingsPageFrame(
@@ -61,9 +66,9 @@ internal fun SettingsPageFrame(
   content: LazyListScope.() -> Unit,
 ) {
   val stagger = rememberV3Stagger(title)
-  //  صفحهٔ یک بخش (`LocalSettingsKey`) ⇒ کارتِ «این چه می‌کند؟» با یک مثال بالای صفحه؛ قابِ تودرتو دوباره نمی‌کشد
+  //  صفحهٔ یک بخش (`LocalSettingsKey`) ⇒ کارتِ «این چه می‌کند؟» با یک مثال در انتهای صفحه؛ قابِ تودرتو دوباره نمی‌کشد
   val whatKey = LocalSettingsKey.current
-  //  ۶۵r: هر ردیفِ صفحه همان ردیفِ «بیشتر» (`V3RowLook.NAV`)، کاشی به رنگِ همین بخش
+  //  ۶۵r: هر ردیفِ صفحه همان ردیفِ «بیشتر» (`V3RowLook.NAV`)
   val pageHue = whatKey?.let { SettingsHues.of(it) } ?: LocalV3RowHue.current
   CompositionLocalProvider(
     LocalSettingsKey provides null,
@@ -82,8 +87,8 @@ internal fun SettingsPageFrame(
           val list = StaggeredList(this, stagger)
           //  عنوان در سربرگ است (نه درشت در بدنه)؛ زیرعنوانِ صفحه («روشن»، «آخرین پشتیبان …») یک خطِ کم‌رنگِ وسط زیرِ آن
           if (!largeTitle && subtitle != null) list.item(key = "settings-subtitle") { SettingsSubtitle(subtitle) }
-          if (whatKey != null && SettingsHelp.example(whatKey) != null) list.item(key = "settings-what") { SettingsWhatCard(whatKey) }
           list.content()
+          if (whatKey != null && SettingsHelp.example(whatKey) != null) list.item(key = "settings-what") { SettingsWhatCard(whatKey) }
         }
       }
     }
@@ -96,22 +101,17 @@ internal fun SettingsPageFrame(
  */
 internal val LocalSettingsKey = compositionLocalOf<String?> { null }
 
-/**
- *  «این چه می‌کند؟» (تنظیماتِ کم، ۱۴۰۵/۰۸/۱۱): کاشیِ رنگیِ همان ردیف (۶۵r — همان کاشیِ «بیشتر»، رنگِ بخش) و یک
- *  مثالِ ملموس به زبانِ دکان‌دار. بخشِ بی مثال ⇒ هیچ. صفحه‌هایی که قابِ خودشان را دارند (نوارِ پایین، رمزِ حساب)
- *  همین را دستی بالای ستون می‌گذارند.
- */
+/** راهنمای هر تنظیم در برگه‌ای جدا با زدن ردیف باز می‌شود. */
 @Composable
-internal fun SettingsWhatCard(key: String, modifier: Modifier = Modifier) {
+internal fun SettingsWhatCard(key: String) {
   val example = SettingsHelp.example(key) ?: return
-  val c = PhoneV3.colors
-  V3Card(modifier.padding(top = 8.dp), padding = PaddingValues(14.dp)) {
-    Row(horizontalArrangement = Arrangement.spacedBy(V3NavRowSpec.GAP), verticalAlignment = Alignment.Top) {
-      V3IconTile(SettingsPages.icon(key), SettingsHues.of(key), size = V3NavRowSpec.TILE)
-      Column(Modifier.weight(1f)) {
-        Text(StrSettingsHelp.whatTitle, style = V3Type.rowTitle, color = c.ink)
-        Text(example, style = V3Type.rowHelp, color = c.inkMuted, modifier = Modifier.padding(top = 2.dp))
-      }
+  var open by rememberSaveable(key) { mutableStateOf(false) }
+  V3Section(null) {
+    V3NavRow(StrSettingsHelp.whatTitle, icon = Icons.AutoMirrored.Outlined.HelpOutline, hue = null, onClick = { open = true })
+  }
+  if (open) {
+    V3Sheet(onDismiss = { open = false }, title = StrSettingsHelp.whatTitle, detents = false) {
+      Text(example, style = V3Type.body, color = PhoneV3.colors.ink, modifier = Modifier.padding(16.dp))
     }
   }
 }

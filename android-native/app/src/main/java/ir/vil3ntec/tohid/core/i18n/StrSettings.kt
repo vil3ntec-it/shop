@@ -391,9 +391,7 @@ object StrSettings {
   val careTitle: String get() = t("نگه‌داری", "Maintenance", "ساتنه")
 
   // دستگاه‌های جانبی
-  val devicesIntro: String get() = t("هر دستگاهی که به برنامه وصل است — چاپگر، بارکدخوان، گوشی — همین‌جا ثبت و آزموده می‌شود.", "Everything connected to the app — printers, scanners, phones — is added and tested here.", "هر هغه وسیله چې له اپ سره نښتې ده — پرنټر، بارکوډ لوستونکی، موبایل — دلته ثبتېږي او ازمویل کېږي.")
   val printers: String get() = t("چاپگرها", "Printers", "پرنټرونه")
-  val printersNote: String get() = t("حرارتیِ ۵۸ و ۸۰ میلی‌متری — بلوتوث، وای‌فای، سیم یا چاپگرِ نصب‌شده. کشیدنِ ردیف: حذف یا پیش‌فرض.", "58 and 80 mm thermal — Bluetooth, Wi-Fi, cable or an installed printer. Swipe a row: remove or make default.", "۵۸ او ۸۰ ملي‌متري حرارتي — بلوتوث، وای‌فای، کېبل یا نصب شوی پرنټر. کرښه کش کړئ: لرې کول یا لومړنی.")
   val noPrinterYet: String get() = t("هنوز چاپگری ثبت نشده.", "No printer added yet.", "لا کوم پرنټر نه دی ثبت شوی.")
   fun paperMm(n: Any): String = t("${asIs(n)} میلی‌متر", "$n mm", "$n ملي‌متره")
   val defaultPrinter: String get() = t("پیش‌فرض", "Default", "لومړنی")
@@ -458,10 +456,9 @@ object StrSettings {
   val liveOn: String get() = t("وصل — هر فروش، کالا یا عکسی که روی دستگاهِ دیگرِ همین حساب ثبت شود، همان لحظه این‌جا می‌آید.", "Connected — every sale, item or photo added on another device of this account appears here instantly.", "وصل — هر پلور، توکی یا انځور چې د همدې حساب په بله وسیله ثبت شي، سمدستي دلته راځي.")
   val liveOff: String get() = t("الان وصل نیست (اینترنت؟) — کارها نگه داشته می‌شوند و با وصل شدن خودشان می‌روند.", "Not connected right now (internet?) — work is kept and goes out once connected.", "اوس وصل نه دی (انټرنېټ؟) — کارونه ساتل کېږي او د وصلېدو سره ځي.")
   val productPhotos: String get() = t("عکسِ کالاها", "Item photos", "د توکو انځورونه")
-  val photosNote: String get() = t("عکس‌ها روی حساب ذخیره می‌شوند و روی همهٔ دستگاه‌ها می‌آیند؛ خاموش کردنِ نمایش فقط روی همین دستگاه است و عکسی پاک نمی‌شود.", "Photos are saved to the account and show on every device; hiding them is for this device only and deletes nothing.", "انځورونه په حساب کې ساتل کېږي او په ټولو وسیلو راځي؛ پټول یې یوازې د همدې وسیلې لپاره دي او څه نه پاکوي.")
+  val showPhotosOnThisDevice: String get() = t("نمایش عکس‌ها روی این دستگاه", "Show photos on this device", "پر دې وسیله انځورونه وښایئ")
   val showPhotos: String get() = t("نمایشِ عکس در فهرست‌ها و فروش", "Show photos in lists and sales", "په لړونو او پلور کې انځورونه ښکاره کړئ")
   val photoBotAuto: String get() = t("عکس‌های تازه خودکار بهتر شوند", "Improve new photos automatically", "نوي انځورونه اتومات ښه شي")
-  val photoBotNote: String get() = t("ربات عکس: زمینهٔ سفید، جدا کردنِ کالا، برش، نور و رنگ — اصلِ هر عکس نگه داشته می‌شود.", "Photo bot: white background, cut-out, crop, light and colour — every original is kept.", "د انځور روبوټ: سپینه شاليد، توکی جلا کول، پرې کول، رڼا او رنګ — د هر انځور اصل ساتل کېږي.")
   val improveAll: String get() = t("بهبودِ همهٔ عکس‌ها", "Improve all photos", "ټول انځورونه ښه کړئ")
   val restoreOriginals: String get() = t("برگرداندنِ اصلی‌ها", "Restore originals", "اصلي بېرته راوړئ")
 

@@ -67,6 +67,7 @@ object Backend {
           "X-App-Id" to AppConfig.appId,
           "X-Device" to deviceUid,
           "X-App-Version" to AppConfig.appVersion,
+          "X-App-Store" to AppConfig.releaseChannel,
           //  شعبه درونِ یک دکان (فازِ ۲): شعبهٔ دفترِ روی میز؛ اصلی ⇒ هیچ (همان امروز) — `data/BranchDesk`
         ) + ir.vil3ntec.tohid.data.BranchDesk.headers(app)
       },
@@ -113,6 +114,9 @@ object Backend {
    *  همهٔ صدازننده‌ها مشترک بماند.
    */
   fun api(context: Context): ApiClient = of(context).api
+
+  internal fun shopNavigationCacheKey(context: Context, account: String, shop: String): String =
+    "${AppConfig.baseUrl(context)}|$account|$shop"
 
   fun tokens(context: Context): TokenStore = of(context).tokens
   fun auth(context: Context): AuthRepository = of(context).auth

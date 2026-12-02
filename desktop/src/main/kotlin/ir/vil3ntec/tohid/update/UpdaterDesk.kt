@@ -26,6 +26,7 @@ import java.net.URL
 object Updater {
 
   private const val TAG = "tohid-desktop"
+  const val stableListing = "https://github.com/vil3ntec-it/shop/releases/tag/$TAG"
 
   private val os = System.getProperty("os.name").orEmpty().lowercase()
   private val arch = System.getProperty("os.arch").orEmpty().lowercase()

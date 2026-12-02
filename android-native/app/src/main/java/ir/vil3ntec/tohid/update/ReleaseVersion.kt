@@ -8,6 +8,24 @@ package ir.vil3ntec.tohid.update
  */
 object ReleaseVersion {
 
+  // Android's older direct-download clients compare version.txt, APK names and
+  // preview labels numerically. Keep these identifiers out of the app UI.
+  private const val ANDROID_FEED_OFFSET = 10000
+  private val sharedVersionLine = Regex("""3\.2\.(\d{1,5})(-preview)?""")
+
+  fun androidFeedVersion(installed: String): String {
+    val match = sharedVersionLine.matchEntire(installed) ?: return installed
+    val patch = match.groupValues[1].toInt()
+    return "3.2.${patch + ANDROID_FEED_OFFSET}${match.groupValues[2]}"
+  }
+
+  fun androidPublicVersion(feed: String): String {
+    val match = sharedVersionLine.matchEntire(feed) ?: return feed
+    val patch = match.groupValues[1].toInt()
+    if (patch < ANDROID_FEED_OFFSET) return feed
+    return "3.2.${patch - ANDROID_FEED_OFFSET}${match.groupValues[2]}"
+  }
+
   /**
    *  شمارهٔ نسخه را از نامِ فایل بیرون می‌کشد: `Tohid-Native-3.2.45.apk` →
    *  `3.2.45`. اگر نام شماره نداشت، سراغِ برچسب می‌رود.

@@ -126,6 +126,6 @@ class DeskStyleTest {
     assertTrue(File(ui, "screens/DeskRail.kt").readText().contains("if (ir.vil3ntec.tohid.ui.Platform.DESKTOP) {\n    ir.vil3ntec.tohid.ui.desk.DeskSidebar("))
     assertTrue(File(ui, "v3/shell/ShellRoutes.kt").readText().contains("if (desk) DeskHomeScreen("))
     val more = File(ui, "screens/More.kt").readText()
-    assertTrue(more.indexOf("PhoneMoreScreen(d, onOpen = onOpen)") in 0 until more.indexOf("DeskMoreScreen(d, onOpen)"))
+    assertTrue(more.indexOf("PhoneMoreScreen(d, pinnedRoutes = pinnedRoutes, onOpen = onOpen)") in 0 until more.indexOf("DeskMoreScreen(d, onOpen)"))
   }
 }

@@ -26,7 +26,6 @@ import ir.vil3ntec.tohid.sync.AutoSync
 import ir.vil3ntec.tohid.sync.SyncStore
 import ir.vil3ntec.tohid.sync.v1.SyncDot
 import ir.vil3ntec.tohid.sync.v1.SyncV1Engine
-import ir.vil3ntec.tohid.ui.screens.SettingsHelp
 import ir.vil3ntec.tohid.ui.screens.SettingsLayout
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
 import ir.vil3ntec.tohid.ui.theme.PhoneV3Roles
@@ -93,7 +92,11 @@ internal fun cameraGranted(context: android.content.Context): Boolean =
     android.content.pm.PackageManager.PERMISSION_GRANTED
 
 /** یک بخشِ کوتاهِ صفحهٔ دسته: ردیف‌های دیدنیِ `SettingsLayout` و ردیف‌هایی که ماژول‌ها همین‌جا گذاشته‌اند */
-internal class CategoryPart(val id: String, val rows: List<String>, val extra: List<SettingsEntry>)
+internal class CategoryPart(val id: String, val rows: List<String>, val extra: List<SettingsEntry>) {
+  fun hasAdvanced() = extra.isNotEmpty() || rows.any { !SettingsLayout.isCommon(it) }
+
+  fun commonOnly() = CategoryPart(id, rows.filter(SettingsLayout::isCommon), emptyList())
+}
 
 /**
  *  بخش‌های دیدنیِ یک دسته (نسخهٔ دوم، ۱۴۰۵/۰۸/۱۱) — گوشی، تبلت و کامپیوتر همین را می‌کشند: ردیف فقط با
@@ -134,7 +137,7 @@ internal fun PartCard(
     }
     part.extra.forEachIndexed { i, e ->
       if (part.rows.isNotEmpty() || i > 0) V3Divider(start = ROW_DIVIDER_START)
-      V3NavRow(e.label(), icon = e.icon, hue = SettingsHues.extra(e.group, e.part ?: part.id), help = e.subtitle(), onClick = { onExtra(e.route) })
+      V3NavRow(e.label(), icon = e.icon, hue = null, onClick = { onExtra(e.route) })
     }
   }
 }
@@ -157,9 +160,7 @@ internal fun SettingsRow(key: String, facts: SettingsFacts, onClick: () -> Unit,
   V3NavRow(
     title = label,
     icon = SettingsPages.icon(key),
-    hue = SettingsHues.of(key),
-    //  تنظیماتِ کم: هر ردیفِ دیده‌شده یک خطِ ساده دارد
-    help = SettingsHelp.line(key),
+    hue = null,
     value = value.takeIf { toggle == null },
     valueDot = if (key == "همگام‌سازی" && value != null) syncDot(facts.sync) else null, // داده: کلیدِ بخشِ تنظیمات
     toggle = toggle,

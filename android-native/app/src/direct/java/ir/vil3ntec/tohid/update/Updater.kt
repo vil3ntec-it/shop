@@ -99,17 +99,18 @@ object Updater {
   ): Result<Release?> =
     withContext(Dispatchers.IO) {
       runCatching {
+        val installed = ReleaseVersion.androidFeedVersion(currentVersion)
         //  پیش‌نمایش: فقط برچسبِ `tohid-native-preview` روی GitHub — نه سرور، نه پایدار
         if (ir.vil3ntec.tohid.BuildConfig.PREVIEW) {
           return@runCatching fromPreview()
-            ?.takeIf { ReleaseFeed.previewBuild(it.version) > ReleaseFeed.previewBuild(currentVersion) }
+            ?.takeIf { isNewer(it.version, installed) }?.withPublicVersion()
         }
         //  راهِ اصلی: سرورِ خودمان (`/api/releases`) — برنامه به github.com وصل
         //  نمی‌شود و نامِ مخزن لازم نیست. GitHub فقط وقتی پرسیده می‌شود که
         //  سرور هنوز این مسیر را ندارد (سرورِ به‌روزنشده).
         if (server.isNotBlank()) {
           val viaServer = runCatching { fromServer(server.trimEnd('/'), shop, device) }
-          viaServer.getOrNull()?.let { return@runCatching it.takeIf { r -> isNewer(r.version, currentVersion) } }
+          viaServer.getOrNull()?.let { return@runCatching it.takeIf { r -> isNewer(r.version, installed) }?.withPublicVersion() }
         }
 
         val slug = repo.trim().trim('/')
@@ -121,9 +122,13 @@ object Updater {
           viaApi.exceptionOrNull()?.message ?: StrUpdate.noRelease
         )
 
-        best.takeIf { isNewer(it.version, currentVersion) }
+        best.takeIf { isNewer(it.version, installed) }?.withPublicVersion()
       }
     }
+
+  private fun Release.withPublicVersion(): Release = copy(
+    version = ReleaseVersion.androidPublicVersion(version),
+  )
 
   /**
    *  سرورِ خودمان — همان انتشار، از دیسکِ سرور.
@@ -229,7 +234,7 @@ object Updater {
   ): Result<File> = withContext(Dispatchers.IO) {
     runCatching {
       val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-      val out = File(dir, "tohid-${release.version}.apk")
+      val out = File(dir, "tohid-${ReleaseVersion.androidFeedVersion(release.version)}.apk")
 
       // فقط فایلِ نسخه‌های **دیگر** پاک می‌شوند (نیمه و یادداشتِ همین نسخه می‌مانند).
       // قبلاً همه پاک می‌شدند و نتیجه‌اش این بود که اگر کاربر سرِ پرسشِ نصب
@@ -369,7 +374,7 @@ object Updater {
 
   /** فایلِ آمادهٔ همین نسخه، اگر از قبل کامل گرفته شده باشد */
   fun readyFile(context: Context, release: Release): File? {
-    val out = File(File(context.cacheDir, "updates"), "tohid-${release.version}.apk")
+    val out = File(File(context.cacheDir, "updates"), "tohid-${ReleaseVersion.androidFeedVersion(release.version)}.apk")
     return out.takeIf { it.isFile && release.size > 0 && it.length() == release.size }
   }
 

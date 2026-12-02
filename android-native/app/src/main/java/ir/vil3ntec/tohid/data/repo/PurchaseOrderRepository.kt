@@ -46,10 +46,12 @@ class PurchaseOrderRepository(private val api: ApiClient) {
   }
 
   /**
-   *  PUR-03/10: سفارش‌های پیشنهادِ سفارش (`PurchaseOrderBook.planningOrders`) — همهٔ بازها برای «در راه» و صفحهٔ نخستِ
+   *  PUR-03/10: سفارش‌های پیشنهادِ سفارش (`PurchaseOrderBook.planningSnapshot`) — همهٔ بازها برای «در راه» و صفحهٔ نخستِ
    *  فرستاده‌ها برای زمانِ تأمین. پیش‌تر فقط صفحهٔ نخستِ فرستاده‌ها (۵۰ تا، پر از سفارشِ کامل) ⇒ بازِ کهنه «در راه» نبود.
    */
-  suspend fun planningOrders(): List<PurchaseOrderDto> = PurchaseOrderBook.planningOrders { cursor, open ->
+  suspend fun planningOrders(): List<PurchaseOrderDto> = planningSnapshot().orders
+
+  suspend fun planningSnapshot(): PurchaseOrderBook.PlanningSnapshot = PurchaseOrderBook.planningSnapshot { cursor, open ->
     list(PurchaseOrderCore.State.SENT, cursor, if (open) PurchaseOrderBook.OPEN_STATUS else null).valueOrNull()
   }
 

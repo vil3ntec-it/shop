@@ -80,13 +80,18 @@ internal fun rememberHomeOrders(): HomeTiles.Orders = HomeTiles.orders(OrdersLiv
 internal fun HomeShortcuts(onOpen: (String) -> Unit, modifier: Modifier = Modifier, orders: HomeTiles.Orders = rememberHomeOrders()) {
   val p = PhoneV3.colors
   val s = Shop.colors
+  val availability = ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability.current
   val items = listOf(
     Shortcut(StrHome.receive, Icons.Outlined.CallReceived, ShellTargets.RECEIVE, HomeAccents.RECEIVE),
     Shortcut(StrHome.stockEntry, Icons.Outlined.MoveToInbox, ShellTargets.STOCK_ENTRY, HomeAccents.STOCK_ENTRY),
     Shortcut(StrHome.history, Icons.Outlined.History, ShellTargets.HISTORY, HomeAccents.HISTORY),
-  )
+  ).filter { availability.visible(it.route) }
+  val showOrders = availability.visible(ShellTargets.ORDERS)
+  if (items.isEmpty() && !showOrders) return
   Row(modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-    HomeOrdersTile(orders, { onOpen(if (orders.off) ShellTargets.ORDERS_SETUP else ShellTargets.ORDERS) }, Modifier.weight(1f))
+    if (showOrders) HomeOrdersTile(orders, {
+      onOpen(if (orders.off && availability.enabled(ShellTargets.ORDERS)) ShellTargets.ORDERS_SETUP else ShellTargets.ORDERS)
+    }, Modifier.weight(1f))
     items.forEach { sc ->
       Column(
         Modifier
@@ -188,6 +193,7 @@ private fun PulseDot(color: Color, modifier: Modifier = Modifier) {
  */
 @Composable
 internal fun HomeSaleFab(onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+  if (!ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability.current.visible(ShellTargets.NEW_SALE)) return
   val pair = PhoneV3Roles.button(PhoneV3.colors, V3ButtonKind.PRIMARY)
   val shape = RoundedCornerShape(18.dp)
   Row(

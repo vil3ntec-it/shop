@@ -24,11 +24,13 @@ const db = require('../db');
 const { badRequest } = require('../middleware/errors');
 //  دامنهٔ پرچمی که برای «همه یا یک دکان» است (`live_config.scope`) — نامِ دامنه، نه مقایسهٔ برنامه
 const SHOP_SCOPE = 'shop';
+const navigation = require('../lib/shop-navigation');
 
 const router = express.Router();
 
 /** پرچم‌ها و تنظیم‌های زندهٔ شناخته — scope: «shop» = شناسهٔ دکان یا all؛ «all» = فقط all؛ بقیه (security، release، ops) = همان نام. */
 const KNOWN = Object.freeze([
+  ...navigation.known,
   //  ⛔ پیش‌فرض روشن (تصمیمِ صاحب‌کار ۱۴۰۵/۰۸/۲۴، `lib/flag-defaults.js`): فقط `false` ِ صریح خاموش — اشتراک و ویترینِ خودِ دکان همان دروازه‌اند
   { key: 'shop.orders', scope: 'shop', default: true, what: 'سفارشِ آنلاین (`/api/shop/orders/*`) — پیش‌فرض روشن (۱۴۰۵/۰۸/۲۴)؛ فقط false خاموش' },
   { key: 'shop.storefront', scope: 'shop', default: true, what: 'ویترینِ عمومی و مدیریتِ ویترین — پیش‌فرض روشن (۱۴۰۵/۰۸/۲۴)؛ فقط false خاموش' },
@@ -245,6 +247,12 @@ router.get('/', async (req, res) => {
   res.json({ ...out, known: KNOWN, reserved: liveConfig.RESERVED });
 });
 
+router.get('/navigation', async (req, res) => {
+  const { items } = await liveConfig.list('all');
+  const values = new Map(items.map(({ key, value }) => [key, value]));
+  res.json({ sections: navigation.panelItems(values), canEdit: req.admin.role === 'superadmin' });
+});
+
 router.get('/history', async (req, res) => {
   res.json({
     entries: await liveConfig.history({
@@ -275,6 +283,10 @@ async function checkKnown(scope, key, value) {
   const typeOk = Array.isArray(k.default)
     ? Array.isArray(value) && value.length <= 500 && value.every((x) => typeof x === 'string' && ID_RE.test(x))
     : typeof value === typeof k.default;
+  const choices = navigation.choicesFor(k.key);
+  if (choices && !choices.includes(value)) {
+    throw badRequest(`مقدارِ ${k.key} باید یکی از ${choices.join('، ')} باشد`, 'bad_flag_value');
+  }
   if (!typeOk) {
     const want = Array.isArray(k.default) ? 'فهرستی از شناسه‌ها' : typeof k.default === 'boolean' ? 'true یا false' : typeof k.default;
     throw badRequest(`مقدارِ ${k.key} باید ${want} باشد`, 'bad_flag_value');
@@ -296,6 +308,14 @@ router.put('/', requireSuperAdmin, async (req, res) => {
 router.delete('/', requireSuperAdmin, async (req, res) => {
   const reason = requireReason(req);
   const b = { ...(req.query || {}), ...(req.body || {}) };
+  if (b.restoreNavigation === true && (b.scope || 'all') === 'all' && navigation.choicesFor(b.key)) {
+    const out = await liveConfig.showNavigation(b.key, svc.label(req), { reason, actor: svc.actorRecord(req) });
+    if (out.changed) await audit.log({
+      actorType: 'admin', userId: req.admin.id, action: 'admin.navigation_shown', ip: clientIp(req),
+      targetType: 'live_config', targetId: `all:${b.key}`, detail: { state: out.state, reason },
+    });
+    return res.json({ ok: true, ...out });
+  }
   const out = await liveConfig.remove(b.scope || 'all', b.key, svc.label(req), { reason, actor: svc.actorRecord(req) });
   if (out.removed) {
     await audit.log({

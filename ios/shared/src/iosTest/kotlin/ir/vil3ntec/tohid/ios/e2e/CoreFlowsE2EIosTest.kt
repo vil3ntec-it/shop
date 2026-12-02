@@ -149,6 +149,15 @@ class CoreFlowsE2EIosTest {
           e.pump(1_500)
           diskLedger().products.any { it.name == env.product }
         }
+        assertTrue(env.foreignProduct.isNotBlank(), "Foreign tenant marker is missing")
+        assertTrue(
+          diskLedger().products.none { it.name == env.foreignProduct },
+          "Another shop's product leaked into the iOS ledger after sync",
+        )
+        assertTrue(
+          env.serverRows("products").none { it["name"]?.jsonPrimitive?.content == env.foreignProduct },
+          "Another shop's product leaked into the owner's server rows",
+        )
         e.note("همگام‌سازی: خطا=${AutoSync.lastError} — آخرین موفق=${AutoSync.lastOk}")
       }
 
@@ -216,14 +225,20 @@ class CoreFlowsE2EIosTest {
         e.waitFor(Find.dropdown(StrProducts.unit, "عدد"), "عدد")
         e.type(StrProducts.purchasePrice, "60")
         e.shot("05b-new-product")
-        e.tap(Find.button(StrKit.save) and isEnabled(), StrKit.save)
-        e.until("کالای «$newProduct» در دفتر", 20_000) { store.data.value.products.any { it.name == newProduct } }
+        val secondProduct = "برسِ آیفون"
+        e.tap(Find.button(StrProducts.addRow), StrProducts.addRow)
+        e.type(StrProducts.name, secondProduct)
+        e.type(StrProducts.salePrice, "45")
+        e.tap(Find.button(StrProducts.saveAll) and isEnabled(), StrProducts.saveAll)
+        e.until("هر دو کالا در دفتر", 20_000) {
+          store.data.value.products.map { it.name }.containsAll(listOf(newProduct, secondProduct))
+        }
         val p = store.data.value.products.first { it.name == newProduct }
         assertEquals(85.0, p.salePrice, "قیمتِ فروش")
         assertEquals("شوینده", p.category, "دسته")
         e.shot("05c-saved")
-        e.until("کالای «$newProduct» روی سرور (sync_rows)", 90_000) {
-          env.serverRows("products").any { it["name"]?.jsonPrimitive?.content == newProduct }
+        e.until("هر دو کالا روی سرور (sync_rows)", 90_000) {
+          env.serverRows("products").map { it["name"]?.jsonPrimitive?.content }.containsAll(listOf(newProduct, secondProduct))
         }
       }
 
@@ -231,8 +246,10 @@ class CoreFlowsE2EIosTest {
         val sections = WhatsNew.bundled.sections
         assertTrue(sections.isNotEmpty(), "«تازه‌ها» ِ همراهِ برنامه خالی است")
         e.toTab(NavCatalog.MORE)
+        assertTrue(!e.shown(Find.button(StrSettings.whatsNew)), "«تازه‌ها» از حساب من باز می‌شود")
+        e.toTab(NavCatalog.ACCOUNT)
         e.waitFor(Find.button(StrSettings.whatsNew), StrSettings.whatsNew)
-        e.shot("06a-more")
+        e.shot("06a-account")
         e.tap(Find.button(StrSettings.whatsNew), StrSettings.whatsNew)
         val first = sections.first().titleIn(I18n.source().code)
         e.waitFor(Find.text(first, substring = true), first)
@@ -401,6 +418,7 @@ class CoreFlowsE2EIosTest {
       e.step("11-dari", "زبانِ دری", needs = listOf("02-login")) {
         val faWarehouse = Str.warehouse
         e.toTab(NavCatalog.MORE)
+        e.tap(Find.button(Str.settings), Str.settings)
         e.tap(Find.button(StrSettingsHome.look), StrSettingsHome.look)
         e.tap(Find.button(StrSettings.language), StrSettings.language)
         e.waitFor(Find.button(Lang.PRS.native), Lang.PRS.native)

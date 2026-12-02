@@ -1,176 +1,149 @@
 package ir.vil3ntec.tohid.ui.v3.analytics
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ManageSearch
-import androidx.compose.material.icons.outlined.Badge
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.WorkspacePremium
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import ir.vil3ntec.tohid.core.i18n.Str
-import ir.vil3ntec.tohid.core.i18n.StrReach
-import androidx.compose.material.icons.outlined.Schedule
-import ir.vil3ntec.tohid.core.i18n.StrReports
-import ir.vil3ntec.tohid.data.ShopData
-import ir.vil3ntec.tohid.data.repo.Backend
-import ir.vil3ntec.tohid.displayMillis
-import ir.vil3ntec.tohid.todayIso
+import androidx.compose.foundation.layout.*
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
-import ir.vil3ntec.tohid.ui.theme.PhoneV3Roles
-import ir.vil3ntec.tohid.ui.v3.V3Card
-import ir.vil3ntec.tohid.ui.v3.V3Chevron
-import ir.vil3ntec.tohid.ui.v3.V3Divider
-import ir.vil3ntec.tohid.ui.v3.V3Hue
-import ir.vil3ntec.tohid.ui.v3.nav.V3Modules
-import ir.vil3ntec.tohid.ui.v3.V3Scaffold
-import ir.vil3ntec.tohid.ui.v3.V3Section
-import ir.vil3ntec.tohid.ui.v3.V3Type
-import ir.vil3ntec.tohid.ui.v3.account.AccountPaths
-import ir.vil3ntec.tohid.ui.v3.rememberCountUp
-import ir.vil3ntec.tohid.ui.v3.rememberV3Stagger
-import ir.vil3ntec.tohid.ui.v3.settings.SettingsPaths
-import ir.vil3ntec.tohid.ui.v3.v3Pressable
-import ir.vil3ntec.tohid.ui.v3.v3Stagger
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import ir.vil3ntec.tohid.core.i18n.*
+import ir.vil3ntec.tohid.core.nav.RoutePaths
+import ir.vil3ntec.tohid.core.purchase.DemandForecast
+import ir.vil3ntec.tohid.data.*
+import ir.vil3ntec.tohid.qty
+import ir.vil3ntec.tohid.todayIso
+import ir.vil3ntec.tohid.ui.platform.rememberPurchaseOrderHost
+import ir.vil3ntec.tohid.ui.screens.rememberOffMain
+import ir.vil3ntec.tohid.ui.v3.*
+import ir.vil3ntec.tohid.ui.v3.products.ProductsPaths
 
-/** کارمندانِ دکان از سرور — بی حساب ⇒ «وارد نشده»، بی پاسخ ⇒ «اتصال نیست» */
 @Composable
-fun rememberAdminMembers(): AdminMembers {
-  val context = LocalContext.current
-  var m by remember { mutableStateOf<AdminMembers>(AdminMembers.Loading) }
-  LaunchedEffect(Unit) {
-    m = if (!Backend.isReady(context)) AdminMembers.SignedOut
-    else Backend.shop(context).members().valueOrNull()?.let { AdminMembers.Count(it.members.size) } ?: AdminMembers.Offline
+fun AdminScreen(d: ShopData, onBack: (() -> Unit)?, onOpen: (String) -> Unit, groupName: String? = null, today: String = todayIso()) {
+  val group = StockGroup.values().find { it.name == groupName }
+  val groups = rememberOffMain(d, today, ExpiryEngine.nearDays) { stockGroups(stockDecisions(d, today)) }
+  val shown = groups?.get(group)
+  val caption = when (group) {
+    StockGroup.BUY -> StrStockDecisions.buyHelp
+    StockGroup.LOW -> StrStockDecisions.lowHelp
+    StockGroup.EXPIRY -> StrStockDecisions.expiryHelp
+    StockGroup.FAST -> StrStockDecisions.fastHelp
+    StockGroup.SLOW -> StrStockDecisions.slowHelp
+    StockGroup.SOLD -> StrStockDecisions.soldHelp
+    StockGroup.UNSOLD -> StrStockDecisions.unsoldHelp
+    StockGroup.IDLE -> StrStockDecisions.idleHelp
+    StockGroup.STOCK -> StrStockDecisions.stockHelp
+    null -> null
   }
-  return m
-}
-
-/**
- *  «مرکزِ مدیریت» (`admin`): همهٔ دکان در یک نگاه — شبکهٔ کارت‌های عدد (دو ستون روی گوشی،
- *  سه/چهار روی پهن) که هر کدام صفحهٔ دقیقِ خودش را باز می‌کند، و فهرستِ کارمندان، سابقهٔ
- *  عملیات، اشتراک و تنظیمات. کارتِ پولی برای شاگرد نیست (همان سدِ امروز).
- */
-@Composable
-fun AdminScreen(
-  d: ShopData,
-  canSeeMoney: Boolean,
-  canManage: Boolean,
-  canAudit: Boolean,
-  members: AdminMembers,
-  onBack: (() -> Unit)?,
-  onOpen: (String) -> Unit,
-  wide: Boolean = false,
-  today: String = todayIso(),
-  /** STF-07/08 روشن (پرچمِ سرور) ⇒ ردیفِ «ساعتِ کار و پورسانت» */
-  staffTime: Boolean = false,
-) {
-  //  PERF-DESK: «ارزش موجودی» (بازپخشِ هستهٔ گزارش روی کلِ دفتر) بیرون از رشتهٔ صفحه؛ تا آماده شدن «در حالِ خواندن…»
-  val stock = ir.vil3ntec.tohid.ui.screens.rememberOffMain(d) { _ -> AdminModel.stockValueOf(d) }
-  val rest = remember(d, today) { AdminModel.numbers(d, today, System.currentTimeMillis(), 0.0) }
-  val n = remember(rest, stock) { rest.copy(stockValue = stock ?: 0.0) }
-  val kpis = AdminModel.kpis(canSeeMoney)
-  val columns = if (wide) 4 else 2
-  val stagger = rememberV3Stagger()
-  V3Scaffold(title = Str.adminCenter, subtitle = StrReports.adminCaption, onBack = onBack) { pad ->
-    Column(
-      Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = pad.calculateBottomPadding()),
-      verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-      //  ۶۳w (صاحب‌کار: «کادرهای بزرگ نه»): فهرستِ فشرده — گوشی چهار عددِ اصلی و بقیه زیرِ «… عددِ دیگر»؛ پهن همه
-      ir.vil3ntec.tohid.ui.components.common.MetricRows(
-        kpis.map { k -> kpiMetric(k, n, stockReady = stock != null) { onOpen(AdminModel.route(k)) } },
-        top = if (columns > 2) Int.MAX_VALUE else ADMIN_TOP,
-      )
-      V3Section(null) {
-        val rows = buildList {
-          //  ۶۵r: رنگ همان رنگِ بخشِ مقصد در «بیشتر» (`V3Modules.hueOf`)؛ «تنظیمات» `SettingsHues.ROOT` (پیش‌تر خاکستری)
-          if (canManage) add(AdminLink(StrReports.staff, Icons.Outlined.Badge, V3Modules.hueOf("team"), AccountPaths.TEAM, membersValue(members)))
-          if (staffTime) add(AdminLink(StrReach.staffTime, Icons.Outlined.Schedule, V3Hue.TEAL, AnalyticsPaths.STAFF_TIME, null))
-          //  «سابقهٔ عملیات» از ۶۳w در برنامه نیست (صاحب‌کار) — `canAudit` فقط برای سازگاریِ صدازننده‌ها می‌ماند
-          add(AdminLink(StrReports.subscription, Icons.Outlined.WorkspacePremium, V3Modules.hueOf("myplan"), AccountPaths.SUBSCRIPTION, null))
-          if (canManage) add(AdminLink(Str.settings, Icons.Outlined.Settings, ir.vil3ntec.tohid.ui.v3.settings.SettingsHues.ROOT, SettingsPaths.ROOT, null))
-        }
-        rows.forEachIndexed { i, l ->
-          if (i > 0) V3Divider(start = ir.vil3ntec.tohid.ui.v3.V3NavRowSpec.DIVIDER_START)
-          ir.vil3ntec.tohid.ui.v3.V3NavRow(l.title, icon = l.icon, hue = l.hue, value = l.value, onClick = { onOpen(l.route) })
+  V3Scaffold(title = group?.let { it.title() } ?: Str.adminCenter, subtitle = caption, onBack = onBack) { pad ->
+    if (group == StockGroup.BUY) {
+      PurchaseAdvice(d, today, pad, onOpen)
+    } else if (group == null && groups != null) {
+      StockCards(groups, Modifier.fillMaxSize().padding(pad)) { category ->
+        onOpen(RoutePaths.withQuery(AnalyticsPaths.ADMIN, "group" to category.name))
+      }
+    } else LazyColumn(Modifier.fillMaxSize(), contentPadding = pad) {
+      when {
+        groups == null -> item { Text(StrReports.loading, Modifier.padding(16.dp)) }
+        shown.isNullOrEmpty() -> item { Text(StrStockDecisions.noMatches, Modifier.padding(16.dp)) }
+        else -> items(shown, key = { it.product.id }) { row ->
+          val p = row.product
+          val help = when (group) {
+            StockGroup.IDLE -> StrStockDecisions.daysSinceMovement + " · " + row.daysSinceMovement
+            StockGroup.LOW -> StrStockDecisions.minimumStock + " · " + qty(p.minStock) + " " + p.unit
+            StockGroup.EXPIRY -> null
+            else -> StrStockDecisions.netSales + " · " + qty(row.sold) + " " + p.unit
+          }
+          V3ListRow(p.name, subtitle = help, value = StrStockDecisions.stock + " " + qty(row.stock) + " " + p.unit,
+            below = if (group != StockGroup.EXPIRY) null else ({
+              Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                for (lot in row.lots.sortedBy { it.daysLeft }) {
+                  val time = when {
+                    lot.expired -> StrStockDecisions.expired
+                    lot.daysLeft == 0L -> StrStockDecisions.expiresToday
+                    else -> lot.daysLeft.toString() + " " + StrStockDecisions.daysToExpiry
+                  }
+                  Text("$time · ${lot.entry.expiryDate} · ${qty(lot.remaining)} ${p.unit}", style = V3Type.callout)
+                }
+              }
+            }),
+            onClick = { onOpen(ProductsPaths.item(p.id)) })
+          V3Divider()
         }
       }
-      Spacer(Modifier.height(8.dp))
     }
   }
 }
 
-private class AdminLink(val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val hue: V3Hue?, val route: String, val value: String?)
-
-private fun membersValue(m: AdminMembers): String = when (m) {
-  AdminMembers.Loading -> StrReports.loading
-  AdminMembers.Offline -> "— · ${StrReports.noConnection}"
-  AdminMembers.SignedOut -> "— · ${StrReports.signedOut}"
-  is AdminMembers.Count -> StrReports.people(m.n)
+@Composable
+private fun PurchaseAdvice(d: ShopData, today: String, pad: PaddingValues, onOpen: (String) -> Unit) {
+  val repo = rememberPurchaseOrderHost().repo
+  var attempt by remember { mutableStateOf(0) }
+  var snapshot by remember(repo, attempt) { mutableStateOf<PurchaseOrderBook.PlanningSnapshot?>(null) }
+  LaunchedEffect(repo, attempt) { snapshot = repo.planningSnapshot() }
+  val orders = snapshot?.takeIf { it.complete }?.orders
+  val advice = rememberOffMain(d, today, orders) { orders?.let { PurchaseSuggest.rows(d, it, today, smart = true) } }
+  LazyColumn(Modifier.fillMaxSize(), contentPadding = pad) {
+    when {
+      snapshot?.complete == false -> item {
+        Column(Modifier.padding(16.dp)) {
+          Text(StrPurchasePages.incompleteOrders)
+          TextButton(onClick = { attempt++ }) { Text(StrTrust.retry) }
+        }
+      }
+      advice == null -> item { Text(StrReports.loading, Modifier.padding(16.dp)) }
+      advice.isEmpty() -> item { Text(StrPurchasePages.noActiveItems, Modifier.padding(16.dp)) }
+      else -> items(advice, key = { it.product.id }) { row ->
+        val f = row.forecast
+        val decision = if (row.due) StrStockDecisions.suggestedPurchase + " " + qty(f.qtyMilli / 1000.0) + " " + row.product.unit
+          else StrStockDecisions.hold
+        val cover = if (f.daysLeft == null) StrStockDecisions.insufficientSales
+          else StrStockDecisions.estimatedCover + " " + DemandForecast.coverText(f)
+        V3ListRow(row.product.name, subtitle = decision, below = {
+          Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+            Text(cover + " · " + DemandForecast.confidenceText(f.confidence), style = V3Type.callout)
+            Text(DemandForecast.why(f), style = V3Type.subhead)
+          }
+        },
+          onClick = { onOpen(ProductsPaths.item(row.product.id)) })
+        V3Divider()
+      }
+    }
+  }
 }
 
-/** گوشی: چند عددِ اصلیِ مرکزِ مدیریت پیدا؛ بقیه با «بیشتر» */
-private const val ADMIN_TOP = 4
+@Composable
+private fun StockCards(groups: Map<StockGroup, List<StockDecision>>, modifier: Modifier, open: (StockGroup) -> Unit) {
+  val sections = listOf(
+    StockGroup.BUY, StockGroup.LOW, StockGroup.EXPIRY, StockGroup.FAST, StockGroup.SLOW,
+    StockGroup.SOLD, StockGroup.UNSOLD, StockGroup.IDLE, StockGroup.STOCK,
+  )
+  PersonalSectionList("admin", listOf(PersonalGroup("stock", "", sections)), { it.name }, { it.title() }, modifier) { category ->
+    StockCategoryRow(category, groups[category]?.size) { open(category) }
+  }
+}
 
-/** یک ردیفِ فهرستِ فشرده: برچسب، عدد و زیرنویس — همان عددها و همان مقصدِ کاشیِ پیشین */
-private fun kpiMetric(k: AdminKpi, n: AdminNumbers, stockReady: Boolean = true, onClick: () -> Unit): ir.vil3ntec.tohid.ui.components.common.Metric {
-  val loss = k == AdminKpi.MONTH_PROFIT && n.monthProfit < 0
-  val label = when (k) {
-    AdminKpi.TODAY_SALES -> StrReports.todaySales
-    AdminKpi.MONTH_SALES -> StrReports.monthSales
-    AdminKpi.MONTH_PROFIT -> if (loss) StrReports.monthLoss else StrReports.monthProfit
-    AdminKpi.STOCK_VALUE -> StrReports.stockValue
-    AdminKpi.RECEIVABLE -> StrReports.owedByDebtors
-    AdminKpi.PAYABLE -> StrReports.owedToSuppliers
-    AdminKpi.CASH -> StrReports.expectedCash
-    AdminKpi.STOCK_ALERT -> StrReports.stockAlert
+@Composable
+private fun StockCategoryRow(section: StockGroup, count: Int?, open: () -> Unit) {
+  val icon = when (section) {
+    StockGroup.BUY -> Icons.Outlined.ShoppingCart
+    StockGroup.EXPIRY -> Icons.Outlined.Schedule
+    StockGroup.LOW -> Icons.Outlined.WarningAmber
+    StockGroup.FAST -> Icons.Outlined.Star
+    StockGroup.SLOW -> Icons.Outlined.Timelapse
+    StockGroup.SOLD -> Icons.Outlined.Receipt
+    StockGroup.UNSOLD -> Icons.Outlined.Inventory2
+    StockGroup.IDLE -> Icons.Outlined.History
+    StockGroup.STOCK -> Icons.Outlined.Storefront
   }
-  val value: Double? = when (k) {
-    AdminKpi.TODAY_SALES -> n.todayNet
-    AdminKpi.MONTH_SALES -> n.monthNet
-    AdminKpi.MONTH_PROFIT -> kotlin.math.abs(n.monthProfit)
-    AdminKpi.STOCK_VALUE -> n.stockValue
-    AdminKpi.RECEIVABLE -> n.owed
-    AdminKpi.PAYABLE -> n.weOwe
-    AdminKpi.CASH -> n.cashExpected
-    AdminKpi.STOCK_ALERT -> (n.out + n.low).toDouble()
-  }
-  val caption = when (k) {
-    AdminKpi.TODAY_SALES -> Str.invoicesCount(n.todayCount)
-    AdminKpi.MONTH_SALES -> Str.invoicesCount(n.monthCount)
-    AdminKpi.MONTH_PROFIT -> StrReports.afterExpenses
-    AdminKpi.STOCK_VALUE -> StrReports.itemCount(n.stockProducts)
-    AdminKpi.RECEIVABLE -> StrReports.people(n.owingPeople)
-    AdminKpi.PAYABLE -> StrReports.suppliers(n.suppliers)
-    AdminKpi.CASH -> n.cashOpenedAt?.let { StrReports.openSince(displayMillis(it)) } ?: StrReports.openFromHistory
-    AdminKpi.STOCK_ALERT -> StrReports.outAndLow(n.out, n.low)
-  }
-  val text = when {
-    k == AdminKpi.STOCK_VALUE && !stockReady -> StrReports.loading
-    value == null -> StrReports.drawerClosed
-    k == AdminKpi.STOCK_ALERT -> value.toLong().toString()
-    else -> afn(value)
-  }
-  return ir.vil3ntec.tohid.ui.components.common.Metric(label, text, caption, onClick = onClick)
+  V3NavRow(
+    title = section.title(), icon = icon, hue = null,
+    value = count?.let { StrReports.itemCount(it) },
+    valueDot = if ((count ?: 0) > 0 && (section == StockGroup.LOW || section == StockGroup.EXPIRY)) PhoneV3.colors.waiting else null,
+    onClick = open,
+  )
 }

@@ -14,11 +14,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Devices
-import androidx.compose.material.icons.outlined.InsertChart
 import androidx.compose.material.icons.outlined.ManageAccounts
+import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.SupportAgent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,10 +47,9 @@ import ir.vil3ntec.tohid.ui.screens.rememberAlerts
 import ir.vil3ntec.tohid.ui.v3.V3Action
 import ir.vil3ntec.tohid.ui.v3.V3Card
 import ir.vil3ntec.tohid.ui.v3.V3Divider
-import ir.vil3ntec.tohid.ui.v3.V3Hue
 import ir.vil3ntec.tohid.ui.v3.V3NavRow
 import ir.vil3ntec.tohid.ui.v3.V3NavRowSpec
-import ir.vil3ntec.tohid.ui.v3.nav.V3Modules
+import ir.vil3ntec.tohid.ui.v3.V3Section
 import ir.vil3ntec.tohid.ui.v3.V3Scaffold
 import ir.vil3ntec.tohid.ui.v3.account.AccountFormat
 import ir.vil3ntec.tohid.ui.v3.account.AccountLinks
@@ -89,6 +87,7 @@ internal fun ProfileContent(
   modes: (@Composable () -> Unit)? = null,
 ) {
   val stagger = rememberV3Stagger()
+  val availability = ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability.current
   V3Scaffold(
     title = Str.myAccount,
     //  زمینهٔ مه‌گرفتهٔ r4 زیرِ عنوانِ درشت هم (سربرگِ شفاف)
@@ -111,10 +110,11 @@ internal fun ProfileContent(
             contactLtr = ui.account.signedIn,
             role = ProfileHomeModel.badge(ui.account),
             roleKind = AccountFormat.roleOf(ui.account.role),
-            doors = ui.doors,
-            banner = ui.banner,
+            doors = ui.doors.filter { availability.visible(it.route) },
+            banner = ui.banner.takeIf { it.action == ProfileHomeModel.Action.SIGN_IN || availability.visible("subscription") },
             onDoor = onOpen,
             onBanner = { onOpen(ui.banner.action.route) },
+            onSubscription = if (ui.banner.action == ProfileHomeModel.Action.SIGN_IN) null else ({ onOpen(AccountPaths.SUBSCRIPTION) }),
             modifier = Modifier.padding(top = avatar - overlap).zIndex(0f),
           )
           ProfileAvatar(
@@ -130,16 +130,14 @@ internal fun ProfileContent(
           )
         }
         Spacer(Modifier.height(16.dp))
-        //  ۶۵r: همان کارت و ردیفِ «بیشتر» (`V3NavRow`) — کاشیِ رنگیِ هر بخش، عنوانِ یک‌خطی، پیکان
-        V3Card(padding = PaddingValues(vertical = 4.dp)) {
-          ui.menu.forEachIndexed { i, item ->
+        val menu = ui.menu.filter { !it.danger && availability.visible(it.route) }
+        if (menu.isNotEmpty()) V3Card(padding = PaddingValues(vertical = 4.dp)) {
+          menu.forEachIndexed { i, item ->
             if (i > 0) V3Divider(start = V3NavRowSpec.DIVIDER_START)
             V3NavRow(
               title = item.label,
               icon = menuIcon(item.item),
-              hue = menuHue(item.item),
-              danger = item.danger,
-              chevron = !item.danger,
+              hue = null,
               modifier = Modifier.v3Stagger(stagger, item.item, i + 1),
               onClick = { onOpen(item.route) },
             )
@@ -148,29 +146,27 @@ internal fun ProfileContent(
         //  شعبه درونِ یک دکان (فازِ ۲): شعبهٔ جاری و راهِ «شعبه‌ها» — فقط با شعبه‌های روشن
         ir.vil3ntec.tohid.ui.v3.branches.BranchProfileCard(onOpen)
         modes?.invoke()
+        val sessionActions = ui.menu.filter { it.danger }
+        if (sessionActions.isNotEmpty()) {
+          Spacer(Modifier.height(32.dp))
+          V3Section(StrAccount.groupSessions) {
+            sessionActions.forEachIndexed { i, item ->
+              if (i > 0) V3Divider(start = V3NavRowSpec.DIVIDER_START)
+              V3NavRow(item.label, icon = menuIcon(item.item), hue = null, danger = true, chevron = false, onClick = { onOpen(item.route) })
+            }
+          }
+        }
         Spacer(Modifier.height(24.dp + pad.calculateBottomPadding()))
       }
     }
   }
 }
 
-/** رنگِ کاشیِ هر ردیف — همان رنگِ بخشِ مقصد در «بیشتر» (`V3Modules.hueOf`)؛ «تنظیمات» `SettingsHues.ROOT`؛ خروج سرخِ خطر */
-private fun menuHue(item: ProfileHomeModel.Item): V3Hue? = when (item) {
-  ProfileHomeModel.Item.EDIT -> V3Hue.BRAND
-  ProfileHomeModel.Item.DEVICES -> V3Modules.hueOf("devices")
-  ProfileHomeModel.Item.PLAN -> V3Modules.hueOf("myplan")
-  ProfileHomeModel.Item.STATS -> V3Modules.hueOf("reports")
-  ProfileHomeModel.Item.SETTINGS -> ir.vil3ntec.tohid.ui.v3.settings.SettingsHues.ROOT
-  ProfileHomeModel.Item.SUPPORT -> V3Modules.hueOf("support")
-  ProfileHomeModel.Item.SIGN_OUT, ProfileHomeModel.Item.SIGN_OUT_ALL -> null
-}
-
 private fun menuIcon(item: ProfileHomeModel.Item) = when (item) {
   ProfileHomeModel.Item.EDIT -> Icons.Outlined.ManageAccounts
   ProfileHomeModel.Item.DEVICES -> Icons.Outlined.Devices
-  ProfileHomeModel.Item.PLAN -> Icons.Outlined.StarBorder
-  ProfileHomeModel.Item.STATS -> Icons.Outlined.InsertChart
-  ProfileHomeModel.Item.SETTINGS -> Icons.Outlined.Settings
+  ProfileHomeModel.Item.WHATS_NEW -> Icons.Outlined.NewReleases
+  ProfileHomeModel.Item.UPDATES -> Icons.Outlined.SystemUpdate
   ProfileHomeModel.Item.SUPPORT -> Icons.Outlined.SupportAgent
   ProfileHomeModel.Item.SIGN_OUT, ProfileHomeModel.Item.SIGN_OUT_ALL -> Icons.AutoMirrored.Outlined.Logout
 }
@@ -203,7 +199,6 @@ internal fun RouteScope.ProfileRoute() {
   }
   val shopName = remember { context.getSharedPreferences("tohid", android.content.Context.MODE_PRIVATE).getString("store_name", "").orEmpty() }
   val role = remember(signedIn) { if (signedIn) ShopRole.current(context) else "" }
-  val canSettings = remember { ShopRole.canOpenSettings(context) }
   val plan = if (signedIn) rememberPlan() else null
   val alerts = rememberAlerts(data).isNotEmpty()
   val ui = ProfileUi(
@@ -212,7 +207,7 @@ internal fun RouteScope.ProfileRoute() {
     accountId = state.accountId.ifBlank { "local" },
     doors = ProfileHomeModel.doors(data.sales.size, data.products.size, data.debtors.size),
     banner = ProfileHomeModel.banner(signedIn, plan, SUBSCRIPTION_WARN_DAYS),
-    menu = ProfileHomeModel.menu(signedIn, canSettings),
+    menu = ProfileHomeModel.menu(signedIn),
     alerts = alerts,
   )
   //  پوسته جای نوارِ پایین را خودش نگه می‌دارد (`ShellFrame`) — دوباره‌شمردنش ۸۰dp ِ خالی می‌گذاشت

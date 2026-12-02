@@ -51,13 +51,11 @@ val androidProps = Properties().apply {
 fun env(name: String): String? = System.getenv(name)?.takeIf { it.isNotBlank() }
 fun prop(name: String): String = (androidProps.getProperty(name) ?: "").trim()
 
-/*
- *  شمارهٔ نسخه: MAJOR.MINOR.BUILD — همان قالبی که نصابِ ویندوز (MSI)
- *  و مک می‌پذیرند. BUILD از شمارهٔ ساختِ CI می‌آید.
- */
-val versionBase = "1.0"
+val appVersion = providers.environmentVariable("SHOP_VERSION").orElse(
+  providers.fileContents(rootProject.layout.projectDirectory.file("../core/shop-version.xcconfig"))
+    .asText.map { it.substringAfter('=').trim() }
+).get()
 val buildNumber = (project.findProperty("buildNumber") as String?)?.toIntOrNull() ?: 0
-val appVersion = "$versionBase.$buildNumber"
 version = appVersion
 
 /*
@@ -149,6 +147,7 @@ val generateConfig by tasks.registering {
   inputs.property("apiBase", apiBase)
   inputs.property("appId", appId)
   inputs.property("version", appVersion)
+  inputs.property("buildNumber", buildNumber)
   inputs.property("licenseKey", licenseKey)
   inputs.property("updateKey", updateKey)
   inputs.property("dev", dev)

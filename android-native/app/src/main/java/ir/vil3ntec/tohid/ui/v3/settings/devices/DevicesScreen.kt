@@ -22,7 +22,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.core.i18n.Str
-import ir.vil3ntec.tohid.core.i18n.StrSettings
 import ir.vil3ntec.tohid.data.ShopData
 import ir.vil3ntec.tohid.sync.PhoneScanner
 import ir.vil3ntec.tohid.ui.screens.MotionSpec
@@ -33,7 +32,6 @@ import ir.vil3ntec.tohid.ui.theme.PhoneV3
 import ir.vil3ntec.tohid.ui.theme.PhoneV3Roles
 import ir.vil3ntec.tohid.ui.v3.V3Card
 import ir.vil3ntec.tohid.ui.v3.V3Type
-import ir.vil3ntec.tohid.ui.v3.settings.SettingsNote
 import ir.vil3ntec.tohid.ui.v3.settings.SettingsPageFrame
 import ir.vil3ntec.tohid.ui.v3.settings.LocalSettingsKey
 import ir.vil3ntec.tohid.ui.screens.SettingsLayout
@@ -56,15 +54,13 @@ internal fun DevicesScreen(data: ShopData, tab: String?, onBack: (() -> Unit)?) 
   LaunchedEffect(Unit) { PhoneScanner.load(context); PhotoPrefs.load(context) }
   LaunchedEffect(target) {
     val t = target ?: return@LaunchedEffect
-    //  کارتِ «این چه می‌کند؟» و یادداشتِ بالا پیش از کارت‌ها
-    list.animateScrollToItem(t.ordinal + 2)
+    list.animateScrollToItem(t.ordinal)
     kotlinx.coroutines.delay(HIGHLIGHT_MS)
     lit = null
   }
   //  «این چه می‌کند؟» همان کلیدِ ردیفِ «دستگاه‌ها» ِ تنظیمات (`SettingsHelp.example`)
   CompositionLocalProvider(LocalSettingsKey provides SettingsLayout.PERIPHERALS) {
   SettingsPageFrame(title = Str.devices, onBack = onBack, state = list) {
-    item(key = "intro") { SettingsNote(StrSettings.devicesIntro) }
     item(key = DeviceTab.HUB.id) { HubCard(lit == DeviceTab.HUB) }
     item(key = DeviceTab.BACKGROUND.id) { BackgroundCard(lit == DeviceTab.BACKGROUND) }
     item(key = DeviceTab.PRINTERS.id) { PrintersCard(lit == DeviceTab.PRINTERS) }

@@ -46,10 +46,12 @@ data class EntryForm(
     price = if (price.isBlank() && p.purchasePrice > 0) plainNumber(p.purchasePrice) else price,
   )
 
-  fun errors(d: ShopData): Map<EntryField, String> = buildMap {
-    if (d.products.none { it.id == productId }) put(EntryField.PRODUCT, StrStock.errPickProduct)
-    if (amount <= 0) put(EntryField.QUANTITY, StrStock.errUnits)
-    if ((price.toDoubleOrNull() ?: -1.0) < 0) put(EntryField.PRICE, StrStock.errPrice)
+  fun errors(d: ShopData): Map<EntryField, String> = errors(d.products.any { it.id == productId })
+
+  internal fun errors(productSelected: Boolean): Map<EntryField, String> = buildMap {
+    if (!productSelected) put(EntryField.PRODUCT, StrStock.errPickProduct)
+    if (!amount.isFinite() || amount <= 0) put(EntryField.QUANTITY, StrStock.errUnits)
+    if (price.toDoubleOrNull()?.let { it.isFinite() && it >= 0 } != true) put(EntryField.PRICE, StrStock.errPrice)
     if (expiry.isNotBlank() && Jalali.parseTyped(expiry) == null) put(EntryField.EXPIRY, StrStock.errExpiry)
     if (made.isNotBlank() && Jalali.parseTyped(made) == null) put(EntryField.MADE, StrStock.errMade)
   }

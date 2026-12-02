@@ -71,9 +71,10 @@ fun V3Palette(d: ShopData, sections: List<SearchIndex.Section>, onDismiss: () ->
 @Composable
 internal fun PaletteBody(d: ShopData, sections: List<SearchIndex.Section>, onDismiss: () -> Unit, onPick: (SearchIndex.Hit) -> Unit, initialQuery: String = "") {
   val c = PhoneV3.colors
+  val availability = ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability.current
   var query by remember { mutableStateOf(initialQuery) }
   var index by remember { mutableIntStateOf(0) }
-  val hits = remember(d, query, sections) { paletteHits(SearchIndex.search(d, query, sections)) }
+  val hits = remember(d, query, sections, availability) { paletteHits(SearchIndex.search(d, query, sections, availability)) }
   val focus = remember { FocusRequester() }
   val list = rememberLazyListState()
   val appear = remember { Animatable(if (Motion.enabled) 0f else 1f) }

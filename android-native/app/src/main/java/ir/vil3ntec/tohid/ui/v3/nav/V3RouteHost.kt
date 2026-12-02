@@ -89,7 +89,7 @@ fun V3RouteHost(nav: V3Nav, shell: ShellContext, modifier: Modifier = Modifier) 
   //  «روی فاکتور که بزنم همان فاکتور» (`claude/e-rows-63q`): هر «فاکتور #n» ِ صفحه‌ها (`InvoiceRef`) با همین دفتر پیدا و با
   //  همین ناوبری باز می‌شود — همان صفحهٔ «نمایشِ فاکتور»
   val invoiceLinks = remember(shell.data, nav) { InvoiceLinks.of(shell.data) { id -> nav.open(SalesPaths.invoice(id)) } }
-  CompositionLocalProvider(LocalV3Nav provides nav, LocalInvoiceLinks provides invoiceLinks) {
+  CompositionLocalProvider(LocalV3Nav provides nav, LocalInvoiceLinks provides invoiceLinks, LocalSectionAvailability provides shell.availability) {
     AnimatedContent(
       targetState = base,
       //  صفحهٔ زیرِ برگه تا ۰٫۹۶ کوچک می‌شود (`V3Sheet` خودش را می‌شمارد)
@@ -106,7 +106,10 @@ fun V3RouteHost(nav: V3Nav, shell: ShellContext, modifier: Modifier = Modifier) 
           if (edgeProgress > 0f) translationX = -size.width * 0.25f * edgeProgress
         },
       //  کامپیوتر/پهن: صفحه‌ها هم‌سطح‌اند ⇐ محو، نه لغزشِ تمام‌عرض
-      transitionSpec = { V3Transitions.page(if (nav.wide) Move.NONE else nav.move, dir, nav.tabForward) },
+      transitionSpec = {
+        val purchasing = initialState.substringBefore('?').let { it == "purchasing" || it.startsWith("purchasing/") }
+        V3Transitions.page(if (nav.wide) Move.NONE else nav.move, dir, nav.tabForward, quickBack = purchasing)
+      },
       label = "route",
     ) { path ->
       //  PERF-SCREEN: صفحهٔ زیرِ دروازه (قفل) پوشیده است — چیزِ زنده‌اش (`V3Live`) می‌ایستد
@@ -121,6 +124,7 @@ fun V3RouteHost(nav: V3Nav, shell: ShellContext, modifier: Modifier = Modifier) 
 private fun RouteContent(path: String, nav: V3Nav, shell: ShellContext) {
   val r = remember(path) { nav.resolve(path) }
   when {
+    !shell.availability.enabled(path) -> Blocked(StrKit.notOnTitle, null, Icons.Outlined.ToggleOff, nav)
     r == null -> Blocked(StrKit.unknownRouteTitle, null, Icons.Outlined.ExploreOff, nav)
     !r.allowed(shell.access) -> {
       val serverFlag = (r.module.needs + r.route.needs).any { it != Need.MANAGE && it != Need.AUDIT && it !in shell.access.granted }

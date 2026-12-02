@@ -550,8 +550,10 @@ private fun RouteScope.PoEditorForm(repo: PurchaseOrderRepository, base: Purchas
   var sheet by remember { mutableStateOf<EditorSheet?>(null) }
   //  PUR-09/10: آخرین فی از دفتر؛ سفارش‌های فرستاده برای زمانِ تأمین و «در راه» (همهٔ بازها، `planningOrders`)
   val buys = remember(d) { PurchaseOrderBook.buys(d) }
-  var sentOrders by remember { mutableStateOf<List<PurchaseOrderDto>>(emptyList()) }
-  LaunchedEffect(Unit) { sentOrders = repo.planningOrders() }
+  var planning by remember { mutableStateOf<PurchaseOrderBook.PlanningSnapshot?>(null) }
+  var reload by remember { mutableStateOf(0) }
+  LaunchedEffect(reload) { planning = repo.planningSnapshot() }
+  val sentOrders = planning?.orders.orEmpty()
   val lead = remember(d, sentOrders, supplierId) { PurchaseOrderBook.leadTime(sentOrders, supplierId, PurchaseOrderBook.manualLead(d, supplierId)) }
   val supplier = d.suppliers.find { it.id == supplierId }
   //  ۳-۱۷ (PUR-03 الف): «پیشنهاد با فروش و زمانِ تأمین» همان پیشنهادِ صفحهٔ «پیشنهادِ سفارش»؛ دلیل و اطمینانِ ردیف‌هایش زیرِ همان ردیف
@@ -607,11 +609,16 @@ private fun RouteScope.PoEditorForm(repo: PurchaseOrderRepository, base: Purchas
     V3Button(
       StrPurchasePages.suggestBySales,
       {
+        if (planning?.complete != true) {
+          toasts.show(StrPurchasePages.incompleteOrders, V3Tone.INFO)
+          reload++
+          return@V3Button
+        }
         val plans = PurchaseSuggest.forSupplier(d, supplierId, sentOrders, todayIso(), smart)
         why = why + plans.associate { it.pick.productId to it.forecast }
         addPicks(plans.map { it.pick }, StrPurchasePages.nothingToOrder)
       },
-      Modifier.fillMaxWidth(), kind = V3ButtonKind.SECONDARY, enabled = picked,
+      Modifier.fillMaxWidth(), kind = V3ButtonKind.SECONDARY, enabled = picked && planning != null,
     )
     V3Button(
       StrPurchasePages.lowFromSupplier,

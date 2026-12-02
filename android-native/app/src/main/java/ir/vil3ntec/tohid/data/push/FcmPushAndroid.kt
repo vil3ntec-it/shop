@@ -100,6 +100,7 @@ object FcmPushAndroid : PushPlatform {
     val tag = n.tag ?: open?.let { OrderNotify.tagOf(it.orderId) } ?: message.messageId ?: title
     val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
       flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+      if (data["type"] == "support") putExtra("type", "support")
       if (open != null) {
         open.notifId?.let { putExtra(OrderNotify.EXTRA_NOTIF, it) }
         putExtra(OrderNotify.EXTRA_ORDER, open.orderId)

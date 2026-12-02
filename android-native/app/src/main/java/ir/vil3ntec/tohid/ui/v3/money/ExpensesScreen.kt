@@ -161,7 +161,7 @@ internal fun ExpensesScreen(d: ShopData, monthArg: String?, categoryArg: String?
         if (shown.isEmpty()) {
           item(key = "empty") {
             V3Card {
-              V3EmptyState(Icons.Outlined.Payments, StrMoney.noExpensesMonth, body = StrMoney.noExpensesBody, action = StrMoney.newExpense, onAction = actions.onNew)
+              V3EmptyState(Icons.Outlined.Payments, StrMoney.noExpensesMonth, body = StrMoney.noExpensesBody)
             }
           }
         } else {

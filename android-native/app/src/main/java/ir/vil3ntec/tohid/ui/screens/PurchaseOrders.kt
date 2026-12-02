@@ -441,8 +441,10 @@ private fun PoEditor(
   var busy by remember { mutableStateOf(false) }
   //  PUR-09: تاریخچهٔ قیمت از دفتر؛ PUR-10: سفارش‌های فرستاده برای زمانِ تأمین و «در راه» (همهٔ بازها، `planningOrders`)
   val buys = remember(d) { PurchaseOrderBook.buys(d) }
-  var sentOrders by remember { mutableStateOf<List<PurchaseOrderDto>>(emptyList()) }
-  LaunchedEffect(Unit) { sentOrders = repo.planningOrders() }
+  var planning by remember { mutableStateOf<PurchaseOrderBook.PlanningSnapshot?>(null) }
+  var reload by remember { mutableStateOf(0) }
+  LaunchedEffect(reload) { planning = repo.planningSnapshot() }
+  val sentOrders = planning?.orders.orEmpty()
   val lead = remember(d, sentOrders, supplierId) { PurchaseOrderBook.leadTime(sentOrders, supplierId, PurchaseOrderBook.manualLead(d, supplierId)) }
   val smart = rememberSmartForecastOn()
   var historyFor by remember { mutableStateOf<String?>(null) }
@@ -461,6 +463,11 @@ private fun PoEditor(
   }
 
   fun addPlanned() {
+    if (planning?.complete != true) {
+      toast(StrPurchasePages.incompleteOrders)
+      reload++
+      return
+    }
     //  ۳-۱۷: همان پیشنهادِ صفحهٔ «پیشنهادِ سفارش» (`PurchaseSuggest.forSupplier`)، نه حسابِ جدای ۳۰ روزه
     val next = PoForms.addPicks(rows, PurchaseSuggest.forSupplier(d, supplierId, sentOrders, todayIso(), smart).map { it.pick })
     if (next.size == rows.size) { toast(StrPurchasePages.nothingToOrder); return }
@@ -516,7 +523,7 @@ private fun PoEditor(
       )
     }
     DeskToolbar {
-      DeskButton(StrPurchasePages.suggestBySales, { addPlanned() }, enabled = supplierId.isNotBlank())
+      DeskButton(StrPurchasePages.suggestBySales, { addPlanned() }, enabled = supplierId.isNotBlank() && planning != null)
       DeskButton(StrPurchasePages.lowFromSupplier, { addPicks(onlyLow = true) }, enabled = supplierId.isNotBlank())
       DeskButton(StrPurchasePages.allFromSupplier, { addPicks(onlyLow = false) }, enabled = supplierId.isNotBlank())
     }

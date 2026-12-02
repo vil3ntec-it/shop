@@ -83,12 +83,16 @@ fun DeskRail(
   //  نامِ پرچم و «پیام به پشتیبانی» ِ برگهٔ بخشِ خاموش فقط برای صاحبِ دکان
   val owner = ir.vil3ntec.tohid.data.ShopRole.current(context) == ir.vil3ntec.tohid.data.ShopRole.OWNER
   //  سفارش‌ها و ویترین فقط وقتی سرور روشنشان کرده (و برای ویترین، کاربر اجازهٔ مدیریت دارد)
+  val availability = ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability.current
   val groups = DeskMenu.groups(
     canAdmin,
     ordersLive = ir.vil3ntec.tohid.ui.OrdersLive.enabled,
     storefrontLive = StorefrontGate.visible,
     deliveryLive = DeliveryGate.visible,
-  )
+  ).mapNotNull { group ->
+    val items = group.items.filter { availability.visible(it.target) }
+    items.takeIf { it.isNotEmpty() }?.let { group.copy(items = it) }
+  }
   //  «آماده‌سازی و تحویل» و «سفارش‌های آنلاین» هر دو صفِ سفارش‌اند ⇒ ردیفِ زده‌شده تا صفحه عوض نشده روشن می‌ماند
   val items = groups.flatMap { it.items }
   var picked by rememberSaveable { mutableStateOf<String?>(null) }

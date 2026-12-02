@@ -163,9 +163,9 @@ object StrProducts {
   val saveAll: String get() = t("ذخیرهٔ همه", "Save all", "ټول خوندي کړئ")
   val saveChanges: String get() = t("ذخیرهٔ تغییرات", "Save changes", "بدلونونه خوندي کړئ")
   fun rowIncomplete(n: Any): String = t(
-    "ردیف ${asIs(n)} کامل نیست — نام، دسته، واحد و هر دو قیمت لازم است",
-    "Row $n is incomplete — name, category, unit and both prices are required",
-    "$n کتار بشپړ نه دی — نوم، ډله، واحد او دواړه بیې اړینې دي",
+    "ردیف ${asIs(n)} نیاز به اصلاح دارد",
+    "Check the fields in row $n",
+    "د $n کتار برخې وګورئ",
   )
   val needOneRow: String get() = t("حداقل یک ردیف کامل لازم است", "At least one complete row is needed", "لږترلږه یو بشپړ کتار اړین دی")
   val saveFailed: String get() = t("ثبت نشد", "Not saved", "ثبت نه شو")

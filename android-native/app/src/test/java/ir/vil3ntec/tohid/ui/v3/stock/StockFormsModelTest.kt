@@ -2,6 +2,7 @@ package ir.vil3ntec.tohid.ui.v3.stock
 
 import ir.vil3ntec.tohid.data.Product
 import ir.vil3ntec.tohid.data.ShopData
+import ir.vil3ntec.tohid.data.ShopStore
 import ir.vil3ntec.tohid.data.WarehouseEngine
 import ir.vil3ntec.tohid.data.WarehouseEntry
 import org.junit.Assert.assertEquals
@@ -133,6 +134,24 @@ class StockFormsModelTest {
     assertEquals("عدس", rows[0].newProduct!!.name)
     assertEquals("2026-10-20", rows[0].entry.date)
     assertTrue(WarehouseEngine.addEntries(ledger, rows, "2026-10-20", 1L, IdSeq()::next) is WarehouseEngine.Result.Ok)
+  }
+
+  @Test
+  fun existingAndNewStockShareTheSameReceiptQuantitiesAndDates() {
+    val today = "2026-10-20"
+    val state = BulkEntryState.start(ledger, today, product = rice.id).update(0) { row ->
+      row.withEntry(row.entryForm.copy(cartonMode = true, cartons = "3", perCarton = "12", made = "2026-10-12", expiry = "2027-01-20"))
+    }.add("عدد").update(1) { it.asNew("800").copy(newName = "نخود", qty = "4", price = "25", salePrice = "32") }
+    assertNull(state.problem())
+    val rows = state.entries(ledger)
+    assertEquals(36.0, rows.first().entry.units, 0.0)
+    assertEquals(3.0, rows.first().entry.cartons, 0.0)
+    assertEquals("2026-10-12", rows.first().entry.productionDate)
+    assertEquals("2027-01-20", rows.first().entry.expiryDate)
+    val received = WarehouseEngine.addEntries(ledger, rows, today, 1L, IdSeq()::next) as WarehouseEngine.Result.Ok
+    val item = received.data.products.single { it.name == "نخود" }
+    assertEquals(32.0, item.salePrice, 0.0)
+    assertEquals(4.0, ShopStore.stock(received.data, item.id), 0.0)
   }
 
   /* ---------------------------- انبارگردانی ---------------------------- */

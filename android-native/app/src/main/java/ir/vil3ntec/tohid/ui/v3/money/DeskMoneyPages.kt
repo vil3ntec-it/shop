@@ -172,7 +172,7 @@ internal fun DeskExpensesScreen(d: ShopData, monthArg: String?, categoryArg: Str
           onOpen = { actions.onOpen(shown[it].id) },
           rowLabel = { shown[it].title.ifBlank { shown[it].category } },
           footer = listOf(StrInvoices.total, "", "", money(shown.sumOf { it.amount })),
-          empty = { V3EmptyState(Icons.Outlined.Payments, StrMoney.noExpensesMonth, body = StrMoney.noExpensesBody, action = StrMoney.newExpense, onAction = actions.onNew) },
+          empty = { V3EmptyState(Icons.Outlined.Payments, StrMoney.noExpensesMonth, body = StrMoney.noExpensesBody) },
         ) { i, col ->
           val e = shown[i]
           when (col) {

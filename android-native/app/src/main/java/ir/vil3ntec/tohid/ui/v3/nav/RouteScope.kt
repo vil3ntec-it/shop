@@ -30,6 +30,8 @@ class ShellContext(
   val navAllowed: Set<String>,
   /** پس از ورود: دکانِ حساب دوباره پرسیده و دفتر همان لحظه همگام می‌شود */
   val afterSignIn: () -> Unit = {},
+  val pinnedRoutes: Set<String> = emptySet(),
+  val availability: SectionAvailability = SectionAvailability(),
 )
 
 /**

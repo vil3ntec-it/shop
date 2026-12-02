@@ -288,7 +288,8 @@ async function post(threadId, { sender = 'user', senderId = '', senderName = '',
         app: thread.app,
       }, {
         title: 'پاسخ پشتیبانی',
-        body: preview.slice(0, 120),
+        body: thread.app === 'shop' ? 'پاسخ تازه در گفت‌وگوی پشتیبانی' : preview.slice(0, 120),
+        channel: 'support',
         data: { type: 'support', threadId },
       });
     }
