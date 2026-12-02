@@ -69,6 +69,16 @@ if [ -z "$fp" ]; then
 fi
 
 #  PRی که فایلِ ساخت را عوض کرده، دروازهٔ حجمِ سخت دارد
+# Only pull requests with publishing explicitly disabled use the per-run certificate.
+test_signing=false
+if [[ "${GITHUB_EVENT_NAME:-}" == pull_request && "${PUBLISH:-}" == false ]]; then
+  test_signing=true
+  expected="${CI_TEST_CERT_SHA256:-}"
+  if [[ ! "$expected" =~ ^[a-f0-9]{64}$ || "${fp,,}" != "$expected" ]]; then
+    err "Test APK was not signed with the certificate created for this run"
+  fi
+fi
+
 strict=0
 if [ -n "${PR_NUMBER:-}" ]; then
   files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename')
@@ -103,7 +113,7 @@ if [ -n "$ref" ]; then
       *) err "applicationId با نسخهٔ منتشرشده ($ref_id) یکی نیست" ;;
     esac
   fi
-  [ "$ref_fp" = "$fp" ] || err "اثر انگشتِ امضا با نسخهٔ منتشرشده یکی نیست — به‌روزرسانی روی گوشی‌ها نصب نمی‌شود"
+  [ "$test_signing" = true ] || [ "$ref_fp" = "$fp" ] || err "اثر انگشتِ امضا با نسخهٔ منتشرشده یکی نیست — به‌روزرسانی روی گوشی‌ها نصب نمی‌شود"
   #  versionCode = ۱۰۰ + `run_number`. اجرای PR شماره‌اش را هنگامِ push می‌گیرد؛ اگر در صفِ CI بماند و
   #  main پیش از آن یک نسخهٔ آزمایشیِ تازه منتشر کند، PR بی هیچ ایرادی «کمتر» می‌شود (#608، ۱۵۱۳ در
   #  برابرِ ۱۵۱۴). PR هرگز منتشر نمی‌شود ⇒ آن‌جا فقط هشدار؛ بیرون از PR (push به main و انتشارِ
@@ -153,7 +163,7 @@ if [ "${ref_from:-}" = tohid-native-beta ]; then
   if gh release download tohid-native -R "$GITHUB_REPOSITORY" -p 'Tohid-Native.apk' -D "$st_dir" 2>/dev/null && [ -s "$st_dir/Tohid-Native.apk" ]; then
     st_code=$(field versionCode "$(badge "$st_dir/Tohid-Native.apk")")
     st_fp=$(cert "$st_dir/Tohid-Native.apk")
-    [ "$st_fp" = "$fp" ] || err "اثر انگشتِ امضا با نسخهٔ پایدارِ منتشرشده ($st_fp) یکی نیست — به‌روزرسانی روی گوشی‌های پایدار نصب نمی‌شود"
+    [ "$test_signing" = true ] || [ "$st_fp" = "$fp" ] || err "اثر انگشتِ امضا با نسخهٔ پایدارِ منتشرشده ($st_fp) یکی نیست — به‌روزرسانی روی گوشی‌های پایدار نصب نمی‌شود"
     if [[ "$st_code" =~ ^[0-9]+$ ]] && [ "$code" -lt "$st_code" ]; then
       if [ -n "${PR_NUMBER:-}" ]; then
         echo "::warning::versionCode ($code) از نسخهٔ پایدار ($st_code) کمتر است — فقط PR"
