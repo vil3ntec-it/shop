@@ -37,19 +37,7 @@ test.before(async () => {
 });
 test.after(async () => { await h.stop(); });
 
-/** درخواستِ خام با Content-Type ِ JSON — تا پارسرِ JSON واقعاً سرِ کار بیاید. */
-async function rawJson(p, text, headers = {}) {
-  const res = await fetch(`${h.base()}${p}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: text,
-  });
-  let body = null;
-  try { body = await res.json(); } catch { body = null; }
-  return { status: res.status, body };
-}
-
-/* ── SEC-API-02 و کدِ پمپ: ترتیبِ میان‌افزارها ───────────────────────── */
-
-const BODY = new Set(['jsonParser', 'jsonBodyParser', 'rawParser', 'urlencodedParser', 'textParser']);
+const BODY = new Set(['jsonParser', 'jsonExceptDeviceBody', 'jsonBodyParser', 'rawParser', 'urlencodedParser', 'textParser']);
 /** لایه‌های سطحِ app که این نشانی را می‌گیرند، به ترتیب، تا روترِ API: body | error | other */
 function chainOf(p) {
   const app = h.server().listeners('request')[0];
@@ -62,47 +50,12 @@ function chainOf(p) {
   return out.join(' ');
 }
 
-//  همان شمارِ پارسرهای main برای هر درِ پمپ (state: ۴mb + همگانی؛ report: RegExp ِ ۳۴mb + همگانی؛ بقیه: همگانی)
-const PUMP_MAIN = [
-  ['/api/pump/device/state', 2], ['/api/v1/pump/device/state', 2],
-  ['/api/pump/device/report/x', 2], ['/api/v1/pump/device/report/x', 2],
-  ['/api/pump', 1], ['/api/pump/members/x', 1], ['/api/pump/public/x/acct/y/chat', 1], ['/api/pump/device/bind', 1],
-  ['/api/v1/pump/home', 1], ['/api/admin/pump/stations', 1], ['/api/v1/admin/pump/stations/x/status', 1],
-  ['/API/Pump/device/state', 2],
-];
-
-test('کدِ پمپ: درهای پمپ بدنه را همان‌جای main می‌خوانند — همهٔ پارسرها و خطایشان پیش از هر میان‌افزارِ دیگر، و پس از آن هیچ پارسری', () => {
-  for (const [p, n] of PUMP_MAIN) {
-    const want = `${Array(n).fill('body').join(' ')} error`;
-    const got = chainOf(p);
-    assert.ok(got.startsWith(want), `${p}: ${got}`);
-    assert.ok(!/body|error/.test(got.slice(want.length)), `${p}: پس از سرآیندها/سقفِ نرخ پارسرِ دیگری هست — ${got}`);
-  }
-});
-
 test('SEC-API-02: درهای غیرِ پمپ بدنه را فقط پس از سرآیندها و سقفِ نرخ می‌خوانند', () => {
   for (const p of ['/api/shop/products', '/api/v1/shop/sync', '/api/me', '/api/admin/admins', '/api/payments/webhook/fake', '/api/pumpkin']) {
     const got = chainOf(p).split(' ');
     assert.equal(got[0], 'other', `${p}: ${got.join(' ')}`);
     const first = got.indexOf('body');
     assert.ok(first > 0 && got.indexOf('error', first) > first, `${p}: ${got.join(' ')}`);
-  }
-});
-
-test('کدِ پمپ: رفتارِ درِ پمپ همان main — بدنهٔ بدشکل پیش از توکنِ دستگاه ۴۰۰ است، بدنهٔ ۳mb ِ ‎/state‎ پیش از توکن خوانده می‌شود، و CSP ِ تازه ندارد', async () => {
-  for (const p of ['/api/pump/device/state', '/api/pump/device/report/x', '/api/v1/pump/device/state']) {
-    const r = await rawJson(p, '{bad json');
-    assert.equal(r.status, 400, `${p}: ${JSON.stringify(r.body)}`);
-    assert.equal(r.body.error.code, 'bad_json');
-  }
-  //  ۳ مگابایت (زیرِ ۴mb ِ ‎/state‎، بیش از ۲mb ِ همگانی): پارسرِ ‎/state‎ می‌خواند، بعد توکنِ دستگاه ۴۰۱
-  const big = JSON.stringify({ x: 'a'.repeat(3 * 1024 * 1024) });
-  const r = await rawJson('/api/pump/device/state', big, { Authorization: 'Bearer pd_not_a_real_token' });
-  assert.equal(r.status, 401, JSON.stringify(r.body));
-  for (const p of ['/api/pump', '/api/pump/device/rate', '/api/admin/pump/stations']) {
-    const res = await h.get(p);
-    assert.equal(res.headers.get('content-security-policy'), null, `${p}: درِ پمپ CSP ِ تازه گرفت`);
-    assert.equal(res.headers.get('x-content-type-options'), 'nosniff', p);
   }
 });
 

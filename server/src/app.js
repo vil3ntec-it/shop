@@ -47,25 +47,7 @@ async function createApp({ runMigrations = true } = {}) {
   //  فاز ۳: «مالکِ اصلی» (پیشین‌ترین ارشد) نشان بخورد — مدیرِ دیگری غیرفعال یا تنزلش نمی‌دهد
   await require('./lib/admin-owner').ownerId();
 
-  /*
-   *  ⛔ کدِ مشترکِ پمپ — برای ‎/api/pump/*‎ و ‎/api/admin/pump/*‎ (با ‎/api/v1‎) خواندنِ بدنه همان‌جا و همان‌طور
-   *  است که پیش از SEC-API-02 بود: این‌جا، پیش از سرآیندها، CORS، لاگ و سقفِ نرخ. بات و برنامهٔ پمپ به همین
-   *  درها تکیه دارند و بی اجازهٔ صاحب‌کار عوض نمی‌شوند. جابه‌جاییِ SEC-API-02 (پایین‌تر) فقط برای درهای
-   *  غیرِ پمپ است؛ بخشِ پمپیِ آن (بدنهٔ بزرگ پس از توکنِ دستگاه، سقفِ ۳۴mb ِ ‎/report/‎) در #615
-   *  (`claude/sec-pump-pending`) منتظرِ اجازه است. `api-web-hardening.test.js` › «کدِ پمپ: …».
-   *
-   *  ⚠️ حالِ زندهٔ پمپ فهرستِ **همهٔ** قرض‌داران را هم دارد (جست‌وجوی بات، بی
-   *  هیچ سقفی بر شمارِ حساب‌ها) — پس سقفِ خودش را می‌گیرد، پیش از پارسرِ همگانی
-   *  (پارسرِ اول بدنه را می‌خواند و دومی کاری نمی‌کند).
-   */
-  const PUMP_MOUNTS = ['/api/pump', '/api/v1/pump', '/api/admin/pump', '/api/v1/admin/pump'];
-  //  همان مرزِ PUMP_MOUNTS (بی‌توجه به بزرگی و کوچکیِ حرف، مثلِ مسیریابیِ Express)؛ تطبیقِ تهی ⇒ نشانی دست نمی‌خورد
-  const NOT_PUMP = /^(?!\/api(?:\/v1)?\/(?:admin\/)?pump(?:\/|$))/i;
-  app.use(['/api/pump/device/state', '/api/v1/pump/device/state'], express.json({ limit: '4mb' }));
-  //  عکس/PDFِ برنامه برای بات (‎/report/:id‎): تا ۴ فایلِ ۶ مگابایتی به base64
-  app.use(/^\/api(?:\/v1)?\/pump\/device\/report\//, express.json({ limit: '34mb' }));
-  app.use(PUMP_MOUNTS, express.json({ limit: '2mb' }));
-  app.use(PUMP_MOUNTS, bodyError);
+  const DEVICE_BODY = /^\/api(?:\/v1)?\/pump\/device\/(?:state|report)(?:\/|$)/i;
 
   // ---- سرآیندهای امنیتی ----
   app.use((req, res, next) => {
@@ -73,15 +55,7 @@ async function createApp({ runMigrations = true } = {}) {
     res.set('X-Frame-Options', 'DENY');
     res.set('Referrer-Policy', 'no-referrer');
     res.set('Cross-Origin-Opener-Policy', 'same-origin');
-    /*
-     *  ⛔ SEC-API-05 — پاسخِ API هرگز صفحه نیست. اگر کسی نشانیِ یک پاسخ (JSON، عکس، رسانه،
-     *  فایل) را مستقیم در مرورگر باز کند، نه اسکریپت، نه قاب، نه فرم — همان دیواری که رسانهٔ
-     *  چت از پیش داشت، حالا پیش‌فرضِ همهٔ `/api`. مسیری که CSP ِ خودش را می‌خواهد پس از این
-     *  `res.set` می‌کند و همان می‌ماند (رسانهٔ پشتیبانی و چت). صفحه‌ها (`/admin`، `/store`،
-     *  `/portal`…) زیرِ `/api` نیستند و CSP ِ خودشان را دارند.
-     */
-    //  درهای پمپ همان main (بی CSP) — CSP ِ آن‌ها در #615 منتظرِ اجازهٔ صاحب‌کار است
-    if (/^\/api\//i.test(req.path) && NOT_PUMP.test(req.path)) {
+    if (/^\/api\//i.test(req.path)) {
       res.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; sandbox");
     }
     //  وقتی درخواست از HTTPS آمده، به مرورگر می‌گوییم از این به بعد
@@ -173,33 +147,25 @@ async function createApp({ runMigrations = true } = {}) {
   app.use((req, res, next) => (/^\/api\/sync\/v[13]\//.test(req.path) ? next() : general(req, res, next)));
 
   /*
-   *  ⛔ SEC-API-02 — درهای غیرِ پمپ: خواندنِ بدنه **پس از** سقفِ نرخ. تا ۲.۱۴.۴ پارسرها بالای همه‌چیز
-   *  بودند و بدنهٔ هر درخواست (حتی درخواستی که سقفِ نرخ ردش می‌کرد) پیش از هر چیزِ دیگر خوانده و parse
-   *  می‌شد. حالا: سقفِ نرخ ⇐ پارسر. درهای پمپ (`NOT_PUMP`) این‌جا دیده نمی‌شوند و بدنه‌شان بالاتر، همان
-   *  main، خوانده شده است. `api-web-hardening.test.js`.
+   *  ⛔ SEC-API-02 (پمپ) — بدنهٔ بزرگِ کامپیوترِ پمپ **پس از** سقفِ نرخ و **پس از** توکنِ دستگاه.
+   *  پیش از این دو پارسر بالای همه‌چیز بودند: هر کسی بی هیچ توکنی ۴ مگابایت JSON به ‎/pump/device/state‎
+   *  می‌فرستاد و سرور پیش از سقفِ نرخ و پیش از `requireDevice` همه را در حافظه می‌خواند و parse می‌کرد.
+   *  و الگوی RegExp ِ ‎/report/‎ در Express 5 هرگز جور نمی‌شد (اسلشِ پایانی مرزِ پیشوند را می‌خورد) ⇒
+   *  سقفِ ۳۴mb مرده بود و گزارشِ عکس/PDF ِ بیش از ۲mb ِ بات ۴۱۳ می‌گرفت. حالا: سقفِ نرخ ⇐ توکنِ دستگاه
+   *  (همان `requireDevice`، یک بار؛ روتر دوباره نمی‌پرسد) ⇐ پارسرِ بزرگ. `sec-pump-pending.test.js`.
+   *
+   *  ⚠️ حالِ زندهٔ پمپ فهرستِ **همهٔ** قرض‌داران را هم دارد (جست‌وجوی بات، بی هیچ سقفی بر شمارِ
+   *  حساب‌ها) — پس سقفِ خودش را می‌گیرد. عکس/PDFِ برنامه برای بات: تا ۴ فایلِ ۶ مگابایتی به base64.
    */
-  //  وب‌هوکِ درگاهِ پرداخت (حساب‌پی): امضا روی **بایت‌های خام** است ⇒ بدنهٔ خام، پیش از پارسرِ
-  //  همگانی (او بدنهٔ خوانده‌شده را دوباره نمی‌خواند). سقفِ کوچک: رویدادِ پرداخت چند صد بایت است.
-  app.use(['/api/payments/webhook', '/api/v1/payments/webhook'], express.raw({ type: () => true, limit: '64kb' }));
-  app.use(NOT_PUMP, require('./middleware/json-body').jsonBody());
+  const { requireDevice } = require('./routes/pump-device');
+  app.use(['/api/pump/device/state', '/api/v1/pump/device/state'], requireDevice, express.json({ limit: '4mb' }));
+  app.use(['/api/pump/device/report', '/api/v1/pump/device/report'], requireDevice, express.json({ limit: '34mb' }));
 
-  /*
-   *  بدنه‌ای که JSON نیست.
-   *
-   *  ── چه چیزی را می‌بندد ──────────────────────────────────────────
-   *  خواننده‌ی JSON خودش خطا می‌سازد و آن خطا `expose` دارد، پس پیامش
-   *  همان‌طور که هست بیرون می‌رفت:
-   *
-   *      Unexpected token } in JSON at position 42
-   *
-   *  یعنی یک جمله‌ی انگلیسیِ داخلیِ Node، با شماره‌ی بایت، به دستِ
-   *  کاربرِ فارسی‌زبان. نه او می‌فهمید چه شده، نه ما می‌خواستیم درونِ
-   *  کتابخانه‌مان را نشان بدهیم. بدنه‌ی بزرگ‌تر از سقف هم همین‌طور.
-   *
-   *  حالا هر دو یک پاسخِ تمیز می‌گیرند و جزئیات فقط در لاگِ خودمان
-   *  می‌ماند — بی بدنه، چون بدنه ممکن است رمز داشته باشد.
-   *  ──────────────────────────────────────────────────────────────
-   */
+  app.use(['/api/payments/webhook', '/api/v1/payments/webhook'], express.raw({ type: () => true, limit: '64kb' }));
+  const defaultJson = require('./middleware/json-body').jsonBody();
+  app.use(function jsonExceptDeviceBody(req, res, next) {
+    return DEVICE_BODY.test(req.path) ? next() : defaultJson(req, res, next);
+  });
   function bodyError(err, req, res, next) {
     //  SYN-04: بدنهٔ فشرده (`Content-Encoding`) — gzip ِ خراب خطای zlib است (`Z_DATA_ERROR`، متنِ انگلیسی) و
     //  کدگذاریِ ناشناخته `encoding.unsupported`؛ هر دو همان پاسخِ تمیز. سقفِ بالا روی بدنهٔ **باز‌شده** است (بمبِ فشرده ۴۱۳).
@@ -220,7 +186,8 @@ async function createApp({ runMigrations = true } = {}) {
       },
     });
   }
-  app.use(NOT_PUMP, bodyError);
+
+  app.use(bodyError);
 
   // ---- بررسی سلامت ----
   /*

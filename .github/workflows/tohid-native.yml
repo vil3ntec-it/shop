@@ -343,7 +343,7 @@ jobs:
   #  نسخهٔ Google Play (`-Pstore=play`، docs/GOOGLE-PLAY-fa.md): همان قاعدهٔ بازار (بی به‌روزرسانیِ داخلی، بی اجازهٔ
   #  نصبِ بسته، بی خرید با واتساپ) و targetSdk 36 ِ لازمِ Play. کارِ جدا و هم‌زمان تا زمانِ کارِ «ساخت» بالا نرود.
   #  فقط AAB را می‌سازد و می‌سنجد (targetSdk، اجازه‌ها، هم‌ترازیِ ۱۶KB ِ کتابخانه‌های بومی) و در artifact می‌گذارد —
-  #  هرگز روی انتشار نمی‌نشیند و به‌روزرسانیِ داخلی سراغش نمی‌رود. همان کلید و همان secretها، بی هیچ تغییری.
+  #  کلید بارگذاری Play و گواهی امضای نصب از Google Play جداگانه تنظیم می‌شوند.
   play:
     name: نسخهٔ Google Play (AAB)
     runs-on: ubuntu-latest
@@ -365,13 +365,27 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
 
-      - name: کلیدِ امضا
+      - name: کلید بارگذاری Google Play
         env:
-          KEYSTORE_B64: ${{ secrets.TOHID_KEYSTORE_B64 }}
+          KEYSTORE_B64: ${{ secrets.TOHID_PLAY_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.TOHID_PLAY_KEYSTORE_PASSWORD }}
+          PLAY_CERT: ${{ vars.TOHID_PLAY_APP_SIGNING_SHA256 }}
+          STABLE: ${{ github.event_name == 'workflow_dispatch' && inputs.channel == 'stable' }}
         run: |
+          set -euo pipefail
+          if [[ "$STABLE" == true ]]; then
+            cert=${PLAY_CERT//:/}
+            cert=${cert,,}
+            if [[ -z "$KEYSTORE_B64" || ! "$cert" =~ ^[0-9a-f]{64}$ || "$cert" == e6f4df44b118356e63064bb4029e5c81f6f6ce6a02b77889d60f8c2f5dc1fe5f ]]; then
+              echo "::error::Configure the Play upload keystore and the Google Play app signing certificate"
+              exit 1
+            fi
+          fi
           if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/tohid-release.jks"
-            echo "TOHID_KEYSTORE=$RUNNER_TEMP/tohid-release.jks" >> "$GITHUB_ENV"
+            [[ -n "$STORE_PASSWORD" ]] || { echo "::error::Missing Play upload keystore password"; exit 1; }
+            umask 077
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/play-upload.jks"
+            echo "TOHID_KEYSTORE=$RUNNER_TEMP/play-upload.jks" >> "$GITHUB_ENV"
           fi
 
       - name: تنظیمِ Firebase برای Play
@@ -385,11 +399,10 @@ jobs:
       - name: ساختِ AAB ِ Play
         working-directory: android-native
         env:
-          TOHID_KEYSTORE_PASSWORD: ${{ secrets.TOHID_KEYSTORE_PASSWORD }}
-          #  F0-09 گامِ ۳: اثرِ انگشت‌های پذیرفتهٔ دیگر برای چرخشِ کلید (متغیرِ مخزن، نه secret — اثرِ انگشت راز نیست)
-          TOHID_SIGNING_SHA256_EXTRA: ${{ vars.TOHID_SIGNING_SHA256_EXTRA }}
-          TOHID_KEY_ALIAS: ${{ secrets.TOHID_KEY_ALIAS }}
-          TOHID_KEY_PASSWORD: ${{ secrets.TOHID_KEY_PASSWORD }}
+          TOHID_KEYSTORE_PASSWORD: ${{ secrets.TOHID_PLAY_KEYSTORE_PASSWORD }}
+          TOHID_KEY_ALIAS: ${{ secrets.TOHID_PLAY_KEY_ALIAS }}
+          TOHID_KEY_PASSWORD: ${{ secrets.TOHID_PLAY_KEY_PASSWORD }}
+          TOHID_PLAY_APP_SIGNING_SHA256: ${{ vars.TOHID_PLAY_APP_SIGNING_SHA256 }}
           TOHID_API_BASE: ${{ vars.TOHID_API_BASE }}
           TOHID_UPDATE_PUBLIC_KEY: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
           TOHID_LICENSE_PUBLIC_KEY: ${{ vars.TOHID_LICENSE_PUBLIC_KEY }}

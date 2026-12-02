@@ -242,7 +242,11 @@ android {
    *  `TOHID_SIGNING_SHA256_EXTRA` (جدا با «,»؛ خروجیِ keytool با «:» هم). فقط ۶۴ رقمِ هگز پذیرفته؛ بقیه دور ریخته.
    *  بی آن ⇒ فقط همان کلیدِ ساخت (رفتارِ امروز). اگر کلیدِ ساخت خوانده نشد ⇒ خالی (بررسی خاموش، همان امروز).
    */
-  val signingAllowed: String = if (signingFingerprint.isEmpty()) "" else
+  val playAppCertificate = env("TOHID_PLAY_APP_SIGNING_SHA256")?.trim()?.replace(":", "")?.lowercase().orEmpty()
+  val signingAllowed: String = if (store == "play" && playAppCertificate.isNotEmpty()) {
+    require(Regex("^[0-9a-f]{64}$").matches(playAppCertificate)) { "Invalid Play app signing certificate SHA-256" }
+    playAppCertificate
+  } else if (signingFingerprint.isEmpty()) "" else
     (listOf(signingFingerprint) + (env("TOHID_SIGNING_SHA256_EXTRA") ?: "").split(',', ';')
       .map { it.trim().replace(":", "").lowercase() }.filter { Regex("^[0-9a-f]{64}$").matches(it) })
       .distinct().joinToString(",")
