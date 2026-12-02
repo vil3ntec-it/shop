@@ -69,6 +69,8 @@ object V3Schema {
       cancel = "data.delete.any"),
     V3TableSpec("priceHistory", "log", money = listOf("oldPrice", "newPrice")),
     V3TableSpec("auditLog", "log", money = listOf("amount")),
+    //  گاوصندوق (PAY-18): مبلغ از اول `amountMinor`ِ صحیح است، تبدیل ندارد
+    V3TableSpec("safeEntries", "log"),
     V3TableSpec("stockMovements", "moves", qty = listOf("qty")),
     V3TableSpec("stockCounts", "count", qty = listOf("countedQty"), v3only = true),
   ).associateBy { it.name }
@@ -85,8 +87,8 @@ object V3Schema {
  *  «بومی» نیست ⇒ با `format: "v2"` می‌رود تا خودِ سرور تصمیم بگیرد.
  */
 object V3Convert {
-  const val DEFAULT_CANCEL_REASON = "لغو از نسخهٔ قدیمیِ برنامه"
-  const val DELETE_CANCEL_REASON = "حذف از نسخهٔ قدیمیِ برنامه"
+  const val DEFAULT_CANCEL_REASON = "لغو از نسخهٔ قدیمیِ برنامه"  // داده: به سرور فرستاده می‌شود (دلیلِ لغو)
+  const val DELETE_CANCEL_REASON = "حذف از نسخهٔ قدیمیِ برنامه"  // داده: به سرور فرستاده می‌شود (دلیلِ لغو)
   private const val MAX_SAFE = 9_007_199_254_740_991L
   private const val MAX_FIELDS_BYTES = 64 * 1024
   private val OP_ID_RE = Regex("[A-Za-z0-9_.-]{1,80}")
@@ -159,10 +161,33 @@ object V3Convert {
     return Fields(set, inc, dropped)
   }
 
+  /**
+   *  R9: نامِ قدیم و واحددارِ یک فیلد (`amount`/`amountMinor`) هر یک به‌تنهایی با همین مبدل ⇒ همان خروجی (سطل، نام و مقدار؛
+   *  عدد با مقدارش، مثلِ JSON ِ JS)؛ وگرنه op ⇒ v2 تا سرور با `unit_conflict` رد کند (برنده دیگر ترتیبِ کلیدها نیست).
+   *  همان `unitClash` ِ `server/src/lib/sync-v3-convert.js` و وب؛ بردارِ `rejects` ِ `sync-v3-convert-v1.json`.
+   */
+  private fun unitClash(spec: V3TableSpec, f: JsonObject): Boolean {
+    fun alone(k: String) = convertFields(spec, JsonObject(mapOf(k to f.getValue(k))))
+    fun num(e: JsonElement): Double? = if (isNumber(e)) (e as JsonPrimitive).content.toDouble() else null
+    fun same(a: Map<String, JsonElement>, b: Map<String, JsonElement>) =
+      a.keys == b.keys && a.all { (k, x) -> val y = b.getValue(k); x == y || (num(x) != null && num(x) == num(y)) }
+    val pairs = spec.money.map { it to it + "Minor" } + spec.qty.map { it to it + "Milli" }
+    return pairs.any { (k, u) ->
+      if (k !in f || u !in f) return@any false
+      val a = alone(k)
+      val b = alone(u)
+      !(same(a.set, b.set) && same(a.inc, b.inc) && a.dropped == b.dropped)
+    }
+  }
+
   /** opِ شکلِ v1 (تفاضلِ دفتر) ⇒ opهای v3 — همان پسوندها و همان tx ِ `fromV2` */
   fun fromLegacyOp(op: SyncOp, hlc: String): Result {
     val spec = V3Schema.specOf(op.table)
     if (spec == null || spec.v3only) return Result(false, emptyList(), emptyList(), false, "unknown_table")
+    val raw = op.fields
+    if (op.type != SyncOp.DELETE && raw != null && unitClash(spec, raw)) {
+      return Result(false, emptyList(), emptyList(), false, "unit_conflict")
+    }
     val conv = if (op.type == SyncOp.DELETE) Fields(LinkedHashMap(), LinkedHashMap(), emptyList()) else convertFields(spec, op.fields)
     val set = conv.set
     val counterInc = LinkedHashMap<String, JsonElement>()
@@ -183,7 +208,10 @@ object V3Convert {
         val reason = if (given.isNotEmpty()) given.take(200) else DEFAULT_CANCEL_REASON
         set.remove("status")
         set.remove("cancelReason")
-        parts += "c" to mapOf("kind" to JsonPrimitive("cancel"), "reason" to JsonPrimitive(reason))
+        //  STF-02: برگهٔ تأییدِ لغو (`Sale.cancelApproval`) همراهِ خودِ op ِ لغو — همان `approval` که سرور می‌سنجد؛ فیلدِ سند نیست
+        val slip = set.remove("cancelApproval") as? JsonObject
+        parts += "c" to (mapOf("kind" to JsonPrimitive("cancel"), "reason" to JsonPrimitive(reason)) +
+          (if (slip != null) mapOf("approval" to slip) else emptyMap()))
       }
     }
     if (counterInc.isNotEmpty()) parts += "d" to mapOf("kind" to JsonPrimitive("delta"), "fields" to JsonObject(counterInc))

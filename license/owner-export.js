@@ -34,6 +34,7 @@
   var FORMAT_VERSION = 1;
   var MAX_ROWS = 1048575;
   var MAX_CELL_TEXT = 32767;
+  // <داده: نامِ برگه و سرستون‌های پروندهٔ خروجی — بایت‌به‌بایت همان OwnerExport.kt (HEADERS)؛ به زبانِ صفحه عوض نمی‌شود>
   var INFO_SHEET = 'اطلاعات خروجی';
   var ARCHIVE_PREFIX = 'بایگانی — ';
   var XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -56,7 +57,9 @@
     ['supplierPayments', 'پرداخت به تأمین‌کنندگان'],
     ['stockMovements', 'حرکات انبار'],
     ['priceHistory', 'سابقهٔ قیمت‌ها'],
-    ['auditLog', 'سابقهٔ عملیات']
+    ['auditLog', 'سابقهٔ عملیات'],
+    ['safeEntries', 'گاوصندوق'],
+    ['setAside', 'سندهای کنارگذاشته']
   ];
 
   /** فیلد ⇐ سرستونِ فارسی */
@@ -67,11 +70,19 @@
     dueDate: 'سررسید',
     creditLimit: 'سقف اعتبار',
     phone2: 'تلفن دوم',
+    email: 'ایمیل',   //  PRM-11/CRM-13: `Debtor.email`
     tags: 'برچسب‌ها',
     group: 'گروه مشتری',
     priceList: 'لیست قیمت',
     marketingConsent: 'رضایت پیام تبلیغاتی',
     mergedInto: 'ادغام‌شده در',
+    //  کارتِ مشتری (CRM-16) — همان `OwnerExport.kt`
+    cardCode: 'کارت مشتری',
+    //  نشانیِ تحویلِ مشتری (CRM-09) — همان `OwnerExport.kt`
+    deliveryAddress: 'نشانی تحویل',
+    deliveryPin: 'پین تحویل',
+    //  قیمت‌های خاصِ مشتری (POS-18) — همان `OwnerExport.kt`
+    specialPrices: 'قیمت‌های خاص مشتری',
     notes: 'یادداشت',
     createdAt: 'زمان ثبت (UTC)',
     date: 'تاریخ',
@@ -87,6 +98,8 @@
     saleId: 'شناسهٔ فاکتور',
     saleItemId: 'شناسهٔ قلم فاکتور',
     purchaseId: 'شناسهٔ خرید',
+    delivery: 'جزئیات دریافت خرید',
+    purchaseInvoiceId: 'شناسهٔ فاکتور خرید',
     warehouseEntryId: 'شناسهٔ ورودی انبار',
     refId: 'شناسهٔ مرجع',
     refIds: 'ردیف‌های مرتبط',
@@ -95,11 +108,44 @@
     salePrice: 'قیمت فروش',
     wholesalePrice: 'قیمت عمده',
     minStock: 'حداقل موجودی',
+    barcode: 'بارکد',
     barcodes: 'بارکدها',
     photo: 'عکس دارد',
     active: 'فعال',
     saleUnit: 'واحد فروش',
     unitFactor: 'ضریب واحد',
+    //  PRD-02/PRD-26 و PRD-24/PRD-25 (#653، #674) — همان ستون‌های OwnerExport.kt
+    namePs: 'نام پشتو',
+    nameEn: 'نام انگلیسی',
+    synonyms: 'مترادف‌ها',
+    keywords: 'واژه‌های جست‌وجو',
+    aisle: 'راهرو',
+    shelf: 'قفسه',
+    shelfLevel: 'طبقهٔ قفسه',
+    alternatives: 'کالاهای جایگزین',
+    customFields: 'فیلدهای سفارشی',
+    //  PRD-03/PRD-09، PRD-10/PRD-13، PRD-11، POS-28 — همان `OwnerExport.kt`
+    sku: 'کد کالا (SKU)',
+    stockless: 'خدماتی یا بی موجودی',
+    kit: 'اجزای کیت',
+    priceWindows: 'قیمت‌های زمان‌بندی‌شده',
+    parts: 'اجزای کیت هنگام فروش',
+    variantAxes: 'ویژگی‌های تنوع',
+    variantOf: 'شناسهٔ کالای مدل',
+    variant: 'ترکیبِ تنوع',
+    serialTracked: 'سریال‌دار',
+    serials: 'سریال‌ها',
+    brand: 'برند',
+    reorderPoint: 'نقطهٔ سفارش',
+    maxStock: 'حداکثر موجودی',
+    consumptionDays: 'چرخهٔ مصرف (روز)',
+    brand: 'برند',
+    packs: 'بسته‌ها',
+    purchaseUnits: 'واحدهای خرید',
+    costMinor: 'ارزش دقیق کالا (صدم افغانی)',
+    unitName: 'واحد خرید',
+    unitQtyMilli: 'مقدار به واحد خرید (هزارم)',
+    unitFactorMilli: 'ضریب واحد خرید (هزارم)',
     cartons: 'تعداد کارتن',
     perCarton: 'تعداد در هر کارتن',
     units: 'تعداد واحد',
@@ -127,17 +173,39 @@
     syncStatus: 'وضعیت همگام‌سازی',
     cancelReason: 'دلیل لغو',
     seller: 'فروشنده',
+    correctedAt: 'تاریخِ تصحیح‌شده (UTC)',
     approval: 'تأییدِ مدیر',
+    cancelApproval: 'تأییدِ لغو',
+    creditApproval: 'تأییدِ قرض', // STF-03 — همتای OwnerExport.kt
+    priceApproval: 'تأییدِ قیمت', // STF-03
+    freeLineApproval: 'تأییدِ قلمِ آزاد', // POS-10، تصمیمِ ۱-۱۱ (۲)
     //  PAY (v3 A4): فقط فروش و صندوقِ پرچم‌دار
     payments: 'ردیف‌های پرداخت',
     tenderedMinor: 'دریافتی (پول)',
     changeMinor: 'پول پس (پول)',
+    roundingMinor: 'گردکردن نقدی (پول)', // PAY-09 — همتای OwnerExport.kt
+    taxMinor: 'مالیات (پول)', // POS-37 — همتای OwnerExport.kt
     //  فاکتورِ نسخهٔ ۲ — توکنِ QRِ فاکتور (همتای OwnerExport.kt)
     receiptToken: 'توکنِ QRِ فاکتور',
     by: 'کاربر',
     approvedBy: 'تأییدکننده',
     note: 'توضیح',
     z: 'گزارش Z',
+    //  POS-40 اصلاحِ روشِ پرداخت (`pay_fix`) — همان `OwnerExport.kt`
+    fromMethod: 'روش پیشین',
+    toMethod: 'روش تازه',
+    payRef: 'مرجع روش تازه',
+    //  PAY-07 وضعیتِ پرداخت (`pay_status`) — همان `OwnerExport.kt`
+    payRow: 'ردیف پرداخت',
+    payMethod: 'روش ردیف',
+    fromStatus: 'وضعیت پیشین',
+    toStatus: 'وضعیت تازه',
+    //  سفارشِ ویژه (POS-26) — همان `OwnerExport.kt`
+    specialOrder: 'سفارش ویژه',
+    //  فروشِ امانی (POS-27) — همان `OwnerExport.kt`
+    layaway: 'فروش امانی',
+    //  امتیازِ وفاداری (PRM-13) — همان `OwnerExport.kt`
+    points: 'امتیاز',
     promoDiscountMinor: 'تخفیف خودکار (یک‌صدم افغانی)',
     coupons: 'کدهای تخفیف',
     quantity: 'تعداد',
@@ -146,6 +214,8 @@
     returnedQty: 'تعداد برگشتی',
     listPriceMinor: 'قیمت فهرست (یک‌صدم افغانی)',
     promo: 'تخفیف‌های خودکار قلم',
+    //  منبعِ قیمتِ قلم (POS-18: «special» = قیمتِ خاصِ مشتری) — همان `OwnerExport.kt`
+    priceSource: 'منبع قیمت',
     reason: 'دلیل',
     //  برگشت و تعویض (RET، فقط با تنظیمِ روشن)
     docId: 'سند برگشت',
@@ -164,8 +234,66 @@
     qty: 'مقدار',
     oldPrice: 'قیمت قبلی',
     newPrice: 'قیمت تازه',
-    nextInvoiceNo: 'شمارهٔ فاکتور بعدی'
+    nextInvoiceNo: 'شمارهٔ فاکتور بعدی',
+    //  موتورِ تازهٔ موجودی و بها (برنامهٔ نصبی؛ افزودنی، فقط وقتی تنظیمِ دکان روشن است)
+    landedCost: 'هزینهٔ جانبی',
+    landedCostMinor: 'هزینهٔ جانبی (صدم افغانی)',
+    locationId: 'محل',
+    toLocationId: 'محلِ مقصد',
+    userId: 'کاربر',
+    lotId: 'سری',
+    //  INV-10 — ردیفِ «انبارگردانی»: لحظهٔ شمردنِ کالا و دانستهٔ شمارنده (افزودنی)
+    countedAt: 'لحظهٔ شمارش (UTC)',
+    seenMilli: 'دانستهٔ شمارنده (هزارم)',
+    //  PUR-10 — زمانِ تأمینِ دستیِ تأمین‌کننده (افزودنی)
+    leadDays: 'زمان تأمین (روز)',
+    //  `adjKind` و `by` بالاتر (RET/PAY) آمده‌اند — کلیدِ تکراری برچسبِ آن‌ها را عوض می‌کرد
+    //  گاوصندوق (PAY-18)
+    amountMinor: 'مبلغ (پول)',
+    bagNo: 'شمارهٔ کیسه',
+    expectedMinor: 'ماندهٔ دفتر هنگامِ شمارش (پول)',
+    shiftId: 'شناسهٔ صندوق',
+    auditId: 'شناسهٔ ردیفِ صندوق',
+    currency: 'ارز',
+    fxRate: 'نرخ (پول برای واحدِ نرخ)',
+    fxPer: 'واحدِ نرخ',
+    fxPriceMinor: 'فی به ارز (واحدِ کوچک)',
+    fxTotalMinor: 'جمع به ارز (واحدِ کوچک)',
+    fxPaidMinor: 'پرداخت‌شده به ارز (واحدِ کوچک)',
+    fxAmountMinor: 'مبلغ به ارز (واحدِ کوچک)',
+    fxDiffMinor: 'اختلافِ نرخ (پول)',
+    afnPaidMinor: 'پرداخت به افغانی (پول)',
+    //  چند کشو (PAY-17): نامِ کشوی نام‌دار روی بازکردنِ صندوق — همان `OwnerExport.HEADERS` ِ برنامه
+    drawer: 'کشو',
+    //  انتقالِ موجودیِ سرور (INV-11، #975): همان ستونِ `xfer` ِ `OwnerExport.HEADERS` ِ برنامه
+    xfer: 'گامِ انتقالِ موجودی',
+    //  سندِ ردشده‌ای که صاحب کنار گذاشت/اصلاح کرد (`ShopData.setAside` ِ برنامه، فقط دستگاهِ سازنده)
+    table: 'جدولِ سند',
+    rowId: 'شناسهٔ ردیفِ سند',
+    fixedDoc: 'فاکتورِ اصلاح',
+    resolvedAt: 'زمانِ تصمیم',
+    settledAt: 'زمانِ کنار گذاشتن',
+    ops: 'تغییرهای ردشده',
+    rows: 'ردیف‌های کنارگذاشته',
+    undo: 'برگرداندن‌ها',
+    kept: 'برگردانده‌نشده',
+    //  سابقهٔ دسترسی (CRM-15): همان چهار ستونِ ردیفِ `customer_view` ِ `OwnerExport.HEADERS` ِ برنامه
+    viewer: 'شناسهٔ بیننده',
+    role: 'نقش',
+    device: 'دستگاه',
+    view: 'نوعِ دیدن',
+    //  STF-09: مُهر و زنجیرهٔ هشِ سابقهٔ عملیات — همان `OwnerExport.HEADERS` ِ برنامه
+    userRole: 'نقشِ کاربر',
+    deviceId: 'دستگاهِ ثبت',
+    chain: 'زنجیرهٔ هش',
+    chainSeq: 'شمارهٔ حلقه',
+    prev: 'هشِ پیشین',
+    hash: 'هشِ ردیف',
+    chainV: 'سطحِ زنجیره',
+    //  بسته‌بندی و تولید (INV-21): همان `bom` ِ `OwnerExport.HEADERS` ِ برنامه (بهای دقیقِ ردیف همان `costMinor` ِ بالا، PRD-07)
+    bom: 'دستورِ ساخت'
   };
+  // </داده>
 
   /** کلیدهای سرآیند — داده نیستند و برگه نمی‌شوند */
   var HEAD = { format: 1, formatVersion: 1, exportedAt: 1, source: 1, counts: 1, settings: 1, archive: 1 };
@@ -228,6 +356,7 @@
 
   /* ------------------------------ برگه‌ها ------------------------------ */
 
+  // <داده: محتوای پروندهٔ خروجی (خانه، برگهٔ «اطلاعات») — همان OwnerExport.kt ِ برنامه، به زبانِ صفحه عوض نمی‌شود>
   //  یک خانه: {t:'s'|'n'|'b'|'d', v} — نوع را خودِ داده می‌گوید، نه حدس
   function cell(key, e) {
     if (e === null || e === undefined) return null;
@@ -268,13 +397,32 @@
     return out;
   }
 
+  /**
+   * گاوصندوق: هر ردیف ستونِ «ارز» پس از مبلغ دارد؛ بی `currency` همان «AFN» (نبودن = افغانی، `core/safe/SafeCurrency.kt`).
+   * فقط برگهٔ اکسل — JSON همان دفتر می‌ماند. همان `OwnerExportSafe.rows` ِ برنامهٔ نصبی.
+   */
+  function safeRows(arr) {
+    return arr.map(function (o) {
+      if (!o || typeof o !== 'object' || Array.isArray(o)) return o;
+      var cur = o.currency == null ? 'AFN' : o.currency;
+      var out = {};
+      Object.keys(o).forEach(function (k) {
+        if (k === 'currency') return;
+        out[k] = o[k];
+        if (k === 'amountMinor') out.currency = cur;
+      });
+      if (!own(out, 'currency')) out.currency = cur;
+      return out;
+    });
+  }
+
   function sheets(t) {
     var tables = [];
     var keys = SHEETS.map(function (s) { return s[0]; }).filter(function (k) { return Array.isArray(t[k]); });
     Object.keys(t).forEach(function (k) {
       if (keys.indexOf(k) < 0 && !own(HEAD, k) && Array.isArray(t[k])) keys.push(k);
     });
-    keys.forEach(function (k) { tables = tables.concat(split(sheetLabel(k), table(t[k]))); });
+    keys.forEach(function (k) { tables = tables.concat(split(sheetLabel(k), table(k === 'safeEntries' ? safeRows(t[k]) : t[k]))); });
     if (t.archive && typeof t.archive === 'object') {
       Object.keys(t.archive).forEach(function (k) {
         if (Array.isArray(t.archive[k])) tables = tables.concat(split(ARCHIVE_PREFIX + sheetLabel(k), table(t.archive[k])));
@@ -306,6 +454,7 @@
     rows.push([s('عکس‌ها'), s('در این خروجی نیستند؛ «پشتیبان کامل» آن‌ها را دارد')]);
     return rows;
   }
+  // </داده>
 
   /* ------------------------------ نویسندهٔ ‎.xlsx‎ ------------------------------ */
 
@@ -337,7 +486,7 @@
 
   function shown(c) {
     if (!c) return '';
-    if (c.t === 's') return c.v;
+    if (c.t === 's' || c.t === 'g') return c.v;
     if (c.t === 'n') return num(c.v);
     if (c.t === 'b') return 'TRUE';
     return '0000-00-00 00:00';
@@ -357,6 +506,12 @@
   function cellXml(ref, c, head) {
     if (head) return textCell(ref, shown(c), true);
     if (c.t === 's') return textCell(ref, c.v, false);
+    //  RPT-11: متنِ گزارش — اگر عدد بنماید عدد (همان `Xlsx.Cell.Guess` ِ برنامه، بی گرد و بی تبدیل)
+    if (c.t === 'g') {
+      var g = String(c.v).replace(/^\s+|\s+$/g, '').replace(/[٬,]/g, '');
+      if (!/^-?[0-9]+(\.[0-9]+)?$/.test(g)) return textCell(ref, c.v, false);
+      return '<c r="' + ref + '"' + (g.indexOf('.') >= 0 ? '' : ' s="2"') + '><v>' + g + '</v></c>';
+    }
     if (c.t === 'b') return '<c r="' + ref + '" t="b"><v>' + (c.v ? 1 : 0) + '</v></c>';
     //  ۲۵۵۶۹ = روزهای ۱۹۰۰/۰۱/۰۰ تا ۱۹۷۰/۰۱/۰۱ در تقویمِ اکسل
     if (c.t === 'd') return '<c r="' + ref + '" s="3"><v>' + (c.v / 86400000 + 25569) + '</v></c>';
@@ -534,6 +689,13 @@
   /** فایلِ ‎.xlsx‎ از برگه‌ها ⇐ Promise<Uint8Array> */
   function xlsx(list, opts) { return zip(bookFiles(list || []), !(opts && opts.compress === false)); }
 
+  /** RPT-11: یک برگهٔ گزارش از ماتریسِ متن (همان CSV و چاپ) ⇐ Promise<Uint8Array>؛ همان `Xlsx.of(ReportCsv.Sheet)` */
+  function report(name, rows, opts) {
+    return xlsx([{ name: name, rows: (rows || []).map(function (r) {
+      return r.map(function (v) { return { t: 'g', v: v === null || v === undefined ? '' : String(v) }; });
+    }) }], opts);
+  }
+
   /* ------------------------------ ذخیره در مرورگر ------------------------------ */
 
   /**
@@ -579,6 +741,7 @@
     parse: parse,
     sheets: sheets,
     xlsx: xlsx,
+    report: report,
     crc32: crc32,
     save: save
   };

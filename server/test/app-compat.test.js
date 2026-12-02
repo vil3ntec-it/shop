@@ -100,3 +100,60 @@ test('فقط مدیرِ ارشد حداقل را می‌گذارد', async () =>
   assert.ok([401, 403].includes(r.status), String(r.status));
   assert.equal((await downloads('shop')).minVersion, '');
 });
+
+test('published store minimum blocks only affected online clients and allows rollback', async () => {
+  const env = process.env;
+  const api = (path, version, store = 'play') => h.api('GET', path, {
+    headers: { 'X-App-Id': 'shop', 'X-App-Version': version, 'X-App-Store': store },
+  });
+  try {
+    env.SHOP_STORE_PLAY_MINIMUM = '3.10.0';
+    const path = '/api/v1/config/store-update';
+    const protectedPath = '/api/v1/sync/v1/snapshot';
+    assert.equal((await api(path, '3.9.8')).body.storeUpdate, null);
+    env.SHOP_STORE_PLAY_PUBLISHED = '3.9.9';
+    assert.equal((await api(path, '3.9.8')).body.storeUpdate, null);
+    env.SHOP_STORE_PLAY_PUBLISHED = '3.10.1';
+    assert.equal((await api(path, '3.9.8')).body.storeUpdate.minimum, '3.10.0');
+    const blocked = await api(protectedPath, '3.9.8');
+    assert.equal(blocked.status, 426);
+    assert.equal(blocked.body.error.code, 'store_update_required');
+    for (const [version, channel] of [['3.10.0','play'],['3.10.2','play'],['1.0','direct'],['1.0','appstore']]) {
+      assert.equal((await api(protectedPath, version, channel)).status, 401);
+    }
+    assert.equal((await api('/api/health', '3.9.8')).status, 200);
+    delete env.SHOP_STORE_PLAY_MINIMUM;
+    assert.equal((await api(protectedPath, '3.9.8')).status, 401);
+  } finally {
+    delete env.SHOP_STORE_PLAY_MINIMUM;
+    delete env.SHOP_STORE_PLAY_PUBLISHED;
+  }
+});
+
+test('Apple store rules require a published version and an official numeric store ID', () => {
+  const { policy } = require('../src/lib/store-update');
+  const env = { SHOP_STORE_APPSTORE_MINIMUM: '1.1', SHOP_STORE_APPSTORE_PUBLISHED: '1.2' };
+  assert.equal(policy('appstore', env), null);
+  env.SHOP_STORE_APPSTORE_ID = 'invalid';
+  assert.equal(policy('appstore', env), null);
+  env.SHOP_STORE_APPSTORE_ID = '1234567890';
+  assert.deepEqual(policy('appstore', env), { minimum: '1.1', appleId: '1234567890' });
+});
+
+test('desktop release numbers are independent from mobile store releases', () => {
+  const { policy } = require('../src/lib/store-update');
+  const env = { SHOP_STORE_DESKTOP_MINIMUM: '1.0.200', SHOP_STORE_DESKTOP_PUBLISHED: '1.0.201' };
+  assert.equal(policy('desktop', env).minimum, '1.0.200');
+  assert.equal(policy('play', env), null);
+  assert.equal(policy('direct', env), null);
+});
+
+test('direct Android updates need an explicit verified store destination', () => {
+  const { policy } = require('../src/lib/store-update');
+  const env = { SHOP_STORE_DIRECT_MINIMUM: '3.2.1', SHOP_STORE_DIRECT_PUBLISHED: '3.2.1' };
+  assert.equal(policy('direct', env), null);
+  env.SHOP_STORE_DIRECT_TARGET = 'preview';
+  assert.equal(policy('direct', env), null);
+  env.SHOP_STORE_DIRECT_TARGET = 'bazaar';
+  assert.equal(policy('direct', env).target, 'bazaar');
+});

@@ -6,6 +6,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import ir.vil3ntec.tohid.platform.ServerSwitchAndroid
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -89,13 +90,21 @@ class HttpEngine(
     token: String? = null,
     idempotent: Boolean = method == "GET",
     raw: RawBody? = null,
+    /**
+     *  سرآیندهای همین درخواست (مثلِ بلیتِ شمارهٔ خریدار `X-Store-Ticket` یا
+     *  `Idempotency-Key`). ⛔ چیزِ شناسایی‌کنندهٔ کاربر جز همان بلیت‌ها نه؛
+     *  توکن و هویتِ برنامه را نمی‌توانند عوض کنند (`PROTECTED_HEADERS`).
+     */
+    headers: Map<String, String> = emptyMap(),
+    /** بی شناسهٔ دستگاه (`X-Device`) — درخواست‌های خریدار (`DEVICE_HEADERS`) */
+    anonymous: Boolean = false,
   ): JsonObject = withContext(Dispatchers.IO) {
     var attempt = 0
     var wait = ApiConfig.RETRY_BACKOFF_MS
 
     while (true) {
       try {
-        return@withContext once(method, path, body, token, raw)
+        return@withContext once(method, path, body, token, raw, headers, anonymous)
       } catch (failure: ApiFailure) {
         val canRetry = idempotent && failure.retryable && attempt < ApiConfig.MAX_RETRIES
         if (!canRetry) throw failure
@@ -120,10 +129,12 @@ class HttpEngine(
     body: JsonObject?,
     token: String?,
     raw: RawBody? = null,
+    headers: Map<String, String> = emptyMap(),
+    anonymous: Boolean = false,
   ): JsonObject {
     val first = prefix
     try {
-      return attempt(method, path, body, token, first, raw)
+      return attempt(method, path, body, token, first, raw, headers, anonymous)
     } catch (failure: ApiFailure) {
       /*
        *  ── چرا رمزِ غلط از این آزمون بیرون است ────────────────────────
@@ -161,7 +172,7 @@ class HttpEngine(
        *  **انجام نداده**. چیزی دو بار ثبت نمی‌شود.
        */
       val value = try {
-        attempt(method, path, body, token, other)
+        attempt(method, path, body, token, other, headers = headers, anonymous = anonymous)
       } catch (_: ApiFailure) {
         //  دومی هم نشد: خطای **اولی** را می‌گوییم، چون پاسخِ مسیرِ اصلی
         //  است و پیامش به کار می‌آید
@@ -182,12 +193,14 @@ class HttpEngine(
     token: String?,
     prefix: String,
     raw: RawBody? = null,
+    headers: Map<String, String> = emptyMap(),
+    anonymous: Boolean = false,
   ): JsonObject {
+    //  OPS-07: حالتِ آموزشی ⇒ هیچ درخواستی، پیش از ساختنِ نشانی (همگام‌سازی، فرستادن، پشتیبانِ ابری…)
+    trainingGate()
     val base = baseUrl()
-    ApiConfig.reject(base, allowInsecure)?.let { reason ->
-      throw if (reason == ApiConfig.Rejection.MISSING) ApiFailure.NotConfigured()
-      else ApiFailure.BadConfiguration(reason.message)
-    }
+    //  همان `ApiConfig.reject` ِ امروز؛ فقط نشانیِ پروفایلِ سرور (پرچمِ `app.multi_server`) قاعدهٔ خودش را دارد
+    ServerSwitchAndroid.reject(base, allowInsecure)?.let { throw it }
     //  نت که نیست، رفتن سراغِ شبکه فقط چند ثانیه انتظارِ بی‌فایده است
     if (!online()) throw ApiFailure.Offline()
 
@@ -196,16 +209,18 @@ class HttpEngine(
 
     val connection = runCatching { url.openConnection() as HttpURLConnection }.getOrNull()
       ?: throw ApiFailure.BadConfiguration("نشانی سرور درست نیست")
+    //  گواهیِ سنجاق‌شدهٔ سرورِ شبکهٔ دکان — فقط اگر این نشانی چنین گواهی‌ای دارد
+    ServerSwitchAndroid.prepare(connection, base)
 
     try {
       connection.requestMethod = method
       connection.connectTimeout = ApiConfig.CONNECT_TIMEOUT_MS
       connection.readTimeout = ApiConfig.READ_TIMEOUT_MS
       connection.setRequestProperty("Accept", "application/json")
-      if (token != null) connection.setRequestProperty("Authorization", "Bearer $token")
-      runCatching { identity() }.getOrNull()?.forEach { (k, v) ->
-        if (v.isNotBlank()) connection.setRequestProperty(k, v)
-      }
+      //  SYN-04: JDK ِ کامپیوتر این را خودش نمی‌فرستد (OkHttp ِ اندروید می‌فرستد) ⇒ pull/Snapshot ِ بزرگ روی 2G ساده
+      //  می‌آمد؛ با سرآیندِ صریح باز کردن با خودِ ماست (`HttpBody.read` ِ `HttpBodyAndroid.kt`) — روی هر دو یکسان
+      connection.setRequestProperty("Accept-Encoding", "gzip")
+      stamp(connection, token, headers, anonymous)
 
       /*
        *  ⚠️ **بدنهٔ خام، نه JSON.**
@@ -222,9 +237,21 @@ class HttpEngine(
       if (raw != null) {
         connection.doOutput = true
         connection.setRequestProperty("Content-Type", raw.contentType)
-        raw.headers.forEach { (k, v) -> connection.setRequestProperty(k, v) }
+        //  همان سدِ سرآیندهای درخواست: بدنهٔ خام هم توکن و هویتِ برنامه را عوض نمی‌کند
+        raw.headers.forEach { (k, v) -> if (k.lowercase() !in PROTECTED_HEADERS) connection.setRequestProperty(k, v) }
         connection.setFixedLengthStreamingMode(raw.bytes.size)
-        connection.outputStream.use { it.write(raw.bytes) }
+        val report = raw.onProgress
+        if (report == null) connection.outputStream.use { it.write(raw.bytes) }
+        else connection.outputStream.use { out ->
+          //  CHAT-05: تکه‌تکه، تا صدا زننده بداند چند بایت به سوکت رسید (بی گزارش ⇒ همان یک write)
+          var off = 0
+          while (off < raw.bytes.size) {
+            val n = minOf(RawBody.CHUNK, raw.bytes.size - off)
+            out.write(raw.bytes, off, n)
+            off += n
+            runCatching { report(off.toLong()) }
+          }
+        }
       } else if (body != null) {
         connection.doOutput = true
         connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -233,10 +260,9 @@ class HttpEngine(
 
       val status = connection.responseCode
       val ok = status in 200..299
-      val text = (if (ok) connection.inputStream else connection.errorStream)
-        ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+      val text = HttpBody.read(connection, if (ok) connection.inputStream else connection.errorStream)
 
-      if (!ok) throw ApiFailure.fromHttp(status, text, authenticated = token != null)
+      if (!ok) throw ApiFailure.fromHttp(status, text, authenticated = token != null).withRetryAfter(connection.getHeaderField("Retry-After"))
 
       //  ۲۰۴ و پاسخِ خالی خطا نیست: «انجام شد» هم یک پاسخ است
       if (text.isBlank()) return JsonObject(emptyMap())
@@ -246,11 +272,46 @@ class HttpEngine(
     } catch (failure: ApiFailure) {
       throw failure
     } catch (error: Throwable) {
+      //  نشانیِ دیگرِ همان سرور (شبکهٔ دکان ⇐ اینترنت) دفعهٔ بعد از نو سنجیده شود
+      ServerSwitchAndroid.reportFailure(base)
       //  هیچ استثنای خامی از این لایه بیرون نمی‌رود
       throw ApiFailure.fromException(error)
     } finally {
       runCatching { connection.disconnect() }
     }
+  }
+
+  /**
+   *  توکن، هویتِ برنامه و سرآیندهای همین درخواست — به همین ترتیب و فقط این‌جا.
+   *
+   *  ⛔ سرآیندِ درخواست هرگز جای توکن یا هویتِ برنامه را نمی‌گیرد: «توکنِ صاحب
+   *  دکان در درخواستِ خریدار نیست» ساختاری است، نه قرارِ صدازننده.
+   *  ⛔ `anonymous`: شناسهٔ دستگاه نمی‌رود، تا سرور نتواند شمارهٔ خریدار و
+   *  سفارش‌هایش را به دستگاهِ صاحب دکانی که همین گوشی را دارد پیوند بزند.
+   */
+  /** OPS-07 — تنها درِ شبکهٔ برنامه بسته در حالتِ آموزشی (`TrainingMode`)؛ خطا تکرارشدنی نیست */
+  private fun trainingGate() {
+    if (!ir.vil3ntec.tohid.data.TrainingMode.networkAllowed()) {
+      throw ApiFailure.Forbidden(ir.vil3ntec.tohid.core.i18n.StrTraining.networkBlocked, ir.vil3ntec.tohid.data.TrainingMode.NETWORK_CODE)
+    }
+  }
+
+  private fun stamp(connection: HttpURLConnection, token: String?, headers: Map<String, String>, anonymous: Boolean) {
+    if (token != null) connection.setRequestProperty("Authorization", "Bearer $token")
+    runCatching { identity() }.getOrNull()?.forEach { (k, v) ->
+      if (v.isNotBlank() && !(anonymous && k.lowercase() in DEVICE_HEADERS)) connection.setRequestProperty(k, v)
+    }
+    headers.forEach { (k, v) ->
+      if (v.isNotBlank() && k.lowercase() !in PROTECTED_HEADERS) connection.setRequestProperty(k, v)
+    }
+  }
+
+  companion object {
+    /** نامِ کوچکِ سرآیندهایی که فقط خودِ این لایه می‌گذارد */
+    val PROTECTED_HEADERS: Set<String> = setOf("authorization", "x-app", "x-app-id", "x-device", "x-app-version", "x-app-store", "cookie")
+
+    /** هویتِ دستگاه (و شعبهٔ میز، `data/BranchDesk`) — در درخواستِ `anonymous` نمی‌رود */
+    val DEVICE_HEADERS: Set<String> = setOf("x-device", "x-branch-id")
   }
 
   /**
@@ -261,30 +322,31 @@ class HttpEngine(
    *  دانلودِ بی‌پایان روی اینترنتِ گران). یک بار، بی تلاشِ خودکار: صفحه
    *  خودش «دوباره» دارد.
    */
-  suspend fun fetchBytes(path: String, token: String?, maxBytes: Int = 8 * 1024 * 1024): ByteArray =
+  suspend fun fetchBytes(
+    path: String,
+    token: String?,
+    maxBytes: Int = 8 * 1024 * 1024,
+    anonymous: Boolean = false,
+  ): ByteArray =
     withContext(Dispatchers.IO) {
+      trainingGate()
       val base = baseUrl()
-      ApiConfig.reject(base, allowInsecure)?.let { reason ->
-        throw if (reason == ApiConfig.Rejection.MISSING) ApiFailure.NotConfigured()
-        else ApiFailure.BadConfiguration(reason.message)
-      }
+      ServerSwitchAndroid.reject(base, allowInsecure)?.let { throw it }
       if (!online()) throw ApiFailure.Offline()
       val url = runCatching { URL(ApiConfig.urlOf(base, path, prefix)) }.getOrNull()
         ?: throw ApiFailure.BadConfiguration("نشانی سرور درست نیست")
       val connection = runCatching { url.openConnection() as HttpURLConnection }.getOrNull()
         ?: throw ApiFailure.BadConfiguration("نشانی سرور درست نیست")
+      ServerSwitchAndroid.prepare(connection, base)
       try {
         connection.requestMethod = "GET"
         connection.connectTimeout = ApiConfig.CONNECT_TIMEOUT_MS
         connection.readTimeout = ApiConfig.READ_TIMEOUT_MS
-        if (token != null) connection.setRequestProperty("Authorization", "Bearer $token")
-        runCatching { identity() }.getOrNull()?.forEach { (k, v) ->
-          if (v.isNotBlank()) connection.setRequestProperty(k, v)
-        }
+        stamp(connection, token, emptyMap(), anonymous)
         val status = connection.responseCode
         if (status !in 200..299) {
           val text = connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-          throw ApiFailure.fromHttp(status, text, authenticated = token != null)
+          throw ApiFailure.fromHttp(status, text, authenticated = token != null).withRetryAfter(connection.getHeaderField("Retry-After"))
         }
         val tooBig = { ApiFailure.Invalid("فایل بزرگ‌تر از سقفِ مجاز است", "too_large") }
         if (connection.contentLengthLong > maxBytes) throw tooBig()
@@ -320,7 +382,14 @@ data class RawBody(
   val bytes: ByteArray,
   val contentType: String = "application/octet-stream",
   val headers: Map<String, String> = emptyMap(),
+  /** بایت‌های نوشته‌شده تا این‌جا (CHAT-05)؛ null ⇒ بدنه یک‌جا نوشته می‌شود، مثلِ پیش */
+  val onProgress: ((Long) -> Unit)? = null,
 ) {
+  companion object {
+    /** اندازهٔ هر تکه وقتی پیشرفت خواسته شده */
+    const val CHUNK = 16 * 1024
+  }
+
   //  ⚠️ `ByteArray` در `data class` برابریِ ارجاعی دارد؛ کاتلین برای
   //  همین هشدار می‌دهد. این دو تا فقط آن هشدار را می‌بندند — هیچ‌جا
   //  دو `RawBody` مقایسه نمی‌شود.

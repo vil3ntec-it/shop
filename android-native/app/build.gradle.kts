@@ -1,5 +1,10 @@
 import java.security.KeyStore
 import java.security.MessageDigest
+import org.gradle.api.tasks.testing.TestDescriptor
+import org.gradle.api.tasks.testing.TestListener
+import org.gradle.api.tasks.testing.TestResult
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+import org.gradle.api.tasks.testing.logging.TestLogEvent
 
 plugins {
   id("com.android.application")
@@ -8,24 +13,31 @@ plugins {
   id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+/*
+ *  پوشِ گوشی با Firebase (FCM) — تصمیمِ O-01، راهنمای صاحب‌کار: `docs/FIREBASE-SETUP-fa.md`.
+ *
+ *  ⛔ افزونهٔ google-services **فقط** وقتی `app/google-services.json` کنارِ همین فایل است اعمال می‌شود. آن فایل هرگز
+ *  در مخزن نیست (`.gitignore`): CI آن را از secret ِ `GOOGLE_SERVICES_JSON` می‌نویسد و بی آن secret، و هر ساختِ
+ *  محلی، همان برنامهٔ بی‌پوش ساخته می‌شود (`BuildConfig.FCM_BUNDLED = false` ⇒ هیچ کدِ Firebase صدا زده نمی‌شود).
+ *  فایل باید هر دو بسته را داشته باشد: `com.vill3n.dailyshop` و `com.vill3n.dailyshop.preview` (نسخهٔ پیش‌نمایش؛
+ *  شناسهٔ نصبِ تازه از ۱۴۰۵/۰۸/۲۴ — پایین‌تر، کنارِ `applicationId`).
+ */
+val googleServices = file("google-services.json").isFile
+if (googleServices) apply(plugin = "com.google.gms.google-services")
+
 android {
   namespace = "ir.vil3ntec.tohid"
   compileSdk = 35
 
-  /*
-   *  شمارهٔ نسخه.
-   *
-   *  تا حالا ثابت بود («۳٫۲٫۰») و هر ساختی همان شماره را می‌گرفت؛ پس
-   *  به‌روزرسانیِ داخلِ برنامه هیچ‌وقت چیزی «تازه‌تر» پیدا نمی‌کرد و کاربر
-   *  همیشه «نسخهٔ شما به‌روز است» می‌دید.
-   *
-   *  حالا آخرین رقم از شمارهٔ ساختِ CI می‌آید. روی رایانهٔ خودی صفر است.
-   */
-  val versionBase = "3.2"
+  val appVersion = providers.environmentVariable("SHOP_VERSION").orElse(
+    providers.fileContents(rootProject.layout.projectDirectory.file("../core/shop-version.xcconfig"))
+      .asText.map { it.substringAfter('=').trim() }
+  ).get()
   val buildNumber = (project.findProperty("buildNumber") as String?)?.toIntOrNull() ?: 0
 
   /*
-   *  کدام فروشگاه — `-Pstore=bazaar` نسخهٔ کافه‌بازار را می‌سازد.
+   *  کدام فروشگاه — `-Pstore=bazaar` نسخهٔ کافه‌بازار را می‌سازد و `-Pstore=play` نسخهٔ Google Play را
+   *  (همان قاعده‌های بازار، به‌اضافهٔ targetSdk ِ لازمِ Play؛ پایین‌تر). چک‌لیست: `docs/GOOGLE-PLAY-fa.md`.
    *
    *  ⛔ قانونِ بازار: «برنامه‌ای که از بازار گرفته شده فقط از بازار به‌روز
    *  می‌شود» و لینکِ پرداختِ بیرونی ممنوع است. پس نسخهٔ بازار:
@@ -36,7 +48,17 @@ android {
    *  بی این پرچم ⇒ «direct»: همان APKِ سایت و گیت‌هاب، مثلِ همیشه.
    */
   val store = (project.findProperty("store") as String?)?.trim()?.ifBlank { null } ?: "direct"
-  if (store == "bazaar") {
+  //  همان `StoreChannel.storeManaged` ِ core: فروشگاهی که به‌روزرسانی و پرداخت را خودش می‌گرداند
+  val storeManaged = store == "bazaar" || store == "play"
+  /*
+   *  ⛔ Google Play: از ۳۱ اوت ۲۰۲۶ هر برنامهٔ تازه و هر به‌روزرسانی باید Android 16 (API 36) را هدف بگیرد
+   *  (developer.android.com/google/play/requirements/target-sdk). فقط نسخهٔ Play بالا می‌رود تا APK ِ سایت و
+   *  بازار — که روی گوشیِ دکان‌ها نصب است — بیت‌به‌بیت همان بماند؛ رفتارِ برگشتِ پیش‌نمای اندروید ۱۶ همان
+   *  است که نسخهٔ پیش‌نمایش از پیش دارد (`src/preview/AndroidManifest.xml`).
+   */
+  val playTargetSdk = 36
+  if (store == "play") compileSdk = playTargetSdk
+  if (storeManaged) {
     val source = file("src/main/AndroidManifest.xml")
     val stripped = layout.buildDirectory.file("store-manifest/AndroidManifest.xml").get().asFile
     stripped.parentFile.mkdirs()
@@ -47,6 +69,14 @@ android {
     )
     sourceSets["main"].manifest.srcFile(stripped)
   }
+  /*
+   *  کانالِ به‌روزرسانی (تصمیمِ صاحب‌کار، ۱۴۰۵/۰۸/۲۳): نسخهٔ فروشگاهی (Play، بازار) فقط از فروشگاه به‌روز می‌شود، پس کدِ
+   *  به‌روزرسانیِ درونِ برنامه و نشانی‌های مخزن **اصلاً درونِ بسته نیست**، نه فقط در اجرا خاموش: `update/Updater.kt` ِ واقعی
+   *  در `src/direct/java` است و فقط نسخهٔ مستقیم و پیش‌نمایش (همان رفتارِ پیشین، بایت‌به‌بایت) آن را می‌گیرند؛ نسخهٔ
+   *  فروشگاهی جایش `src/store/java` (همان API، بی شبکه) را دارد تا صدازننده‌ها دست نخورند. نگهبان:
+   *  `server/test/store-build-updater.test.js`؛ شرح: `docs/GOOGLE-PLAY-fa.md`.
+   */
+  sourceSets["main"].java.srcDir(if (storeManaged) "src/store/java" else "src/direct/java")
 
   //  متغیرِ تنظیم‌نشده در GitHub Actions **رشتهٔ خالی** می‌شود، نه
   //  ناموجود. پس `?:` تنها کافی نیست و خالی هم باید «نبود» حساب شود —
@@ -120,17 +150,32 @@ android {
       ?: (project.findProperty("tohid.updateKey") as String?)?.takeIf { it.isNotBlank() }
       ?: ""
 
+  /*
+   *  شناسهٔ نصب (applicationId) — تصمیمِ صاحب‌کار ۱۴۰۵/۰۸/۲۴: `com.vill3n.dailyshop` (پیش‌نمایش `….preview`).
+   *
+   *  ⛔ فقط شناسهٔ نصب عوض شد؛ `namespace` و بسته‌های کد (`ir.vil3ntec.tohid.*`، پس `R` و `BuildConfig`) همان‌اند.
+   *  گوشیِ دارای `ir.vil3ntec.tohid` این نسخه را **کنارِ** برنامهٔ قدیمی نصب می‌کند، نه رویش: به‌روزرسانِ داخلی آن را
+   *  «به‌روزرسانی» نشان نمی‌دهد و برگهٔ «برنامه با نامِ تازه آمده» را باز می‌کند (`update/AppMove.kt`، `app-id.txt` ِ انتشار).
+   *
+   *  پلِ گذار (فقط یک بار، پیش از نخستین پایدارِ شناسهٔ تازه): `TOHID_LEGACY_APP_ID=true` (ورودیِ `legacy_id` ِ
+   *  «توحید بومی») یا `-Ptohid.legacyAppId=true` همین کد را با شناسهٔ قدیمی می‌سازد تا گوشی‌های قدیمی اول همین
+   *  کد (و برگهٔ راهنما) را مثلِ یک به‌روزرسانیِ عادی بگیرند. جز «true» هیچ مقداری شناسه را عوض نمی‌کند.
+   */
+  val legacyAppId = (env("TOHID_LEGACY_APP_ID") ?: project.findProperty("tohid.legacyAppId") as String?)?.trim() == "true"
+
   defaultConfig {
-    // همان بستهٔ نسخهٔ قبلی: نصب می‌شود *روی* آن، و داده‌های قدیمی
-    // سرِ جایشان می‌مانند تا وارد شوند.
-    applicationId = "ir.vil3ntec.tohid"
+    applicationId = if (legacyAppId) "ir.vil3ntec.tohid" else "com.vill3n.dailyshop"
     minSdk = 24
     targetSdk = 35
+    //  نسخهٔ Play یک پله بالاتر (`playTargetSdk` بالا)؛ `LocalNetworkManifestTest` هر دو را با مانیفست می‌سنجد
+    if (store == "play") targetSdk = playTargetSdk
     versionCode = 100 + buildNumber
-    versionName = "$versionBase.$buildNumber"
+    versionName = appVersion
     buildConfigField("String", "STORE", "\"$store\"")
     //  نسخهٔ پیش‌نمایش (buildTypeِ `preview` در پایین) — در debug و release همیشه false
     buildConfigField("boolean", "PREVIEW", "false")
+    //  O-01: این ساخت کلیدِ Firebase دارد؟ (بالا: `google-services.json`)
+    buildConfigField("boolean", "FCM_BUNDLED", "$googleServices")
 
     /*
      *  نشانیِ سرور، در زمانِ ساخت — نه در رابط کاربری.
@@ -192,6 +237,16 @@ android {
       .joinToString("") { byte -> "%02x".format(byte) }
   }.getOrDefault("")
 
+  /*
+   *  F0-09 گامِ ۳ (پیش از چرخشِ کلید): اثرِ انگشت‌های پذیرفتهٔ دیگر — کلیدِ قدیم/تازهٔ چرخشِ v3 — از
+   *  `TOHID_SIGNING_SHA256_EXTRA` (جدا با «,»؛ خروجیِ keytool با «:» هم). فقط ۶۴ رقمِ هگز پذیرفته؛ بقیه دور ریخته.
+   *  بی آن ⇒ فقط همان کلیدِ ساخت (رفتارِ امروز). اگر کلیدِ ساخت خوانده نشد ⇒ خالی (بررسی خاموش، همان امروز).
+   */
+  val signingAllowed: String = if (signingFingerprint.isEmpty()) "" else
+    (listOf(signingFingerprint) + (env("TOHID_SIGNING_SHA256_EXTRA") ?: "").split(',', ';')
+      .map { it.trim().replace(":", "").lowercase() }.filter { Regex("^[0-9a-f]{64}$").matches(it) })
+      .distinct().joinToString(",")
+
   signingConfigs {
     create("release") {
       storeFile = file(keystorePath)
@@ -233,7 +288,7 @@ android {
     }
     release {
       signingConfig = signingConfigs.getByName("release")
-      buildConfigField("String", "SIGNING_SHA256", "\"$signingFingerprint\"")
+      buildConfigField("String", "SIGNING_SHA256", "\"$signingAllowed\"")
       /*
        *  نسخه‌ی دستِ کاربر: فقط دامنه‌ی عمومی.
        *
@@ -279,12 +334,19 @@ android {
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      /*
+       *  SEC-CLI: مبهم‌سازیِ کدِ خودِ برنامه فقط با `-Ptohid.obfuscate=true` (پیش‌فرض خاموش).
+       *  خاموش ⇒ `proguard-keep-app.pro` (همان `-keep class ir.vil3ntec.tohid.**`ِ پیشین) و خروجی
+       *  بی‌تغییر؛ روشن ⇒ `proguard-obfuscate.pro`. پیش از روشن کردن: سنجش‌های همان پرونده.
+       */
+      val obfuscate = (project.findProperty("tohid.obfuscate") as String?)?.trim() == "true"
+      proguardFiles(if (obfuscate) "proguard-obfuscate.pro" else "proguard-keep-app.pro")
     }
     /*
      *  نسخهٔ پیش‌نمایش — `assemblePreview`، فقط از `tohid-native-preview.yml`.
      *
      *  همان release (کلید، سرور، R8، کلیدهای سنجاق‌شده)، ولی بستهٔ جدا
-     *  (`ir.vil3ntec.tohid.preview`): کنارِ برنامهٔ اصلی نصب می‌شود و به داده‌اش
+     *  (`com.vill3n.dailyshop.preview`): کنارِ برنامهٔ اصلی نصب می‌شود و به داده‌اش
      *  دست نمی‌زند. versionCode همان «۱۰۰ + buildNumber» است و buildNumber را
      *  ورک‌فلوِ پیش‌نمایش از شمارهٔ اجرای خودش می‌دهد؛ چون بسته جداست، با
      *  versionCodeِ انتشار هیچ ربطی ندارد. نام: `src/preview/res/values/strings.xml`.
@@ -293,7 +355,6 @@ android {
     create("preview") {
       initWith(getByName("release"))
       applicationIdSuffix = ".preview"
-      versionNameSuffix = "-preview"
       signingConfig = signingConfigs.getByName("release")
       buildConfigField("boolean", "PREVIEW", "true")
       matchingFallbacks += listOf("release")
@@ -326,6 +387,9 @@ dependencies {
 
   //  منطقِ خالصِ مشترک با کامپیوتر — buildِ `../core` (includeBuild در settings.gradle.kts)
   implementation("ir.vil3ntec.tohid:core:1.0")
+  //  پوشِ گوشی (FCM، O-01) — بی `google-services.json` کامپایل می‌شود ولی هرگز راه نمی‌افتد (`FcmPushAndroid`)
+  implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+  implementation("com.google.firebase:firebase-messaging")
 
   implementation("androidx.core:core-ktx:1.15.0")
   implementation("androidx.activity:activity-compose:1.9.3")
@@ -338,6 +402,9 @@ dependencies {
   implementation("androidx.compose.material:material-icons-extended")
   implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
   implementation("androidx.webkit:webkit:1.12.1")
+  //  PERF-SCREEN: نصبِ Baseline Profile (`src/main/baseline-prof.txt`) روی APK ِ بیرون از Play (انتشارِ گیت‌هاب و بازار) —
+  //  Compose همین را از پیش با 1.4.0 در زمانِ اجرا می‌آورد؛ این‌جا فقط آشکار و هم‌نسخه با AndroidX ِ امروز
+  implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 
   // دوربین و خواندنِ بارکد — مدلِ خواندن داخلِ خودِ برنامه است، پس در
   // دکانی که اینترنت ندارد هم کار می‌کند
@@ -397,4 +464,31 @@ dependencies {
  */
 tasks.register("printVersionName") {
   doLast { println(android.defaultConfig.versionName) }
+}
+
+//  شکستِ آزمون در CI با پیام، علت و stack (پیش‌فرضِ SHORT ِ Gradle فقط «AssertionError at X.kt:113» می‌نوشت؛
+//  run 41645079134 ِ `ResumableDownloadServerTest`). فقط گزارشِ آزمون؛ در ساخت و انتشار اثری ندارد.
+//  شاهدِ CI برای STATUS (RULES «CI و آزمون»): هر آزمون یک خطِ «KTEST PASS|FAIL|SKIP <کلاسِ کامل> > <نامِ آزمون>».
+//  رخدادِ PASSED ِ خودِ Gradle نه: دو خط برای هر آزمون، و «ساخت نسخهٔ بومی» تا ~۶۶۰۰ آزمون دارد.
+tasks.withType<Test>().configureEach {
+  testLogging {
+    events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
+    exceptionFormat = TestExceptionFormat.FULL
+    showExceptions = true
+    showCauses = true
+    showStackTraces = true
+  }
+  addTestListener(object : TestListener {
+    override fun beforeSuite(suite: TestDescriptor) {}
+    override fun afterSuite(suite: TestDescriptor, result: TestResult) {}
+    override fun beforeTest(testDescriptor: TestDescriptor) {}
+    override fun afterTest(testDescriptor: TestDescriptor, result: TestResult) {
+      val r = when (result.resultType) {
+        TestResult.ResultType.SUCCESS -> "PASS"
+        TestResult.ResultType.FAILURE -> "FAIL"
+        else -> "SKIP"
+      }
+      println("KTEST $r ${testDescriptor.className} > ${testDescriptor.name}")
+    }
+  })
 }

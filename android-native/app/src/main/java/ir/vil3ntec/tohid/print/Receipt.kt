@@ -167,6 +167,10 @@ object Receipt {
       else -> ir.vil3ntec.tohid.data.PayFlow.payLabel(sale, cash = Str.cashSale)
     }
     line("${LocaleText.digitsIn(ir.vil3ntec.tohid.displayDate(sale.date), digits)} — ${LocaleText.digitsIn(time, digits)}   ($kind)", small, Layout.Alignment.ALIGN_CENTER)
+    val seller = Receipts.sellerName(context)
+    if (seller.isNotBlank() && seller != storeName) row(ir.vil3ntec.tohid.core.i18n.StrReceipt.cashier, seller, small)
+    //  LOC-01: تاریخِ قمری فقط با تنظیمِ دکان (پیش‌فرض خاموش)
+    LocaleChoice.lunarOn(sale.date)?.let { line(StrSale.hijriDate(it), small, Layout.Alignment.ALIGN_CENTER) }
 
     rule(thick = true)
 
@@ -180,6 +184,9 @@ object Receipt {
         { LocaleText.unitAmount(it, digits) }, { LocaleText.digitsIn(ir.vil3ntec.tohid.qty(it), digits) })
       row(detail, num(item.totalPrice), small)
       if (item.returnedQty > 0) line(StrSale.returned(num(item.returnedQty)), small)
+      //  POS-11: یادداشتِ ردیف؛ بی یادداشت ⇒ همان چیدمانِ پیشین
+      //  POS-18: «قیمتِ خاص» کنارِ همان یادداشت؛ بی منبع ⇒ همان یادداشت
+      ir.vil3ntec.tohid.data.CustomerPriceCart.noteWith(item)?.takeIf { it.isNotBlank() }?.let { line(it, small) }
       gap(0.25f)
     }
 
@@ -191,13 +198,20 @@ object Receipt {
     ir.vil3ntec.tohid.data.SaleReceipt.included(sale, items, stamped, ir.vil3ntec.tohid.ui.PromoLive::ruleName)
       ?.let { row(it.label, afn(it.amount), body) }
     row(Str.discount, afn(sale.discount), body)
+    sale.taxMinor?.takeIf { it > 0L }?.let { row(ir.vil3ntec.tohid.core.i18n.StrSaleTax.line, afn(it / 100.0), body) } // POS-37
+    ir.vil3ntec.tohid.data.PayFlow.rounding(sale)?.let { row(ir.vil3ntec.tohid.core.i18n.StrRounding.line, afn(it), body) } // PAY-09
     rule()
     row(StrSale.finalAmount, afn(sale.finalTotal), head)
     row(StrSale.paid, afn(sale.paidAmount), body)
     row(StrSale.remaining, afn(sale.remaining), body)
     //  PAY (v3 A4): ردیف‌های پرداختِ ترکیبی — فقط فاکتوری که `payments` دارد
     ir.vil3ntec.tohid.data.PayFlow.receiptLines(sale).forEach { (label, amount) -> row(label, afn(amount), body) }
+    //  PRM-13: امتیازِ مصرف‌شده و کسب‌شده — فاکتورِ بی امتیاز ⇒ همان چیدمان
+    ir.vil3ntec.tohid.data.LoyaltyPoints.receiptLines(d, sale.id).forEach { (label, amount) ->
+      if (amount != null) row(label, afn(amount), body) else line(LocaleText.digitsIn(label, digits), small)
+    }
     if (debtor != null) row(Str.debtor, debtor.name, body)
+    sale.note?.takeIf { it.isNotBlank() }?.let { line("${StrSale.invoiceNote}: $it", small) }
 
     rule(thick = true)
     if (qr != null) {
@@ -246,6 +260,11 @@ object Receipt {
    *  تفاوت» است (S15: یک رسید با دو بخش).
    */
   fun renderReturn(context: Context, d: ShopData, docId: String, storeName: String, width: Int): Bitmap {
+    //  رسیدِ برگشتِ نسخهٔ ۲ (چیدمانِ `core/receipt/ReturnReceiptLayout`، آزمون‌شده در `ReturnReceiptLayoutTest`)
+    //  فقط با پرچمِ `shop.receipt_v2`؛ خاموش ⇒ همین چیدمانِ پیشین، بیت‌به‌بیت
+    if (ReceiptFlag.enabled(context)) {
+      return Receipts.returnBitmap(context, d, docId, width, fallbackName = storeName) ?: error(StrPos.returnDocNotFound)
+    }
     val doc = ir.vil3ntec.tohid.data.ReturnFlow.doc(d, docId) ?: error(StrPos.returnDocNotFound)
     val regular = font(context, R.font.vazirmatn_regular)
     val bold = font(context, R.font.vazirmatn_bold)
@@ -315,6 +334,7 @@ object Receipt {
     )
     val time = runCatching { SimpleDateFormat("HH:mm", Locale.US).format(Date(if (doc.createdAt > 0) doc.createdAt else System.currentTimeMillis())) }.getOrDefault("")
     line("${LocaleText.digitsIn(ir.vil3ntec.tohid.displayDate(doc.date), digits)} — ${LocaleText.digitsIn(time, digits)}", p.small, Layout.Alignment.ALIGN_CENTER)
+    LocaleChoice.lunarOn(doc.date)?.let { line(StrSale.hijriDate(it), p.small, Layout.Alignment.ALIGN_CENTER) }
     rule(thick = true)
 
     doc.rows.forEach { r ->
@@ -364,8 +384,10 @@ object Receipt {
   }
 
   @Suppress("DEPRECATION")
-  internal fun layout(text: String, paint: TextPaint, width: Int, align: Layout.Alignment): StaticLayout {
+  internal fun layout(raw: String, paint: TextPaint, width: Int, align: Layout.Alignment): StaticLayout {
     val w = width.coerceAtLeast(1)
+    //  HW-01: «−۵۰» ِ تخفیف/مانده در کاغذِ راست‌به‌چپ «۵۰−» نشود — LRM پیش از نشانهٔ عدد (`core/receipt/PaperBidi`)
+    val text = if (I18n.lang.rtl) ir.vil3ntec.tohid.core.receipt.PaperBidi.signs(raw) else raw
     return if (android.os.Build.VERSION.SDK_INT >= 23) {
       StaticLayout.Builder.obtain(text, 0, text.length, paint, w)
         .setAlignment(align)

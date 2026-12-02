@@ -3,9 +3,13 @@ package ir.vil3ntec.tohid.data.repo
 import ir.vil3ntec.tohid.core.net.ApiClient
 import ir.vil3ntec.tohid.core.net.ApiResult
 import ir.vil3ntec.tohid.core.promo.PromoCore
+import ir.vil3ntec.tohid.core.promo.PromoHeld
 import ir.vil3ntec.tohid.data.PermPolicy
 import ir.vil3ntec.tohid.data.PromoJson
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.net.URLEncoder
@@ -32,8 +36,47 @@ class PromoRepository(private val api: ApiClient) {
 
   suspend fun delete(id: String): ApiResult<Unit> = result { api.delete("$ROOT/rules/${enc(id)}"); Unit }
 
-  private companion object {
-    const val ROOT = "/shop/promos"
-    fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
+  /**
+   *  PRM-02 — کدهای سقف‌دارِ همین فاکتور پیش از ثبت (`POST /redeem`). همان `saleId` دوباره
+   *  مصرفِ دوم نمی‌سازد؛ همه یا هیچ. خطا ⇒ `ApiFailure` با `status` و `code` ِ سرور (`PromoRedeem.decide`).
+   */
+  suspend fun redeem(saleId: String, codes: List<String>, debtorId: String?): ApiResult<Unit> = result {
+    api.post("$ROOT/redeem", redeemBody(saleId, codes, debtorId))
+    Unit
+  }
+
+  /**
+   *  PRM-02 — آزاد کردنِ همهٔ کدهای سقف‌دارِ یک فاکتورِ لغوشده (`POST /redeem/release`، بی `codes` ⇒ همه).
+   *  همان فاکتور دوباره ⇒ `released: 0`، بی اثرِ دوم. خطا ⇒ `ApiFailure` (`PromoRedeem.releaseDecision`).
+   */
+  suspend fun release(saleId: String): ApiResult<Unit> = result {
+    api.post("$ROOT/redeem/release", buildJsonObject { put("saleId", saleId) })
+    Unit
+  }
+
+  /**
+   *  PRM-02 — کدهای نگه‌داشته برای آزادِ دستیِ صاحب/مدیر (`GET /redemptions`؛ فقط دارندهٔ `sales.cancel`).
+   *  خطا ⇒ `ApiFailure` با `status` و `code` ِ سرور (`PromoHeld.access`).
+   */
+  suspend fun held(): ApiResult<PromoHeld.Page> = result { PromoHeld.parse(api.get(PromoHeld.PATH)) }
+
+  /** PRM-02 — آزادِ دستیِ یک فاکتورِ لغوشده: همان `POST /redeem/release`، با شمارِ آزادشده (`PromoHeld.releaseOutcome`) */
+  suspend fun releaseHeld(saleId: String): ApiResult<Int> = result {
+    PromoHeld.releasedOf(api.post(PromoHeld.RELEASE_PATH, PromoHeld.releaseBody(saleId)))
+  }
+
+  companion object {
+    private const val ROOT = "/shop/promos"
+    private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
+
+    /**
+     *  بدنهٔ `POST /redeem`. PRM-11: کلیدِ `debtorId` همیشه هست (بی مشتری ⇒ `null` ِ صریح) — سرور کدِ قاعدهٔ
+     *  گروه‌دار را فقط با گروهِ قرض‌دارِ دفترِ خودش می‌گیرد؛ نبودنِ کلید یعنی برنامهٔ پیشین.
+     */
+    fun redeemBody(saleId: String, codes: List<String>, debtorId: String?): JsonObject = buildJsonObject {
+      put("saleId", saleId)
+      put("codes", JsonArray(codes.map { JsonPrimitive(it) }))
+      put("debtorId", debtorId?.let { JsonPrimitive(it) } ?: JsonNull)
+    }
   }
 }

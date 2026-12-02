@@ -54,6 +54,15 @@ class TokenStore(context: Context) : TokenStorage {
 
   override val signedIn: Boolean get() = accessToken != null
 
+  /** رازِ دستگاهِ شاگرد — همین پروندهٔ رمزشده (Keystore)، بیرون از پشتیبان (`backup_rules`)؛ `clear()` نگهش می‌دارد */
+  override var staffDeviceKey: String?
+    get() = prefs.getString(STAFF_KEY, null)?.takeIf { it.isNotBlank() }
+    set(value) {
+      val e = prefs.edit()
+      if (value.isNullOrBlank()) e.remove(STAFF_KEY) else e.putString(STAFF_KEY, value)
+      e.apply()
+    }
+
   override fun save(access: String?, refresh: String?, expiresAt: Long) {
     val editor = prefs.edit()
     editor.putString(ACCESS, access)
@@ -66,6 +75,31 @@ class TokenStore(context: Context) : TokenStorage {
 
   override fun clear() {
     prefs.edit().remove(ACCESS).remove(REFRESH).remove(EXPIRES).apply()
+  }
+
+  /**
+   *  نشستِ هر سرور جداست (پرچمِ `app.multi_server`): هنگامِ رفتن به سرورِ دیگر نشستِ این سرور زیرِ نامِ
+   *  دامنه‌اش (`DataPartition.scope`؛ خالی = سرورِ پیش‌فرض) در همین حافظهٔ رمزشده بایگانی می‌شود و نشستِ
+   *  آن سرور سرِ جایش می‌نشیند. توکنِ یک سرور هرگز به سرورِ دیگر فرستاده نمی‌شود.
+   */
+  fun stashTo(scope: String) {
+    val tag = "@srv:" + scope.ifEmpty { "default" }
+    val e = prefs.edit()
+    for (k in listOf(ACCESS, REFRESH, STAFF_KEY)) {
+      val v = prefs.getString(k, null)
+      if (v != null) e.putString(k + tag, v) else e.remove(k + tag)
+    }
+    if (prefs.contains(EXPIRES)) e.putLong(EXPIRES + tag, prefs.getLong(EXPIRES, 0)) else e.remove(EXPIRES + tag)
+    e.remove(ACCESS).remove(REFRESH).remove(EXPIRES).remove(STAFF_KEY).commit()
+  }
+
+  /** نشستِ بایگانی‌شدهٔ یک سرور — نبود ⇒ بی نشست (ورودِ تازه) */
+  fun openFrom(scope: String) {
+    val tag = "@srv:" + scope.ifEmpty { "default" }
+    val e = prefs.edit().remove(ACCESS).remove(REFRESH).remove(EXPIRES).remove(STAFF_KEY)
+    for (k in listOf(ACCESS, REFRESH, STAFF_KEY)) prefs.getString(k + tag, null)?.let { e.putString(k, it) }
+    if (prefs.contains(EXPIRES + tag)) e.putLong(EXPIRES, prefs.getLong(EXPIRES + tag, 0))
+    e.remove(ACCESS + tag).remove(REFRESH + tag).remove(EXPIRES + tag).remove(STAFF_KEY + tag).commit()
   }
 
   /**
@@ -99,6 +133,8 @@ class TokenStore(context: Context) : TokenStorage {
     const val ACCESS = "access_token"
     const val REFRESH = "refresh_token"
     const val EXPIRES = "access_expires_at"
+    /** رازِ دستگاهِ شاگرد (`staffDeviceKey`) — مثلِ توکن‌ها برای هر سرور جدا (`stashTo`/`openFrom`) */
+    const val STAFF_KEY = "staff_device_key"
     const val MIGRATED = "legacy_migrated"
   }
 }

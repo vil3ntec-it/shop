@@ -41,7 +41,11 @@
 
   var VERSION = 1;
   var HEADER = 'tohid-approval/1';
-  var PERMS = ['returns.create', 'sales.cancel', 'sales.discount'];
+  //  `sales.credit` (STF-03): فروشِ قرضی بیش از سقفِ کارمند — سرور با پرچمِ `shop.credit_cap` می‌سنجد
+  //  `sales.pay_fix` (POS-40): برگه فقط روی همان دستگاه، برای «نیازمند تأیید» ِ اصلاحِ روشِ پرداخت؛ سرور با پرچمِ `shop.sync.pay_fix` می‌سنجد
+  //  `sales.price` (STF-03): تغییرِ قیمتِ ردیف بیش از سقفِ کارمند — سرور با پرچمِ `shop.price_cap` می‌سنجد
+  //  `sales.free_line` (POS-10، تصمیمِ ۱-۱۱): قلمِ آزاد (بی کارتِ کالا) بیش از سقفِ قیمتِ واحد — همان پرچمِ `shop.price_cap`
+  var PERMS = ['returns.create', 'sales.cancel', 'sales.credit', 'sales.discount', 'sales.free_line', 'sales.pay_fix', 'sales.price'];
   /** بیشترین عمرِ برگه: از PINِ مدیر تا بستنِ فاکتور */
   var TTL_MAX_MS = 15 * 60 * 1000;
   /** اختلافِ ساعتِ پذیرفتنی میانِ برگه و op */
@@ -95,18 +99,25 @@
   }
 
   /**
+   *  نیازِ عددی که برگه نمی‌پوشاند: بی نیاز (null، undefined یا صحیحِ ≤ ۰) ⇐ نه؛ عددِ نادرست (بیرون از
+   *  ±(۲^۵۳−۱)، اعشاری، NaN) ⇐ هرگز پوشیده نمی‌شود — بسته‌به‌خطا. پیش‌تر نیازِ ۲^۵۳ نادیده می‌ماند و هر برگه‌ای
+   *  آن را می‌پوشاند (فازِ تفاضلی؛ Kotlin رد می‌کرد).
+   */
+  function uncovered(need, cap) {
+    if (need === null || need === undefined || (isInt(need) && need <= 0)) return false;
+    return !isInt(need) || !isInt(cap) || need > cap;
+  }
+
+  /**
    *  آیا برگه همین کار را می‌پوشاند؟ null یعنی بله، وگرنه کدِ خطا.
    *  @param need {perm, doc, pct_bp?, amount?, at}  — at = زمانِ op (میلی‌ثانیه)
    */
   function covers(s, need) {
     if (!need || s.perm !== need.perm || s.doc !== need.doc) return 'approval_mismatch';
-    if (isInt(need.pct_bp) && need.pct_bp > 0) {
-      if (!isInt(s.pct_bp) || need.pct_bp > s.pct_bp) return 'approval_too_small';
-    }
-    if (isInt(need.amount) && need.amount > 0) {
-      if (!isInt(s.amount) || need.amount > s.amount) return 'approval_too_small';
-    }
-    if (isInt(need.at) && (need.at < s.iat - SKEW_MS || need.at > s.exp + SKEW_MS)) return 'approval_expired';
+    if (uncovered(need.pct_bp, s.pct_bp)) return 'approval_too_small';
+    if (uncovered(need.amount, s.amount)) return 'approval_too_small';
+    if (need.at !== null && need.at !== undefined &&
+        (!isInt(need.at) || need.at < s.iat - SKEW_MS || need.at > s.exp + SKEW_MS)) return 'approval_expired';
     return null;
   }
 

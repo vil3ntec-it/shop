@@ -26,11 +26,15 @@
   var cal = typeof module !== 'undefined' && module.exports ? require('./calendar-core.js')
     : (typeof window !== 'undefined' ? window.TohidCalendar : globalThis.TohidCalendar);
   if (!cal || typeof cal.businessDateAt !== 'function') throw new Error('report-core: calendar-core.js (TohidCalendar) must load first');
-  var api = factory(cal);
+  //  میانگینِ موزون (RPT-03، PRD-15) با همان هستهٔ موجودی (`stock-core.js` = `core/stock/StockCore`)؛ در مرورگر پیش از این فایل
+  var stock = typeof module !== 'undefined' && module.exports ? require('./stock-core.js')
+    : (typeof window !== 'undefined' ? window.TohidStockCore : globalThis.TohidStockCore);
+  if (!stock || typeof stock.reportReplay !== 'function') throw new Error('report-core: stock-core.js (TohidStockCore) must load first');
+  var api = factory(cal, stock);
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.TohidReportCore = api;
   else if (typeof globalThis !== 'undefined') globalThis.TohidReportCore = api;
-})(function (cal) {
+})(function (cal, stock) {
   'use strict';
 
   var VERSION = 1;
@@ -64,8 +68,20 @@
   function money(x) { return rnd(num(x) * 100); }
   function ms(x) { var n = Math.floor(num(x)); return n === 0 ? 0 : n; }
   function milli(x) { return rnd(num(x) * 1000); }
+  /*  PRD-07: `costMinor` فقط وقتی با مقدار × بهای همان ردیف جور است (نیم‌صدم برای هر واحد + ۱)؛ نسخهٔ پیش از دستهٔ ۳۱ با
+   *  ویرایشِ بها فقط `price` را می‌فرستد ⇒ ناجور ⇒ null (همتای `ReportLedger.exactValue`، DATA-SAFETY §۷) */
+  function exactValue(c, qtyMilli, unitCost) {
+    if (c === null) return null;
+    return Math.abs(c - qtyMilli * unitCost / 1000) <= Math.abs(qtyMilli) / 2000 + 1 ? c : null;
+  }
   function str(x) { return x === undefined || x === null ? '' : String(x); }
   function arr(x) { return Object.prototype.toString.call(x) === '[object Array]' ? x : []; }
+  //  S08: تأییدکنندهٔ تخفیفِ بیش از سقف روی فاکتورِ برنامه فقط در برگهٔ امضاشده (`approval.by`) است، نه در `approvedBy`؛
+  //  برگهٔ «درخواستِ از راهِ دور» (`{v, request}`) نامِ تأییدکننده ندارد ⇒ "" (همان `ReportLedger.slipBy` ِ Kotlin)
+  function slipBy(a) {
+    if (Object.prototype.toString.call(a) !== '[object Object]' || (a.by !== null && typeof a.by === 'object')) return '';
+    return str(a.by).trim();
+  }
   function cmp(a, b) { return a < b ? -1 : (a > b ? 1 : 0); }
 
   /* ---------------- تاریخ ---------------- */
@@ -107,6 +123,29 @@
 
   /* ---------------- دفتر ⇐ شکلِ عددِ صحیح ---------------- */
 
+  function landedOf(e) {
+    var m = e.landedCostMinor;
+    if (typeof m === 'number' && Math.floor(m) === m && m >= 0 && m <= 9007199254740991) return m;
+    var x = money(e.landedCost);
+    return x > 0 ? x : 0;
+  }
+
+  function reversalNeutral(rows) {  // S89 — جفتِ «اصل + سندِ معکوس» (هم‌زادِ `core/debt/DebtReversal.neutral`؛ چند معکوس ⇒ `<اصل>-rv`، وگرنه کوچک‌ترین شناسه)
+    var byId = new Map(rows.map(function (t) { return [str(t.id), t]; })), pick = new Map(), drop = new Set();
+    rows.forEach(function (r) {
+      var ref = str(r.refId), id = str(r.id), o = byId.get(ref), have = pick.get(ref);
+      if (str(r.kind) !== 'reversal' || !ref || !o || str(o.kind) === 'reversal' || str(o.type) === str(r.type) || money(o.amount) !== money(r.amount)) return;
+      if (have === undefined || (have !== ref + '-rv' && (id === ref + '-rv' || id < have))) pick.set(ref, id);
+    });
+    pick.forEach(function (rev, orig) { drop.add(orig).add(rev); }); return drop;
+  }
+  /** CRM-10 — همان `CustomerCrm.resolve` ِ برنامه: زنجیرهٔ `mergedInto`؛ مقصدِ ناپیدا ⇒ آخرین موجود؛ حلقه ⇒ کوچک‌ترین شناسهٔ حلقه */
+  function keeper(into, known, id) {
+    for (var path = [], cur = id, nx, at; ; cur = nx) {
+      nx = into[cur]; if (!Object.prototype.hasOwnProperty.call(into, cur) || !Object.prototype.hasOwnProperty.call(known, nx)) return cur;
+      path.push(cur); at = path.indexOf(nx); if (at >= 0) return path.slice(at).sort()[0];
+    }
+  }
   function ledger(raw) {
     if (raw && raw.__reportLedger === VERSION) return raw;
     raw = raw || {};
@@ -123,7 +162,7 @@
       var x = {
         id: str(s.id), total: money(s.total), discount: money(s.discount), finalTotal: money(s.finalTotal),
         method: str(s.paymentMethod), status: str(s.status), cancelled: str(s.status) === 'cancelled',
-        seller: str(s.seller).trim(), cancelledBy: str(s.cancelledBy).trim(), approvedBy: str(s.approvedBy).trim(),
+        seller: str(s.seller).trim(), cancelledBy: str(s.cancelledBy).trim(), approvedBy: str(s.approvedBy).trim() || slipBy(s.approval),
         channel: str(s.channel) || 'pos', date: str(s.date), createdAt: ms(s.createdAt),
       };
       L.sales.push(x); L.saleById[x.id] = x;
@@ -132,6 +171,8 @@
       var x = {
         id: str(i.id), saleId: str(i.saleId), productId: str(i.productId), name: str(i.name),
         qty: milli(i.quantity), unitCost: money(i.purchasePrice), total: money(i.totalPrice),
+        //  POS-23 — فروشندهٔ ردیف؛ خالی ⇒ فروشندهٔ فاکتور. فقط با `opts.lineSeller` دیده می‌شود
+        seller: str(i.seller).trim(),
       };
       L.items.push(x); L.itemById[x.id] = x;
       (L.itemsBySale[x.saleId] = L.itemsBySale[x.saleId] || []).push(x);
@@ -139,34 +180,35 @@
     arr(raw.returns).forEach(function (r) {
       L.returns.push({
         id: str(r.id), saleId: str(r.saleId), saleItemId: str(r.saleItemId), productId: str(r.productId),
-        qty: milli(r.quantity), amount: money(r.amount), user: str(r.user).trim(), approvedBy: str(r.approvedBy).trim(),
+        //  `by` همان فیلدِ `SaleReturn` ِ برنامه (جریانِ تازهٔ برگشت و «سابقهٔ ضدتقلب»)؛ `user` شکلِ دفترِ وب
+        qty: milli(r.quantity), amount: money(r.amount), user: (str(r.by) || str(r.user)).trim(), approvedBy: str(r.approvedBy).trim(),
         date: str(r.date), createdAt: ms(r.createdAt),
       });
     });
-    arr(raw.debtors).forEach(function (d) { L.debtors[str(d.id)] = str(d.name); });
+    var into = {}, merged = false;  // CRM-10: سندِ مشتریِ ادغام‌شده (`mergedInto`) زیرِ ماندگار — ادغامِ بی ویرایشِ سندِ v3
+    arr(raw.debtors).forEach(function (d) { L.debtors[str(d.id)] = str(d.name); if (str(d.mergedInto).trim()) { into[str(d.id)] = str(d.mergedInto); merged = true; } });
+    var neutral = reversalNeutral(arr(raw.transactions));  // S89: جفتِ معکوس بیرون — سنِ بدهی همان حذفِ امروز
     arr(raw.transactions).forEach(function (t) {
-      L.transactions.push({
-        id: str(t.id), debtorId: str(t.debtorId), give: str(t.type) === 'give', amount: money(t.amount),
-        date: str(t.date), createdAt: ms(t.createdAt),
-      });
+      if (neutral.has(str(t.id))) return;
+      L.transactions.push({ id: str(t.id), debtorId: merged ? keeper(into, L.debtors, str(t.debtorId)) : str(t.debtorId),
+        give: str(t.type) === 'give', amount: money(t.amount), date: str(t.date), createdAt: ms(t.createdAt) });
     });
     arr(raw.suppliers).forEach(function (s) { L.suppliers[str(s.id)] = str(s.name); });
     arr(raw.purchases).forEach(function (p) {
-      L.purchases.push({
-        id: str(p.id), supplierId: str(p.supplierId), total: money(p.totalAmount), paid: money(p.paidAmount),
-        date: str(p.date), createdAt: ms(p.createdAt),
-      });
+      L.purchases.push({ id: str(p.id), supplierId: str(p.supplierId), total: money(p.totalAmount), paid: money(p.paidAmount), date: str(p.date), createdAt: ms(p.createdAt) });
     });
     arr(raw.supplierPayments).forEach(function (p) {
-      L.supplierPayments.push({
-        id: str(p.id), supplierId: str(p.supplierId), amount: money(p.amount),
-        date: str(p.date), createdAt: ms(p.createdAt),
-      });
+      L.supplierPayments.push({ id: str(p.id), supplierId: str(p.supplierId), amount: money(p.amount), date: str(p.date), createdAt: ms(p.createdAt) });
     });
     arr(raw.warehouseEntries).forEach(function (e) {
       L.entries.push({
         id: str(e.id), productId: str(e.productId), qty: milli(e.units), unitCost: money(e.price),
+        //  هزینهٔ جانبیِ کلِ ردیف (PUR-06): `landedCostMinor` ِ دقیق، وگرنه `landedCost` ِ افغانی؛ منفی یا نادرست ⇒ ۰
+        landed: landedOf(e),
         adjustment: e.isAdjustment === true, date: str(e.date), createdAt: ms(e.createdAt),
+        //  ارزشِ دقیقِ ورود (`costMinor`) فقط جایی که StockLedger می‌خواند: خرید (PRD-07) و ردیفِ تولید (INV-21، `adjKind` = repack)؛
+        //  نبود یا ناجور با مقدار × بها (ویرایشِ بها روی نسخهٔ کهنه‌تر) ⇒ null = همان پیشین (همتای `ReportLedger.exactValue`)
+        value: e.isAdjustment !== true || str(e.adjKind) === 'repack' ? exactValue(Number.isSafeInteger(e.costMinor) ? e.costMinor : null, milli(e.units), money(e.price)) : null,
       });
     });
     arr(raw.auditLog).forEach(function (a) {
@@ -180,88 +222,61 @@
     return L;
   }
 
-  /* ---------------- بهای تمام‌شده (RPT-03) ---------------- */
+  /* ---------------- بهای تمام‌شده (RPT-03، PRD-15) ---------------- */
+
+  /*  میانگینِ موزونِ متحرک (D-23، الف): بازپخشِ همین دفتر روی هستهٔ موجودی — `stock-core.js` ‹`reportReplay`›
+   *  (شرحِ کامل همان‌جا؛ دوقلو: `ReportCore.mavg`). */
+  var STOCK_WH = stock.REPORT_WH;
+
+  /** round(a × b ÷ c) ِ هستهٔ موجودی؛ عددِ نا‌امن (بیرون از ۲^۵۳) ⇒ null، نه خطا (Kotlin: `mdr`) */
+  function mdr(a, b, c) {
+    try { return stock.mulDivRound(a, b, c); } catch (e) { if (e instanceof RangeError) return null; throw e; }
+  }
+
+  function mavgReplay(L) { return stock.reportReplay(L, timeOf); }
 
   /**
-   * بهای هر قلمِ فروش و هر برگشتی، به واحدِ کوچک.
-   *  • 'line' — همان امروز: `purchasePrice`ِ ثبت‌شده روی قلم × مقدار.
-   *  • 'mavg' — میانگینِ موزونِ متحرک: ورودهای انبار (`warehouseEntries`)،
-   *    فروش‌ها و برگشتی‌ها به ترتیبِ زمان بازپخش می‌شوند؛ هر فروش به میانگینِ
-   *    همان لحظه از «انبارهٔ ارزش» برمی‌دارد و برگشتی به بهای همان قلم
-   *    برمی‌گردد. پیش از نخستین ورود، بهای ثبت‌شده روی قلم جایگزین است.
-   *  `est[itemId]` = بهای این قلم معلوم نیست یا تخمینی است: بهای ثبت‌شدهٔ صفر، یا
-   *  در 'mavg' فروشِ بیش از موجودیِ بازپخش‌شده (بخشِ ۱۵.۴ بند ۴ v3).
-   *  `approved` = تصمیمِ D-23 ثبت شده و همین روش، روشِ مصوب است. تا آن روز (BLOCKERS.md)
-   *  سود همیشه «تقریبی» است؛ 'line' (کپیِ قیمتِ خرید) هرگز سودِ قطعی نمی‌دهد.
+   * بهای هر قلم و برگشتی (واحدِ کوچک): 'line' = `purchasePrice` ِ قلم × مقدار (همیشه «تقریبی»)، 'mavg' = بالا.
+   * `est[itemId]` = بها نامعلوم یا تخمینی؛ `approved` = همین روش مصوبِ D-23 است (`CostPolicy`)؛ 'line' هرگز قطعی نیست.
    */
   function costsOf(L, mode, approved) {
+    if (mode === 'mavg') {
+      var m = mavgReplay(L);
+      return { mode: 'mavg', approved: approved === true, line: m.line, ret: m.ret, est: m.est };
+    }
     var line = {}, ret = {}, est = {};
-    function lineMode(it) { if (it.unitCost === 0) est[it.id] = true; return rnd(it.unitCost * it.qty / 1000); }
-    if (mode !== 'mavg') {
-      L.items.forEach(function (it) { line[it.id] = lineMode(it); });
-      L.returns.forEach(function (r) {
-        var it = L.itemById[r.saleItemId];
-        ret[r.id] = it ? rnd(it.unitCost * r.qty / 1000) : 0;
-      });
-      return { mode: 'line', approved: false, line: line, ret: ret, est: est };
-    }
-    var ev = [];
-    L.entries.forEach(function (e) { ev.push({ t: timeOf(e), k: 0, id: e.id, e: e }); });
-    L.sales.forEach(function (s) {
-      if (s.cancelled) return;
-      (L.itemsBySale[s.id] || []).forEach(function (it) { ev.push({ t: timeOf(s), k: 1, id: it.id, it: it }); });
-    });
+    L.items.forEach(function (it) { if (it.unitCost === 0) est[it.id] = true; line[it.id] = rnd(it.unitCost * it.qty / 1000); });
     L.returns.forEach(function (r) {
-      var s = L.saleById[r.saleId];
-      if (s && s.cancelled) return;
-      ev.push({ t: timeOf(r), k: 2, id: r.id, r: r });
+      var it = L.itemById[r.saleItemId];
+      ret[r.id] = it ? rnd(it.unitCost * r.qty / 1000) : 0;
     });
-    ev.sort(function (a, b) { return (a.t - b.t) || (a.k - b.k) || cmp(a.id, b.id); });
-    var pools = {};
-    function pool(pid) { return pools[pid] || (pools[pid] = { q: 0, v: 0, unit: null }); }
-    var short = false;
-    function take(p, q, fallbackUnit) {
-      var cost;
-      short = false;
-      if (p.q > 0 && q <= p.q) cost = rnd(p.v * q / p.q);
-      else {
-        short = true;
-        var avail = p.q > 0 ? p.q : 0;
-        var unit = p.unit !== null ? p.unit : fallbackUnit;
-        cost = (avail > 0 ? p.v : 0) + rnd((q - avail) * unit / 1000);
-      }
-      p.q -= q; p.v -= cost;
-      return cost;
-    }
-    function put(p, q, value) {
-      if (p.q < 0) { p.q += q; p.v = rnd(p.q * value / q); p.unit = value * 1000 / q; return; }
-      p.q += q; p.v += value;
-      if (p.q > 0) p.unit = p.v * 1000 / p.q;
-    }
-    ev.forEach(function (x) {
-      if (x.k === 0) {
-        var e = x.e, p = pool(e.productId);
-        if (e.qty > 0) {
-          var u = !e.adjustment || e.unitCost > 0 ? e.unitCost
-            : (p.q > 0 ? p.v * 1000 / p.q : (p.unit !== null ? p.unit : 0));
-          put(p, e.qty, rnd(e.qty * u / 1000));
-        } else if (e.qty < 0) {
-          take(p, -e.qty, p.unit !== null ? p.unit : e.unitCost);
-        }
-      } else if (x.k === 1) {
-        var it = x.it;
-        if (it.productId === '' || it.qty <= 0) line[it.id] = lineMode(it);
-        else { line[it.id] = take(pool(it.productId), it.qty, it.unitCost); if (short) est[it.id] = true; }
-      } else {
-        var r = x.r, item = L.itemById[r.saleItemId];
-        if (!item || item.qty <= 0 || r.qty <= 0) { ret[r.id] = 0; return; }
-        var c = rnd(line[item.id] * r.qty / item.qty);
-        ret[r.id] = c;
-        if (item.productId !== '') put(pool(item.productId), r.qty, c);
-      }
+    return { mode: 'line', approved: false, line: line, ret: ret, est: est };
+  }
+
+  /**
+   * PRD-15 — بهای میانگینِ هر کالا و ارزشِ موجودیِ همین حالا از همان بازپخش (فقط خواندنی). `unitCostMinor` = بهای یک
+   * واحد (موجودیِ صفر/منفی ⇒ آخرین بهای معلوم؛ هیچ ⇒ null)؛ `approximate` = موجودیِ صفر/منفی یا پایهٔ نامعلوم؛ جمع فقط
+   * کالاهای مثبت (`negative` = شمارِ منفی‌ها). `opts.products` فقط همان کالاها.
+   */
+  function stockCost(raw, opts) {
+    opts = opts || {};
+    var L = ledger(raw), m = mavgReplay(L);
+    var want = null;
+    if (arr(opts.products).length) { want = {}; arr(opts.products).forEach(function (id) { want[str(id)] = true; }); }
+    var rows = [], value = 0, negative = 0, approx = false;
+    Object.keys(m.books).sort(cmp).forEach(function (pid) {
+      if (want && !want[pid]) return;
+      var p = stock.position(m.books[pid], pid, STOCK_WH);
+      if (!p) return;
+      var unit = p.qtyMilli > 0 ? mdr(p.valueMinor, 1000, p.qtyMilli)
+        : (p.lastCost ? mdr(p.lastCost.num, 1000, p.lastCost.den) : null);
+      var a = p.qtyMilli <= 0 || m.unknown[pid] === true;
+      var prod = L.products[pid];
+      rows.push({ productId: pid, name: prod ? prod.name : '', qtyMilli: p.qtyMilli, valueMinor: p.valueMinor, unitCostMinor: unit, approximate: a });
+      if (p.qtyMilli > 0) { value += p.valueMinor; if (a) approx = true; }
+      else if (p.qtyMilli < 0) negative += 1;
     });
-    L.items.forEach(function (it) { if (line[it.id] === undefined) line[it.id] = lineMode(it); });
-    return { mode: 'mavg', approved: approved === true, line: line, ret: ret, est: est };
+    return { rows: rows, totals: { products: rows.length, valueMinor: value, negative: negative, approximate: approx } };
   }
 
   /* ---------------- تخصیصِ تخفیفِ فاکتور ---------------- */
@@ -305,18 +320,28 @@
     return out;
   }
 
-  function aggregate(L, from, to, clock, costs, withDims) {
+  /**
+   * POS-23 — «کاربر» ِ یک ردیف: با `lineSeller` (تنظیمِ خاموشِ دکان `line_seller`) فروشندهٔ ردیف و نبودش فروشندهٔ
+   * فاکتور؛ بی آن همیشه فروشندهٔ فاکتور (همان پیشین). همان `userOf` ِ `ReportCore.kt`.
+   */
+  function userOf(item, sale, lineSeller) {
+    if (lineSeller && item && item.seller !== '') return item.seller;
+    return sale ? sale.seller : '';
+  }
+
+  function aggregate(L, from, to, clock, costs, withDims, lineSeller) {
     var T = { invoices: 0, returnCount: 0, gross: 0, discount: 0, sales: 0, returns: 0, cogs: 0, est: 0 };
     var acc = {};
     DIMS.forEach(function (d) { acc[d] = {}; });
     function productName(pid, fallback) { var p = L.products[pid]; return p && p.name !== '' ? p.name : fallback; }
     function categoryOf(pid) { var p = L.products[pid]; return p ? p.category : ''; }
     function row(dim, key, name) { return acc[dim][key] || (acc[dim][key] = blankRow(key, name)); }
-    function keysFor(pid, itemName, sale, hour) {
+    function keysFor(pid, itemName, sale, hour, item) {
+      var user = userOf(item, sale, lineSeller === true);
       return {
         product: [pid, pid === '' ? '' : productName(pid, itemName)],
         category: [categoryOf(pid), categoryOf(pid)],
-        user: [sale ? sale.seller : '', sale ? sale.seller : ''],
+        user: [user, user],
         hour: [hour, hour],
         payment: [sale ? sale.method : '', sale ? sale.method : ''],
         channel: [sale ? sale.channel : '', sale ? sale.channel : ''],
@@ -329,7 +354,7 @@
       T.invoices++; T.gross += s.total; T.discount += s.discount; T.sales += s.finalTotal;
       var items = L.itemsBySale[s.id] || [];
       var lines = items.map(function (it) {
-        return { pid: it.productId, name: it.name, qty: it.qty, gross: it.total, cost: costs.line[it.id], est: costs.est[it.id] === true };
+        return { pid: it.productId, name: it.name, qty: it.qty, gross: it.total, cost: costs.line[it.id], est: costs.est[it.id] === true, item: it };
       });
       if (!lines.length) lines.push({ pid: '', name: '', qty: 0, gross: s.total, cost: 0, est: true });
       var sum = 0;
@@ -340,7 +365,7 @@
         T.cogs += ln.cost;
         if (ln.est) T.est++;
         if (!withDims) return;
-        var keys = keysFor(ln.pid, ln.name, s, hour);
+        var keys = keysFor(ln.pid, ln.name, s, hour, ln.item || null);
         DIMS.forEach(function (dim) {
           var r = row(dim, keys[dim][0], keys[dim][1]);
           r._inv[s.id] = true; r.qty += ln.qty; r.gross += ln.gross; r.sales += ln.gross - shares[i]; r.cogs += ln.cost;
@@ -356,7 +381,8 @@
       T.returnCount++; T.returns += r.amount; T.cogs -= c;
       if (!withDims) return;
       var it = L.itemById[r.saleItemId];
-      var keys = keysFor(it ? it.productId : r.productId, it ? it.name : '', s, posHour(r, clock));
+      //  POS-23: برگشت از فروشندهٔ **ردیفِ اصل** کم می‌شود (با `lineSeller`)
+      var keys = keysFor(it ? it.productId : r.productId, it ? it.name : '', s, posHour(r, clock), it || null);
       DIMS.forEach(function (dim) {
         var x = row(dim, keys[dim][0], keys[dim][1]);
         x.qty -= r.qty; x.returns += r.amount; x.cogs -= c;
@@ -387,15 +413,50 @@
    * RPT-02/03 — فروشِ بازهٔ `from..to` (روزِ کاری، شامل هر دو سر) به تفکیکِ
    * کالا، دسته، کاربر (فروشنده)، ساعت، روشِ پرداخت و کانال؛ با سودِ ناخالص و حاشیه.
    * جمعِ `sales` هر تفکیک دقیقاً برابرِ `totals.sales` است.
+   * `opts.lineSeller === true` (POS-23، تنظیمِ خاموشِ `line_seller`): تفکیکِ «کاربر» به فروشندهٔ هر ردیف و برگشت از
+   * فروشندهٔ ردیفِ اصل؛ نبودش ⇒ بیت‌به‌بیت پیشین.
    */
   function sales(raw, opts) {
     opts = opts || {};
     var L = ledger(raw);
     var r = aggregate(L, str(opts.from) || '0000-01-01', str(opts.to) || '9999-12-31', clockOf(opts.clock),
-      costsOf(L, opts.costing, opts.costApproved), true);
+      costsOf(L, opts.costing, opts.costApproved), true, opts.lineSeller === true);
     r.from = str(opts.from) || '0000-01-01'; r.to = str(opts.to) || '9999-12-31';
     r.costing = opts.costing === 'mavg' ? 'mavg' : 'line';
     return r;
+  }
+
+  /**
+   * RPT-13 — «ریز» ِ ردیفِ `key` از تفکیکِ `dim` (همان `ReportCore.invoicesOf`؛ بردار: report-drill-v1.json): هر فاکتورِ لغونشدهٔ
+   * بازه با سهمِ «فروش» (پس از تخفیفِ `allocate`) و مقدارِ همان کلید؛ جمعِ سهم‌ها = `sales` و شمارشان = `invoices` ِ ردیف.
+   * `dim: 'all'` = همهٔ قلم‌ها (`dayInvoices`). به ترتیبِ (روز، لحظه، شناسه).
+   */
+  function invoicesOf(raw, opts) {
+    opts = opts || {};
+    var L = ledger(raw), clock = clockOf(opts.clock), dim = str(opts.dim), key = str(opts.key), out = [];
+    if (DIMS.indexOf(dim) < 0 && dim !== 'all') return out;
+    var f = str(opts.from) || '0000-01-01', t = str(opts.to) || '9999-12-31', lineSeller = opts.lineSeller === true;
+    L.sales.forEach(function (s) {
+      var d = posDate(s, clock);
+      if (s.cancelled || !(d >= f && d <= t)) return;
+      var items = L.itemsBySale[s.id] || [], hour = posHour(s, clock), qty = 0, net = 0, hit = false;
+      var gross = items.length ? items.map(function (i) { return i.total; }) : [s.total];
+      var shares = allocate(gross.reduce(function (a, b) { return a + b; }, 0) - s.finalTotal, gross);
+      gross.forEach(function (g, i) {
+        var it = items[i], pid = it ? it.productId : '', p = L.products[pid];
+        var k = dim === 'product' ? pid : dim === 'category' ? (p ? p.category : '') : dim === 'user' ? userOf(it, s, lineSeller)
+          : dim === 'hour' ? hour : dim === 'payment' ? s.method : dim === 'all' ? key : s.channel;
+        if (k === key) { hit = true; qty += it ? it.qty : 0; net += g - shares[i]; }
+      });
+      if (hit) out.push({ saleId: s.id, date: d, createdAt: s.createdAt, qty: qty, sales: net });
+    });
+    return out.sort(function (a, b) { return cmp(a.date, b.date) || (a.createdAt - b.createdAt) || cmp(a.saleId, b.saleId); });
+  }
+
+  /** RPT-13 — ریزِ یک روزِ جدولِ «امروز»: هر فاکتورِ لغونشدهٔ همان روز (همان `ReportCore.dayInvoices`) */
+  function dayInvoices(raw, opts) {
+    opts = opts || {};
+    return epochDay(str(opts.date)) === null ? [] : invoicesOf(raw, { from: opts.date, to: opts.date, dim: 'all', key: '', clock: opts.clock });
   }
 
   /* ---------------- داشبوردِ امروز (RPT-01) ---------------- */
@@ -506,7 +567,7 @@
   /**
    * RPT-09 — به تفکیکِ کاربر: تخفیف (فروشنده)، برگشتی، لغو، حذفِ ردیف و باز کردنِ
    * کشو بی فروش (`no_sale`، همان نامِ pay-core). کاربرِ هر رویداد فقط از فیلدِ صریحش
-   * می‌آید (`seller`، `returns[].user`، `cancelledBy`، `auditLog[].by|user`)؛ نبودش یعنی ""
+   * می‌آید (`seller`، `returns[].by|user`، `cancelledBy`، `auditLog[].by|user`)؛ نبودش یعنی ""
    * (نامعلوم) — به گردنِ فروشندهٔ فاکتور انداخته نمی‌شود.
    * v3 S08: هر رویدادی که `approvedBy` دارد، برای کننده `overrideCount` و برای
    * تأییدکننده `approvalCount` می‌شمارد.
@@ -725,8 +786,11 @@
     fixedClock: fixedClock,
     allocate: allocate,
     costs: costsOf,
+    stockCost: stockCost,
     today: today,
     sales: sales,
+    invoicesOf: invoicesOf,
+    dayInvoices: dayInvoices,
     debts: debts,
     fraud: fraud,
     tables: tables,

@@ -1,5 +1,11 @@
 package ir.vil3ntec.tohid.core.report
 
+import ir.vil3ntec.tohid.core.stock.Position
+import ir.vil3ntec.tohid.core.stock.StockBook
+import ir.vil3ntec.tohid.core.stock.StockCore
+import ir.vil3ntec.tohid.core.stock.StockDoc
+import ir.vil3ntec.tohid.core.stock.StockMode
+import ir.vil3ntec.tohid.core.stock.StockResult
 import kotlinx.serialization.Serializable
 import kotlin.math.floor
 import kotlin.math.max
@@ -16,8 +22,8 @@ import kotlin.math.min
  *  ⛔ هر حسابِ اعشاری این‌جا عمداً با همان ترتیبِ عملیاتِ JS نوشته شده (Double
  *  در هر دو IEEE-754 است)؛ «ساده‌تر» کردنش برابریِ دو هسته را می‌شکند.
  *
- *  هنوز به هیچ صفحه‌ای وصل نیست: موتورهای امروز (`ReportEngine`، `DashboardEngine`)
- *  دست نخورده‌اند. تفاوت‌ها در شرحِ PR و `ReportCoreVectorsTest` ثبت شده‌اند.
+ *  صفحه‌ها: «گزارشِ تازه» (`ReportFreshModel`)، صفحهٔ کالا (`stockCost`) و گزارشِ خودکارِ سرور (همان JS). موتورهای
+ *  پیشین (`ReportEngine`، `DashboardEngine`) دست نخورده‌اند. میانگینِ موزون با `StockCore` (`mavg`، بردار: `cost-v1.json`).
  */
 object ReportCore {
   enum class Costing(val id: String) { LINE("line"), MAVG("mavg") }
@@ -120,33 +126,72 @@ object ReportCore {
   private fun timeOf(r: ReportLedger.Dated): Long =
     if (r.createdAt > 0) r.createdAt else (ReportDates.epochDay(r.date)?.let { it * ReportDates.DAY_MS } ?: 0L)
 
-  /* ---------------- بهای تمام‌شده (RPT-03) ---------------- */
+  /* ---------------- بهای تمام‌شده (RPT-03، PRD-15) ---------------- */
 
   /**
-   *  بهای هر قلم و هر برگشتی. LINE = همان امروز (`purchasePrice`ِ قلم × مقدار).
-   *  MAVG = میانگینِ موزونِ متحرک با بازپخشِ ورودِ انبار، فروش و برگشتی به ترتیبِ
-   *  زمان؛ پیش از نخستین ورود، بهای ثبت‌شده روی قلم. شرحِ کامل سرِ `costsOf`ِ JS.
-   */
-  /**
-   *  `approved` = تصمیمِ D-23 ثبت شده و همین روش مصوب است؛ تا آن روز سود همیشه «تقریبی» است
-   *  (v3 ۱۵.۴ بند ۴، BLOCKERS.md). LINE هرگز سودِ قطعی نمی‌دهد.
+   *  بهای هر قلم و هر برگشتی. LINE = `purchasePrice`ِ قلم × مقدار (انتخابِ همان دستگاه، همیشه «تقریبی»).
+   *  MAVG = میانگینِ موزونِ متحرک با **همان** هستهٔ موجودی (`StockCore`، حالتِ RECORDED، یک جایگاه برای
+   *  هر کالا) — شرحِ کامل سرِ `mavgReplay` ِ `license/report-core.js`؛ بردار: `core/test-vectors/cost-v1.json`.
+   *  `approved` = همین روش مصوبِ D-23 است (`CostPolicy.approved`)؛ LINE هرگز سودِ قطعی نمی‌دهد.
    */
   fun costs(l: ReportLedger, mode: Costing, approved: Boolean = false): Costs {
+    if (mode == Costing.MAVG) {
+      val m = mavg(l)
+      return Costs(Costing.MAVG, approved, m.line, m.ret, m.est)
+    }
     val line = HashMap<String, Long>()
     val ret = HashMap<String, Long>()
     val est = HashSet<String>()
+    l.items.forEach {
+      if (it.unitCost == 0L) est += it.id
+      line[it.id] = rnd(it.unitCost.toDouble() * it.qty.toDouble() / 1000.0)
+    }
+    l.returns.forEach { r ->
+      val it = l.itemById[r.saleItemId]
+      ret[r.id] = if (it != null) rnd(it.unitCost.toDouble() * r.qty.toDouble() / 1000.0) else 0L
+    }
+    return Costs(Costing.LINE, false, line, ret, est)
+  }
+
+  private const val STOCK_WH = "main"
+  private const val STOCK_USER = "report"
+
+  private fun safe(x: Long) = x in -StockCore.MAX_SAFE..StockCore.MAX_SAFE
+
+  /** round(a × b ÷ c) ِ هستهٔ موجودی؛ عددِ نا‌امن (بیرون از ۲^۵۳) ⇒ null، نه خطا — همان `mdr` ِ JS */
+  private fun mdr(a: Long, b: Long, c: Long): Long? {
+    if (!safe(a) || !safe(b) || !safe(c) || c <= 0) return null
+    val r = try { StockCore.mulDivRound(a, b, c) } catch (e: ArithmeticException) { return null }
+    return if (safe(r)) r else null
+  }
+
+  private class Mavg(
+    val line: Map<String, Long>, val ret: Map<String, Long>, val est: Set<String>,
+    val books: Map<String, StockBook>, val unknown: Set<String>,
+  )
+
+  /** دوقلوی `mavgReplay` ِ JS — هر گام همان ترتیب و همان سند */
+  private fun mavg(l: ReportLedger): Mavg {
+    val line = HashMap<String, Long>()
+    val ret = HashMap<String, Long>()
+    val est = HashSet<String>()
+    val books = HashMap<String, StockBook>()
+    val unknown = HashSet<String>()
     fun lineMode(it: ReportLedger.Item): Long {
       if (it.unitCost == 0L) est += it.id
       return rnd(it.unitCost.toDouble() * it.qty.toDouble() / 1000.0)
     }
-    if (mode != Costing.MAVG) {
-      l.items.forEach { line[it.id] = lineMode(it) }
-      l.returns.forEach { r ->
-        val it = l.itemById[r.saleItemId]
-        ret[r.id] = if (it != null) rnd(it.unitCost.toDouble() * r.qty.toDouble() / 1000.0) else 0L
-      }
-      return Costs(Costing.LINE, false, line, ret, est)
+    fun step(pid: String, doc: StockDoc): StockResult? {
+      val a = try { StockCore.apply(books[pid] ?: StockBook(), doc, StockMode.RECORDED) } catch (e: ArithmeticException) { return null }
+      if (!a.result.ok) return null
+      books[pid] = a.book
+      return a.result
     }
+    fun posOf(pid: String): Position? = books[pid]?.let { StockCore.position(it, pid, STOCK_WH) }
+    fun afterOut(pid: String) { val p = posOf(pid); if (p != null && p.qtyMilli <= 0) unknown -= pid }
+    fun doc(t: Long, type: String, pid: String, id: String, qty: Long, reason: String? = null, cost: Long? = null, landed: Long? = null) =
+      StockDoc(id, type, pid, STOCK_WH, STOCK_USER, if (t > 0) t else 1L, qtyMilli = qty, reason = reason, costMinor = cost, landedMinor = landed)
+
     class Ev(val t: Long, val k: Int, val id: String, val e: ReportLedger.Entry? = null, val it: ReportLedger.Item? = null, val r: ReportLedger.Return? = null)
     val ev = ArrayList<Ev>()
     l.entries.forEach { ev += Ev(timeOf(it), 0, it.id, e = it) }
@@ -160,62 +205,99 @@ object ReportCore {
     }
     ev.sortWith(compareBy<Ev>({ it.t }, { it.k }, { it.id }))
 
-    class Pool(var q: Long = 0, var v: Long = 0, var unit: Double? = null)
-    val pools = HashMap<String, Pool>()
-    fun pool(pid: String) = pools.getOrPut(pid) { Pool() }
-    var short = false
-    fun take(p: Pool, q: Long, fallbackUnit: Double): Long {
-      short = false
-      val cost = if (p.q > 0 && q <= p.q) rnd(p.v.toDouble() * q.toDouble() / p.q.toDouble())
-      else {
-        short = true
-        val avail = if (p.q > 0) p.q else 0L
-        val unit = p.unit ?: fallbackUnit
-        (if (avail > 0) p.v else 0L) + rnd((q - avail).toDouble() * unit / 1000.0)
-      }
-      p.q -= q; p.v -= cost
-      return cost
-    }
-    fun put(p: Pool, q: Long, value: Long) {
-      if (p.q < 0) {
-        p.q += q
-        p.v = rnd(p.q.toDouble() * value.toDouble() / q.toDouble())
-        p.unit = value.toDouble() * 1000.0 / q.toDouble()
-        return
-      }
-      p.q += q; p.v += value
-      if (p.q > 0) p.unit = p.v.toDouble() * 1000.0 / p.q.toDouble()
-    }
     for (x in ev) {
       when (x.k) {
         0 -> {
           val e = x.e!!
-          val p = pool(e.productId)
-          if (e.qty > 0) {
-            val u = if (!e.adjustment || e.unitCost > 0) e.unitCost.toDouble()
-            else if (p.q > 0) p.v.toDouble() * 1000.0 / p.q.toDouble() else (p.unit ?: 0.0)
-            put(p, e.qty, rnd(e.qty.toDouble() * u / 1000.0))
-          } else if (e.qty < 0) {
-            take(p, -e.qty, p.unit ?: e.unitCost.toDouble())
-          }
+          if (e.productId == "" || e.qty == 0L) continue
+          val adjust = e.adjustment || e.qty < 0
+          //  ارزشِ دقیقِ ردیف (`costMinor`)، نه مقدار × بهای گردشده: خرید (PRD-07) و خروجیِ تولید (INV-21، جمعِ بهای اجزا — همان
+          //  سندِ `production` ِ `StockLedger`)؛ `value` فقط همین دو را دارد (`ReportLedger.parse`)
+          val priced = e.qty > 0 && (!e.adjustment || e.unitCost > 0 || e.value != null)
+          val exact = if (e.value != null && e.value >= 0) e.value else null
+          val cost = if (priced) exact ?: mdr(e.qty, e.unitCost, 1000) ?: continue else null
+          val p = posOf(e.productId)
+          val blind = e.qty > 0 && cost == null && !(p != null && (p.qtyMilli > 0 || p.lastCost != null))
+          val d = doc(
+            x.t, if (adjust) "count_adjust" else "purchase_receipt", e.productId, "e:" + e.id, e.qty,
+            reason = if (adjust) "adjustment" else null, cost = cost, landed = if (!adjust && e.landed > 0) e.landed else null,
+          )
+          step(e.productId, d) ?: continue
+          if (blind) unknown += e.productId
+          if (e.qty < 0) afterOut(e.productId)
         }
         1 -> {
           val it = x.it!!
-          if (it.productId == "" || it.qty <= 0) line[it.id] = lineMode(it)
-          else { line[it.id] = take(pool(it.productId), it.qty, it.unitCost.toDouble()); if (short) est += it.id }
+          if (it.productId == "" || it.qty <= 0) { line[it.id] = lineMode(it); continue }
+          val wasUnknown = it.productId in unknown
+          val res = step(it.productId, doc(x.t, "sale", it.productId, "s:" + it.id, it.qty))
+          if (res == null) { line[it.id] = lineMode(it); est += it.id; continue }
+          var cost = res.costMinor
+          if (res.shortMilli > 0) {
+            est += it.id
+            val guess = if (res.reviewTask?.reasons?.contains("unknown_cost") == true && it.unitCost > 0) mdr(res.shortMilli, it.unitCost, 1000) else null
+            if (guess != null && safe(cost + guess)) cost += guess
+          }
+          if (wasUnknown) est += it.id
+          line[it.id] = cost
+          afterOut(it.productId)
         }
         else -> {
           val r = x.r!!
           val item = l.itemById[r.saleItemId]
           if (item == null || item.qty <= 0 || r.qty <= 0) { ret[r.id] = 0L; continue }
-          val c = rnd(line.getValue(item.id).toDouble() * r.qty.toDouble() / item.qty.toDouble())
-          ret[r.id] = c
-          if (item.productId != "") put(pool(item.productId), r.qty, c)
+          val left = line[item.id] ?: rnd(item.unitCost.toDouble() * item.qty.toDouble() / 1000.0)
+          val c = mdr(left, r.qty, item.qty)
+          ret[r.id] = c ?: 0L
+          if (item.productId == "" || c == null || c < 0) continue
+          step(item.productId, doc(x.t, "customer_return", item.productId, "r:" + r.id, r.qty, cost = c))
         }
       }
     }
     l.items.forEach { if (it.id !in line) line[it.id] = lineMode(it) }
-    return Costs(Costing.MAVG, approved, line, ret, est)
+    return Mavg(line, ret, est, books, unknown)
+  }
+
+  /** PRD-15 — یک کالا: موجودی، ارزش و بهای میانگینِ یک واحد (همان `stockCost` ِ JS) */
+  @Serializable
+  data class StockCostRow(
+    val productId: String, val name: String, val qtyMilli: Long, val valueMinor: Long,
+    /** بهای یک واحد، واحدِ کوچک؛ null = هیچ بهای معلومی نیست */
+    val unitCostMinor: Long?,
+    /** موجودیِ صفر/منفی (بهای آخر) یا پایهٔ نامعلوم */
+    val approximate: Boolean,
+  )
+
+  @Serializable
+  data class StockCostTotals(val products: Int, val valueMinor: Long, val negative: Int, val approximate: Boolean)
+
+  @Serializable
+  data class StockCost(val rows: List<StockCostRow>, val totals: StockCostTotals)
+
+  /**
+   *  PRD-15 — بهای میانگینِ هر کالا و ارزشِ موجودیِ همین حالا از **همان** بازپخشِ میانگینِ موزون؛ فقط خواندنی.
+   *  [products] فقط همان کالاها (عددشان همان است). شرحِ قاعده سرِ `stockCost` ِ JS.
+   */
+  fun stockCost(l: ReportLedger, products: Collection<String>? = null): StockCost {
+    val m = mavg(l)
+    val want = products?.takeIf { it.isNotEmpty() }?.toHashSet()
+    val rows = ArrayList<StockCostRow>()
+    var value = 0L
+    var negative = 0
+    var approx = false
+    for (pid in m.books.keys.sorted()) {
+      if (want != null && pid !in want) continue
+      val p = StockCore.position(m.books.getValue(pid), pid, STOCK_WH) ?: continue
+      val unit = when {
+        p.qtyMilli > 0 -> mdr(p.valueMinor, 1000, p.qtyMilli)
+        p.lastCost != null -> mdr(p.lastCost.num, 1000, p.lastCost.den)
+        else -> null
+      }
+      val a = p.qtyMilli <= 0 || pid in m.unknown
+      rows += StockCostRow(pid, l.products[pid]?.name ?: "", p.qtyMilli, p.valueMinor, unit, a)
+      if (p.qtyMilli > 0) { value += p.valueMinor; if (a) approx = true } else if (p.qtyMilli < 0) negative += 1
+    }
+    return StockCost(rows, StockCostTotals(rows.size, value, negative, approx))
   }
 
   /* ---------------- تخصیصِ تخفیف ---------------- */
@@ -263,15 +345,24 @@ object ReportCore {
 
   private class Agg(val totals: Totals, val dims: Map<String, List<Row>>)
 
-  private fun aggregate(l: ReportLedger, from: String, to: String, clock: ReportClock?, costs: Costs, withDims: Boolean): Agg {
+  /**
+   *  POS-23 — «کاربر» ِ یک ردیف: با [lineSeller] (تنظیمِ خاموشِ دکان `line_seller`) فروشندهٔ ردیف (`saleItems[].seller`) و
+   *  نبودش فروشندهٔ فاکتور؛ بی آن همیشه فروشندهٔ فاکتور (همان پیشین). همان `userOf` ِ `report-core.js`.
+   */
+  private fun userOf(item: ReportLedger.Item?, sale: ReportLedger.Sale?, lineSeller: Boolean): String =
+    if (lineSeller && item != null && item.seller != "") item.seller else sale?.seller ?: ""
+
+  private fun aggregate(
+    l: ReportLedger, from: String, to: String, clock: ReportClock?, costs: Costs, withDims: Boolean, lineSeller: Boolean = false,
+  ): Agg {
     var invoices = 0; var returnCount = 0
     var gross = 0L; var discount = 0L; var sales = 0L; var returns = 0L; var cogs = 0L; var estimated = 0
     val acc = DIMS.associateWith { HashMap<String, Acc>() }
     fun productName(pid: String, fallback: String) = l.products[pid]?.name?.takeIf { it != "" } ?: fallback
     fun categoryOf(pid: String) = l.products[pid]?.category ?: ""
     fun row(dim: String, key: String, name: String) = acc.getValue(dim).getOrPut(key) { Acc(key, name) }
-    fun keysFor(pid: String, itemName: String, sale: ReportLedger.Sale?, hour: String): Map<String, Pair<String, String>> {
-      val seller = sale?.seller ?: ""; val method = sale?.method ?: ""; val channel = sale?.channel ?: ""
+    fun keysFor(pid: String, itemName: String, sale: ReportLedger.Sale?, hour: String, item: ReportLedger.Item?): Map<String, Pair<String, String>> {
+      val seller = userOf(item, sale, lineSeller); val method = sale?.method ?: ""; val channel = sale?.channel ?: ""
       return mapOf(
         "product" to (pid to (if (pid == "") "" else productName(pid, itemName))),
         "category" to (categoryOf(pid) to categoryOf(pid)),
@@ -281,13 +372,13 @@ object ReportCore {
         "channel" to (channel to channel),
       )
     }
-    class Line(val pid: String, val name: String, val qty: Long, val gross: Long, val cost: Long, val est: Boolean)
+    class Line(val pid: String, val name: String, val qty: Long, val gross: Long, val cost: Long, val est: Boolean, val item: ReportLedger.Item? = null)
     for (s in l.sales) {
       if (s.cancelled) continue
       val d = posDate(s, clock)
       if (!(d >= from && d <= to)) continue
       invoices++; gross += s.total; discount += s.discount; sales += s.finalTotal
-      val lines = l.itemsBySale[s.id].orEmpty().map { Line(it.productId, it.name, it.qty, it.total, costs.line.getValue(it.id), it.id in costs.est) }
+      val lines = l.itemsBySale[s.id].orEmpty().map { Line(it.productId, it.name, it.qty, it.total, costs.line.getValue(it.id), it.id in costs.est, it) }
         .ifEmpty { listOf(Line("", "", 0L, s.total, 0L, true)) }
       val shares = allocate(lines.sumOf { it.gross } - s.finalTotal, lines.map { it.gross })
       val hour = posHour(s, clock)
@@ -295,7 +386,7 @@ object ReportCore {
         cogs += ln.cost
         if (ln.est) estimated++
         if (!withDims) return@forEachIndexed
-        val keys = keysFor(ln.pid, ln.name, s, hour)
+        val keys = keysFor(ln.pid, ln.name, s, hour, ln.item)
         for (dim in DIMS) {
           val (k, n) = keys.getValue(dim)
           val r = row(dim, k, n)
@@ -312,7 +403,8 @@ object ReportCore {
       returnCount++; returns += r.amount; cogs -= c
       if (!withDims) continue
       val it = l.itemById[r.saleItemId]
-      val keys = keysFor(it?.productId ?: r.productId, it?.name ?: "", s, posHour(r, clock))
+      //  POS-23: برگشت از فروشندهٔ **ردیفِ اصل** کم می‌شود (با `lineSeller`)
+      val keys = keysFor(it?.productId ?: r.productId, it?.name ?: "", s, posHour(r, clock), it)
       for (dim in DIMS) {
         val (k, n) = keys.getValue(dim)
         val x = row(dim, k, n)
@@ -334,17 +426,75 @@ object ReportCore {
     return Agg(totals, dims)
   }
 
-  /** RPT-02/03 — فروشِ بازهٔ `from..to` (روزِ کاری، هر دو سر) به شش تفکیک، با سود و حاشیه */
+  /**
+   *  RPT-02/03 — فروشِ بازهٔ `from..to` (روزِ کاری، هر دو سر) به شش تفکیک، با سود و حاشیه.
+   *  [lineSeller] (POS-23، تنظیمِ خاموشِ `line_seller`): تفکیکِ «کاربر» به فروشندهٔ هر ردیف و برگشت از فروشندهٔ ردیفِ اصل؛
+   *  `false` ⇒ بیت‌به‌بیت پیشین. همان `opts.lineSeller` ِ `report-core.js`.
+   */
   fun sales(
     l: ReportLedger, from: String? = null, to: String? = null, clock: ReportClock? = null,
-    costing: Costing = Costing.LINE, costApproved: Boolean = false,
+    costing: Costing = Costing.LINE, costApproved: Boolean = false, lineSeller: Boolean = false,
   ): SalesReport {
     val f = from?.ifEmpty { null } ?: "0000-01-01"
     val t = to?.ifEmpty { null } ?: "9999-12-31"
-    val a = aggregate(l, f, t, clock, costs(l, costing, costApproved), true)
+    val a = aggregate(l, f, t, clock, costs(l, costing, costApproved), true, lineSeller)
     fun d(k: String) = a.dims.getValue(k)
     return SalesReport(f, t, costing.id, a.totals, d("product"), d("category"), d("user"), d("hour"), d("payment"), d("channel"))
   }
+
+  /**
+   *  RPT-13 — «ریز» ِ یک ردیفِ تفکیکِ فروش (Enter یا کلیک در «گزارش‌ها»): هر فاکتورِ بازه که سهمی در کلیدِ [key] از
+   *  تفکیکِ [dim] دارد، با **همان** سهمِ «فروش» (پس از تخفیفِ پخش‌شده با `allocate`) و مقداری که ستون‌های همان ردیف جمع
+   *  می‌زنند — جمعِ سهم‌ها = `Row.sales` و شمارشان = `Row.invoices`. برگشت‌ها جدا در ستونِ «برگشتی» ِ ردیف‌اند و این‌جا
+   *  نیستند. فقط‌خواندنی؛ به ترتیبِ زمان. همان کلیدهای `aggregate` (کالا، دسته، فروشنده، ساعت، روش، کانال).
+   */
+  data class InvoiceShare(val saleId: String, val date: String, val createdAt: Long, val qty: Long, val sales: Long)
+
+  /** RPT-13: «همهٔ فاکتورها» برای [invoicesOf] — ریزِ یک روزِ «امروز» ([dayInvoices]) */
+  const val ALL = "all"
+
+  fun invoicesOf(
+    l: ReportLedger, from: String?, to: String?, dim: String, key: String, clock: ReportClock? = null, lineSeller: Boolean = false,
+  ): List<InvoiceShare> {
+    if (dim !in DIMS && dim != ALL) return emptyList()
+    val f = from?.ifEmpty { null } ?: "0000-01-01"
+    val t = to?.ifEmpty { null } ?: "9999-12-31"
+    val out = ArrayList<InvoiceShare>()
+    for (s in l.sales) {
+      if (s.cancelled) continue
+      val d = posDate(s, clock)
+      if (!(d >= f && d <= t)) continue
+      val items = l.itemsBySale[s.id].orEmpty()
+      val users = items.map { userOf(it, s, lineSeller) }.ifEmpty { listOf(s.seller) }
+      val pids = items.map { it.productId }.ifEmpty { listOf("") }
+      val qtys = items.map { it.qty }.ifEmpty { listOf(0L) }
+      val gross = items.map { it.total }.ifEmpty { listOf(s.total) }
+      val shares = allocate(gross.sum() - s.finalTotal, gross)
+      val hour = posHour(s, clock)
+      var qty = 0L; var sales = 0L; var hit = false
+      pids.forEachIndexed { i, pid ->
+        val k = when (dim) {
+          "product" -> pid
+          "category" -> l.products[pid]?.category ?: ""
+          "user" -> users[i]
+          "hour" -> hour
+          "payment" -> s.method
+          ALL -> key
+          else -> s.channel
+        }
+        if (k == key) { hit = true; qty += qtys[i]; sales += gross[i] - shares[i] }
+      }
+      if (hit) out += InvoiceShare(s.id, d, s.createdAt, qty, sales)
+    }
+    return out.sortedWith(compareBy({ it.date }, { it.createdAt }, { it.saleId }))
+  }
+
+  /**
+   *  RPT-13 — ریزِ یک روزِ جدولِ «امروز» (امروز، دیروز، همان روزِ هفتهٔ پیش): هر فاکتورِ لغونشدهٔ همان روز با «فروش» ِ
+   *  خودش (پس از تخفیف) — جمع = ستونِ «فروش» و شمار = «فاکتور» ِ همان ردیف ([today]).
+   */
+  fun dayInvoices(l: ReportLedger, date: String, clock: ReportClock? = null): List<InvoiceShare> =
+    if (ReportDates.epochDay(date) == null) emptyList() else invoicesOf(l, date, date, ALL, "", clock)
 
   /* ---------------- داشبوردِ امروز (RPT-01) ---------------- */
 
@@ -384,32 +534,39 @@ object ReportCore {
 
   private class DebtEv(val id: String, val k: Int, val debit: Boolean, val amount: Long, val date: String, val createdAt: Long)
 
+  private class OpenX(val id: String, val date: String, var left: Long)
+
+  /** اولین‌وارد‌اولین‌پرداخت روی رویدادهای یک طرف ⇒ ماندهٔ بازِ هر سند و پیش‌پرداخت (همان `DebtorEngine.debtSince`) */
+  private fun fifo(group: List<DebtEv>): Pair<List<OpenX>, Long> {
+    val evs = group.sortedWith(compareBy<DebtEv>({ it.date }, { it.createdAt }, { it.k }, { it.id }))
+    val lots = ArrayDeque<OpenX>()
+    var credit = 0L
+    for (e in evs) {
+      if (e.debit) {
+        var left = e.amount
+        val used = min(credit, left)
+        credit -= used; left -= used
+        if (left > 0) lots.addLast(OpenX(e.id, e.date, left))
+      } else {
+        var pay = e.amount
+        while (pay > 0 && lots.isNotEmpty()) {
+          val take = min(pay, lots.first().left)
+          lots.first().left -= take; pay -= take
+          if (lots.first().left == 0L) lots.removeFirst()
+        }
+        credit += pay
+      }
+    }
+    return lots.toList() to credit
+  }
+
   private fun ageing(groups: Map<String, List<DebtEv>>, names: Map<String, String>, asOf: String, buckets: List<Long>): Ageing {
     val asOfDay = ReportDates.epochDay(asOf)!!
     val rows = ArrayList<AgeRow>()
     var tBalance = 0L; var tOpen = 0L; var tCredit = 0L
     val tBuckets = LongArray(buckets.size + 1)
     for (id in groups.keys.sorted()) {
-      val evs = groups.getValue(id).sortedWith(compareBy<DebtEv>({ it.date }, { it.createdAt }, { it.k }, { it.id }))
-      class Lot(val date: String, var left: Long)
-      val lots = ArrayDeque<Lot>()
-      var credit = 0L
-      for (e in evs) {
-        if (e.debit) {
-          var left = e.amount
-          val used = min(credit, left)
-          credit -= used; left -= used
-          if (left > 0) lots.addLast(Lot(e.date, left))
-        } else {
-          var pay = e.amount
-          while (pay > 0 && lots.isNotEmpty()) {
-            val take = min(pay, lots.first().left)
-            lots.first().left -= take; pay -= take
-            if (lots.first().left == 0L) lots.removeFirst()
-          }
-          credit += pay
-        }
-      }
+      val (lots, credit) = fifo(groups.getValue(id))
       var open = 0L
       var oldest: Long? = null
       val bk = LongArray(buckets.size + 1)
@@ -439,6 +596,11 @@ object ReportCore {
   fun debts(l: ReportLedger, asOf: String, buckets: List<Long> = listOf(30L, 60L, 90L), clock: ReportClock? = null): DebtReport {
     require(ReportDates.epochDay(asOf) != null) { "report-core: debts() needs opts.asOf" }
     val b = buckets.ifEmpty { listOf(30L, 60L, 90L) }
+    val (cust, sup) = debtGroups(l, asOf, clock)
+    return DebtReport(asOf, b, ageing(cust, l.debtors, asOf, b), ageing(sup, l.suppliers, asOf, b))
+  }
+
+  private fun debtGroups(l: ReportLedger, asOf: String, clock: ReportClock?): Pair<Map<String, List<DebtEv>>, Map<String, List<DebtEv>>> {
     fun inScope(d: String) = ReportDates.epochDay(d) == null || d <= asOf
     val cust = LinkedHashMap<String, MutableList<DebtEv>>()
     val sup = LinkedHashMap<String, MutableList<DebtEv>>()
@@ -458,7 +620,25 @@ object ReportCore {
       if (p.amount <= 0 || !inScope(d)) continue
       sup.getOrPut(p.supplierId) { ArrayList() } += DebtEv(p.id, 1, false, p.amount, d, p.createdAt)
     }
-    return DebtReport(asOf, b, ageing(cust, l.debtors, asOf, b), ageing(sup, l.suppliers, asOf, b))
+    return cust to sup
+  }
+
+  /** یک ماندهٔ بازِ سند: شناسهٔ سند (تراکنشِ قرض یا خرید)، روز، مانده و سن تا `asOf` (روزِ نامعلوم ⇒ -1) */
+  data class OpenLot(val docId: String, val date: String, val left: Long, val ageDays: Long)
+
+  /** ماندهٔ بازِ یک طرف: جمعِ `left` = `AgeRow.open` و [credit] = `AgeRow.credit` */
+  data class OpenDebt(val lots: List<OpenLot>, val credit: Long)
+
+  /**
+   *  RPT-13 — ریزِ یک ردیفِ «سنِ بدهی» (Enter یا کلیک): ماندهٔ بازِ هر سندِ همان مشتری (یا با [supplier] همان
+   *  تأمین‌کننده) به همان اولین‌وارد‌اولین‌پرداخت ِ [debts]، به ترتیبِ روز. فقط‌خواندنی.
+   */
+  fun openDebt(l: ReportLedger, asOf: String, supplier: Boolean, id: String, clock: ReportClock? = null): OpenDebt {
+    val asOfDay = ReportDates.epochDay(asOf) ?: return OpenDebt(emptyList(), 0L)
+    val (cust, sup) = debtGroups(l, asOf, clock)
+    val group = (if (supplier) sup else cust)[id] ?: return OpenDebt(emptyList(), 0L)
+    val (lots, credit) = fifo(group)
+    return OpenDebt(lots.map { x -> OpenLot(x.id, x.date, x.left, ReportDates.epochDay(x.date)?.let { max(0L, asOfDay - it) } ?: -1L) }, credit)
   }
 
   /* ---------------- ضدتقلب (RPT-09) ---------------- */
@@ -522,5 +702,60 @@ object ReportCore {
       tot.overrideCount += x.overrideCount; tot.approvalCount += x.approvalCount
     }
     return FraudReport(f, t, rows, tot.row())
+  }
+
+  /**
+   *  یک رویدادِ ضدتقلب: [kind] یکی از `discount` (فاکتورِ با تخفیف)، `approved` (فاکتورِ بی تخفیف که تأییدکننده دارد)،
+   *  `return`، `void` (لغو)، `line_delete`، `no_sale`؛ [docId] شناسهٔ فاکتور (خالی ⇒ بی فاکتور)؛ [byOther] = این ردیف
+   *  کارِ کاربرِ دیگری است که همین کاربر **تأییدش کرد** (`approvalCount`).
+   */
+  data class FraudEvent(
+    val kind: String, val docId: String, val date: String, val createdAt: Long, val amount: Long,
+    val user: String, val approvedBy: String, val byOther: Boolean,
+  )
+
+  /**
+   *  RPT-13 — ریزِ ردیفِ کاربرِ [key] در «ضدتقلب»: همان انتخابِ [fraud] (همان بازه، همان کاربرِ صریحِ رویداد و همان
+   *  `approvedBy`)، پس شمارِ هر نوع = ستونِ همان ردیف (`discountCount`، `returnCount`، `voidCount`، `lineDeleteCount`،
+   *  `noSaleCount`)، جمعِ مبلغ‌ها = `discount`/`returns`/`voids`/`lineDeletes`، رویدادهای خودِ او که تأییدکننده دارند =
+   *  `overrideCount` و [FraudEvent.byOther] = `approvalCount`. به ترتیبِ زمان؛ فقط‌خواندنی.
+   */
+  fun fraudEvents(l: ReportLedger, from: String?, to: String?, key: String, clock: ReportClock? = null): List<FraudEvent> {
+    val f = from?.ifEmpty { null } ?: "0000-01-01"
+    val t = to?.ifEmpty { null } ?: "9999-12-31"
+    fun inRange(d: String) = d >= f && d <= t
+    val out = ArrayList<FraudEvent>()
+    fun add(kind: String, doc: String, date: String, at: Long, amount: Long, user: String, approver: String) {
+      if (user == key) out += FraudEvent(kind, doc, date, at, amount, user, approver, byOther = false)
+      if (approver != "" && approver == key) out += FraudEvent(kind, doc, date, at, amount, user, approver, byOther = true)
+    }
+    val cancelEntry = HashMap<String, ReportLedger.Audit>()
+    l.audit.forEach { a -> if (a.type == "cancel_sale" && a.refId != "" && a.refId !in cancelEntry) cancelEntry[a.refId] = a }
+    for (s in l.sales) {
+      if (s.cancelled) {
+        val a = cancelEntry[s.id]
+        val d = if (a != null) posDate(a, clock) else posDate(s, clock)
+        if (!inRange(d)) continue
+        add("void", s.id, d, a?.createdAt ?: s.createdAt, s.finalTotal, if (s.cancelledBy != "") s.cancelledBy else a?.user ?: "", a?.approvedBy ?: "")
+        continue
+      }
+      val d = posDate(s, clock)
+      if (!inRange(d)) continue
+      if (s.discount > 0) add("discount", s.id, d, s.createdAt, s.discount, s.seller, s.approvedBy)
+      else if (s.approvedBy != "") add("approved", s.id, d, s.createdAt, 0L, s.seller, s.approvedBy)
+    }
+    for (r in l.returns) {
+      if (l.saleById[r.saleId]?.cancelled == true) continue
+      val d = posDate(r, clock)
+      if (!inRange(d)) continue
+      add("return", r.saleId, d, r.createdAt, r.amount, r.user, r.approvedBy)
+    }
+    for (a in l.audit) {
+      if (a.type != "line_delete" && a.type != "no_sale") continue
+      val d = posDate(a, clock)
+      if (!inRange(d)) continue
+      add(a.type, if (a.type == "line_delete") a.refId else "", d, a.createdAt, if (a.type == "line_delete") a.amount else 0L, a.user, a.approvedBy)
+    }
+    return out.sortedWith(compareBy({ it.date }, { it.createdAt }, { it.kind }, { it.docId }, { it.byOther }))
   }
 }

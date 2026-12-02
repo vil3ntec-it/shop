@@ -1,9 +1,19 @@
-﻿; نصابِ ویندوزِ «فروشگاه من» — Inno Setup 6.5+، دو گونه از یک فایل:
+﻿; نصابِ ویندوزِ «Daily Shop» — Inno Setup 6.5+، دو گونه از یک فایل:
 ;
-;   Tohid-Windows-Setup.exe    (پیش‌فرض، ~۳ مگابایت) — «نصابِ آنلاین»
-;   Tohid-Windows-Offline.exe  (/DOffline، ~۹۰ مگابایت) — همه‌چیز داخلِ خودش
+;   Tohid-Windows-Offline.exe  (/DOffline، ~۱۳۰ مگابایت) — همه‌چیز داخلِ خودش؛ تنها گونه‌ای که ساخته می‌شود
+;   Tohid-Windows-Setup.exe    (پیش‌فرض، ~۳ مگابایت) — «نصابِ آنلاین»؛ از 2.14.5 دیگر ساخته نمی‌شود
 ;
-; ── چرا آنلاین؟ (سناریوهای خطا، از گزارشِ صاحب مخزن) ─────────────────
+; ── یک نصاب (2.14.5) ──────────────────────────────────────────────────
+; صاحب‌کار: «آفلاین وسط‌اش چیه، این آنلاین و آفلاین است، مسخره» — یک نصابِ ویندوز. گامِ دانلودِ
+; نصابِ آنلاین روی اینترنتِ ضعیف همان جایی بود که می‌شکست؛ پس CI فقط ‎/DOffline‎ را می‌سازد و همان
+; بایت‌ها دو نام دارند: ‎Tohid-Windows-Offline.exe‎ (به‌روزرسانیِ درون‌برنامه، ‎/SILENT‎) و
+; ‎MyShop-Windows-Setup.exe‎ (صفحهٔ دانلود، ‎install.ps1‎، ‎MyShop-Setup-All.zip‎) — هنگامِ نصب هیچ دانلودی
+; نیست. فایلِ خرابِ دانلود را Inno با پیامِ «corrupted» رد می‌کند؛ راهِ مطمئن ‎install.ps1‎ است (SHA-256 و ادامه‌دار).
+; گونهٔ آنلاین (پایین، بی ‎/DOffline‎) فقط مانده تا روشن باشد نصابِ آنلاینی که کاربری از 2.11.42 تا 2.14.5
+; گرفته و نگه داشته چه می‌کند: ‎Tohid-Windows-App-<نسخهٔ خودش>.7z‎ را از ‎/api/releases/<برچسب>/file/‎ ِ سرورِ
+; خودمان و بعد GitHub می‌گیرد. ⛔ آن بسته‌ها و ‎Tohid-Windows-Setup.exe‎ ِ مانده روی انتشار پاک نشوند و آن نشانی‌ها عوض نشوند.
+;
+; ── چرا آنلاین بود؟ (2.11.42 تا 2.14.5؛ سناریوهای خطا، از گزارشِ صاحب مخزن) ──
 ; دو نصابِ کاملاً متفاوت (MSIِ WiX و Inno) روی کامپیوترِ او هر دو گفتند
 ; «فایل خراب است» («Data.cab is corrupt» و «The source file is corrupted»)،
 ; در حالی که فایلِ منتشرشده سالم بود و اندازهٔ فایلِ دانلودشده هم درست بود.
@@ -21,7 +31,8 @@
 ; به‌روزرسانیِ درون‌برنامه نسخهٔ Offline را می‌گیرد (خودش SHA256SUMSِ
 ; امضاشده را می‌سنجد) و با ‎/SILENT‎ اجرا می‌کند.
 ;
-; ساخت: tohid-desktop.yml — ‎iscc /DAppVersion=… /DPayloadSha=… /DPayloadSize=… /DPayloadBytes=… /DReleaseTag=… [/DOffline]‎
+; ساخت: tohid-desktop.yml — ‎iscc /DAppVersion=… /DOffline‎. گونهٔ آنلاین (دیگر ساخته نمی‌شود):
+; ‎iscc /DAppVersion=… /DPayloadSha=… /DPayloadSize=… /DPayloadBytes=… /DReleaseTag=…‎
 ;
 ; ── دانلودِ ادامه‌دار (۱۴۰۵/۰۷/۲۶) ─────────────────────────────────────
 ; DownloadPageِ Inno نمی‌تواند ادامه دهد: هر قطع ⇐ ۹۰ مگابایت از صفر. حالا
@@ -62,8 +73,8 @@
 [Setup]
 ; ⛔ هرگز عوض نشود — ویندوز با همین شناسه نسخهٔ تازه را روی همان برنامه می‌نشاند
 AppId={{8C2E4F1A-5B7D-4E3C-9A61-2F0D7B3E5C14}
-AppName=فروشگاه من
-AppVerName=فروشگاه من {#AppVersion}
+AppName=Daily Shop
+AppVerName=Daily Shop {#AppVersion}
 AppVersion={#AppVersion}
 VersionInfoVersion={#AppVersion}
 AppPublisher=VIL3NTEC
@@ -71,9 +82,13 @@ AppPublisherURL=https://vil3ntec-it.github.io/shop/
 AppSupportURL=https://vil3ntec-it.github.io/shop/download.html
 AppCopyright=(c) VIL3NTEC
 DefaultDirName={localappdata}\Tohid
-DefaultGroupName=فروشگاه من
+DefaultGroupName=Daily Shop
 DisableProgramGroupPage=yes
-DisableDirPage=auto
+; صاحب‌کار (۱۴۰۵/۰۸/۲۴): «چرا نمی‌شه پوشهٔ موردِ نظر رو انتخاب کرد» — صفحهٔ پوشه همیشه دیده می‌شود (پیش‌تر ‎auto‎: با نصبِ پیشین
+; اصلاً نمی‌آمد). پیش‌فرض همان پوشهٔ پیشین (‎UsePreviousAppDir‎) یا ‎{localappdata}\Tohid‎. دادهٔ دکان جدا از پوشهٔ نصب در
+; ‎%LOCALAPPDATA%\Tohid‎ می‌ماند (`DesktopContext`)، پس هر پوشه‌ای امن است. پوشهٔ بی اجازهٔ نوشتن (مثلِ Program Files بی مدیر)
+; همان‌جا با پیامِ روشن رد می‌شود (`DirWritable`، پایین)، نه با خطای نیمه‌کارهٔ نصب. نصبِ خاموشِ به‌روزرسانی (/VERYSILENT) صفحه ندارد.
+DisableDirPage=no
 DisableWelcomePage=no
 UsePreviousAppDir=yes
 PrivilegesRequired=lowest
@@ -87,7 +102,7 @@ WizardSmallImageFile=wizard-small-55.bmp,wizard-small-69.bmp,wizard-small-83.bmp
 WizardImageStretch=no
 SetupIconFile=..\icons\tohid.ico
 UninstallDisplayIcon={app}\Tohid.exe
-UninstallDisplayName=فروشگاه من
+UninstallDisplayName=Daily Shop
 CloseApplications=force
 RestartApplications=no
 SetupLogging=yes
@@ -114,6 +129,10 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 ; پوشه‌های برنامه با هر نسخه کامل عوض می‌شوند — فایلِ کهنه از نسخهٔ قبل نمی‌ماند
 Type: filesandordirs; Name: "{app}\app"
 Type: filesandordirs; Name: "{app}\runtime"
+; نامِ برنامه «Daily Shop» شد (۱۴۰۵/۰۸/۲۵): میان‌برهای نامِ پیشین پاک می‌شوند تا دو برنامه در منو دیده نشود
+; (میز کار فقط وقتی میان‌برِ تازه ساخته می‌شود). ‎AppId‎ و پوشهٔ نصب همان‌اند، پس به‌روزرسانی روی همان برنامه می‌نشیند.
+Type: files; Name: "{autoprograms}\فروشگاه من.lnk"
+Type: files; Name: "{autodesktop}\فروشگاه من.lnk"; Tasks: desktopicon
 
 [Files]
 #ifdef Offline
@@ -127,12 +146,12 @@ Type: filesandordirs; Name: "{app}\app"
 Type: filesandordirs; Name: "{app}\runtime"
 
 [Icons]
-Name: "{autoprograms}\فروشگاه من"; Filename: "{app}\Tohid.exe"
-Name: "{autodesktop}\فروشگاه من"; Filename: "{app}\Tohid.exe"; Tasks: desktopicon
+Name: "{autoprograms}\Daily Shop"; Filename: "{app}\Tohid.exe"
+Name: "{autodesktop}\Daily Shop"; Filename: "{app}\Tohid.exe"; Tasks: desktopicon
 
 [Run]
 ; نصبِ دستی: تیکِ «Launch»؛ به‌روزرسانیِ بی‌صدا: خودکار باز می‌شود (آزمونِ CI با ‎/NOLAUNCH‎ نه)
-Filename: "{app}\Tohid.exe"; Description: "{cm:LaunchProgram,فروشگاه من}"; Flags: nowait postinstall; Check: MayLaunch
+Filename: "{app}\Tohid.exe"; Description: "{cm:LaunchProgram,Daily Shop}"; Flags: nowait postinstall; Check: MayLaunch
 
 [Code]
 const
@@ -151,6 +170,33 @@ begin
     if CompareText(ParamStr(I), '/NOLAUNCH') = 0 then Result := False;
 end;
 
+// پوشهٔ نصب نوشتنی است؟ (نصب با اجازهٔ کاربرِ عادی است؛ ‎PrivilegesRequired=lowest‎) — پوشه را اگر نیست می‌سازد و یک پروندهٔ آزمون
+// می‌نویسد و پاک می‌کند؛ پوشه‌ای که خودش این‌جا ساخته شد و خالی ماند برداشته می‌شود
+function DirWritable(const Dir: String): Boolean;
+var
+  Probe: String;
+  Made: Boolean;
+begin
+  Made := not DirExists(Dir);
+  Result := ForceDirectories(Dir);
+  if not Result then Exit;
+  Probe := AddBackslash(Dir) + '.tohid-write-test';
+  Result := SaveStringToFile(Probe, 'ok', False);
+  if Result then DeleteFile(Probe);
+  if Made then RemoveDir(Dir);
+end;
+
+function DirPageOk: Boolean;
+begin
+  Result := DirWritable(WizardDirValue);
+  if not Result then
+    SuppressibleMsgBox(
+      'Daily Shop cannot be installed in this folder:' + #13#10 + WizardDirValue + #13#10#13#10 +
+      'Windows does not allow writing there without administrator rights.' + #13#10 +
+      'Please choose another folder (for example on drive D:, or your Documents folder).',
+      mbError, MB_OK, IDOK);
+end;
+
 #ifndef Offline
 const
   PayloadName = '{#PayloadName}';
@@ -165,9 +211,9 @@ var
 
 procedure InitializeWizard;
 begin
-  DownloadPage := CreateDownloadPage('Downloading فروشگاه من', 'Setup is downloading and verifying the program files...', nil);
+  DownloadPage := CreateDownloadPage('Downloading Daily Shop', 'Setup is downloading and verifying the program files...', nil);
   DownloadPage.ShowBaseNameInsteadOfUrl := True;
-  ResumePage := CreateOutputProgressPage('Downloading فروشگاه من',
+  ResumePage := CreateOutputProgressPage('Downloading Daily Shop',
     'If the connection drops, setup waits and continues where it stopped - it does not start over.');
 end;
 
@@ -486,18 +532,25 @@ var
   Err: String;
 begin
   Result := True;
+  if CurPageID = wpSelectDir then begin Result := DirPageOk; Exit; end;
   if CurPageID <> wpReady then Exit;
   if UseLocalPayload then Exit;
   if not DownloadPayload(Err) then begin
     SuppressibleMsgBox(
-      'فروشگاه من could not be downloaded.' + #13#10#13#10 +
+      'Daily Shop could not be downloaded.' + #13#10#13#10 +
       'Reason: ' + Err + #13#10#13#10 +
       'Please check your internet connection (or turn your VPN/proxy off or on) and click Install again.' + #13#10#13#10 +
-      'Without internet: download MyShop-Windows-Offline.exe from' + #13#10 +
+      'Without internet: download the full installer MyShop-Windows-Setup.exe from' + #13#10 +
       'https://vil3ntec-it.github.io/shop/download.html',
       mbCriticalError, MB_OK, IDOK);
     Result := False;
   end;
+end;
+#else
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if CurPageID = wpSelectDir then Result := DirPageOk;
 end;
 #endif
 

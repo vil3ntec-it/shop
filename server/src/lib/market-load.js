@@ -21,7 +21,7 @@ const { one } = require('../db');
 const { ApiError } = require('../middleware/errors');
 
 const FLAG_KEY = 'market.load';
-const PUBLIC_RE = /^\/api(?:\/v1)?\/(?:store|market)(?:\/|$)/;
+const PUBLIC_RE = /^\/api(?:\/v1)?\/(?:store|market)(?:\/|$)/i;
 
 let cached = { version: null, on: false };
 
@@ -80,6 +80,10 @@ const gate = createGate({
 /** میان‌افزارِ سقفِ هم‌زمانیِ مسیرهای عمومی (فقط با پرچمِ روشن صدا زده می‌شود). */
 function concurrency(req, res, next) {
   gate.acquire().then((ok) => {
+    if (res.destroyed || res.writableEnded) {
+      if (ok) gate.release();
+      return;
+    }
     if (!ok) {
       res.set('Retry-After', '1');
       return next(new ApiError(503, 'market_busy', 'بازار الان شلوغ است؛ چند لحظهٔ دیگر دوباره امتحان کنید'));

@@ -105,21 +105,20 @@ test('عوض کردنِ رمزِ حسابِ رمزدار: «رمزِ فعلی» 
   assert.equal(bad.status, 401);
 });
 
-test('افزودنِ شماره (راهِ ورود) به حساب: نشستِ کهنه ۴۰۳؛ عوض کردنِ نام آزاد می‌ماند', async () => {
+//  «فقط ایمیل» (۱۴۰۵/۰۸/۲۳): شماره دیگر راهِ ورود نیست ⇒ فیلدِ داده، بی تأییدِ دوباره؛ افزودنِ **ایمیل** به حسابِ
+//  بی‌ایمیل همان «کارِ حساس» است (`email-only-auth.test.js`: نشستِ کهنه ۴۰۳، سپس کدِ همان ایمیل)
+test('شمارهٔ حساب فیلدِ داده است: نشستِ کهنه هم نام و شماره را می‌نشاند', async () => {
   const u = await staleSession(await h.newUser('بی‌شماره'));
   assert.equal((await h.put('/api/me', { name: 'نامِ تازه' }, { token: u.accessToken })).status, 200, 'نام حساس نیست');
-  assertNeedsReauth(await h.put('/api/me', { name: 'نامِ تازه', phone: '0791112233' }, { token: u.accessToken }), 'PUT /me phone');
-  assert.equal((await one('SELECT phone FROM users WHERE id=$1', [u.user.id])).phone, null);
-  assert.equal((await reauthWithPassword(u)).status, 200);
   const ok = await h.put('/api/me', { name: 'نامِ تازه', phone: '0791112233' }, { token: u.accessToken });
   assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal((await one('SELECT phone FROM users WHERE id=$1', [u.user.id])).phone, '+93791112233');
 });
 
-test('مجوز و نقشِ کارمندان: هر سه مسیر با نشستِ کهنه ۴۰۳ و پس از تأیید انجام', async () => {
+test('مجوز و نقشِ کارمندان: هر دو مسیر با نشستِ کهنه ۴۰۳ و پس از تأیید انجام', async () => {
   const t = await shopWithStaff('مجوز');
   const owner = await staleSession(t.owner);
   const calls = [
-    ['PUT /shop/permissions/roles/manager', () => h.put('/api/shop/permissions/roles/manager', { perms: {} }, { token: owner.accessToken })],
     ['PUT /shop/permissions/members/:id', () => h.put(`/api/shop/permissions/members/${t.mid}`, { perms: {} }, { token: owner.accessToken })],
     ['PATCH /shop/members/:id', () => h.patch(`/api/shop/members/${t.mid}`, { role: 'manager' }, { token: owner.accessToken })],
   ];
@@ -318,4 +317,32 @@ test('امنیت ۶: نشستِ تازهٔ پمپ (همین حالا وارد ش
   const set = await h.post('/api/auth/password', { newPassword: 'Pomp!pass12' }, { token: pumpIn.body.accessToken });
   assert.equal(set.status, 200, `جریانِ عادیِ پمپ نباید بشکند: ${JSON.stringify(set.body)}`);
   assert.equal((await h.get('/api/pump/me', { token: pumpIn.body.accessToken })).status, 200);
+});
+
+test('⛔ تأییدِ دوباره فقط با سنجشِ سرور (CodeQL `js/user-controlled-bypass`): پرچم/سرآیندِ «تأییدشده»، رازِ غیرِرشته، رمز یا کدِ غلط و بی راز ⇒ هیچ تازگی', async () => {
+  const u = await h.newUser('بی دورزدن');
+  const stale = await staleSession(u);
+  const tries = [
+    [{}, {}, 400, 'reauth_proof_required'],
+    [{ verified: true, method: 'password', fresh: true, ok: true }, { 'X-Reauth': '1', 'X-Verified': 'true', 'X-Fresh': 'true' }, 400, 'reauth_proof_required'],
+    [{ password: [u.password] }, {}, 400, 'reauth_proof_required'],
+    [{ password: { value: u.password }, method: 'password' }, {}, 400, 'reauth_proof_required'],
+    [{ password: 'Wrong!pass1', verified: true }, { 'X-Verified': 'true' }, 401, 'bad_credentials'],
+    [{ code: '000000', method: 'code', verified: true }, {}, null, null],
+  ];
+  for (const [body, headers, status, code] of tries) {
+    const r = await h.api('POST', '/api/auth/reauth', { token: stale.accessToken, body, headers });
+    if (status) {
+      assert.equal(r.status, status, `${JSON.stringify(body)} ⇒ ${r.status} ${JSON.stringify(r.body)}`);
+      assert.equal(r.body.error.code, code);
+    } else {
+      assert.ok(r.status >= 400, `${JSON.stringify(body)} ⇒ ${r.status}`);
+    }
+    assertNeedsReauth(await h.post('/api/auth/logout-all', {}, { token: stale.accessToken }), JSON.stringify(body));
+  }
+  assert.equal(await one(`SELECT 1 AS x FROM audit_logs WHERE action='auth.reauth' AND user_id=$1`, [u.user.id]), null, 'هیچ تأییدی ثبت نشد');
+  //  رازِ درست، همان رفتارِ پیشین
+  const ok = await reauthWithPassword(stale);
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal((await h.post('/api/auth/logout-all', {}, { token: stale.accessToken })).status, 200);
 });

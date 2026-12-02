@@ -27,8 +27,8 @@ function build(T) {
   //  ⛔ کلید و پیش‌فرض از `plans.trialConfig` می‌آیند، نه از این‌جا —
   //  شرحش آن‌جا. سه جا نوشته شدنشان یعنی فهرستِ مدیر و خودِ برنامه
   //  می‌توانستند دو حرفِ جدا بزنند.
-  async function trialState(tenant, at = now()) {
-    const days = await plans.trialDaysOf(T.app);
+  async function trialState(tenant, at = now(), run = null) {
+    const days = await plans.trialDaysOf(T.app, run);
     if (!days) return { enabled: false, active: false, used: true, endsAt: 0, daysLeft: 0 };
     //  ⛔ پمپ آغازِ دوره‌اش را در ستونِ خودش دارد (`trial_started_at`، مهاجرتِ
     //  ۰۳۲ — همهٔ حساب‌های پیشین یک بار بررسی شدند)؛ دکان همان `created_at`.
@@ -50,8 +50,27 @@ function build(T) {
    * @param {string} tenantId شناسه‌ی دکان یا پمپ
    * @returns {{source:string, features:string[], subscription:object, trial:object}}
    */
-  async function entitlementOf(tenantId, at = now()) {
-    const tenant = await one(`SELECT * FROM ${T.tenantTable} WHERE id=$1`, [tenantId]);
+  /*
+   *  ⛔ فاز ۳ ِ پنلِ مرکزی — «پایانِ اشتراک» ِ مدیر (`lib/shop-holds.js`، حالتِ `subscription_ended`):
+   *  در همین پرسشِ دکان خوانده می‌شود (رفت‌وبرگشتِ دوم نیست). باز باشد ⇒ فقط قابلیت‌های رایگان و دورهٔ
+   *  آزمایشیِ مصرف‌شده، **بی** دست زدن به ردیفِ اشتراک یا پول؛ برداشتنش همه‌چیز را به حسابِ ساعتِ سرور
+   *  برمی‌گرداند (روزی اضافه نمی‌شود). پمپ این حالت را ندارد.
+   */
+  const TENANT_SQL = T.tenantTable === 'shops'
+    ? `SELECT t.*, (SELECT h.placed_at FROM shop_holds h
+                     WHERE h.shop_id = t.id AND h.kind = 'subscription_ended' AND h.lifted_at IS NULL
+                     LIMIT 1) AS hold_sub_ended_at
+         FROM shops t WHERE t.id=$1`
+    : `SELECT * FROM ${T.tenantTable} WHERE id=$1`;
+
+  /*
+   *  `run` = اتصالِ تراکنشِ صدازننده (`(sql, params) ⇒ {rows}`، مثلِ `orders.flagOf`)؛ نیامده ⇒ استخر.
+   *  ⛔ درونِ تراکنش (`staffCodes.redeem`) همهٔ خواندن‌ها با همان اتصال: پیش‌تر از استخر بود و پیوستن‌های
+   *  هم‌زمانِ پشتِ قفلِ ردیفِ کد همهٔ اتصال‌ها را نگه می‌داشتند ⇒ `timeout exceeded when trying to connect`.
+   */
+  async function entitlementOf(tenantId, at = now(), run = null) {
+    const get = run ? async (text, params) => (await run(text, params)).rows[0] || null : one;
+    const tenant = await get(TENANT_SQL, [tenantId]);
     if (!tenant) {
       return {
         app: T.app,
@@ -62,9 +81,9 @@ function build(T) {
       };
     }
 
-    const sub = await ledger.latestOf(tenantId);
+    const sub = await ledger.latestOf(tenantId, get);
     const state = subs.stateOf(sub, at);
-    let trial = await trialState(tenant, at);
+    let trial = await trialState(tenant, at, run);
     /*
      *  ⛔ **دورهٔ آزمایشی مالِ حسابی است که هنوز هیچ اشتراکی نداشته.**
      *
@@ -80,15 +99,36 @@ function build(T) {
      *  مصرف‌شده می‌کند. ⚠️ `pending` نه: درخواستِ خریدی که هنوز تایید
      *  نشده نباید مشتری را همان لحظه از دورهٔ آزمایشی‌اش بیرون بیندازد.
      */
-    if (sub && sub.status !== 'pending' && trial.active) {
+    /*
+     *  ⛔ SUB-01 (فقط دکان؛ پمپ همان پیشین): اشتراکِ **شروع‌نشده** (`active` با `starts_at` ِ آینده) دوره را
+     *  نمی‌سوزاند. مدیر شروع را روی پایانِ آزمایشی می‌گذاشت و دکانِ پول‌داده تا آن روز `free` می‌ماند.
+     */
+    const scheduled = T === tenancy.SHOP && state.phase === 'scheduled';
+    if (sub && sub.status !== 'pending' && !scheduled && trial.active) {
       trial = { ...trial, active: false, used: true, daysLeft: 0, consumed: true };
+    }
+
+    if (tenant.hold_sub_ended_at !== null && tenant.hold_sub_ended_at !== undefined) {
+      const endedAt = Number(tenant.hold_sub_ended_at);
+      return {
+        app: T.app,
+        source: 'free',
+        features: uniq([...cat.CORE_KEYS, ...cat.FREE_KEYS]),
+        subscription: {
+          ...state, status: 'expired', phase: 'expired', active: false,
+          endsAt: state.endsAt ? Math.min(state.endsAt, endedAt) : endedAt, graceEndsAt: endedAt, daysLeft: 0,
+          endedByAdmin: true, endedAt,
+        },
+        trial: { ...trial, active: false, used: true, daysLeft: 0, consumed: true },
+        held: 'subscription_ended',
+      };
     }
 
     if (state.active) {
       //  ⛔ قاعدهٔ «فهرستِ خالی = پلنِ کامل» دست نمی‌خورد؛ افزونه فقط
       //  **به** فهرست اضافه می‌شود (Feature Flag روی همین اشتراک).
       let granted = state.features.length ? state.features : cat.PAID_KEYS;
-      const addons = await require('./discounts').addonKeysOf(T.app, sub.id);
+      const addons = await require('./discounts').addonKeysOf(T.app, sub.id, run);
       /*
        *  ⛔ دائمی: خدماتِ سرور فقط تا `servicesUntil` (سالِ اول رایگان، بعد
        *  تمدیدِ مدیر) — ‎lib/pump-services.js‎. بقیهٔ پلن بی محدودیت می‌ماند.

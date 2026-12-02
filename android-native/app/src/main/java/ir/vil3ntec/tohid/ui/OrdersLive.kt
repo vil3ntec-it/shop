@@ -19,10 +19,12 @@ import ir.vil3ntec.tohid.core.model.OrderDto
 import ir.vil3ntec.tohid.core.model.OrdersConfigDto
 import ir.vil3ntec.tohid.core.net.ApiResult
 import ir.vil3ntec.tohid.data.OrderFulfillment
+import ir.vil3ntec.tohid.data.OrderNotify
 import ir.vil3ntec.tohid.data.ShopPolicy
 import ir.vil3ntec.tohid.data.ShopStore
 import ir.vil3ntec.tohid.data.repo.Backend
 import ir.vil3ntec.tohid.data.repo.OrdersRepository
+import ir.vil3ntec.tohid.print.OrderSlipPrint
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
@@ -52,6 +54,12 @@ object OrdersLive {
 
   /** فقط وقتی بخش برای این دکان روشن است، تهی نیست */
   val config = mutableStateOf<OrdersConfigDto?>(null)
+
+  /**
+   *  «چرا سفارشِ آنلاین نمی‌رسد؟» (`arrival` ِ `/config`) — **حتی وقتی بخش خاموش است** (پیش‌تر خاموشی بی‌صدا بود:
+   *  `config` تهی و هیچ حرفی). تنظیمات («سفارشِ آنلاین») و سرِ صف همین را نشان می‌دهند. نیامده ⇒ null.
+   */
+  val arrival = mutableStateOf<ir.vil3ntec.tohid.core.model.OrderArrivalDto?>(null)
   val counts = mutableStateOf<Map<String, Int>>(emptyMap())
 
   /** نشانگرِ تغییرِ صف — صفحهٔ باز با عوض شدنش فهرست را تازه می‌کند */
@@ -91,6 +99,12 @@ object OrdersLive {
    *  [OrderFulfillment.REVIEW_BEFORE_FLOOR]) و برگشتهٔ دارای «مرجوعیِ» دستی ([OrderFulfillment.reverseBlock]).
    */
   val review = mutableStateOf<List<Unposted>>(emptyList())
+
+  /**
+   *  بازپرداختی که سندِ برگشتش در این دفتر ننشست (فروشِ تحویل هنوز نرسیده، یا پول به حسابِ مشتری
+   *  می‌رفت) — صفحهٔ «سفارش‌ها» هشدار می‌دهد؛ دورِ بعدِ [reconcile] دوباره می‌کوشد.
+   */
+  val refundIssues = mutableStateOf<List<Unposted>>(emptyList())
 
   /** چند روز پس از کفِ دکان یادآوریِ «همهٔ دستگاه‌ها را به‌روز کنید» دیده می‌شود */
   const val ROLLOUT_NOTICE_MS = 30L * 24 * 3600 * 1000
@@ -143,6 +157,12 @@ object OrdersLive {
     return if (o == null) cfg.permissions.saleCancel else OrderFulfillment.allowed(o.copy(action = "reverse"), cfg.permissions)
   }
 
+  /** سندِ برگشتِ بازپرداخت — پرچمِ `refundable` ِ همان سفارش (`returns.create`)، وگرنه نوشتنِ فروش */
+  fun canRefund(cfg: OrdersConfigDto?, o: OrderDto): Boolean {
+    if (cfg == null || !cfg.saleOnHandover) return false
+    return OrderFulfillment.refundAllowed(o, cfg.permissions)
+  }
+
   /** این سفارش منتظرِ دستگاهِ صاحب یا مدیر است (این حساب نمی‌تواند) */
   fun isWaiting(orderId: String): Boolean = waiting.value.any { it.orderId == orderId }
 
@@ -190,13 +210,17 @@ object OrdersLive {
     unposted.value = unposted.value.filterNot { OrderFulfillment.settled(d, it.orderId) }
     waiting.value = waiting.value.filterNot { w ->
       if (w.message.endsWith(REVERSE_WAIT)) OrderFulfillment.saleOf(d, w.orderId)?.status == "cancelled"
+      else if (w.message.endsWith(REFUND_WAIT)) OrderFulfillment.refundedKeys(d, w.orderId).isNotEmpty()
       else OrderFulfillment.settled(d, w.orderId)
     }
+    refundIssues.value = refundIssues.value.filterNot { OrderFulfillment.refundedKeys(d, it.orderId).isNotEmpty() }
     shortfalls.value = shortfalls.value.filter { OrderFulfillment.stillShort(d, it.productIds) }
   }
 
   private const val SALE_WAIT = "ثبتِ فروشِ تحویل"
   private const val REVERSE_WAIT = "لغوِ فروشِ برگشته"
+  private const val REFUND_WAIT = "سندِ برگشتِ بازپرداخت"
+  const val SKIPPED_REFUND_NOTE = "سندِ برگشتِ این بازپرداخت را دستگاهی با اجازهٔ برگشتِ کالا (صاحب یا مدیر) ثبت می‌کند؛ گزارش و صندوق همان‌جا درست می‌شوند."
 
   /**
    *  کارِ یک ردیفِ `GET /shop/orders/handover` در همین دفتر — `sale`: فروشِ تحویل با زمان و روزِ
@@ -208,13 +232,18 @@ object OrdersLive {
     val cfg = config.value
     val reverse = item.action == "reverse"
     if (!store.loaded.value) return@withLock Posted.Failed("دفترِ دکان هنوز باز نشده؛ کمی بعد دوباره بزنید")
+    if (item.action == "refund") {
+      val by = runCatching { ir.vil3ntec.tohid.sync.SyncStore(context).accountName }.getOrDefault("")
+      return@withLock applyRefund(store, cfg, item, by).also { if (it == Posted.Saved) ir.vil3ntec.tohid.sync.AutoSync.now(context, store) }
+    }
     if (if (reverse) !canReverse(cfg, item) else !canRecord(cfg, item)) {
       //  پرچمِ سرورِ همین سفارش برای همین کاربر: منتظرِ دستگاهِ صاحب یا مدیر (فهرست می‌شماردش)
       note(waiting, item, "سفارش #${item.orderNo} — " + if (reverse) REVERSE_WAIT else SALE_WAIT)
       return@withLock Posted.Skipped(if (reverse) SKIPPED_REVERSE_NOTE else SKIPPED_NOTE)
     }
     note(waiting, item, null)
-    val at = (if (reverse) item.returnedAt else OrderFulfillment.handedOverAt(item)) ?: System.currentTimeMillis()
+    //  «فاکتور شد» ِ سرور (به فاکتورِ زودتر از تحویل) بر زمانِ تحویل جلو می‌افتد ⇒ همان ردیف‌ها روی هر دستگاه
+    val at = (if (reverse) item.returnedAt else OrderFulfillment.invoicedAt(item) ?: OrderFulfillment.handedOverAt(item)) ?: System.currentTimeMillis()
     val day = isoDay(at)
     val seller = runCatching { ir.vil3ntec.tohid.sync.SyncStore(context).accountName }.getOrDefault("")
     val blockExpired = ShopPolicy.blockExpired(context)
@@ -245,6 +274,49 @@ object OrdersLive {
   }
 
   /**
+   *  بازپرداختِ سفارشِ تحویل‌شده ⇒ سندِ برگشتِ همان فروش ([OrderFulfillment.refund]) با زمان و روزِ
+   *  همان بازپرداخت. کالا دست نمی‌خورد: «کالا به انبار برگشت؟» جداست ([restock]). زیرِ [postLock] (از [applyItem]).
+   */
+  private suspend fun applyRefund(store: ShopStore, cfg: OrdersConfigDto?, item: OrderDto, by: String): Posted {
+    if (!canRefund(cfg, item)) {
+      note(waiting, item, "سفارش #${item.orderNo} — $REFUND_WAIT")
+      return Posted.Skipped(SKIPPED_REFUND_NOTE)
+    }
+    note(waiting, item, null)
+    var outcome: Posted = Posted.Already
+    val wrote = store.update { cur ->
+      when (val r = OrderFulfillment.refund(cur, item, by) { isoDay(it) }) {
+        is OrderFulfillment.Result.Ok -> { outcome = Posted.Saved; r.data }
+        is OrderFulfillment.Result.Already -> null
+        is OrderFulfillment.Result.Failed -> { outcome = Posted.Failed(r.message); null }
+        is OrderFulfillment.Result.Review -> { outcome = Posted.Review(r.message); null }
+      }
+    }
+    if (outcome == Posted.Saved && wrote != true) {
+      outcome = Posted.Failed("سندِ برگشتِ سفارش #${item.orderNo} روی دستگاه نوشته نشد (قفلِ برنامه؟)؛ دوباره می‌کوشد")
+    }
+    note(refundIssues, item, (outcome as? Posted.Failed)?.message)
+    return outcome
+  }
+
+  /** «کالا به انبار برگشت؟» ِ بازپرداخت‌های همین سفارش — فقط [chosen] به موجودی ⇒ null یا پیامِ خطا */
+  suspend fun restock(context: Context, store: ShopStore, orderId: String, orderNo: Long, chosen: Set<Int>): String? = postLock.withLock {
+    if (!store.loaded.value) return@withLock "دفترِ دکان هنوز باز نشده؛ کمی بعد دوباره بزنید"
+    val by = runCatching { ir.vil3ntec.tohid.sync.SyncStore(context).accountName }.getOrDefault("")
+    var error: String? = null
+    val now = System.currentTimeMillis()
+    val wrote = store.update { cur ->
+      when (val r = OrderFulfillment.restock(cur, orderId, orderNo, chosen, by, isoDay(now), now)) {
+        is OrderFulfillment.Result.Ok -> r.data
+        is OrderFulfillment.Result.Failed -> { error = r.message; null }
+        else -> null
+      }
+    }
+    if (error == null && wrote == true) ir.vil3ntec.tohid.sync.AutoSync.now(context, store)
+    error
+  }
+
+  /**
    *  ثبت (یا لغو) برای یک سفارش — **پس از پرسیدن از سرور** که هنوز لازم است
    *  (`handover?orderId=`): تحویلِ پیش از کفِ سرور، سفارشی که فروشش (`o-…`/`w-…`) در دفترِ
    *  همگام‌شده هست، یا برگشته‌ای که فروشش لغو شده ⇒ هیچ. پس از گذارِ همین دستگاه، پس از
@@ -259,6 +331,7 @@ object OrdersLive {
       is ApiResult.Failure -> Posted.Failed(r.error.userMessage)
       is ApiResult.Success -> {
         val item = r.value.items.firstOrNull { it.id == orderId } ?: r.value.reversals.firstOrNull { it.id == orderId }
+          ?: r.value.refunds.firstOrNull { it.id == orderId }
         val held = r.value.review.firstOrNull { it.id == orderId }
         when {
           item != null -> applyItem(context, store, item)
@@ -338,6 +411,11 @@ object OrdersLive {
           }
         }
         for (o in p.review) { reviewOf(o); held += o.id }
+        //  بازپرداختِ سفارشِ دارای فروش ⇒ سندِ برگشت (روز و صندوقِ همان بازپرداخت)
+        for (o in p.refunds) {
+          listed += o.id
+          if (applyItem(context, store, o) is Posted.Skipped) left += o.id
+        }
       }
       after = p.nextAfter
       if (after == null) {
@@ -345,6 +423,7 @@ object OrdersLive {
         waiting.value = waiting.value.filter { it.orderId in left }
         review.value = review.value.filter { it.orderId in held }
         unposted.value = unposted.value.filter { it.orderId in listed }
+        refundIssues.value = refundIssues.value.filter { it.orderId in listed }
         prune(store.data.value)
         return
       }
@@ -366,6 +445,7 @@ object OrdersLive {
       val r = repository(context).config()
       //  قطعِ گذرا بخشِ روشن را خاموش نمی‌کند
       val keep = r is ApiResult.Failure && r.error.retryable && known
+      (r as? ApiResult.Success)?.value?.let { arrival.value = it.arrival }
       if (!keep) apply((r as? ApiResult.Success)?.value?.takeIf { it.enabled })
     }
   }
@@ -373,11 +453,17 @@ object OrdersLive {
   private fun apply(cfg: OrdersConfigDto?) {
     known = true
     config.value = cfg
+    if (cfg != null) deferredOpen?.let { deferredOpen = null; openOrder(it) }
     if (cfg == null) {
       counts.value = emptyMap(); rev.value = 0
       unposted.value = emptyList(); shortfalls.value = emptyList(); waiting.value = emptyList(); review.value = emptyList()
+      refundIssues.value = emptyList()
+      OrderAlertsLive.reset()
     }
   }
+
+  /** ORD-10: آخرین پیامِ برگهٔ «قبولِ خودکار» (چاپ شد / چرا نه) برای صفحهٔ سفارش‌ها؛ null = هیچ */
+  val slipMessage = mutableStateOf<String?>(null)
 
   suspend fun pollSummary(context: Context) {
     if (!enabled) return
@@ -385,8 +471,15 @@ object OrdersLive {
       .onSuccess {
         counts.value = it.counts
         rev.value = it.rev
+        OrderAlertsLive.onSummary(context, it)   // ORD-18 هشدارِ زمان‌بندی‌شده، ORD-03 «وصل است»
+        //  ORD-10: برگهٔ «قبولِ خودکار» ِ سرور — فقط با تنظیمِ همین دستگاه (`OrderSlipPrint.autoServer`)
+        val auto = it.autoAccepted.map { a -> a.id }
+        if (auto.isNotEmpty()) {
+          OrderSlipPrint.afterServerAccept(context, auto) { id -> (repository(context).get(id) as? ApiResult.Success)?.value }
+            ?.let { m -> slipMessage.value = m }
+        }
       }
-      .onFailure { if (it.code == "orders_disabled") refreshConfig(context) }
+      .onFailure { OrderAlertsLive.onFailure(it); if (it.code == "orders_disabled") refreshConfig(context) }
   }
 
   /** باز کردنِ یک سفارش با شناسه (برای اعلان)؛ اگر بخش خاموش است، هیچ */
@@ -394,6 +487,14 @@ object OrdersLive {
     if (!enabled || id.isBlank()) return
     pendingOrderId.value = id
     AppNav.go("orders")
+  }
+
+  /** سفارشِ اعلانِ لمس‌شده (M6) — اگر «روشن است؟» هنوز نرسیده، پس از رسیدنش باز می‌شود */
+  @Volatile private var deferredOpen: String? = null
+
+  fun openFromNotice(id: String) {
+    if (id.isBlank()) return
+    if (enabled) openOrder(id) else deferredOpen = id
   }
 
   /**
@@ -412,11 +513,14 @@ object OrdersLive {
       if (!known || System.currentTimeMillis() - configAt > 60_000) refreshConfig(context)
       pollSummary(context)
       reconcile(context, store, force = true)
+      //  M6: رسیدِ «باز شد» ِ اعلان‌های لمس‌شده و اعلانِ سفارشِ تازه (پرچمِ `shop.order_notify`)
+      if (enabled) OrderNotify.tick(context)
       while (isActive) {
         delay(POLL_MS)
         if (System.currentTimeMillis() - configAt > CONFIG_MS) refreshConfig(context)
         pollSummary(context)
         reconcile(context, store)
+        if (enabled) OrderNotify.tick(context)
       }
     }
   }

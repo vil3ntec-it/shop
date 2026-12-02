@@ -1,5 +1,7 @@
 package ir.vil3ntec.tohid.data
 
+import ir.vil3ntec.tohid.core.i18n.StrSheets
+
 /**
  *  پروندهٔ مشتری — همهٔ آنچه یک مشتری با دکان داشته، از همان دفترِ فروش و قرض.
  *
@@ -58,8 +60,10 @@ object CustomerEngine {
   )
 
   fun summary(d: ShopData, debtor: Debtor, now: Long = System.currentTimeMillis()): Summary {
-    val sales = d.sales.filter { it.debtorId == debtor.id && it.status != "cancelled" }
-    val receives = d.transactions.filter { it.debtorId == debtor.id && it.type != "give" }
+    val own = CustomerAlias.of(d, debtor.id)  // CRM-10: با سندهای ادغام‌شده‌های پیوندی
+    val sales = d.sales.filter { it.debtorId in own && it.status != "cancelled" }
+    //  S89: «آخرین پرداخت» بی رسیدِ معکوس‌شده و بی سندِ معکوس
+    val receives = DebtReverse.effective(d.transactions.filter { it.debtorId in own }).filter { it.type != "give" && !DebtReverse.isReversal(it) }
     return Summary(
       id = debtor.id,
       name = debtor.name,
@@ -76,11 +80,16 @@ object CustomerEngine {
   fun summaries(d: ShopData, now: Long = System.currentTimeMillis()): List<Summary> =
     d.debtors.map { summary(d, it, now) }
 
+  /** `\s` ِ JS (WhiteSpace ∪ LineTerminator) */
+  private const val JS_SPACE = "\\t\\n\\u000B\\f\\r \\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF"
+
   /**
    *  «فاکتور #۱۲» یا «فاکتور #B1-12» در شرحِ ردیف.
    *  سری (F0-03) اختیاری است: شرح‌های پیش از سری همان عدد را دارند.
    */
-  private val INVOICE = Regex("""فاکتور\s*#\s*(?:([A-Z][1-9][0-9]{0,3})-)?(\d+)""")
+  //  همان `/فاکتور\s*#\s*…(\d+)/` ِ JS (`license/debt-book.js`): `\s` ِ JS فاصلهٔ نشکن و BOM را هم می‌گیرد و `\d` فقط لاتین است؛
+  //  `\s`/`\d` ِ Java/ICU نه (JVM فاصلهٔ نشکن را نمی‌گیرد، اندروید رقمِ فارسی را می‌گیرد) — پس کلاسِ صریح
+  private val INVOICE = Regex("""فاکتور[$JS_SPACE]*#[$JS_SPACE]*(?:([A-Z][1-9][0-9]{0,3})-)?([0-9]+)""")  // داده: کلید یا سنجشِ منطق
 
   fun invoiceNumberOf(notes: String): Int? = INVOICE.find(notes)?.groupValues?.get(2)?.toIntOrNull()
 
@@ -91,13 +100,24 @@ object CustomerEngine {
     if (series.isEmpty()) n.toString() else "$series-$n"
   }
 
+  /**
+   *  همهٔ «فاکتور #…» های یک شرح با جایشان — برای پیوندِ «فقط همان بخش» (`InvoiceRefs.split`، `claude/e-rows-63q`)؛
+   *  همان یک الگو، پس هر شرحی که دفتر فاکتورش را می‌شناسد پیوند هم می‌شود.
+   */
+  fun invoiceRefsOf(notes: String): List<Pair<IntRange, String>> = INVOICE.findAll(notes).mapNotNull { m ->
+    val n = m.groupValues[2].toIntOrNull() ?: return@mapNotNull null
+    val series = m.groupValues[1]
+    m.range to (if (series.isEmpty()) n.toString() else "$series-$n")
+  }.toList()
+
   /** صورت‌حساب: ردیف به ردیف به ترتیبِ تاریخ، با ماندهٔ پس از هر ردیف و فاکتورِ پشتش */
   fun ledger(d: ShopData, debtorId: String): List<LedgerLine> {
     //  کلید همان شمارهٔ نمایشی است: `A1-5` و `B1-5` دو فاکتورِ جدااند (F0-03)
-    val byLabel = d.sales.filter { it.debtorId == debtorId && it.invoiceNumber != null }
+    val own = CustomerAlias.of(d, debtorId)
+    val byLabel = d.sales.filter { it.debtorId in own && it.invoiceNumber != null }
       .associateBy { it.invoiceLabel()!! }
     var run = 0.0
-    return d.transactions.filter { it.debtorId == debtorId }
+    return d.transactions.filter { it.debtorId in own }
       .sortedWith(compareBy<DebtTransaction> { it.date }.thenBy { it.createdAt })
       .mapIndexed { i, tx ->
         val give = tx.type == "give"
@@ -118,7 +138,7 @@ object CustomerEngine {
 
   /** فاکتورهای مشتری، تازه‌ترین بالا — لغوشده هم، با همان وضعیت */
   fun invoices(d: ShopData, debtorId: String): List<Sale> =
-    d.sales.filter { it.debtorId == debtorId }
+    CustomerAlias.of(d, debtorId).let { own -> d.sales.filter { it.debtorId in own } }
       .sortedWith(compareByDescending<Sale> { it.date }.thenByDescending { it.createdAt })
 
   /** هر قلمی که برداشته — از همهٔ فاکتورهای ثبت‌شده، تازه‌ترین بالا */
@@ -140,39 +160,39 @@ object CustomerEngine {
 
   private fun r(v: Double) = Math.round(v).toString()
   private fun q(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else v.toString()
-  private fun safe(name: String) = name.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().ifBlank { "مشتری" }
+  private fun safe(name: String) = name.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().ifBlank { "مشتری" }  // داده: نامِ پروندهٔ خروجی
 
   fun ledgerSheet(d: ShopData, debtor: Debtor, today: String): ReportCsv.Sheet {
-    val rows = mutableListOf(listOf("ردیف", "تاریخ", "شرح", "فاکتور", "برد (بدهکار)", "رسید (بستانکار)", "مانده"))
+    val rows = mutableListOf(listOf(StrSheets.row, StrSheets.date, StrSheets.description, StrSheets.invoice, StrSheets.givenDebit, StrSheets.receivedCredit, StrSheets.balance))
     ledger(d, debtor.id).forEach { l ->
       rows += listOf(
-        l.row.toString(), l.tx.date, l.tx.notes.ifBlank { if (l.give > 0) "برد" else "رسید" },
+        l.row.toString(), l.tx.date, l.tx.notes.ifBlank { if (l.give > 0) StrSheets.given else StrSheets.receivedCol },
         l.invoiceLabel.orEmpty(),
         if (l.give > 0) r(l.give) else "", if (l.receive > 0) r(l.receive) else "", r(l.balance),
       )
     }
-    return ReportCsv.Sheet("صورت‌حساب-${safe(debtor.name)}-$today", rows)
+    return ReportCsv.Sheet("صورت‌حساب-${safe(debtor.name)}-$today", rows)  // داده: نامِ پروندهٔ خروجی
   }
 
   fun invoicesSheet(d: ShopData, debtor: Debtor, today: String): ReportCsv.Sheet {
     val items = d.saleItems.groupBy { it.saleId }
-    val rows = mutableListOf(listOf("فاکتور", "تاریخ", "اقلام", "جمع", "تخفیف", "قابلِ پرداخت", "پرداخت‌شده", "باقی", "نوع", "وضعیت"))
+    val rows = mutableListOf(listOf(StrSheets.invoice, StrSheets.date, StrSheets.items, StrSheets.total, StrSheets.discount, StrSheets.payable, StrSheets.paidDone, StrSheets.left, StrSheets.type, StrSheets.status))
     invoices(d, debtor.id).forEach { s ->
       rows += listOf(
         s.invoiceLabel().orEmpty(), s.date, items[s.id].orEmpty().size.toString(),
         r(s.total), r(s.discount), r(s.finalTotal), r(s.paidAmount), r(s.remaining),
-        PayFlow.payLabel(s),
-        if (s.status == "cancelled") "لغوشده" else "ثبت‌شده",
+        ir.vil3ntec.tohid.print.Receipts.payName(PayFlow.payLabel(s)),
+        if (s.status == "cancelled") StrSheets.cancelled else StrSheets.recorded,
       )
     }
-    return ReportCsv.Sheet("فاکتورهای-${safe(debtor.name)}-$today", rows)
+    return ReportCsv.Sheet("فاکتورهای-${safe(debtor.name)}-$today", rows)  // داده: نامِ پروندهٔ خروجی
   }
 
   fun itemsSheet(d: ShopData, debtor: Debtor, today: String): ReportCsv.Sheet {
-    val rows = mutableListOf(listOf("تاریخ", "فاکتور", "کالا", "تعداد", "فی", "جمع", "برگشتی"))
+    val rows = mutableListOf(listOf(StrSheets.date, StrSheets.invoice, StrSheets.product, StrSheets.count, StrSheets.unitPrice, StrSheets.total, StrSheets.returned))
     items(d, debtor.id).forEach { l ->
       rows += listOf(l.date, l.invoiceLabel.orEmpty(), l.name, q(l.quantity), r(l.unitPrice), r(l.total), if (l.returned > 0) q(l.returned) else "")
     }
-    return ReportCsv.Sheet("اقلامِ-${safe(debtor.name)}-$today", rows)
+    return ReportCsv.Sheet("اقلامِ-${safe(debtor.name)}-$today", rows)  // داده: نامِ پروندهٔ خروجی
   }
 }

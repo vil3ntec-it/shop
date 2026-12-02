@@ -178,9 +178,10 @@ async function useCode(codeId, { app, userId = '', tenantId = '', subscriptionId
    تاریخچهٔ قیمت
    ========================================================== */
 
-async function recordPrice({ app, plan, prevPrice = null, price, changedBy = '' }) {
+async function recordPrice({ app, plan, prevPrice = null, price, changedBy = '' }, client = null) {
   const a = appOf(app);
-  await query(
+  const run = client ? client.query.bind(client) : query;
+  await run(
     `INSERT INTO plan_price_history (id, app, plan, prev_price, price, currency, changed_at, changed_by)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
     [newId('pph'), a, String(plan), prevPrice === null ? null : Math.round(prevPrice), Math.round(price),
@@ -293,12 +294,12 @@ async function removeAddon(id, { app, subscriptionId = '' } = {}) {
 }
 
 /** کلیدهای افزونهٔ زندهٔ یک اشتراک — همان که `entitlement.js` می‌خواند. */
-async function addonKeysOf(app, subscriptionId) {
+async function addonKeysOf(app, subscriptionId, run = null) {
   if (!subscriptionId) return [];
-  const rows = await many(
-    'SELECT feature FROM subscription_addons WHERE app=$1 AND subscription_id=$2 AND removed_at IS NULL',
-    [appOf(app), String(subscriptionId)]
-  );
+  //  `run` = اتصالِ تراکنشِ صدازننده (`entitlementOf` درونِ `staffCodes.redeem`)؛ نیامده ⇒ استخر
+  const sql = 'SELECT feature FROM subscription_addons WHERE app=$1 AND subscription_id=$2 AND removed_at IS NULL';
+  const params = [appOf(app), String(subscriptionId)];
+  const rows = run ? (await run(sql, params)).rows : await many(sql, params);
   return rows.map(r => r.feature);
 }
 

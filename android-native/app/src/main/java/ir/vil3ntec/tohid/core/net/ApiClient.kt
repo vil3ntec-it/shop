@@ -45,11 +45,24 @@ class ApiClient(
 
   /* ------------------------ درخواست‌های بی‌نیاز به ورود ------------------------ */
 
-  suspend fun getPublic(path: String): JsonObject =
-    engine.send("GET", path, token = null)
+  /**
+   *  @param headers سرآیندهای همین درخواست — مثلِ بلیتِ شمارهٔ خریدار (`X-Store-Ticket`)؛
+   *         توکن و هویتِ برنامه را عوض نمی‌کنند (`HttpEngine.PROTECTED_HEADERS`)
+   *  @param anonymous بی شناسهٔ دستگاه — همهٔ درخواست‌های حالتِ «خرید»
+   */
+  suspend fun getPublic(path: String, headers: Map<String, String> = emptyMap(), anonymous: Boolean = false): JsonObject =
+    engine.send("GET", path, token = null, headers = headers, anonymous = anonymous)
 
-  suspend fun postPublic(path: String, body: JsonObject): JsonObject =
-    engine.send("POST", path, body = body, token = null)
+  suspend fun postPublic(
+    path: String,
+    body: JsonObject,
+    headers: Map<String, String> = emptyMap(),
+    anonymous: Boolean = false,
+  ): JsonObject = engine.send("POST", path, body = body, token = null, headers = headers, anonymous = anonymous)
+
+  /** بایت‌های خامِ بی‌توکن (عکسِ کالای ویترین) */
+  suspend fun getPublicBytes(path: String, anonymous: Boolean = false): ByteArray =
+    engine.fetchBytes(path, token = null, anonymous = anonymous)
 
   /* ------------------------ درخواست‌های حساب‌دار ------------------------ */
 
@@ -77,6 +90,17 @@ class ApiClient(
   suspend fun put(path: String, body: JsonObject = EMPTY): JsonObject =
     authorized("PUT", path, body, idempotent = false)
 
+  /** همان `postKeyed` برای `PUT` (انتشارِ گروهیِ ویترین) */
+  suspend fun putKeyed(path: String, body: JsonObject, idempotencyKey: String): JsonObject =
+    authorized(
+      "PUT", path, null, idempotent = true,
+      raw = RawBody(
+        body.toString().toByteArray(Charsets.UTF_8),
+        "application/json; charset=utf-8",
+        mapOf("Idempotency-Key" to idempotencyKey),
+      ),
+    )
+
   suspend fun delete(path: String): JsonObject = authorized("DELETE", path, null, idempotent = false)
 
   /**
@@ -95,9 +119,10 @@ class ApiClient(
     bytes: ByteArray,
     contentType: String = "application/octet-stream",
     headers: Map<String, String> = emptyMap(),
+    onProgress: ((Long) -> Unit)? = null,
   ): JsonObject = authorized(
     "POST", path, null, idempotent = false,
-    raw = RawBody(bytes, contentType, headers),
+    raw = RawBody(bytes, contentType, headers, onProgress),
   )
 
   /**

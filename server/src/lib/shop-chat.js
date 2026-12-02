@@ -6,8 +6,9 @@
  *   پرچم ── `shop.chat` در «تنظیماتِ زنده» (scope = شناسهٔ دکان، یا `all`).
  *           ⛔ پیش‌فرض خاموش ⇒ همهٔ درها ۴۰۴ و هیچ ردیفی ساخته نمی‌شود.
  *   بیننده ─ `{ side: 'shop', shopId, userId, role }` (کارمند؛ shop_id فقط از
- *           عضویتِ توکن) یا `{ side: 'customer', shopId, phone }` (مشتری؛
- *           شمارهٔ تأییدشده از بلیتِ ویترین). هر پرسش با همین دو قفل می‌شود:
+ *           عضویتِ توکن) یا `{ side: 'customer', shopId, phone, customerId? }` (مشتری؛ `phone` = کلیدِ مشتری:
+ *           ایمیلِ تأییدشده از «فقط ایمیل» ِ ۱۴۰۵/۰۸/۲۳ — نامِ فیلد برای سازگاری؛ بلیتِ
+ *           ویترین، یا نشستِ حسابِ بازار — `shop-chat-account.js`). هر پرسش با همین دو قفل می‌شود:
  *           شناسهٔ گفت‌وگو/پیام/رسانهٔ دیگری ⇒ همان ۴۰۴ ِ «نیست» (CHAT-09).
  *   ارسال ─ با `clientId` ِ خودِ دستگاه، زیرِ قفلِ ردیفِ گفت‌وگو: تکرار ⇒ همان
  *           پیام، نه دومی (CHAT-02/11)؛ همان شناسه با بدنهٔ دیگر ⇒ ۴۰۹.
@@ -31,6 +32,9 @@ const { one, many, query, newId, now, tx } = require('../db');
 const { stable } = require('./idempotency');
 const { can } = require('./permissions');
 const chatMedia = require('./chat-media');
+const mediaStore = require('./media-store');   //  بایتِ رسانه در `data` یا انبار (مهاجرتِ ۲۷۵)
+const { notify, listen, waiting, peerAhead } = require('./chat-wait');
+const acct = require('./shop-chat-account');
 const { ApiError, badRequest, forbidden, notFound, conflict } = require('../middleware/errors');
 
 const FLAG_KEY = 'shop.chat';
@@ -61,7 +65,7 @@ const sha256 = (x) => crypto.createHash('sha256').update(x).digest('hex');
 function cleanText(raw) {
   const t = String(raw == null ? '' : raw).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim();
   if (t.length > MAX_BODY) throw badRequest(`پیام خیلی بلند است — حداکثر ${MAX_BODY} نویسه`, 'message_too_long');
-  return t;
+  return require('./ops-errors').maskCards(t);   //  S117: شمارهٔ کاملِ کارت ⇒ «[کارت]» پیش از دیتابیس، پیش‌نمایش و پوش
 }
 
 function shortText(raw, max) {
@@ -83,24 +87,25 @@ function maskPhone(p) {
 
 const viewerKey = (v) => (v.side === 'customer' ? 'customer' : `user:${v.userId}`);
 const peerOf = (side) => (side === 'customer' ? 'shop' : 'customer');
+/** طرفِ دکان (کارمند)؟ — `side` فقط `shop` یا `customer` است؛ برای `shop-chat-safety.js` هم */
+const shopSide = (side) => side === 'shop';
 const gone = () => notFound('این گفت‌وگو پیدا نشد', 'conversation_not_found');
 const isAuthor = (v, m) => m.sender === v.side && (v.side === 'customer' || m.sender_user_id === v.userId);
+//  سنجاقِ پیام (CHAT-14) — `lib/shop-chat-pins.js`؛ تابع‌های این پرونده hoist می‌شوند
+const pins = require('./shop-chat-pins')({ rowOf, lockedMessage, viewerKey, viewOf, n, asJson });
+//  یک رشته برای هر سفارش و «بسته شد» / «مشکل دارم» / دورِ تازهٔ عمومی — `lib/shop-chat-life.js` (مهاجرتِ ۲۰۹)
+const life = require('./shop-chat-life')({ rowOf, viewOf, viewSql, conversationView, blocksOf });
 
 // ════════════════════════════════════════════════════════════════════
 //  پرچم
 // ════════════════════════════════════════════════════════════════════
 
-/** پرچمِ دکان: مقدارِ خودِ دکان بر `all` جلو می‌افتد؛ فقط `true` روشن است. */
+/**
+ * پرچمِ دکان: مقدارِ خودِ دکان بر `all` جلو می‌افتد؛ فقط `true` روشن است. همان قاعدهٔ `orders.flagOf`
+ * (فاز ۳: «غیرفعال کردنِ سرویسِ» `shop.chat` برای همین دکان هم آن‌جا سنجیده می‌شود).
+ */
 async function flagOf(shopId) {
-  const rows = await many(
-    'SELECT scope, value FROM live_config WHERE key=$1 AND scope IN ($2,$3)',
-    [FLAG_KEY, 'all', String(shopId || '')]
-  );
-  const decode = (x) => { try { return JSON.parse(x); } catch { return null; } };
-  let v;
-  for (const r of rows) if (r.scope === 'all') v = decode(r.value);
-  for (const r of rows) if (r.scope !== 'all') v = decode(r.value);
-  return v === true;
+  return require('./orders').flagOf(String(shopId || ''), FLAG_KEY);
 }
 
 // ════════════════════════════════════════════════════════════════════
@@ -112,34 +117,39 @@ async function rowOf(viewer, id, { c = null, lock = false } = {}) {
   const cid = String(id || '');
   if (!ID_RE.test(cid)) throw gone();
   const args = [cid, viewer.shopId];
-  let sql = 'SELECT * FROM shop_chat_conversations WHERE id=$1 AND shop_id=$2';
-  if (viewer.side === 'customer') { args.push(viewer.phone); sql += ' AND customer_phone=$3'; }
+  let sql = 'SELECT * FROM shop_chat_conversations c WHERE c.id=$1 AND c.shop_id=$2';
+  if (viewer.side === 'customer') sql += ` AND ${acct.mineSql(viewer, args)}`;
   if (lock) sql += ' FOR UPDATE';
   const row = c ? (await c.query(sql, args)).rows[0] : await one(sql, args);
   if (!row) throw gone();
   return row;
 }
 
+/** بلاک‌های (دکان، شماره) — روی هر شکلِ همان شماره (RSK-07): شکلِ دیگرِ همان گوشی بلاکِ دکان را دور نمی‌زند. */
 async function blocksOf(shopId, phone, c = null) {
-  const sql = 'SELECT blocker FROM shop_chat_blocks WHERE shop_id=$1 AND customer_phone=$2';
-  const rows = c ? (await c.query(sql, [shopId, phone])).rows : await many(sql, [shopId, phone]);
+  const sql = 'SELECT blocker FROM shop_chat_blocks WHERE shop_id=$1 AND customer_phone = ANY($2::text[])';
+  const args = [shopId, require('./validate').phoneForms(phone)];
+  const rows = c ? (await c.query(sql, args)).rows : await many(sql, args);
   return { shop: rows.some((r) => r.blocker === 'shop'), customer: rows.some((r) => r.blocker === 'customer') };
 }
 
-/** پرسشِ نمای گفت‌وگو — شمارِ نخوانده، شمارهٔ سفارش، نامِ دکان، بلاک‌ها و آخرین پیام. */
-function viewSql(viewer) {
+/** پرسشِ نمای گفت‌وگو — شمارِ نخوانده، شمارهٔ سفارش، نامِ دکان، بلاک‌ها و آخرین پیام. کلیدِ بیننده به `args` افزوده می‌شود: «حذف برای من» ِ همین بیننده نه در شمارِ نخوانده می‌آید نه در پیش‌نمایش (CHAT-08). */
+function viewSql(viewer, args) {
   const mine = viewer.side === 'shop' ? 'shop' : 'customer';
+  args.push(viewerKey(viewer));
+  const seen = `NOT EXISTS (SELECT 1 FROM shop_chat_hidden h WHERE h.message_id = m.id AND h.viewer = $${args.length})`;
   return `SELECT c.*, s.name AS shop_name, o.order_no,
       (SELECT COUNT(*)::int FROM shop_chat_messages m
         WHERE m.conversation_id = c.id AND m.sender = '${peerOf(mine)}'
-          AND m.deleted_at IS NULL AND m.seq > c.${mine}_read_seq) AS unread,
+          AND m.deleted_at IS NULL AND m.seq > c.${mine}_read_seq AND ${seen}) AS unread,
       EXISTS (SELECT 1 FROM shop_chat_blocks b WHERE b.shop_id = c.shop_id
                AND b.customer_phone = c.customer_phone AND b.blocker = 'shop') AS blocked_by_shop,
       EXISTS (SELECT 1 FROM shop_chat_blocks b WHERE b.shop_id = c.shop_id
                AND b.customer_phone = c.customer_phone AND b.blocker = 'customer') AS blocked_by_customer,
       (SELECT json_build_object('kind', m.kind, 'body', LEFT(m.body, 80), 'sender', m.sender,
                                 'deleted', m.deleted_at IS NOT NULL, 'at', m.created_at)
-         FROM shop_chat_messages m WHERE m.conversation_id = c.id ORDER BY m.seq DESC LIMIT 1) AS last
+         FROM shop_chat_messages m WHERE m.conversation_id = c.id AND ${seen} ORDER BY m.seq DESC LIMIT 1) AS last,
+      ${life.ORDER_COLS}, ${pins.pinnedSql(mine)}
     FROM shop_chat_conversations c
     JOIN shops s ON s.id = c.shop_id
     LEFT JOIN online_orders o ON o.id = c.order_id AND o.shop_id = c.shop_id`;
@@ -147,12 +157,14 @@ function viewSql(viewer) {
 
 function conversationView(viewer, r) {
   const last = r.last ? asJson(r.last) : null;
+  const lf = life.lifeOf(r);   //  رشتهٔ بسته ⇒ `canSend: false` برای هر دو طرف (سرور هم ۴۰۹ می‌دهد)
   const base = {
     id: r.id,
     status: r.status,
     seq: n(r.seq),
     rev: n(r.rev),
     unread: n(r.unread),
+    pinned: pins.pinnedView(r.pinned),
     orderNo: r.order_no == null ? null : Number(r.order_no),
     lastMessage: last ? {
       kind: last.kind, sender: last.sender, at: n(last.at),
@@ -161,12 +173,13 @@ function conversationView(viewer, r) {
     lastMessageAt: r.last_message_at == null ? null : n(r.last_message_at),
     createdAt: n(r.created_at),
     updatedAt: n(r.updated_at),
+    life: life.viewLife(viewer, lf),
   };
   if (viewer.side === 'customer') {
     return {
       ...base,
       shop: { name: r.shop_name || '' },
-      canSend: !r.blocked_by_shop,
+      canSend: !r.blocked_by_shop && lf.state !== 'closed',
       blockedShop: !!r.blocked_by_customer,
       receipts: {
         peerDeliveredSeq: n(r.shop_delivered_seq), peerReadSeq: n(r.shop_read_seq),
@@ -174,18 +187,24 @@ function conversationView(viewer, r) {
       },
     };
   }
-  const contact = can(viewer.role, 'orders.contact');
+  //  CRM-15: `viewer.contact` (درِ دکان: `orders.contact` و `customers.contact`)؛ نیامده ⇒ فقط `orders.contact`
+  const contact = can(viewer.role, 'orders.contact') && viewer.contact !== false;
   return {
     ...base,
     orderId: r.order_id || null,
-    customer: {
+    //  «فقط ایمیل» (۱۴۰۵/۰۸/۲۳): کلیدِ گفت‌وگوی تازه ایمیلِ تأییدشده است ⇒ `email`/`emailMasked` (نه در جای شماره،
+    //  تا «تماس» به ایمیل زنگ نزند)؛ گفت‌وگوی کهنهٔ شماره‌ای همان `phone`/`phoneMasked`
+    customer: String(r.customer_phone || '').includes('@') ? {
+      name: r.customer_name || '', phoneMasked: '', emailMasked: maskPhone(r.customer_phone),
+      ...(contact ? { email: r.customer_phone } : {}),
+    } : {
       name: r.customer_name || '',
       phoneMasked: maskPhone(r.customer_phone),
       ...(contact ? { phone: r.customer_phone } : {}),
     },
     blockedCustomer: !!r.blocked_by_shop,
     customerBlockedShop: !!r.blocked_by_customer,
-    canSend: !r.blocked_by_customer,
+    canSend: !r.blocked_by_customer && lf.state !== 'closed',
     receipts: {
       peerDeliveredSeq: n(r.customer_delivered_seq), peerReadSeq: n(r.customer_read_seq),
       myDeliveredSeq: n(r.shop_delivered_seq), myReadSeq: n(r.shop_read_seq),
@@ -196,7 +215,7 @@ function conversationView(viewer, r) {
 /** ردیفِ کاملِ نما (ستون‌های گفت‌وگو + شمارش‌ها) — همان قفلِ `rowOf`. */
 async function viewRow(viewer, id) {
   const row = await rowOf(viewer, id);
-  return one(`${viewSql(viewer)} WHERE c.id = $1 AND c.shop_id = $2`, [row.id, viewer.shopId]);
+  const args = [row.id, viewer.shopId]; return one(`${viewSql(viewer, args)} WHERE c.id = $1 AND c.shop_id = $2`, args);
 }
 
 async function viewOf(viewer, id) {
@@ -221,8 +240,9 @@ async function list(viewer, { cursor, limit, status, q } = {}) {
   const args = [viewer.shopId];
   const where = ['c.shop_id = $1'];
   if (viewer.side === 'customer') {
-    args.push(viewer.phone); where.push(`c.customer_phone = $${args.length}`);
+    where.push(acct.mineSql(viewer, args));
   } else {
+    await life.settle(viewer.shopId);   //  رشته‌های بسته از «باز» ِ صندوق بیرون
     where.push("(c.seq > 0 OR c.order_id <> '')");
     const st = str(status);
     if (st && st !== 'all') {
@@ -235,7 +255,7 @@ async function list(viewer, { cursor, limit, status, q } = {}) {
       args.push(like);
       const byName = `c.customer_name ILIKE $${args.length} ESCAPE '\\'`;
       const digits = term.replace(/\D/g, '');
-      if (can(viewer.role, 'orders.contact') && digits.length >= 4) {
+      if (can(viewer.role, 'orders.contact') && viewer.contact !== false && digits.length >= 4) {
         args.push(`%${digits}%`);
         where.push(`(${byName} OR c.customer_phone LIKE $${args.length})`);
       } else {
@@ -248,9 +268,10 @@ async function list(viewer, { cursor, limit, status, q } = {}) {
     args.push(cur.at, cur.id);
     where.push(`(c.updated_at < $${args.length - 1} OR (c.updated_at = $${args.length - 1} AND c.id < $${args.length}))`);
   }
+  const head = viewSql(viewer, args);
   args.push(lim + 1);
   const rows = await many(
-    `${viewSql(viewer)} WHERE ${where.join(' AND ')} ORDER BY c.updated_at DESC, c.id DESC LIMIT $${args.length}`,
+    `${head} WHERE ${where.join(' AND ')} ORDER BY c.updated_at DESC, c.id DESC LIMIT $${args.length}`,
     args
   );
   const page = rows.slice(0, lim);
@@ -273,13 +294,14 @@ async function open(viewer, body) {
   let orderId = '';
   let name = '';
   if (viewer.side === 'customer') {
-    phone = viewer.phone;
+    phone = viewer.phone;   //  کلیدِ مشتری: ایمیلِ تأییدشده («فقط ایمیل»)
     name = shortText(b.name, 60);
     if (b.orderNo !== undefined && b.orderNo !== null && b.orderNo !== '') {
       const no = intIn(b.orderNo, { min: 1 });
       const o = await one(
-        'SELECT id FROM online_orders WHERE shop_id=$1 AND order_no=$2 AND customer_phone=$3',
-        [viewer.shopId, no, phone]
+        `SELECT id FROM online_orders WHERE shop_id=$1 AND order_no=$2
+            AND ${require('./storefront').OWNED_SQL('', '$3', '$4')}`,
+        [viewer.shopId, no, phone, viewer.customerId || '']
       );
       if (!o) throw notFound('این سفارش پیدا نشد', 'order_not_found');
       orderId = o.id;
@@ -287,17 +309,16 @@ async function open(viewer, body) {
   } else {
     const oid = str(b.orderId);
     if (!oid) throw badRequest('گفت‌وگوی دکان فقط از روی یک سفارش باز می‌شود', 'order_required');
-    const o = await one('SELECT id, customer_phone, customer_name FROM online_orders WHERE shop_id=$1 AND id=$2', [viewer.shopId, oid]);
+    const o = await one('SELECT id, customer_phone, customer_email, customer_name FROM online_orders WHERE shop_id=$1 AND id=$2', [viewer.shopId, oid]);
     if (!o) throw notFound('این سفارش پیدا نشد', 'order_not_found');
-    if (!o.customer_phone) throw badRequest('این سفارش شمارهٔ مشتری ندارد', 'no_customer_phone');
-    phone = o.customer_phone;
+    //  کلیدِ گفت‌وگو = هویتِ مشتری: ایمیلِ تأییدشدهٔ سفارشِ ویترین («فقط ایمیل»)، وگرنه شمارهٔ سفارشِ کهنه/دستی
+    if (!o.customer_email && !o.customer_phone) throw badRequest('این سفارش راهِ تماسی با مشتری ندارد', 'no_customer_phone');
+    phone = o.customer_email || o.customer_phone;
     orderId = o.id;
     name = shortText(o.customer_name, 60);
   }
-  const find = () => one(
-    'SELECT id FROM shop_chat_conversations WHERE shop_id=$1 AND customer_phone=$2 AND order_id=$3',
-    [viewer.shopId, phone, orderId]
-  );
+  const find = () => (viewer.side === 'customer' ? acct.findForCustomer(viewer, orderId)
+    : one('SELECT id FROM shop_chat_conversations WHERE shop_id=$1 AND customer_phone=$2 AND order_id=$3', [viewer.shopId, phone, orderId]));
   let row = await find();
   let created = false;
   if (!row) {
@@ -307,15 +328,17 @@ async function open(viewer, body) {
     }
     const t = now();
     const ins = await one(
-      `INSERT INTO shop_chat_conversations (id, shop_id, customer_phone, customer_name, order_id, created_at, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$6)
+      `INSERT INTO shop_chat_conversations (id, shop_id, customer_phone, customer_name, order_id, customer_id, created_at, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$7)
        ON CONFLICT (shop_id, customer_phone, order_id) DO NOTHING RETURNING id`,
-      [newId('sch'), viewer.shopId, phone, name, orderId, t]
+      [newId('sch'), viewer.shopId, phone, name, orderId, viewer.customerId || null, t]
     );
     created = !!ins;
-    row = ins || await find();
-  } else if (viewer.side === 'customer' && name) {
-    await query("UPDATE shop_chat_conversations SET customer_name=$2 WHERE id=$1 AND customer_name=''", [row.id, name]);
+    row = ins || await find();   // نبود ⇒ کلیدِ یکتا (شماره) را گفت‌وگوی حسابی گرفته که شماره‌اش را عوض کرده
+    if (!row) throw conflict('گفت‌وگو با این دکان از این شماره ممکن نیست؛ با حسابِ خود وارد شوید', 'chat_unavailable');
+  } else if (viewer.side === 'customer') {
+    await acct.reopen(viewer, row, name);   // نامِ خالی، و با نشستِ حساب گره به همان حساب
+    if (!orderId) await life.restart(viewer, row.id);   // عمومیِ بسته ⇒ دورِ تازه در همان رشته
   }
   return { conversation: await viewOf(viewer, row.id), created };
 }
@@ -362,13 +385,13 @@ function messageView(viewer, r, conv) {
       thumbSize: r.thumb_size == null ? null : n(r.thumb_size),
     } : null,
   };
-  //  رسید فقط برای پیامِ طرفِ خودِ بیننده معنا دارد
+  //  رسید فقط برای پیامِ طرفِ خودِ بیننده؛ `deleteUntil`/`editUntil` (ساعتِ سرور) مهلتِ «حذف برای همه» و «ویرایش» ِ مشتری‌اند و `remove`/`edit` باز هم می‌سنجند (CHAT-08/14)
   if (r.sender === viewer.side) {
     v.clientId = r.client_id;
     v.status = deliveryStatus(n(r.seq), conv, r.sender);
+    if (viewer.side === 'customer') Object.assign(v, { deleteUntil: n(r.created_at) + config.shopChat.deleteWindowMs, editUntil: n(r.created_at) + config.shopChat.editWindowMs });
   }
-  //  ⛔ شناسهٔ کارمند فقط درونِ دکان
-  if (viewer.side === 'shop' && r.sender === 'shop') v.senderUserId = r.sender_user_id;
+  if (viewer.side === 'shop' && r.sender === 'shop') v.senderUserId = r.sender_user_id; //  ⛔ شناسهٔ کارمند فقط درونِ دکان
   return v;
 }
 
@@ -411,6 +434,7 @@ async function send(viewer, id, body) {
       if (prev.request_hash !== hash) throw conflict('این شناسهٔ پیام پیش‌تر با متنِ دیگری فرستاده شده', 'client_id_reused');
       return { conv, row: prev, replayed: true };
     }
+    await life.assertOpen(c, conv.id);   //  رشتهٔ بسته ⇒ ۴۰۹ `chat_closed` (تکرارِ پیامِ پذیرفته همان بالا)
     const bl = await blocksOf(conv.shop_id, conv.customer_phone, c);
     if (viewer.side === 'customer' && bl.shop) throw forbidden('این دکان پیامِ شما را نمی‌پذیرد', 'chat_blocked');
     if (viewer.side === 'shop' && bl.customer) throw forbidden('مشتری پیامِ این دکان را بسته است', 'chat_blocked_by_customer');
@@ -490,9 +514,10 @@ async function messageRow(messageId, viewer) {
 /**
  * تغییرها پس از `after` (rev) — همان راهِ بازیابی پس از بسته شدنِ برنامه، قطعِ
  * اینترنت یا افتادنِ سوکت. `wait` (میلی‌ثانیه، حداکثر ۲۵ ثانیه): اگر چیزی تازه
- * نبود، تا رسیدنِ پیام/رسید یا پایانِ مهلت صبر کن.
+ * نبود، تا رسیدنِ پیام/رسید یا پایانِ مهلت صبر کن. `signal` (قطعِ اتصال) ⇒ صبر
+ * همان دم آزاد و پاسخ `null` (کسی برای شنیدن نیست).
  */
-async function changes(viewer, id, { after, limit, wait } = {}) {
+async function changes(viewer, id, { after, limit, wait, signal = null, known = null } = {}) {
   const a = intIn(after, { min: 0, def: 0 });
   const lim = intIn(limit, { min: 1, max: MAX_PAGE, def: 100 });
   const w = Math.min(MAX_WAIT_MS, intIn(wait, { min: 0, max: 60_000, def: 0 }));
@@ -503,10 +528,18 @@ async function changes(viewer, id, { after, limit, wait } = {}) {
       WHERE m.conversation_id = $1 AND m.rev > $2 ORDER BY m.rev ASC LIMIT $4`,
     [conv.id, a, viewerKey(viewer), lim + 1]
   );
-  let rows = await fetch();
-  if (!rows.length && w > 0) {
-    await waitFor(conv.id, w);
+  //  ⛔ گوش دادن پیش از خواندن (`chat-wait.js`): پیامِ میانِ خواندن و صبر گم نمی‌شود (CHAT-15)
+  const ear = w > 0 ? listen(conv.id, w, signal) : null;
+  let rows;
+  try {
     rows = await fetch();
+    if (ear && !rows.length && !(await peerAhead(peerOf(viewer.side), conv.id, known))) {   //  CHAT-04: رسیدِ میانِ دو پرسش (`chat-wait`)
+      await ear.promise;
+      if (signal && signal.aborted) return null;
+      rows = await fetch();
+    }
+  } finally {
+    if (ear) ear.cancel();
   }
   const page = rows.slice(0, lim);
   const fresh = await viewRow(viewer, conv.id);
@@ -540,6 +573,7 @@ async function edit(viewer, id, messageId, body) {
     const m = await lockedMessage(c, conv, messageId);
     if (m.deleted_at) throw notFound('این پیام پاک شده است', 'message_not_found');
     if (!isAuthor(viewer, m)) throw forbidden('فقط نویسندهٔ پیام می‌تواند ویرایشش کند', 'not_author');
+    await life.assertOpen(c, conv.id);
     if (now() - n(m.created_at) > config.shopChat.editWindowMs) throw forbidden('مهلتِ ویرایشِ این پیام گذشته است', 'edit_window_passed');
     if (m.kind === 'text' && !text) throw badRequest('پیام خالی است', 'empty_message');
     if (m.body === text) return { changed: false };
@@ -573,11 +607,13 @@ async function remove(viewer, id, messageId, scope) {
         [m.id, viewerKey(viewer), now()]
       )).rows[0];
       if (!ins) return { changed: false };
+      await pins.dropHidden(c, viewer, conv.id, m.id);
       const rev = await bumpRev(c, conv.id);
       await c.query('UPDATE shop_chat_messages SET rev=$2 WHERE id=$1', [m.id, rev]);
       return { changed: true, convId: conv.id };
     }
     if (m.deleted_at) return { changed: false };
+    await life.assertOpen(c, conv.id);   //  رشتهٔ بسته فقط خواندنی است: «حذف برای همه» هم ۴۰۹ `chat_closed` (فقط «حذف برای من» باز)
     const moderator = viewer.side === 'shop' && m.sender === 'shop' && can(viewer.role, 'chat.moderate');
     if (!isAuthor(viewer, m) && !moderator) throw forbidden('این پیام را نمی‌توانید برای همه پاک کنید', 'delete_not_allowed');
     if (!moderator && now() - n(m.created_at) > config.shopChat.deleteWindowMs) {
@@ -590,16 +626,12 @@ async function remove(viewer, id, messageId, scope) {
               deleted_at=$2, deleted_by=$3, rev=$4 WHERE id=$1`,
       [m.id, t, viewerKey(viewer), rev]
     );
-    //  رسانه‌ای که دیگر هیچ پیامِ زنده‌ای به آن اشاره نمی‌کند همین حالا می‌رود
-    for (const mid of [m.media_id, m.thumb_id].filter(Boolean)) {
-      await c.query(
-        `DELETE FROM shop_chat_media x WHERE x.id=$1 AND NOT EXISTS (
-           SELECT 1 FROM shop_chat_messages y WHERE y.media_id = x.id OR y.thumb_id = x.id)`,
-        [mid]
-      );
-    }
-    return { changed: true, convId: conv.id, deletedAll: true, shopId: conv.shop_id };
+    await pins.dropAll(c, m.id);
+    //  رسانه‌ای که دیگر هیچ پیامِ زنده‌ای به آن اشاره نمی‌کند همین حالا می‌رود (شیءِ انبار پس از تراکنش)
+    const gone = await mediaStore.chat.dropUnused(c, [m.media_id, m.thumb_id]);
+    return { changed: true, convId: conv.id, deletedAll: true, shopId: conv.shop_id, gone };
   });
+  await mediaStore.chat.drop(out.gone);
   if (out.changed) notify(out.convId);
   if (out.deletedAll && viewer.side === 'shop') {
     await require('./audit').log({
@@ -650,21 +682,22 @@ async function putMedia(viewer, id, buf, { role = 'main' } = {}) {
   if (viewer.side === 'customer' && (await blocksOf(conv.shop_id, conv.customer_phone)).shop) {
     throw forbidden('این دکان پیامِ شما را نمی‌پذیرد', 'chat_blocked');
   }
-  if (!Buffer.isBuffer(buf) || !buf.length) throw badRequest('فایل خالی است', 'bad_media');
-  const s = chatMedia.sniff(buf);
+  await life.assertOpen(null, conv.id);
+  const bytes = require('./raw-body').mediaBytes(buf);   //  ⛔ نوع با typeof/Array.isArray، نه `Buffer.isBuffer` (type confusion)
+  const s = chatMedia.sniff(bytes);
   if (!s) throw new ApiError(415, 'unsupported_media', 'فقط عکس (JPG، PNG، WebP)، پیامِ صوتی (Opus، AAC، MP3، AMR) و PDF');
   if (ro === 'thumb' && s.kind !== 'image') throw new ApiError(415, 'unsupported_media', 'پیش‌نمایش باید عکس باشد');
   const cap = capOf(s.kind, ro);
-  if (buf.length > cap) throw new ApiError(413, 'too_large', `فایل بزرگ‌تر از ${kb(cap)} است`);
-  const data = s.kind === 'image' ? chatMedia.stripImageMetadata(buf, s.mime) : buf;
+  if (bytes.length > cap) throw new ApiError(413, 'too_large', `فایل بزرگ‌تر از ${kb(cap)} است`);
+  const data = s.kind === 'image' ? chatMedia.cleanImage(bytes, s.mime, ro) : bytes;   //  سقفِ ابعاد از سرآیند (CHAT-05)
   const hash = sha256(data);
-  const ins = await one(
-    `INSERT INTO shop_chat_media (id, shop_id, conversation_id, uploader, uploader_user_id, role, kind, mime, size, sha256, data, created_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+  const ins = await mediaStore.chat.put(conv.shop_id, s.mime, data, async (st) => (st.used = await one(
+    `INSERT INTO shop_chat_media (id, shop_id, conversation_id, uploader, uploader_user_id, role, kind, mime, size, sha256, data, created_at, store_key)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
      ON CONFLICT (conversation_id, uploader, role, sha256) DO NOTHING RETURNING id, kind, mime, size, role`,
     [newId('scf'), conv.shop_id, conv.id, viewer.side, viewer.side === 'shop' ? viewer.userId : '',
-      ro, s.kind, s.mime, data.length, hash, data, now()]
-  );
+      ro, s.kind, s.mime, data.length, hash, st.data, now(), st.key]
+  )));
   const row = ins || await one(
     'SELECT id, kind, mime, size, role FROM shop_chat_media WHERE conversation_id=$1 AND uploader=$2 AND role=$3 AND sha256=$4',
     [conv.id, viewer.side, ro, hash]
@@ -672,10 +705,7 @@ async function putMedia(viewer, id, buf, { role = 'main' } = {}) {
   return { mediaId: row.id, kind: row.kind, mime: row.mime, size: n(row.size), role: row.role, reused: !ins };
 }
 
-/**
- * یک رسانه از دیدِ بیننده: فقط در گفت‌وگوی خودش، و فقط اگر خودش فرستاده یا
- * پیامِ زنده‌ای به آن اشاره می‌کند. نبود ⇒ ۴۰۴ ِ `media_gone`.
- */
+/** یک رسانه از دیدِ بیننده: فقط در گفت‌وگوی خودش، و فقط اگر خودش فرستاده یا پیامِ زنده‌ای به آن اشاره می‌کند. نبود ⇒ ۴۰۴ ِ `media_gone`. */
 async function getMedia(viewer, id, mediaId) {
   const conv = await rowOf(viewer, id);
   const mid = String(mediaId || '');
@@ -691,19 +721,9 @@ async function getMedia(viewer, id, mediaId) {
     );
     if (!ref) throw lost();
   }
-  return { id: m.id, mime: m.mime, size: n(m.size), kind: m.kind, data: Buffer.from(m.data) };
-}
-
-/** بایت‌ها به بیننده — هرگز صفحه نمی‌شود، کش نمی‌شود؛ PDF فقط دانلود. */
-function sendMedia(res, m) {
-  res.set('Content-Type', m.mime);
-  res.set('Content-Length', String(m.data.length));
-  res.set('Cache-Control', 'private, no-store');
-  res.set('X-Content-Type-Options', 'nosniff');
-  res.set('Content-Security-Policy', "default-src 'none'; sandbox");
-  res.set('Cross-Origin-Resource-Policy', 'same-origin');
-  res.set('Content-Disposition', m.kind === 'file' ? `attachment; filename="chat-${m.id}.pdf"` : 'inline');
-  res.end(m.data);
+  const data = await mediaStore.chat.bytes(m);
+  if (!data) throw lost();
+  return { id: m.id, mime: m.mime, size: n(m.size), kind: m.kind, data };
 }
 
 /** خوانندهٔ بدنهٔ خامِ بارگذاری — بزرگ‌تر از بزرگ‌ترین سقف پیش از خواندن رد می‌شود. */
@@ -724,146 +744,8 @@ function rawMedia(req, res, next) {
 //  بلاک، گزارش، جست‌وجو
 // ════════════════════════════════════════════════════════════════════
 
-/** بلاک به‌ازای (دکان، شماره): دکان ⇒ مشتری؛ مشتری ⇒ دکان. خواندنِ گذشته آزاد می‌ماند. */
-async function setBlock(viewer, id, on) {
-  const conv = await rowOf(viewer, id);
-  const blocker = viewer.side;
-  if (on) {
-    await query(
-      `INSERT INTO shop_chat_blocks (shop_id, customer_phone, blocker, by_user_id, created_at)
-       VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,
-      [conv.shop_id, conv.customer_phone, blocker, viewer.side === 'shop' ? viewer.userId : '', now()]
-    );
-  } else {
-    await query('DELETE FROM shop_chat_blocks WHERE shop_id=$1 AND customer_phone=$2 AND blocker=$3',
-      [conv.shop_id, conv.customer_phone, blocker]);
-  }
-  if (viewer.side === 'shop') {
-    await require('./audit').log({
-      shopId: conv.shop_id, userId: viewer.userId, action: on ? 'chat.customer_blocked' : 'chat.customer_unblocked',
-      targetType: 'chat_conversation', targetId: conv.id,
-    });
-  }
-  notify(conv.id);
-  return viewOf(viewer, conv.id);
-}
-
-/**
- * گزارشِ سوءاستفاده به مدیرِ سامانه — با رونوشتِ همان پیام در همان لحظه.
- * یک گزارش برای هر (پیام، طرف): تکرار ردیفِ دوم نمی‌سازد.
- */
-async function report(viewer, id, body) {
-  const b = obj(body);
-  const reason = str(b.reason);
-  if (!REASONS.includes(reason)) throw badRequest('دلیلِ گزارش نامعتبر است', 'bad_reason');
-  const note = shortText(b.note, 500);
-  const conv = await rowOf(viewer, id);
-  let messageId = '';
-  let snapshot = {};
-  if (b.messageId) {
-    messageId = str(b.messageId);
-    const m = ID_RE.test(messageId) && await one(
-      'SELECT * FROM shop_chat_messages WHERE id=$1 AND conversation_id=$2', [messageId, conv.id]
-    );
-    if (!m) throw notFound('این پیام پیدا نشد', 'message_not_found');
-    if (m.sender === viewer.side) throw badRequest('پیامِ خودتان را گزارش نمی‌کنید', 'bad_report');
-    snapshot = {
-      sender: m.sender, senderUserId: m.sender_user_id || '', kind: m.kind, body: m.body,
-      mediaId: m.media_id || '', createdAt: n(m.created_at), editedAt: m.edited_at == null ? null : n(m.edited_at),
-      deleted: !!m.deleted_at,
-    };
-  }
-  const ins = await one(
-    `INSERT INTO shop_chat_reports (id, shop_id, conversation_id, message_id, reporter, reporter_user_id, reason, note, snapshot, created_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-     ON CONFLICT (conversation_id, message_id, reporter) DO NOTHING RETURNING id`,
-    [newId('scr'), conv.shop_id, conv.id, messageId, viewer.side, viewer.side === 'shop' ? viewer.userId : '',
-      reason, note, JSON.stringify(snapshot), now()]
-  );
-  return { reported: true, duplicate: !ins };
-}
-
-/** جست‌وجو در پیام‌های مجاز — پاک‌شده و «حذف برای من» نمی‌آیند (CHAT-14). */
-async function search(viewer, q, { limit } = {}) {
-  const term = shortText(q, 100);
-  if (term.length < 2) throw badRequest('دست‌کم دو نویسه بنویسید', 'query_too_short');
-  const lim = intIn(limit, { min: 1, max: 50, def: 30 });
-  const args = [viewer.shopId, `%${term.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`, viewerKey(viewer)];
-  let scope = '';
-  if (viewer.side === 'customer') { args.push(viewer.phone); scope = ` AND c.customer_phone = $${args.length}`; }
-  args.push(lim);
-  const rows = await many(
-    `SELECT m.id, m.conversation_id, m.seq, m.sender, m.sender_user_id, m.kind, m.body, m.created_at
-       FROM shop_chat_messages m JOIN shop_chat_conversations c ON c.id = m.conversation_id
-      WHERE m.shop_id = $1 AND c.shop_id = $1${scope} AND m.deleted_at IS NULL
-        AND m.body ILIKE $2 ESCAPE '\\'
-        AND NOT EXISTS (SELECT 1 FROM shop_chat_hidden h WHERE h.message_id = m.id AND h.viewer = $3)
-      ORDER BY m.created_at DESC, m.id DESC LIMIT $${args.length}`,
-    args
-  );
-  return {
-    results: rows.map((r) => ({
-      conversationId: r.conversation_id, id: r.id, seq: n(r.seq), sender: r.sender, kind: r.kind,
-      body: String(r.body).slice(0, 200), createdAt: n(r.created_at),
-      ...(viewer.side === 'shop' && r.sender === 'shop' ? { senderUserId: r.sender_user_id } : {}),
-    })),
-  };
-}
-
-// ════════════════════════════════════════════════════════════════════
-//  گزارش‌ها برای مدیرِ سامانه
-// ════════════════════════════════════════════════════════════════════
-
-async function reportsForAdmin({ status = 'open', limit } = {}) {
-  const st = ['open', 'reviewed', 'all'].includes(status) ? status : 'open';
-  const lim = intIn(limit, { min: 1, max: 200, def: 50 });
-  const rows = await many(
-    `SELECT r.*, s.name AS shop_name FROM shop_chat_reports r JOIN shops s ON s.id = r.shop_id
-      ${st === 'all' ? '' : 'WHERE r.status = $2'} ORDER BY r.created_at DESC LIMIT $1`,
-    st === 'all' ? [lim] : [lim, st]
-  );
-  return rows.map((r) => ({
-    id: r.id, shopId: r.shop_id, shopName: r.shop_name, conversationId: r.conversation_id,
-    messageId: r.message_id || null, reporter: r.reporter, reason: r.reason, note: r.note,
-    snapshot: asJson(r.snapshot), status: r.status, createdAt: n(r.created_at),
-  }));
-}
-
-async function reviewReport(id) {
-  const r = await one("UPDATE shop_chat_reports SET status='reviewed' WHERE id=$1 RETURNING id", [String(id || '')]);
-  if (!r) throw notFound('این گزارش پیدا نشد', 'report_not_found');
-  return { id: r.id, status: 'reviewed' };
-}
-
-// ════════════════════════════════════════════════════════════════════
-//  long-poll — فقط شتاب؛ هر پاسخ دوباره از دیتابیس خوانده می‌شود
-// ════════════════════════════════════════════════════════════════════
-
-const waiters = new Map();
-
-function notify(convId) {
-  const set = waiters.get(convId);
-  if (!set) return;
-  waiters.delete(convId);
-  for (const done of set) done();
-}
-
-function waitFor(convId, ms) {
-  return new Promise((resolve) => {
-    let set = waiters.get(convId);
-    if (!set) { set = new Set(); waiters.set(convId, set); }
-    const s = set;
-    const done = () => {
-      clearTimeout(timer);
-      s.delete(done);
-      if (!s.size && waiters.get(convId) === s) waiters.delete(convId);
-      resolve();
-    };
-    const timer = setTimeout(done, ms);
-    if (timer.unref) timer.unref();
-    s.add(done);
-  });
-}
+//  بلاک، گزارشِ سوءاستفاده و جست‌وجو — `lib/shop-chat-safety.js` (شرح همان‌جا)
+const { setBlock, report, search } = require('./shop-chat-safety')({ rowOf, viewOf, viewerKey, shopSide, shortText, intIn, obj, str, n, REASONS, ID_RE });
 
 // ════════════════════════════════════════════════════════════════════
 //  پاک‌سازی
@@ -883,18 +765,19 @@ async function sweep({ at = now(), retentionDays = config.shopChat.retentionDays
   }
   const o = await query(
     `DELETE FROM shop_chat_media x WHERE x.created_at < $1 AND NOT EXISTS (
-       SELECT 1 FROM shop_chat_messages m WHERE m.media_id = x.id OR m.thumb_id = x.id)`,
+       SELECT 1 FROM shop_chat_messages m WHERE m.media_id = x.id OR m.thumb_id = x.id) RETURNING x.shop_id, x.store_key`,
     [at - ORPHAN_MS]
   );
+  await mediaStore.chat.drop(o.rows);
   return { expired, orphans: o.rowCount || 0 };
 }
 
 module.exports = {
   FLAG_KEY, KINDS, REASONS, MAX_BODY,
-  flagOf, list, open, viewOf, setStatus,
+  flagOf, list, open, viewOf, setStatus, adoptForPhoneChange: acct.adoptForPhoneChange,
   send, changes, edit, remove, receipts,
-  putMedia, getMedia, sendMedia, rawMedia,
-  setBlock, report, search,
-  reportsForAdmin, reviewReport,
-  sweep, maskPhone,
+  putMedia, getMedia, sendMedia: chatMedia.send, rawMedia,
+  setBlock, report, search, pin: pins.pin, MAX_PINS: pins.MAX_PINS, issue: life.issue, history: life.history, lifeOf: life.lifeOf,
+  ...require('./shop-chat-reports'),
+  sweep, maskPhone, waiting,
 };

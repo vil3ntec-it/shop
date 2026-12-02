@@ -1,6 +1,8 @@
 package ir.vil3ntec.tohid.print
 
+import ir.vil3ntec.tohid.core.i18n.StrPrint
 import ir.vil3ntec.tohid.data.invoiceLabel
+import ir.vil3ntec.tohid.core.receipt.ReceiptShare
 import android.content.Context
 import ir.vil3ntec.tohid.data.ReceiptProfileStore
 import ir.vil3ntec.tohid.data.Sale
@@ -20,7 +22,8 @@ object PrintJob {
   /**
    *  فرستادنِ فاکتور به مشتری — همان تصویرِ چاپِ حرارتی، پهنِ ۵۷۶ نقطه، به
    *  واتساپ یا تلگرام یا هر برنامه‌ای که کاربر بخواهد. برای دکان‌داری که
-   *  چاپگر ندارد (گزارشِ ممیزی: «راهی برای فرستادنِ فاکتور نیست»).
+   *  چاپگر ندارد (گزارشِ ممیزی: «راهی برای فرستادنِ فاکتور نیست»). متنِ همراه
+   *  (`ReceiptShare.caption`) پیوندِ فاکتورِ آنلاین را هم دارد اگر فروش داشته باشد (POS-32).
    *
    *  @return پیامِ خطا یا null
    */
@@ -55,20 +58,22 @@ object PrintJob {
         val dir = java.io.File(context.cacheDir, "share").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
         java.io.File(dir, "invoice-${sale.invoiceLabel() ?: "x"}.$ext").also(write)
       }
-    }.getOrElse { return "فاکتور ساخته نشد: ${it.message ?: "دلیل نامعلوم"}" }
+    }.getOrElse { return StrPrint.invoiceNotMade(it.message ?: StrPrint.unknownReason) }
     return runCatching {
       val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", file)
       val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
         type = mime
         putExtra(android.content.Intent.EXTRA_STREAM, uri)
-        putExtra(android.content.Intent.EXTRA_TEXT, "فاکتور #${sale.invoiceLabel() ?: ""}${if (storeName.isNotBlank()) " — $storeName" else ""}")
+        //  POS-32: پیوندِ فاکتورِ آنلاین در خطِ آخر — فقط فروشِ نسخهٔ ۲ با توکن، پرچمِ `shop.receipt_v2` و QR ِ روشن
+        //  (`Receipts.publicUrl`)؛ وگرنه همان یک خطِ امروز
+        putExtra(android.content.Intent.EXTRA_TEXT, ReceiptShare.caption(sale.invoiceLabel(), storeName, Receipts.publicUrl(context, sale)))
         addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
       }
       context.startActivity(
-        android.content.Intent.createChooser(send, "فرستادنِ فاکتور").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        android.content.Intent.createChooser(send, StrPrint.sendInvoice).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
       )
       null
-    }.getOrElse { "برنامه‌ای برای فرستادن پیدا نشد" }
+    }.getOrElse { StrPrint.noShareApp }
   }
 
   /** برمی‌گرداند: پیامِ خطا، یا null اگر چاپ انجام شد */
@@ -84,7 +89,7 @@ object PrintJob {
       .getString("store_name", "") ?: ""
 
     val bitmap = runCatching { Receipt.render(context, d, sale, storeName, width, qr = receiptQr(context, sale)) }
-      .getOrElse { return@withContext "فاکتور کشیده نشد: ${it.message ?: "دلیل نامعلوم"}" }
+      .getOrElse { return@withContext StrPrint.invoiceNotDrawn(it.message ?: StrPrint.unknownReason) }
 
     try {
       ThermalPrinter.print(context, address, bitmap, width)
@@ -93,8 +98,23 @@ object PrintJob {
     }
   }
 
-  /** RET-01 — QRِ رسید فقط وقتی «برگشت و تعویضِ تازه» روشن است؛ خاموش ⇒ همان رسیدِ امروز */
-  private fun receiptQr(context: Context, sale: Sale): String? =
+  /**
+   *  POS-34 — چاپِ رسیدِ هدیهٔ بی قیمت (`Receipts.giftBitmap`)؛ برمی‌گرداند: پیامِ خطا، یا null.
+   *  کاغذِ جداست، نه نسخهٔ دیگرِ فاکتور: نه در `PrintLog`/«چاپِ دوباره» و نه در صفِ چاپِ فاکتور.
+   */
+  suspend fun printGift(context: Context, d: ShopData, sale: Sale, address: String, width: Int): String? = withContext(Dispatchers.IO) {
+    val storeName = context.getSharedPreferences("tohid", Context.MODE_PRIVATE).getString("store_name", "") ?: ""
+    val bitmap = runCatching { Receipts.giftBitmap(context, d, sale, width, fallbackName = storeName.ifBlank { Receipts.localName(context) }) }
+      .getOrElse { return@withContext ir.vil3ntec.tohid.core.i18n.StrGift.failed(it.message ?: "—") }
+    try {
+      ThermalPrinter.print(context, address, bitmap, width)
+    } finally {
+      bitmap.recycle()
+    }
+  }
+
+  /** RET-01 — QRِ رسید فقط وقتی «برگشت و تعویضِ تازه» روشن است؛ خاموش ⇒ همان رسیدِ امروز (`InvoiceFile` هم) */
+  internal fun receiptQr(context: Context, sale: Sale): String? =
     if (ir.vil3ntec.tohid.data.ReturnSettings.enabled(context) && sale.status != "cancelled") {
       ir.vil3ntec.tohid.data.ReturnFlow.receiptCode(sale)
     } else null
@@ -109,7 +129,7 @@ object PrintJob {
   ): String? = withContext(Dispatchers.IO) {
     val storeName = context.getSharedPreferences("tohid", Context.MODE_PRIVATE).getString("store_name", "") ?: ""
     val bitmap = runCatching { Receipt.renderReturn(context, d, docId, storeName, width) }
-      .getOrElse { return@withContext "رسیدِ برگشت کشیده نشد: ${it.message ?: "دلیل نامعلوم"}" }
+      .getOrElse { return@withContext StrPrint.returnNotDrawn(it.message ?: StrPrint.unknownReason) }
     try {
       ThermalPrinter.print(context, address, bitmap, width)
     } finally {
@@ -130,19 +150,19 @@ object PrintJob {
         bitmap.recycle()
         f
       }
-    }.getOrElse { return "رسیدِ برگشت ساخته نشد: ${it.message ?: "دلیل نامعلوم"}" }
+    }.getOrElse { return StrPrint.returnNotMade(it.message ?: StrPrint.unknownReason) }
     return runCatching {
       val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", file)
       val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
         type = "image/png"
         putExtra(android.content.Intent.EXTRA_STREAM, uri)
-        putExtra(android.content.Intent.EXTRA_TEXT, "رسیدِ برگشت $label${if (storeName.isNotBlank()) " — $storeName" else ""}")
+        putExtra(android.content.Intent.EXTRA_TEXT, StrPrint.returnShareText(label, if (storeName.isNotBlank()) " — $storeName" else ""))
         addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
       }
       context.startActivity(
-        android.content.Intent.createChooser(send, "فرستادنِ رسیدِ برگشت").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        android.content.Intent.createChooser(send, StrPrint.sendReturn).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
       )
       null
-    }.getOrElse { "برنامه‌ای برای فرستادن پیدا نشد" }
+    }.getOrElse { StrPrint.noShareApp }
   }
 }

@@ -21,9 +21,20 @@ object ApiEndpoints {
 
   /** تنظیماتِ باز سرور: کدام راهِ ورود روشن است، کمینهٔ نسخه، … */
   const val CONFIG = "/config"
+  const val PLANS = "/plans"
 
   /** گزارشِ خطای برنامه — با اجازهٔ کاربر (بندِ ۲۰.۸). توکن اختیاری است. */
   const val ERRORS = "/errors"
+
+  /** LOC-04: جدولِ تعطیلاتِ رسمی — بی‌توکن، روزی یک بار (`ShopDayChoice.refreshHolidays`) */
+  object Calendar {
+    const val HOLIDAYS = "/calendar/holidays"
+  }
+
+  /** POS-04: فهرستِ مرکزیِ مترادف برای جست‌وجوی صندوق — بی‌توکن، روزی یک بار (`TillSynonyms.refresh`) */
+  object Search {
+    const val SYNONYMS = "/search/synonyms"
+  }
 
   /* ------------------------------ ورود ------------------------------ */
 
@@ -32,10 +43,18 @@ object ApiEndpoints {
     const val LOGIN = "/auth/login"
     //  ورود شاگرد فقط با کد — نه ایمیل، نه شماره، نه رمز
     const val STAFF = "/auth/staff"
+    /** رازِ دستگاهِ شاگرد برای نشستِ بازی که پیش از ۲.۱۴.۵ وارد شد (`AuthRepository.ensureStaffDeviceKey`) */
+    const val STAFF_DEVICE_KEY = "/auth/staff/device-key"
     const val GOOGLE = "/auth/google"
     const val GOOGLE_LINK_CODE = "/auth/google/link-code"
+    //  ورود با اپل (فقط آیفون): nonce ِ یک‌بارمصرفِ سرور ⇐ پنجرهٔ اپل ⇐ توکن + nonce
+    const val APPLE_NONCE = "/auth/apple/nonce"
+    const val APPLE = "/auth/apple"
+    const val APPLE_LINK_CODE = "/auth/apple/link-code"
     const val REFRESH = "/auth/refresh"
     const val LOGOUT = "/auth/logout"
+    /** AUTH-06: «خروج از همهٔ دستگاه‌ها» ِ خودِ کاربر — همهٔ نشست‌های همین حساب در همین بخش (تأییدِ دوبارهٔ ورود در سرور) */
+    const val LOGOUT_ALL = "/auth/logout-all"
     const val OTP_REQUEST = "/auth/otp/request"
     const val OTP_VERIFY = "/auth/otp/verify"
     const val PASSWORD = "/auth/password"
@@ -82,10 +101,17 @@ object ApiEndpoints {
     const val SNAPSHOT = "/sync/v1/snapshot"
     const val STATUS = "/sync/v1/status"
     fun pull(deviceId: String, since: Long) = "/sync/v1/pull?device_id=$deviceId&since=$since"
+    /** «دورانِ» سرور پس از بازیابی (§۹.۵) — فقط دکان، جدا از مسیرهای مشترک با پمپ */
+    const val EPOCH = "/shop/sync-epoch"
+    /** از ردیف‌های تنهای دستگاه کدام روی سرور حذف‌شده است (§۹.۵، پیش از ساختنِ دوبارهٔ دفتر) */
+    const val DELETED = "/shop/sync-epoch/deleted"
     /** مسیرِ سوکتِ زنده — نسبت به ریشهٔ سرور، نه به پیشوندِ API. */
     const val LIVE_PATH = "/api/sync/v1/live"
-    /** بلیتِ یک‌بارمصرفِ ۶۰ ثانیه‌ای برای سوکت (F0-11) — توکن دیگر در آدرس نمی‌رود. */
-    const val LIVE_TICKET_PATH = "/api/sync/v1/live/ticket"
+    /**
+     *  بلیتِ یک‌بارمصرفِ ۶۰ ثانیه‌ای برای سوکت (F0-11) — توکن دیگر در آدرس نمی‌رود. نسبت به
+     *  پیشوندِ API و از راهِ `ApiClient`، تا توکنِ پیر (۴۰۱) خودکار تازه شود (S78).
+     */
+    const val LIVE_TICKET = "/sync/v1/live/ticket"
   }
 
   /* ------------------------------ لوکیشن ------------------------------ */
@@ -108,8 +134,13 @@ object ApiEndpoints {
     const val ROOT = "/me"
     const val DEVICES = "/me/devices"
     const val SUBSCRIPTION = "/me/subscription"
-    const val PLANS = "/me/plans"
     const val PURCHASE_REQUEST = "/me/purchase-request"
+
+    /** AUTH-08 ⇐ «فقط ایمیل»: کدِ یک‌بارمصرف به ایمیلی که به حسابِ بی‌ایمیل افزوده می‌شود (درِ کدِ پیامکیِ شماره رفت) */
+    const val EMAIL_CODE = "/me/email/code"
+
+    /** «حذفِ حساب» ِ خودِ کاربر: GET پیش‌نمایش، POST {confirm} حذف (پرچمِ سراسریِ `account.self_delete`) */
+    const val ACCOUNT_DELETION = "/me/account/deletion"
 
     /**
      *  تپشِ هر پانزده دقیقه — بندِ ۲۰.۷.
@@ -148,9 +179,21 @@ object ApiEndpoints {
     const val APPROVER_KEYS = "/shop/approver-keys"
     const val DEVICES = "/shop/devices"
     fun memberPerms(id: String) = "$PERMISSIONS/members/${enc(id)}"
+    /** STF-06: محدودهٔ مکانِ کارمندان (پرچمِ خاموشِ `shop.staff_scope`) */
+    const val STAFF_SCOPE_CONFIG = "/shop/staff-scope/config"
+    const val STAFF_SCOPE_MEMBERS = "/shop/staff-scope/members"
+    fun staffScope(id: String) = "$STAFF_SCOPE_MEMBERS/${enc(id)}"
+    /** STF-01: نقشِ سفارشی (پرچمِ خاموشِ `shop.custom_roles`) */
+    const val CUSTOM_ROLES = "/shop/custom-roles"
+    fun customRole(id: String) = "$CUSTOM_ROLES/${enc(id)}"
+    fun customRoleMember(id: String) = "$CUSTOM_ROLES/members/${enc(id)}"
     fun approverKey(id: String) = "$APPROVER_KEYS/${enc(id)}"
     fun deviceDisable(id: String) = "$DEVICES/${enc(id)}/disable"
     fun deviceEnable(id: String) = "$DEVICES/${enc(id)}/enable"
+    /** دستگاه‌های شناختهٔ کارمندان (رازِ ورود با کد، مهاجرتِ ۳۴۵): فهرست، «باطل کردنِ این دستگاه»، «خروج از همه» ِ یک عضو */
+    const val STAFF_KEYS = "/shop/staff-keys"
+    fun staffKeyRevoke(id: String) = "$STAFF_KEYS/${enc(id)}/revoke"
+    fun staffKeysLogoutAll(memberId: String) = "$STAFF_KEYS/members/${enc(memberId)}/logout-all"
 
     /**
      *  وضعیتِ تحویل و پیکِ دکان (`readable`/`entitled`) — صفحهٔ کارمندان با
@@ -177,11 +220,17 @@ object ApiEndpoints {
     fun status(assignmentId: String) = "$ROOT/assignments/${enc(assignmentId)}/status"
     fun code(assignmentId: String) = "$ROOT/assignments/${enc(assignmentId)}/code"
     fun recall(assignmentId: String) = "$ROOT/assignments/${enc(assignmentId)}/recall"
+    /** «اصلاحِ نشانی» پس از ناموفق (DLV-09) */
+    fun address(assignmentId: String) = "$ROOT/assignments/${enc(assignmentId)}/address"
     /** POST (همان PATCHِ سرور) — JVMِ کامپیوتر PATCH نمی‌فرستد */
     fun courier(id: String) = "$COURIERS/${enc(id)}"
     fun settlementPreview(courierId: String) = "$COURIERS/${enc(courierId)}/settlement-preview"
     fun settle(courierId: String) = "$COURIERS/${enc(courierId)}/settlements"
     fun settlements(courierId: String, limit: Int) = "$SETTLEMENTS?courierId=${enc(courierId)}&limit=$limit"
+    /** RPT-15 — گزارشِ نقدِ پیک‌ها در [from، to) */
+    fun cashReport(from: Long, to: Long) = "$ROOT/cash-report?from=$from&to=$to"
+    /** DLV-18 — امتیازِ تحویل‌ها (۹۰ روزِ گذشته)، صاحب و مدیر */
+    const val RATINGS = "$ROOT/ratings"
     fun statement(name: String, from: Long?, to: Long?) = buildString {
       append("$EXTERNAL/statement?name=").append(enc(name))
       if (from != null) append("&from=").append(from)
@@ -199,8 +248,20 @@ object ApiEndpoints {
     const val ME = "/courier/me"
     const val MISSIONS = "/courier/missions"
     const val EVENTS = "/courier/events"
+    //  مرزِ روز و هفته را سرور به وقتِ دکان می‌سازد؛ ساعتِ گوشی فرستاده نمی‌شود
+    const val SUMMARY = "/courier/summary"
+    /** S94: رضایتِ خودِ پیک برای موقعیتِ زنده (`PUT` با `{granted}`) — فقط خودِ پیک */
+    const val LOCATION_CONSENT = "/courier/location-consent"
     fun missions(scope: String) = "$MISSIONS?scope=${enc(scope)}"
     fun photos(assignmentId: String) = "$MISSIONS/${enc(assignmentId)}/photos"
+    /** «تماس با مشتری» (DLV-02): شمارهٔ کامل فقط برای همین یک تماس */
+    fun call(assignmentId: String) = "$MISSIONS/${enc(assignmentId)}/call"
+    /** امتیازِ پیک به تحویل (DLV-18) */
+    fun rating(assignmentId: String) = "$MISSIONS/${enc(assignmentId)}/rating"
+    /** آخرین نقطهٔ پیک «در راه» (DLV-16) — فقط با هر دو پرچمِ موقعیتِ دکان */
+    fun location(assignmentId: String) = "$MISSIONS/${enc(assignmentId)}/location"
+    /** «تقریباً کی می‌رسم» (DLV-06) — فقط «در راه» و با `etaEnabled` ِ `/courier/me` */
+    fun eta(assignmentId: String) = "$MISSIONS/${enc(assignmentId)}/eta"
   }
 
   /* ------------------------------ همگام‌سازی ------------------------------ */
@@ -297,6 +358,8 @@ object ApiEndpoints {
     const val MESSAGES = "/support/messages"
     const val READ = "/support/read"
     const val PUSH = "/support/push"
+    /** «از پشتیبانی بخواه»: درخواستِ ساخت‌یافته در همان رشته (`routes/support-requests.js`) */
+    const val REQUESTS = "/support/requests"
   }
 
   /**
@@ -306,8 +369,49 @@ object ApiEndpoints {
   object ShopChat {
     const val CONFIG = "/shop/chat/config"
     const val CONVERSATIONS = "/shop/chat/conversations"
+    const val SEARCH = "/shop/chat/search"
 
     fun conversation(id: String): String = "$CONVERSATIONS/${enc(id)}"
+    fun message(id: String, messageId: String): String = "${conversation(id)}/messages/${enc(messageId)}"
+    fun pin(id: String, messageId: String): String = "${conversation(id)}/pins/${enc(messageId)}"
+  }
+
+  /* ------------------------------ خریدار (بی‌توکن) ------------------------------ */
+
+  /**
+   *  بازارچهٔ عمومی (`server/src/routes/market.js`). ⛔ پیش‌فرض خاموش: بی پرچمِ
+   *  `market.directory` همه ۴۰۴ `market_not_found` است. «سفارش‌های من» فقط با
+   *  بلیتِ شمارهٔ تأییدشده (سرآیندِ `X-Store-Ticket`).
+   */
+  object Market {
+    const val HOME = "/market"
+    const val SHOPS = "/market/shops"
+    const val SEARCH = "/market/search"
+
+    /** خانهٔ «اول کالا» — فقط سرورِ تازه‌تر؛ قدیمی ⇒ ۴۰۴ `not_found` */
+    const val PRODUCTS = "/market/products"
+    const val VERIFY_START = "/market/verify/start"
+    const val VERIFY_CHECK = "/market/verify/check"
+    const val ORDERS = "/market/orders"
+  }
+
+  /** ویترینِ هر دکان (`server/src/routes/storefront.js`) — همه با `slug`. */
+  object Store {
+    fun home(slug: String): String = "/store/${enc(slug)}"
+    fun highlights(slug: String): String = home(slug) + "/highlights"
+    fun delivery(slug: String): String = home(slug) + "/delivery"
+    fun slots(slug: String): String = home(slug) + "/slots"
+    fun products(slug: String): String = home(slug) + "/products"
+    fun product(slug: String, id: String): String = products(slug) + "/" + enc(id)
+    fun photo(slug: String, id: String): String = product(slug, id) + "/photo"
+    fun thumb(slug: String, id: String): String = product(slug, id) + "/thumb"
+    fun verifyStart(slug: String): String = home(slug) + "/verify/start"
+    fun verifyCheck(slug: String): String = home(slug) + "/verify/check"
+    fun checkout(slug: String): String = home(slug) + "/checkout"
+    fun orders(slug: String): String = home(slug) + "/orders"
+    fun order(slug: String, token: String): String = orders(slug) + "/" + enc(token)
+    fun cancel(slug: String, token: String): String = order(slug, token) + "/cancel"
+    fun reorder(slug: String, token: String): String = order(slug, token) + "/reorder"
   }
 
   /* ------------------------------ تپشِ بازدید ------------------------------ */
