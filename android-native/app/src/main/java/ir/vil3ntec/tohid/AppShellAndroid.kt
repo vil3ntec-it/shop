@@ -4,20 +4,18 @@ import ir.vil3ntec.tohid.ui.components.common.ShopAlertDialog
 import ir.vil3ntec.tohid.ui.components.common.ShopTextButton
 import android.content.Context
 import android.content.Intent
-import androidx.compose.animation.AnimatedContent
+import ir.vil3ntec.tohid.ui.v3.V3CurrentPane
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.*
 import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.core.nav.AppMode
 import ir.vil3ntec.tohid.core.nav.DeepLinks
-import ir.vil3ntec.tohid.core.nav.Move
 import ir.vil3ntec.tohid.data.ShopStore
 import ir.vil3ntec.tohid.ui.AppRoot
 import ir.vil3ntec.tohid.ui.screens.Motion
 import ir.vil3ntec.tohid.ui.screens.WelcomeScreen
 import ir.vil3ntec.tohid.ui.theme.ThemeChoice
 import ir.vil3ntec.tohid.ui.theme.TohidTheme
-import ir.vil3ntec.tohid.ui.v3.V3Transitions
 import ir.vil3ntec.tohid.ui.v3.modes.ModeChooser
 import ir.vil3ntec.tohid.ui.v3.modes.ModeState
 import kotlinx.coroutines.CoroutineScope
@@ -163,11 +161,7 @@ fun AppShell(context: Context, store: ShopStore, onShopShown: (suspend () -> Uni
       //  «برنامه با نامِ تازه آمده» (`update/AppMove.kt`) — یک برگه برای همهٔ صفحه‌ها
       ir.vil3ntec.tohid.ui.v3.shell.AppMoveHost()
       //  عوض شدنِ حالت (سوییچرِ «حساب من»، پیوند) با محو و بزرگ‌شدنِ نرم
-      AnimatedContent(
-        targetState = screen,
-        transitionSpec = { V3Transitions.page(Move.NONE, ir.vil3ntec.tohid.ui.directionOf(LocaleChoice.lang)) },
-        label = "mode",
-      ) { s ->
+      V3CurrentPane(screen) { s ->
         when (s) {
           "choose" -> ModeChooser { picked -> ModeState.choose(context, picked) }
           "welcome" -> WelcomeScreen(store) {

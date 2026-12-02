@@ -414,7 +414,7 @@ object StrAccount {
 
   // «اشتراک و قیمت‌ها»
   fun trialInviteTitle(n: Any): String = t("${asIs(n)} روز رایگان", "$n days free", "$n ورځې وړیا")
-  fun trialInviteBody(n: Any): String = t("دکان را $n روز امتحان کنید. برای حساب تازه، ۱۰ سند نسیه در این دوره در دسترس است.", "Try your shop for $n days. New accounts can post 10 credit documents during the trial.", "خپل دوکان $n ورځې وازمویئ. نوی حساب په دې موده کې د پور ۱۰ سندونه ثبتولای شي.")
+  fun trialInviteBody(n: Any): String = t("دکان را ${asIs(n)} روز امتحان کنید. برای حساب تازه، ۱۰ سند نسیه در این دوره در دسترس است.", "Try your shop for $n days. New accounts can post 10 credit documents during the trial.", "خپل دوکان $n ورځې وازمویئ. نوی حساب په دې موده کې د پور ۱۰ سندونه ثبتولای شي.")
   val trialCreditTerms: String get() = t("سهمیهٔ نسیه در دورهٔ آزمایشی ۱۰ سند است.", "Your trial includes 10 credit entries.", "په ازمایښتي موده کې د پور ۱۰ سندونه ثبتولای شئ.")
   val trialCreditOnline: String get() = t("برای تأیید سهمیهٔ ثبت نسیه به سرور وصل شوید.", "Connect to verify your credit allowance.", "د پور د سهمیې تایید لپاره وصل شئ.")
   val trialTitle: String get() = t("دورهٔ آزمایشی", "Trial period", "ازمایښتي موده")

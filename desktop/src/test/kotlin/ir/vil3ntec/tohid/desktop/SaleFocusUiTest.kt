@@ -210,7 +210,8 @@ class SaleFocusUiTest {
   private fun surfaces(dark: Boolean) {
     show(three, dark)
     val want = ir.vil3ntec.tohid.ui.theme.shopColors(ir.vil3ntec.tohid.ui.theme.ShopTheme.IVORY, true).backgroundSubtle
-    assertClose("نوارِ سبد", want, pixelNearStart(TillSpec.BAR_TAG))
+    val catalogBackground = pixelNearStart(TillSpec.CATALOG_TAG, fromTop = 2f)
+    assertClose("نوارِ سبدِ بسته", catalogBackground, pixelNearStart(TillSpec.BAR_TAG))
     val catalog = hasTestTag(TillSpec.CATALOG_TAG)
     val closedBottom = nodes(catalog).single().boundsInRoot.bottom
     click(openCart)

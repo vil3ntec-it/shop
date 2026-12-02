@@ -1,8 +1,10 @@
 package ir.vil3ntec.tohid.ui.v3.nav
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import ir.vil3ntec.tohid.core.nav.Move
 import ir.vil3ntec.tohid.ui.v3.v3BehindSheet
-import androidx.compose.animation.AnimatedContent
+import ir.vil3ntec.tohid.ui.v3.V3CurrentPane
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,8 +17,6 @@ import androidx.compose.runtime.Composable
 import ir.vil3ntec.tohid.ui.screens.Motion
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.runtime.LaunchedEffect
@@ -35,7 +35,6 @@ import ir.vil3ntec.tohid.ui.v3.LocalV3Guide
 import ir.vil3ntec.tohid.ui.v3.sales.SalesPaths
 import ir.vil3ntec.tohid.ui.v3.V3EmptyState
 import ir.vil3ntec.tohid.ui.v3.V3Scaffold
-import ir.vil3ntec.tohid.ui.v3.V3Transitions
 
 /**
  *  نمایشِ مسیرِ باز — جای `when (current) { … }`ِ پیشینِ `AppRoot`.
@@ -90,8 +89,8 @@ fun V3RouteHost(nav: V3Nav, shell: ShellContext, modifier: Modifier = Modifier) 
   //  همین ناوبری باز می‌شود — همان صفحهٔ «نمایشِ فاکتور»
   val invoiceLinks = remember(shell.data, nav) { InvoiceLinks.of(shell.data) { id -> nav.open(SalesPaths.invoice(id)) } }
   CompositionLocalProvider(LocalV3Nav provides nav, LocalInvoiceLinks provides invoiceLinks, LocalSectionAvailability provides shell.availability) {
-    AnimatedContent(
-      targetState = base,
+    V3CurrentPane(
+      target = base,
       //  صفحهٔ زیرِ برگه تا ۰٫۹۶ کوچک می‌شود (`V3Sheet` خودش را می‌شمارد)
       modifier = modifier.v3BehindSheet()
         .edgeSwipeBack(edgeOn, edgeScope, onProgress = { if (Motion.enabled) edgeProgress = it }) { nav.back() }
@@ -106,11 +105,14 @@ fun V3RouteHost(nav: V3Nav, shell: ShellContext, modifier: Modifier = Modifier) 
           if (edgeProgress > 0f) translationX = -size.width * 0.25f * edgeProgress
         },
       //  کامپیوتر/پهن: صفحه‌ها هم‌سطح‌اند ⇐ محو، نه لغزشِ تمام‌عرض
-      transitionSpec = {
-        val purchasing = initialState.substringBefore('?').let { it == "purchasing" || it.startsWith("purchasing/") }
-        V3Transitions.page(if (nav.wide) Move.NONE else nav.move, dir, nav.tabForward, quickBack = purchasing)
+      direction = { _, _ ->
+        if (nav.wide) 0 else when (nav.move) {
+          Move.PUSH -> 1
+          Move.POP -> -1
+          Move.SWITCH -> if (nav.tabForward) 1 else -1
+          Move.NONE -> 0
+        }
       },
-      label = "route",
     ) { path ->
       //  PERF-SCREEN: صفحهٔ زیرِ دروازه (قفل) پوشیده است — چیزِ زنده‌اش (`V3Live`) می‌ایستد
       saved.SaveableStateProvider(path) { CompositionLocalProvider(ir.vil3ntec.tohid.ui.v3.LocalV3Covered provides (nav.gate != null)) { RouteContent(path, nav, shell) } }

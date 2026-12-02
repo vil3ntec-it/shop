@@ -164,7 +164,7 @@ internal fun TillListRow(
   val selected = item.inCart > 0
   Column(
     Modifier.fillMaxWidth().clip(shape).background(v.card)
-      .border(1.dp, if (selected) v.cart else v.hairline, shape)
+      .border(1.dp, if (selected) v.accent else v.hairline, shape)
       .combinedClickable(
         role = Role.Button,
         onClickLabel = if (item.weighed) StrSale.weigh else StrSale.addOne,
@@ -191,7 +191,7 @@ internal fun TillListRow(
               .semantics { contentDescription = StrSale.inCartQty(count) },
           ) {
             Text(count, modifier = Modifier.align(Alignment.BottomStart).clip(shape)
-              .background(v.cart).padding(horizontal = 4.dp), color = v.onCart,
+              .background(v.accent).padding(horizontal = 4.dp), color = v.onAccent,
               style = v3Text(12, FontWeight.Bold, 15), maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
           DropdownMenu(expanded = edit, onDismissRequest = { edit = false }) {

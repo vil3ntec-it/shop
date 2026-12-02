@@ -6,7 +6,7 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 
 import ir.vil3ntec.tohid.core.i18n.StrAppData
@@ -35,13 +35,7 @@ object GoogleSignIn {
   suspend fun pick(context: Context, clientId: String): Account? {
     if (clientId.isBlank()) throw IllegalStateException(StrAppData.googleOff)
 
-    val option = GetGoogleIdOption.Builder()
-      .setServerClientId(clientId)
-      // حساب‌هایی که تا حالا وارد نشده‌اند هم نشان داده شوند، وگرنه بارِ
-      // اول فهرست خالی است و کاربر فکر می‌کند خراب است
-      .setFilterByAuthorizedAccounts(false)
-      .setAutoSelectEnabled(false)
-      .build()
+    val option = GetSignInWithGoogleOption.Builder(clientId).build()
 
     val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
 

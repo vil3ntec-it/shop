@@ -77,7 +77,7 @@ internal fun WelcomeChoices(ui: AuthUi, env: AuthEnv, act: AuthActions, onBack: 
       Column(horizontalAlignment = Alignment.CenterHorizontally) {
         WelcomeMark(size = 96.dp)
         Spacer(Modifier.height(12.dp))
-        Text(StrAuth.welcome, style = V3Type.largeTitle, color = PhoneV3.colors.ink)
+        GateHeading(StrAuth.welcome)
       }
       Column(
         Modifier.fillMaxWidth().padding(top = 32.dp),
@@ -85,8 +85,8 @@ internal fun WelcomeChoices(ui: AuthUi, env: AuthEnv, act: AuthActions, onBack: 
         verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
         val available = !ui.busy && !env.done
-        if (env.showGoogle) {
-          GoogleButton(enabled = env.google && available, onClick = act::google)
+        if (env.google) {
+          GoogleButton(enabled = available, onClick = act::google)
         }
         if (env.showApple) AppleButton(enabled = env.apple && available, onClick = act::apple)
         V3Button(StrAuth.continueEmail, { act.edit { it.backToForm() } }, Modifier.fillMaxWidth(),

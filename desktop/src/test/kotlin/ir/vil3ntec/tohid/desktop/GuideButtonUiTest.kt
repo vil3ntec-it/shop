@@ -5,7 +5,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performSemanticsAction
-import ir.vil3ntec.tohid.core.guide.ScreenGuides
+import ir.vil3ntec.tohid.core.guide.GuideHelp
 import ir.vil3ntec.tohid.core.i18n.StrKit
 import ir.vil3ntec.tohid.data.ShopData
 import org.junit.Assert.assertEquals
@@ -15,7 +15,7 @@ import org.junit.Test
 
 /**
  *  OPS-06 (تصمیمِ ۱۴۰۵/۰۸/۲۳، پرسشِ ۱۶) — دکمهٔ «راهنما» ِ گوشیِ نسخهٔ ۳: صفحهٔ ریشهٔ بخشی که راهنمای آماده دارد دکمه
- *  دارد و برگه‌اش همان متنِ تأییدشدهٔ F1 است (درونِ برنامه، بی سرور)، بی ردیفِ ویدیو؛ زیرصفحه دکمه ندارد.
+ *  دارد و برگه‌اش متنِ راهنمای لمسی است (درونِ برنامه، بی سرور)، بی ردیفِ ویدیو؛ زیرصفحه دکمه ندارد.
  */
 class GuideButtonUiTest {
 
@@ -31,7 +31,7 @@ class GuideButtonUiTest {
       h.awaitThat { guideButtons() > 0 }
       rule.onAllNodes(hasContentDescription(StrKit.guide) and hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick)
       rule.waitForIdle()
-      val g = ScreenGuides.forScreen("settings")!!
+      val g = GuideHelp.forTouchScreen("settings")!!
       h.await(StrKit.guideTitle(g.title.fa))
       for (s in g.steps) h.await(s.fa)
       h.await(StrKit.guideOffline)

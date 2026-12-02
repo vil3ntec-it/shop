@@ -1,8 +1,8 @@
 package ir.vil3ntec.tohid.ui.v3
 
+import androidx.compose.runtime.getValue
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
-import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -13,19 +13,19 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -37,7 +37,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import ir.vil3ntec.tohid.core.nav.Move
 import ir.vil3ntec.tohid.ui.screens.Motion
 import ir.vil3ntec.tohid.ui.screens.MotionSpec
 import ir.vil3ntec.tohid.ui.screens.MotionTokens
@@ -46,79 +45,43 @@ import kotlinx.coroutines.delay
 /**
  *  حرکت‌های کیتِ نسخهٔ ۳ — از واژه‌نامهٔ `MotionTokens`/`MotionSpec` (`Motion.kt`).
  *
- *  • `V3Transitions.page`: رفتن به عمق مثلِ iOS — صفحهٔ تازه تمام‌عرض با فنر از
- *    **لبهٔ پایان** (راست‌به‌چپ: از چپ) روی صفحهٔ پیشین می‌آید و پیشین ۳۰٪ به سمتِ
- *    آغاز می‌رود و کم‌نور می‌شود؛ برگشت درست برعکس. تبِ تازه (نوارِ پایین): محو و
- *    کمی بزرگ‌شدن (fade-through). باقیِ حرکت‌های «مثلِ اپل» در `V3MotionFx.kt`.
+ *  • `V3PageSwitch`: فقط محتوای مقصد با حرکت کوتاه وارد می‌شود.
  *  • `V3ContainerTransform`: کارتِ فهرست تا صفحهٔ جزئیات بزرگ می‌شود و برمی‌گردد.
  *  • `rememberV3Stagger` + `Modifier.v3Stagger`: ورودِ پلکانیِ ردیف‌ها فقط بارِ اول.
  *  • `Modifier.v3Pressable`: کوچک‌شدنِ فنری + لرزشِ اختیاری + زدن.
  *  • `rememberCountUp`: شمارندهٔ عدد (پول/آمار) — عددِ پایانی همیشه دقیق.
  *  با «کاهشِ حرکت» (`Motion.enabled = false`) همه بی‌درنگ‌اند.
  */
-object V3Transitions {
-  /** کم‌نوریِ صفحهٔ پیشین زیرِ صفحهٔ تازه */
-  private const val DIM = 0.72f
-
-  /** جهتِ «پایان» در راست‌به‌چپ منفی است (چپ) */
-  private fun endSign(dir: LayoutDirection) = if (dir == LayoutDirection.Rtl) -1 else 1
-
-  /**
-   *  @param forward فقط برای `SWITCH` (تب): تبِ تازه بعد از تبِ پیشین در نوار است ⇒ از سمتِ پایان می‌آید
-   */
-  fun page(move: Move, dir: LayoutDirection, forward: Boolean = true, quickBack: Boolean = false): ContentTransform {
-    if (!Motion.enabled) return EnterTransition.None togetherWith ExitTransition.None
-    val end = endSign(dir)
-    return when (move) {
-      //  رفتن (iOS): صفحهٔ تازه تمام‌عرض از لبهٔ پایان (راست‌به‌چپ: چپ) روی صفحهٔ پیشین می‌آید؛
-      //  پیشین ۳۰٪ به سمتِ آغاز می‌رود و کم‌نور می‌شود
-      Move.PUSH ->
-        slideInHorizontally(MotionSpec.pageOffset) { w -> end * w }
-          .togetherWith(slideOutHorizontally(MotionSpec.pageOffset) { w -> -end * (w * 3 / 10) } + fadeOut(tween(MotionTokens.LONG), targetAlpha = DIM))
-      //  برگشت: برعکس — صفحهٔ رفته رویِ پیشین است تا بیرون برود
-      Move.POP -> {
-        val backOffset = if (quickBack) tween(MotionTokens.SHORT, easing = MotionTokens.EmphasizedDecelerate) else MotionSpec.pageOffset
-        (slideInHorizontally(backOffset) { w -> -end * (w * 3 / 10) } +
-          fadeIn(tween(if (quickBack) MotionTokens.SHORT else MotionTokens.LONG), initialAlpha = DIM))
-          .togetherWith(slideOutHorizontally(backOffset) { w -> end * w })
-          .apply { targetContentZIndex = -1f }
-      }
-      //  تب (shared-axis X): لغزشِ کوتاه (۱۰٪) + محو به سمتِ ترتیبِ تب‌ها، آینه در RTL
-      Move.SWITCH -> {
-        val s = if (forward) end else -end
-        (slideInHorizontally(tween(MotionTokens.LONG, easing = MotionTokens.EmphasizedDecelerate)) { w -> s * w / 10 } +
-          fadeIn(tween(MotionTokens.MEDIUM, delayMillis = 40, easing = MotionTokens.EmphasizedDecelerate)))
-          .togetherWith(
-            slideOutHorizontally(tween(MotionTokens.MEDIUM, easing = MotionTokens.EmphasizedAccelerate)) { w -> -s * w / 10 } +
-              fadeOut(tween(MotionTokens.SHORT, easing = MotionTokens.EmphasizedAccelerate)),
-          )
-      }
-      //  هم‌سطح بی جهت (کامپیوتر، عوض شدنِ حالت): محو و کمی بزرگ‌شدن
-      Move.NONE ->
-        (fadeIn(tween(MotionTokens.MEDIUM, delayMillis = 60, easing = MotionTokens.EmphasizedDecelerate)) +
-          scaleIn(tween(MotionTokens.MEDIUM, delayMillis = 60, easing = MotionTokens.EmphasizedDecelerate), initialScale = 0.98f))
-          .togetherWith(fadeOut(tween(90)))
+@Composable
+internal fun <T> V3CurrentPane(
+  target: T,
+  modifier: Modifier = Modifier,
+  direction: (T, T) -> Int = { _, _ -> 0 },
+  content: @Composable (T) -> Unit,
+) {
+  val previous = remember { mutableStateOf(target) }
+  val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+  val motion = Motion.enabled
+  // Only the destination owns focus, semantics and pixels, including interrupted transitions.
+  key(target) {
+    val offset = remember { direction(previous.value, target) }
+    val progress = remember { Animatable(if (previous.value == target || !motion) 1f else 0f) }
+    LaunchedEffect(motion) {
+      if (motion && progress.value < 1f) progress.animateTo(1f, tween(MotionTokens.SHORT, easing = MotionTokens.EmphasizedDecelerate))
+      else progress.snapTo(1f)
     }
+    Box(modifier.graphicsLayer {
+      val remaining = if (motion) 1f - progress.value else 0f
+      alpha = 1f - 0.18f * remaining
+      translationX = (if (rtl) -1 else 1) * offset * 8.dp.toPx() * remaining
+    }, propagateMinConstraints = true) { content(target) }
   }
+  SideEffect { previous.value = target }
 }
 
-/**
- *  جابه‌جاییِ محتوا با همان حرکتِ صفحه — برای زیرصفحه‌های درونِ یک صفحه
- *  (`depth` بیشتر ⇐ رفتن به عمق).
- */
 @Composable
 fun <T> V3PageSwitch(target: T, depth: (T) -> Int, modifier: Modifier = Modifier, content: @Composable (T) -> Unit) {
-  val dir = LocalLayoutDirection.current
-  AnimatedContent(
-    targetState = target,
-    modifier = modifier,
-    transitionSpec = {
-      val d0 = depth(initialState)
-      val d1 = depth(targetState)
-      V3Transitions.page(if (d1 > d0) Move.PUSH else if (d1 < d0) Move.POP else Move.SWITCH, dir)
-    },
-    label = "v3page",
-  ) { content(it) }
+  V3CurrentPane(target, modifier, { from, to -> depth(to).compareTo(depth(from)) }, content)
 }
 
 /**
