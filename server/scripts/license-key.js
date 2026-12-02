@@ -61,22 +61,46 @@ async function generateKey(out, { pem = false } = {}) {
   return { kid: license.kidOf(require('crypto').createPublicKey(text).export({ type: 'spki', format: 'der' }).toString('base64')) };
 }
 
-async function main(argv) {
+async function purgeDb() {
+  const config = require('../src/config');
+  if (config.license.mode !== 'env') throw new Error('ابتدا کلید بیرون از دیتابیس را تنظیم کنید');
+  const active = await license.existing();
+  const { tx, now } = require('../src/db');
+  return tx(async (client) => {
+    const rows = (await client.query("SELECT key,value FROM app_config WHERE key IN ('license_private_key','license_public_key') ORDER BY key FOR UPDATE")).rows;
+    const oldPrivate = rows.find((r) => r.key === 'license_private_key');
+    if (!oldPrivate) return;
+    const crypto = require('crypto');
+    const spki = crypto.createPublicKey(oldPrivate.value).export({type:'spki',format:'der'}).toString('base64');
+    const oldPublic = rows.find((r) => r.key === 'license_public_key');
+    if (spki !== active.publicSpki || (oldPublic && oldPublic.value !== spki)) throw new Error('کلید بیرونی با کلید دیتابیس یکی نیست');
+    await client.query("INSERT INTO app_config (key,value,updated_at) VALUES ('license_public_key',$1,$2) ON CONFLICT (key) DO NOTHING", [spki,now()]);
+    const stored = (await client.query("SELECT value FROM app_config WHERE key='license_public_key' FOR UPDATE")).rows[0];
+    if (stored.value !== spki) throw new Error('کلید عمومی با کلید دیتابیس یکی نیست');
+    await client.query("DELETE FROM app_config WHERE key='license_private_key'");
+  });
+}
+
+async function main(argv, outLog = console.log) {
   const [cmd, out, ...rest] = argv;
+  if (cmd === 'purge-db') {
+    await purgeDb();
+    return 0;
+  }
   if (cmd === 'status') {
     const k = await license.existing();
-    console.log(`کلیدِ امضای مجوز از ${SOURCE_FA[k.source]} خوانده می‌شود (kid=${k.kid}).`);
+    outLog(`کلیدِ امضای مجوز از ${SOURCE_FA[k.source]} خوانده می‌شود (kid=${k.kid}).`);
     return 0;
   }
   if (cmd === 'export' && out) {
     const r = await exportKey(out, { pem: rest.includes('--pem') });
-    console.log(`کلید (از ${SOURCE_FA[r.source]}، kid=${r.kid}) در ${path.resolve(out)} نوشته شد (فقط خواندنی برای همین کاربر).`);
-    console.log('این فایل را در گیت، چت یا پشتیبانِ بیرونی نگذارید؛ پس از گذاشتن در .env پاکش کنید.');
+    outLog(`کلید (از ${SOURCE_FA[r.source]}، kid=${r.kid}) در ${path.resolve(out)} نوشته شد (فقط خواندنی برای همین کاربر).`);
+    if (!rest.includes('--pem')) outLog('پس از انتقال به .env، فایل موقت را پاک کنید.');
     return 0;
   }
   if (cmd === 'generate' && out) {
     const r = await generateKey(out, { pem: rest.includes('--pem') });
-    console.log(`کلیدِ تازه (kid=${r.kid}) در ${path.resolve(out)} نوشته شد (فقط خواندنی برای همین کاربر). فقط برای سرورِ نو؛`
+    outLog(`کلیدِ تازه (kid=${r.kid}) در ${path.resolve(out)} نوشته شد (فقط خواندنی برای همین کاربر). فقط برای سرورِ نو؛`
       + ' آن را در .env بگذارید، فایل را پاک کنید و کلیدِ عمومیِ GET /api/license/public-key را در ساختِ برنامه‌ها سنجاق کنید.');
     return 0;
   }
@@ -84,7 +108,7 @@ async function main(argv) {
   return 2;
 }
 
-module.exports = { exportKey, generateKey };
+module.exports = { exportKey, generateKey, main };
 
 if (require.main === module) {
   main(process.argv.slice(2))
