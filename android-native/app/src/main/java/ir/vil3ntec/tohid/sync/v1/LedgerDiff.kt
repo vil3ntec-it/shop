@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.sync.v1
 
+import ir.vil3ntec.tohid.core.sync.KeepPending
 import ir.vil3ntec.tohid.data.ShopData
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.encoding.CompositeDecoder
@@ -40,14 +41,26 @@ object LedgerDiff {
   /**
    *  نسخهٔ Schema — همان عددی که سرور برای `shop` می‌شناسد.
    *  پلهٔ ۳ (F0-04): سه فهرستِ تنظیماتی (`LIST_COLLECTIONS`) هم می‌روند.
+   *  پلهٔ ۴ (PAY-18): گاوصندوق (`safeEntries`)، روی سرور پشتِ پرچمِ `sync.safe_entries`
+   *  ِ هر دکان — پس روی سیم همان [wireSchema] می‌رود، نه این عدد.
    */
-  const val SCHEMA_VERSION = 3
+  const val SCHEMA_VERSION = 4
+
+  /** پله‌ای که هر سرور می‌شناسد (main، پرچمِ گاوصندوق خاموش). */
+  const val BASE_SCHEMA = 3
+
+  /**
+   *  پله‌ای که روی سیم می‌رود: همان که سرور گفته، نه بیشتر — تا روی دکانِ پرچم‌خاموش
+   *  ۴۲۶ نگیرد و صف نایستد. سرورِ ناشناخته (۰) ⇒ [BASE_SCHEMA]. همان `wireSchema` ِ وب.
+   */
+  fun wireSchema(serverSchema: Int): Int = serverSchema.coerceIn(BASE_SCHEMA, SCHEMA_VERSION)
 
   val COLLECTIONS = listOf(
     "products", "warehouseEntries", "sales", "saleItems", "returns",
     "debtors", "transactions", "expenses",
     "suppliers", "purchases", "supplierPayments",
     "stockMovements", "priceHistory", "auditLog",
+    "safeEntries",
   )
 
   /**
@@ -76,7 +89,7 @@ object LedgerDiff {
   }
 
   /** فهرستِ نام ⇒ نام‌های بی خالی و بی تکرار؛ `null` یعنی کلید اصلاً نیست. */
-  private fun listNames(tree: JsonObject?, key: String): List<String>? {
+  internal fun listNames(tree: JsonObject?, key: String): List<String>? {
     val arr = tree?.get(key) as? JsonArray ?: return null
     val out = ArrayList<String>(arr.size)
     for (e in arr) {
@@ -172,24 +185,61 @@ object LedgerDiff {
    *  و سودِ دومش: ردیفی که اندروید می‌نویسد با ردیفی که وب می‌نویسد
    *  بایت‌به‌بایت یکی می‌شود، پس دفترِ سرور دو شکل نمی‌گیرد.
    *
-   *  ⚠️ عددِ کسری دست نمی‌خورد (`2.5` همان `2.5` است). عددِ خیلی بزرگ
-   *  (بالای ۲^۵۳) در دو زبان دو شکل می‌شود؛ در دفترِ یک دکان چنین
-   *  عددی نیست و اگر روزی بود، همان‌جا باید دیده شود.
+   *  ⚠️ عددِ کسری دست نمی‌خورد (`2.5` همان `2.5` است)، جز شکلِ نماییِ جاوا
+   *  (`4.0E-4`، `1.23456785E7`) که همان رقم‌ها با شکلِ جاوااسکریپت می‌رود
+   *  (`0.0004`، `12345678.5`) — وگرنه همان `hash_mismatch` (`JsNumber`، DATA-SAFETY §۸).
    */
   fun toJson(data: ShopData): JsonObject =
     jsNumbers(json.encodeToJsonElement(ShopData.serializer(), data)) as JsonObject
 
-  /** عددِ صحیحِ `Double` ⇒ عددِ بی اعشار، مثلِ جاوااسکریپت. */
-  private fun jsNumbers(e: JsonElement): JsonElement = when (e) {
+  /** عددِ `Double` ⇒ متنِ جاوااسکریپت: صحیح بی اعشار، نمایی به شکلِ JS (`JsNumber`). */
+  internal fun jsNumbers(e: JsonElement): JsonElement = when (e) {
     is JsonArray -> JsonArray(e.map { jsNumbers(it) })
     is JsonObject -> JsonObject(e.mapValues { (_, v) -> jsNumbers(v) })
-    is JsonPrimitive -> {
-      val d = if (e.isString) null else e.doubleOrNull
-      if (d != null && e.content.contains('.') && d == Math.rint(d) &&
-        !d.isInfinite() && Math.abs(d) < 9.007199254740992E15
-      ) JsonPrimitive(d.toLong()) else e
+    is JsonPrimitive -> JsNumber.of(e)
+  }
+
+  /**
+   *  PERF-LEDGER — همان `JsonElement.toString()` ِ kotlinx (فشرده، همان ترتیب، همان گریزِ کلید و رشته)، در **یک**
+   *  `StringBuilder`. `toString` ِ تودرتو برای هر ردیف و هر فیلد رشتهٔ میانی می‌ساخت و هر سطح همه را دوباره رونویسی
+   *  می‌کرد — سایهٔ کلِ دفتر در هر ذخیره. کلید و هر مقدارِ ساده هنوز از `toString` ِ خودِ kotlinx می‌آید؛ فقط چسباندن
+   *  این‌جاست. `LedgerPerfEquivalenceTest` نویسه‌به‌نویسه با `toString` برابرش کرده (نویسهٔ کنترل، نیم‌جفتِ UTF-16، …).
+   */
+  internal fun text(e: JsonElement): String {
+    val sb = StringBuilder(4096)
+    write(sb, e, HashMap())
+    return sb.toString()
+  }
+
+  internal fun write(sb: StringBuilder, e: JsonElement, keys: HashMap<String, String>) {
+    when (e) {
+      is JsonObject -> {
+        sb.append('{')
+        var first = true
+        for ((k, v) in e) {
+          if (!first) sb.append(',')
+          first = false
+          sb.append(keys.getOrPut(k) { JsonPrimitive(k).toString() })
+          sb.append(':')
+          write(sb, v, keys)
+        }
+        sb.append('}')
+      }
+      is JsonArray -> {
+        sb.append('[')
+        for (i in e.indices) {
+          if (i > 0) sb.append(',')
+          write(sb, e[i], keys)
+        }
+        sb.append(']')
+      }
+      else -> sb.append(e.toString())
     }
   }
+
+  /** یک ردیف همان‌طور که [toJson] در درختِ دفتر می‌نویسدش — `LedgerTrees` (PERF-LEDGER) */
+  internal fun <T> rowJson(serializer: kotlinx.serialization.KSerializer<T>, row: T): JsonElement =
+    jsNumbers(json.encodeToJsonElement(serializer, row))
 
   fun fromJson(o: JsonObject): ShopData =
     json.decodeFromJsonElement(ShopData.serializer(), o)
@@ -318,13 +368,16 @@ object LedgerDiff {
       if (k == "id") continue
       val old = before[k]
       if (old != null && OpHash.canonical(old) == OpHash.canonical(v)) continue
+      //  همان عدد با شکلِ نماییِ جاوا در سایهٔ ساختِ پیشین (`JsNumber`) تغییر نیست — وگرنه هر ردیفی که insertِ آن
+      //  `hash_mismatch` گرفته بود با یک «ویرایشِ» تنها ردیفِ نیمه روی سرور می‌ساخت
+      if (old != null && OpHash.canonical(jsNumbers(old)) == OpHash.canonical(v)) continue
       if (isInc(table, k)) {
         val now = numberOf(v)
         if (now != null) {
           val was = numberOf(old) ?: 0.0
           val delta = now - was
           if (delta == 0.0) continue
-          out[k] = buildJsonObject { put("\$inc", JsonPrimitive(trim(delta))) }
+          out[k] = buildJsonObject { put("\$inc", JsNumber.of(delta)) }
           continue
         }
       }
@@ -337,10 +390,6 @@ object LedgerDiff {
     }
     return if (out.isEmpty()) null else JsonObject(out)
   }
-
-  /** عددِ گرد — تا `3.0` به شکلِ `3` برود، همان‌طور که جاوااسکریپت می‌نویسد. */
-  private fun trim(d: Double): Number =
-    if (d == Math.rint(d) && !d.isInfinite() && Math.abs(d) < 9.007199254740992E15) d.toLong() else d
 
   /**
    *  تفاضلِ سایه با دفترِ همین حالا.
@@ -374,9 +423,10 @@ object LedgerDiff {
       val before = rowsOf(shadow, table).associateBy { idOf(it) }
       val after = rowsOf(next, table)
       val afterIds = HashSet<String>(after.size)
-      //  فقط ردیف‌هایی که خام فرق دارند — معمولاً همان چند ردیفی که کاربر عوض کرده
+      //  فقط ردیف‌هایی که خام فرق دارند — معمولاً همان چند ردیفی که کاربر عوض کرده.
+      //  PERF-LEDGER: ردیفِ برابر (همان شیء یا همان محتوا) هرگز فیلدِ عوض‌شده ندارد ⇒ بی `changedFields` (شرح سرِ [same])
       val view = modelView(table, after.mapNotNull { row ->
-        before[idOf(row)]?.takeIf { changedFields(table, bodyOf(it), bodyOf(row)) != null }
+        before[idOf(row)]?.takeIf { !same(it, row) && changedFields(table, bodyOf(it), bodyOf(row)) != null }
       })
 
       for (row in after) {
@@ -385,7 +435,7 @@ object LedgerDiff {
         val was = before[id]
         if (was == null) {
           ops += SyncOp(Ulid.next(now), now, table, id, SyncOp.INSERT, bodyOf(row))
-        } else {
+        } else if (!same(was, row) || view.containsKey(id)) {
           val fields = changedFields(table, bodyOf(view[id] ?: was), bodyOf(row))
           if (fields != null) ops += SyncOp(Ulid.next(now), now, table, id, SyncOp.UPDATE, fields)
         }
@@ -412,6 +462,16 @@ object LedgerDiff {
     }
     return ops
   }
+
+  /**
+   *  PERF-LEDGER — ردیفِ سایه و ردیفِ دفتر **برابرند** (همان شیء، یا همان کلیدها و همان مقدارها).
+   *
+   *  آن‌گاه [changedFields] همیشه `null` است: هر کلیدِ دفتر در سایه همان مقدار را دارد (پس `canonical` ِ دو طرف یکی است)
+   *  و سایه کلیدی ندارد که دفتر نداشته باشد. پس پرسیدنش — که برای هر فیلدِ هر ردیفِ کلِ دفتر دو رشتهٔ `canonical`
+   *  می‌ساخت — نتیجه را عوض نمی‌کرد و فقط ذخیرهٔ یک فروش را O(کلِ دفتر × فیلدها) می‌کرد. ردیفی که `modelView` دارد
+   *  (شناسهٔ تکراری) همان راهِ همیشه را می‌رود. `LedgerPerfEquivalenceTest` با الگوی پیشینِ همین تابع برابرش کرده است.
+   */
+  private fun same(was: JsonObject, row: JsonObject): Boolean = was === row || was == row
 
   /**
    *  ردیف‌های خامِ [rows] از جدولِ [table] همان‌طور که مدلِ این نسخه
@@ -496,13 +556,17 @@ object LedgerDiff {
         if (at >= 0) list.removeAt(at)
         continue
       }
-      val current = if (at >= 0) LinkedHashMap(list[at]) else linkedMapOf<String, JsonElement>()
-      for ((f, v) in (op.fields ?: JsonObject(emptyMap()))) {
+      //  ردیفِ نبوده که این op زنده‌اش کرد (پرچمِ سرورِ `sync.revive_full_row`): ردیفِ کاملِ سرور پس از
+      //  همین op، نه نیمه‌ای فقط با فیلدهای همین op — شرح سرِ `SyncOp.row`. فیلدهای op در آن هست
+      //  (`$inc` هم)، پس دوباره نشانده نمی‌شوند.
+      val revived = if (at < 0) op.row else null
+      val current = if (at >= 0) LinkedHashMap(list[at]) else LinkedHashMap<String, JsonElement>(revived ?: emptyMap())
+      for ((f, v) in (if (revived != null) emptyMap() else op.fields ?: JsonObject(emptyMap()))) {
         val inc = (v as? JsonObject)?.get("\$inc")
         val incNum = numberOf(inc)
         if (inc != null && incNum != null) {
           val cur = numberOf(current[f]) ?: 0.0
-          current[f] = JsonPrimitive(trim(cur + incNum))
+          current[f] = JsNumber.of(cur + incNum)
         } else {
           current[f] = v
         }
@@ -537,6 +601,54 @@ object LedgerDiff {
      */
     //  ⚠️ پیش‌فرضِ مدل جای فهرستی که در درخت نبود نمی‌نشیند (شرح بالای `LIST_COLLECTIONS`)
     return modelTree(raw)
+  }
+
+  /**
+   *  opهای رسیده، پیش از نشاندن، بی بازنویسیِ تغییرِ محلی‌ای که هنوز در صف است — پرچمِ دکانِ
+   *  `sync.keep_pending` (`keep_pending` در پاسخِ pull). قاعده و شرح: `core/…/core/sync/KeepPending.kt`
+   *  (قرینهٔ `keepPending` ِ `license/sync-core.js`). خروجی همان opها به همان ترتیب است، جز آنچه نباید
+   *  بنشیند؛ op ِ بریده همان `op_id` را دارد (فقط روی همین دستگاه نشانده می‌شود، به سرور نمی‌رود).
+   *
+   *  @param pending opهای صف (`OpQueue.all`) — زیرِ همان قفلی که دفتر خوانده می‌شود
+   */
+  fun keepPending(ops: List<SyncOp>, pending: List<SyncOp>): List<SyncOp> {
+    if (ops.isEmpty() || pending.isEmpty()) return ops
+    val rows = HashSet<String>()
+    for (o in ops) rows += "${o.table} ${o.rowId}"
+    //  فقط opهای صف روی همین ردیف‌ها (صفِ بزرگ را تا ته تبدیل نمی‌کنیم)
+    val mine = pending.filter { "${it.table} ${it.rowId}" in rows }
+    if (mine.isEmpty()) return ops
+    val verdicts = KeepPending.verdicts(ops.map(::policyOp), mine.map(::policyOp))
+    val out = ArrayList<SyncOp>(ops.size)
+    for ((i, op) in ops.withIndex()) {
+      when (val v = verdicts[i]) {
+        KeepPending.Keep -> out += op
+        KeepPending.Drop -> Unit
+        is KeepPending.Trim -> {
+          val kept = LinkedHashMap<String, JsonElement>()
+          for ((f, value) in op.fields ?: JsonObject(emptyMap())) {
+            if (f in v.drop) continue
+            val delta = v.rebase[f]
+            kept[f] = if (delta == null) value else JsNumber.of((numberOf(value) ?: 0.0) + delta)
+          }
+          out += op.copy(fields = JsonObject(kept))
+        }
+      }
+    }
+    return out
+  }
+
+  /** op ⇐ شکلِ بی JSON ِ `KeepPending`: `{"$inc": عدد}` دلتا، هر چیزِ دیگر مقدارِ ساده (همان قاعدهٔ [applyRemote]) */
+  private fun policyOp(op: SyncOp): KeepPending.Op {
+    val set = LinkedHashSet<String>()
+    val inc = LinkedHashMap<String, Double>()
+    if (op.type != SyncOp.DELETE) {
+      for ((f, v) in op.fields ?: JsonObject(emptyMap())) {
+        val d = numberOf((v as? JsonObject)?.get("\$inc"))
+        if (d != null) inc[f] = (inc[f] ?: 0.0) + d else set += f
+      }
+    }
+    return KeepPending.Op(op.table, op.rowId, op.type == SyncOp.DELETE, set, inc)
   }
 
   private fun keepListsOf(src: JsonObject, dst: JsonObject): JsonObject {

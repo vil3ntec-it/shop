@@ -3,6 +3,7 @@ package ir.vil3ntec.tohid.ui.components.pos
 import ir.vil3ntec.tohid.core.keymap.KeyName
 import ir.vil3ntec.tohid.data.CartQuery
 import ir.vil3ntec.tohid.data.Product
+import ir.vil3ntec.tohid.data.ProductPack
 import ir.vil3ntec.tohid.data.SalesEngine
 import ir.vil3ntec.tohid.data.ShopData
 import ir.vil3ntec.tohid.data.ShopStore
@@ -92,9 +93,12 @@ class PosLogicTest {
 
   /* ---------------- Enter در کادر ---------------- */
 
-  private fun resolve(d: ShopData, query: String, hint: Int = 0): PosHit {
-    val term = CartQuery.parse(query).term.trim()
-    return PosSearch.resolve(query, ShopStore.barcodeIndex(d), d.products, PosCatalog.matches(d.products, term), hint)
+  /** همان `DeskSaleScreen`: پیشنهادها از بخشِ پس از پیشوندِ `PosSearch.parse`، سپس Enter */
+  private fun resolve(d: ShopData, query: String, hint: Int = 0, packs: Boolean = false): PosHit {
+    val index = ShopStore.barcodeIndex(d)
+    val packIndex = if (packs) ShopStore.packIndex(d) else null
+    val term = PosSearch.parse(query, index, packIndex).term.trim()
+    return PosSearch.resolve(query, index, d.products, PosCatalog.matches(d.products, term), hint, packIndex)
   }
 
   @Test
@@ -114,6 +118,36 @@ class PosLogicTest {
     assertEquals(PosHit.Unknown("999"), resolve(d, "999"))
     assertEquals(PosHit.None, resolve(d, "   "))
     assertEquals(PosHit.None, resolve(d, "4*"))
+  }
+
+  @Test
+  fun `Enter — متنی که خودش بارکدِ کالاست («12x34») همان کالا است، نه دوازده تا از کالای «34»`() {
+    val battery = Product(id = "b1", name = "باتری", unit = "عدد", salePrice = 40.0, barcodes = listOf("12x34"))
+    val p34 = Product(id = "b2", name = "پیچ", unit = "عدد", salePrice = 2.0, barcodes = listOf("34"))
+    val d = ledger().copy(products = ledger().products + battery + p34)
+    //  پیش از این پیشوند اول خوانده می‌شد ⇒ Add(p34, 12.0)
+    assertEquals(PosHit.Add(battery, 1.0), resolve(d, "12x34"))
+    assertEquals(PosHit.Add(battery, 1.0), resolve(d, " 12x34 "))
+    assertEquals(PosHit.Add(battery, 1.0), resolve(d, "۱۲x۳۴"))
+    //  پیشوند پیش از همان بارکد هنوز شمار است
+    assertEquals(PosHit.Add(battery, 2.0), resolve(d, "2*12x34"))
+    //  بارکدی که کالایی ندارد ⇒ همان پیشوند
+    assertEquals(PosHit.Add(p34, 12.0), resolve(d, "12X34"))
+    assertEquals(PosHit.Add(p34, 5.0), resolve(d, "5x34"))
+    //  شبکهٔ پیشنهادها و «بسته» همان متن را می‌خوانند
+    assertEquals(CartQuery.Parsed(1.0, "12x34"), PosSearch.parse("12x34", ShopStore.barcodeIndex(d)))
+    assertEquals(CartQuery.Parsed(12.0, "35"), PosSearch.parse("12x35", ShopStore.barcodeIndex(d)))
+  }
+
+  @Test
+  fun `Enter — بارکدِ کاملِ بسته هم بر پیشوند پیش است («6x10» یک کارتن)`() {
+    val bolt = Product(id = "k1", name = "پیچِ کارتنی", unit = "عدد", salePrice = 3.0, barcodes = listOf("777001"), packs = listOf(ProductPack("کارتن", 6_000, listOf("6x10"))))
+    val p10 = Product(id = "k2", name = "میخ", unit = "عدد", salePrice = 1.0, barcodes = listOf("10"))
+    val d = ledger().copy(products = ledger().products + bolt + p10)
+    assertEquals(PosHit.Add(bolt, 6.0), resolve(d, "6x10", packs = true))
+    assertEquals(PosHit.Add(bolt, 12.0), resolve(d, "2*6x10", packs = true))
+    //  بی نمایهٔ بسته (راهی که بسته را نمی‌شناسد) ⇒ همان پیشوند
+    assertEquals(PosHit.Add(p10, 6.0), resolve(d, "6x10"))
   }
 
   /* ---------------- − / تعداد / + ---------------- */
@@ -204,7 +238,77 @@ class PosLogicTest {
     assertEquals(PosAction.EDIT_ROW, PosKeys.screen(KeyName.F3, false))
     assertEquals(PosAction.FREE_ITEM, PosKeys.screen(KeyName.F4, false))
     assertEquals(PosAction.REPRINT, PosKeys.screen(KeyName.F8, false))
+    //  POS-39: F7 = دریافت از مشتری (صفحه فقط با کلیدِ همین دستگاه کاری می‌کند)
+    assertEquals(PosAction.RECEIVE, PosKeys.screen(KeyName.F7, false))
     assertNull("F10 هیچ کاری ندارد (۵.۱ بند ۴)", PosKeys.screen(KeyName.F10, false))
+    //  POS-15 — Ctrl+I قیمت‌پرسی (صفحه فقط با تنظیمِ روشن می‌خوردش)؛ I ِ تنها مالِ کادر است
+    assertEquals(PosAction.PRICE_CHECK, PosKeys.screen(KeyName.I, primary = true))
+    assertNull(PosKeys.screen(KeyName.I, primary = false))
+  }
+
+  /**
+   *  POS-15: «قیمت‌پرسی» از دستهٔ دهم پیش‌فرض روشن است (`PosPriceCheckPrefs.load` ⇐ `true`) ولی Ctrl+I در keymap «planned»
+   *  مانده بود ⇒ راهنمای F1 ِ صندوق آن را نشان نمی‌داد. حالا partial (فقط صندوقِ کامپیوتر) و در راهنمای صندوق می‌آید.
+   */
+  @Test
+  fun `POS-15 Ctrl+I قیمت‌پرسی در راهنمای کلیدهای صندوق می‌آید`() {
+    assertEquals(ir.vil3ntec.tohid.core.keymap.KeyStatus.PARTIAL, ir.vil3ntec.tohid.core.keymap.KeyMap.SALE_PRICE_CHECK.status)
+    val sale = ir.vil3ntec.tohid.ui.components.keys.keyHelpSections("sale").flatMap { it.items }
+    assertTrue(sale.any { it.id == "sale.priceCheck" && it.keys.isNotEmpty() })
+  }
+
+  /** RET-01/05 (S13/S15): Shift+F9 = «حالتِ برگشت» فقط با برگشتِ تازهٔ روشن؛ خاموش همان F9 ِ امروز */
+  @Test
+  fun `Shift+F9 حالتِ برگشت است فقط با برگشتِ تازه — خاموش همان بستنِ فاکتور`() {
+    assertTrue(PosKeys.returnMode(KeyName.F9, primary = false, shift = true, alt = false, enabled = true))
+    //  خاموش: هرگز؛ صفحه همان `screen` را می‌پرسد و Shift+F9 مثلِ امروز فاکتور را می‌بندد
+    assertFalse(PosKeys.returnMode(KeyName.F9, primary = false, shift = true, alt = false, enabled = false))
+    assertEquals(PosAction.FINISH, PosKeys.screen(KeyName.F9, primary = false))
+    //  پیرایه‌ها دقیق‌اند: F9 ِ تنها، Ctrl+Shift+F9 و Alt+Shift+F9 حالتِ برگشت نیستند
+    assertFalse(PosKeys.returnMode(KeyName.F9, primary = false, shift = false, alt = false, enabled = true))
+    assertFalse(PosKeys.returnMode(KeyName.F9, primary = true, shift = true, alt = false, enabled = true))
+    assertFalse(PosKeys.returnMode(KeyName.F9, primary = false, shift = true, alt = true, enabled = true))
+    assertFalse(PosKeys.returnMode(KeyName.F12, primary = false, shift = true, alt = false, enabled = true))
+    assertFalse(PosKeys.returnMode(null, primary = false, shift = true, alt = false, enabled = true))
+    //  کلید از `keymap.json` می‌آید، نه از کدِ صفحه
+    assertEquals(listOf(ir.vil3ntec.tohid.core.keymap.Chord(KeyName.F9, shift = true)), ir.vil3ntec.tohid.core.keymap.KeyMap.SALE_RETURN_MODE.keys)
+  }
+
+  /** PAY-19: Shift+F8 = «کشو بی فروش» (`sale.drawer` از `keymap.json`)؛ F8 ِ تنها همان چاپِ دوباره */
+  @Test
+  fun `Shift+F8 کشو بی فروش است و F8 ِ تنها همان چاپِ دوباره`() {
+    assertTrue(PosKeys.noSaleDrawer(KeyName.F8, primary = false, shift = true, alt = false))
+    assertFalse(PosKeys.noSaleDrawer(KeyName.F8, primary = false, shift = false, alt = false))
+    assertEquals(PosAction.REPRINT, PosKeys.screen(KeyName.F8, primary = false))
+    //  پیرایه‌ها دقیق‌اند: Ctrl+Shift+F8 و Alt+Shift+F8 کشو را باز نمی‌کنند
+    assertFalse(PosKeys.noSaleDrawer(KeyName.F8, primary = true, shift = true, alt = false))
+    assertFalse(PosKeys.noSaleDrawer(KeyName.F8, primary = false, shift = true, alt = true))
+    assertFalse(PosKeys.noSaleDrawer(KeyName.F9, primary = false, shift = true, alt = false))
+    assertFalse(PosKeys.noSaleDrawer(null, primary = false, shift = true, alt = false))
+    //  کلید از `keymap.json` می‌آید و دیگر «planned» نیست (فقط صندوقِ کامپیوتر ⇒ partial)
+    assertEquals(listOf(ir.vil3ntec.tohid.core.keymap.Chord(KeyName.F8, shift = true)), ir.vil3ntec.tohid.core.keymap.KeyMap.SALE_DRAWER.keys)
+    assertEquals(ir.vil3ntec.tohid.core.keymap.KeyStatus.PARTIAL, ir.vil3ntec.tohid.core.keymap.KeyMap.SALE_DRAWER.status)
+  }
+
+  /** POS-18: Ctrl+R = خرده ⇄ عمده (`sale.priceList` از `keymap.json`) فقط با «لیستِ قیمت در صندوق» ِ روشن */
+  @Test
+  fun `Ctrl+R لیستِ قیمتِ فاکتور را عوض می‌کند و خاموش کلید مالِ صندوق نیست`() {
+    assertTrue(PosKeys.priceList(KeyName.R, primary = true, shift = false, alt = false, enabled = true))
+    //  خاموش ⇒ همان امروز: کلید خورده نمی‌شود
+    assertFalse(PosKeys.priceList(KeyName.R, primary = true, shift = false, alt = false, enabled = false))
+    //  پیرایه‌ها دقیق‌اند: R ِ تنها، Ctrl+Shift+R و Ctrl+Alt+R نه؛ کلیدِ صفحه هم نیست
+    assertFalse(PosKeys.priceList(KeyName.R, primary = false, shift = false, alt = false, enabled = true))
+    assertFalse(PosKeys.priceList(KeyName.R, primary = true, shift = true, alt = false, enabled = true))
+    assertFalse(PosKeys.priceList(KeyName.R, primary = true, shift = false, alt = true, enabled = true))
+    assertFalse(PosKeys.priceList(null, primary = true, shift = false, alt = false, enabled = true))
+    assertNull(PosKeys.screen(KeyName.R, primary = true))
+    //  کلید از `keymap.json` می‌آید و دیگر «planned» نیست (فقط صندوقِ کامپیوتر و با تنظیمِ روشن ⇒ partial)
+    assertEquals(listOf(ir.vil3ntec.tohid.core.keymap.Chord(KeyName.R, mod = true)), ir.vil3ntec.tohid.core.keymap.KeyMap.SALE_PRICE_LIST.keys)
+    assertEquals(ir.vil3ntec.tohid.core.keymap.KeyStatus.PARTIAL, ir.vil3ntec.tohid.core.keymap.KeyMap.SALE_PRICE_LIST.status)
+    //  همان یک `toggle` ِ هسته که نشانِ «لیستِ قیمت» می‌زند
+    val s = ir.vil3ntec.tohid.core.sale.PriceList.toggle(ir.vil3ntec.tohid.core.sale.PriceList.FRESH)
+    assertEquals(ir.vil3ntec.tohid.core.sale.PriceList.WHOLESALE, s.list)
+    assertTrue(s.byHand)
   }
 
   @Test
@@ -239,7 +343,7 @@ class PosLogicTest {
     var keys = 0
     var posted: SalesEngine.Result.Ok? = null
 
-    private fun term() = CartQuery.parse(query).term.trim()
+    private fun term() = PosSearch.parse(query, ShopStore.barcodeIndex(d)).term.trim()
     private fun matches() = PosCatalog.matches(d.products, term())
 
     /** نوشتنِ رقم یا حرف — شمرده نمی‌شود */
@@ -302,5 +406,67 @@ class PosLogicTest {
     till.press(KeyName.Enter, primary = true)
     assertTrue(till.posted != null)
     assertEquals(5, till.keys)
+  }
+
+  /**
+   *  POS-41: کلیدهای پنلِ پرداختِ کامپیوتر (`sale.payment.*`) دیگر «planned» نیستند — Enter (ثبت/نقدِ دقیق)، PageDown/PageUp
+   *  (روشِ بعدی/قبلی)، Shift+۱..۶ (اسکناس)، Esc (برگشت) و تازه F2 (مشتری، `payPanelKey`)؛ فقط صندوقِ کامپیوتر ⇒ partial.
+   *  سپس Alt+P (چاپِ همین فاکتور) و Tab/Shift+Tab (فیلدِ بعدی/قبلی، `PayTabKeysUiTest`) هم partial شدند.
+   */
+  @Test
+  fun `POS-41 کلیدهای پنلِ پرداخت از keymap می‌آیند و F2 مشتری و Esc برگشت است`() {
+    val km = ir.vil3ntec.tohid.core.keymap.KeyMap
+    val partial = listOf(
+      km.SALE_PAYMENT_SUBMIT, km.SALE_PAYMENT_NEXT_METHOD, km.SALE_PAYMENT_PREV_METHOD,
+      km.SALE_PAYMENT_NOTE10, km.SALE_PAYMENT_NOTE20, km.SALE_PAYMENT_NOTE50, km.SALE_PAYMENT_NOTE100,
+      km.SALE_PAYMENT_NOTE500, km.SALE_PAYMENT_NOTE1000, km.SALE_PAYMENT_CUSTOMER, km.SALE_PAYMENT_BACK,
+      km.SALE_PAYMENT_TOGGLE_PRINT, km.SALE_PAYMENT_NEXT_FIELD, km.SALE_PAYMENT_PREV_FIELD,
+    )
+    partial.forEach { assertEquals(it.id, ir.vil3ntec.tohid.core.keymap.KeyStatus.PARTIAL, it.status) }
+
+    fun press(c: ir.vil3ntec.tohid.core.keymap.Chord, canCustomer: Boolean = true) = payPanelKey({ c in it.keys }, canCustomer)
+    assertEquals(PayPanelKey.CUSTOMER, press(ir.vil3ntec.tohid.core.keymap.Chord(KeyName.F2)))
+    assertEquals(PayPanelKey.BACK, press(ir.vil3ntec.tohid.core.keymap.Chord(KeyName.Escape)))
+    //  بی گزینشِ مشتری (یا هنگامِ ثبت) F2 خورده نمی‌شود؛ Enter و Shift+F2 مالِ پنل نیستند
+    assertNull(press(ir.vil3ntec.tohid.core.keymap.Chord(KeyName.F2), canCustomer = false))
+    assertNull(press(ir.vil3ntec.tohid.core.keymap.Chord(KeyName.Enter)))
+    assertNull(press(ir.vil3ntec.tohid.core.keymap.Chord(KeyName.F2, shift = true)))
+
+    //  صندوقِ کامپیوتر: F2 ⇐ پنل بسته، فهرستِ مشتری، و پس از گزینش (یا بستن) همان پنل دوباره
+    val src = listOf("src/main/java", "../android-native/app/src/main/java", "android-native/app/src/main/java")
+      .map { java.io.File(it, "ir/vil3ntec/tohid/ui/screens/DeskSale.kt") }.firstOrNull { it.isFile }?.readText()
+      ?: error("DeskSale.kt پیدا نشد")
+    assertTrue(src.contains("onCustomer = { payOpen = false; payAfterPick = true; pickDebtor = true }"))
+    val picker = src.substringAfter("if (pickDebtor) {").substringBefore("QuickTillDialog")
+    //  بستن، گزینش، و (POS-31/S18 گامِ ۴) ثبتِ «مشتریِ تازه» در صندوقِ لمسی — هر سه پنل را دوباره باز می‌کنند
+    assertEquals(3, Regex("if \\(payAfterPick\\) \\{ payAfterPick = false; payOpen = true \\}").findAll(picker).count())
+  }
+
+  /**
+   *  POS-41 — Alt+P (`sale.payment.togglePrint`): چاپِ همین فاکتور روشن/خاموش در پنلِ پرداختِ کامپیوتر. کلید فقط با چاپگرِ
+   *  پیش‌فرض (`canPrint`) و نه هنگامِ ثبت؛ انتخاب مالِ همان سبد است (`CartStore.print`) و با ثبت به `PrintSpooler.afterSale`
+   *  می‌رسد؛ برچسبِ کلید روی خودِ دکمه از keymap.
+   */
+  @Test
+  fun `POS-41 Alt+P چاپِ همین فاکتور را در پنلِ پرداخت عوض می‌کند`() {
+    val altP = ir.vil3ntec.tohid.core.keymap.Chord(KeyName.P, alt = true)
+    fun press(c: ir.vil3ntec.tohid.core.keymap.Chord, canPrint: Boolean) = payPanelKey({ c in it.keys }, canCustomer = true, canPrint = canPrint)
+    assertEquals(PayPanelKey.TOGGLE_PRINT, press(altP, canPrint = true))
+    assertNull(press(altP, canPrint = false))
+    assertNull(press(ir.vil3ntec.tohid.core.keymap.Chord(KeyName.P), canPrint = true))
+    assertNull(press(ir.vil3ntec.tohid.core.keymap.Chord(KeyName.P, mod = true), canPrint = true))
+    assertEquals("Alt+P", ir.vil3ntec.tohid.core.keymap.KeyMap.SALE_PAYMENT_TOGGLE_PRINT.hint())
+
+    fun src(rel: String) = listOf("src/main/java", "../android-native/app/src/main/java", "android-native/app/src/main/java")
+      .map { java.io.File(it, rel) }.firstOrNull { it.isFile }?.readText() ?: error("$rel پیدا نشد")
+    val panel = src("ir/vil3ntec/tohid/ui/components/pos/PayPanel.kt")
+    assertTrue(panel.contains("PayPanelKey.TOGGLE_PRINT -> { printToggle?.invoke(); true }"))
+    assertTrue(panel.contains("StrPos.printThisInvoice(print, KeyMap.SALE_PAYMENT_TOGGLE_PRINT.hint())"))
+    val cart = src("ir/vil3ntec/tohid/data/CartStore.kt")
+    assertTrue(cart.contains("PrintSpooler.afterSale(app, out.ok.data, out.ok.saleId, print = print)"))
+    assertTrue(cart.contains("val print = _print.value"))
+    val desk = src("ir/vil3ntec/tohid/ui/screens/DeskSale.kt")
+    assertTrue(desk.contains("onTogglePrint = cartStore::togglePrint"))
+    assertTrue(desk.contains("cartStore.printShown(it)"))
   }
 }

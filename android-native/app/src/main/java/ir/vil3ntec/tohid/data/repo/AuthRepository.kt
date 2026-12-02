@@ -1,5 +1,7 @@
 package ir.vil3ntec.tohid.data.repo
 
+import ir.vil3ntec.tohid.core.i18n.StrAppData
+import ir.vil3ntec.tohid.core.model.AppleNonceDto
 import ir.vil3ntec.tohid.core.model.OtpChallengeDto
 import ir.vil3ntec.tohid.core.model.RegisterTicketDto
 import ir.vil3ntec.tohid.data.LocationFix
@@ -151,7 +153,6 @@ class AuthRepository(
   suspend fun register(
     name: String,
     email: String,
-    phone: String,
     password: String,
   ): ApiResult<SessionDto> = result {
     keepIfAny(
@@ -160,7 +161,6 @@ class AuthRepository(
         buildJsonObject {
           put("name", JsonPrimitive(name.trim()))
           if (email.isNotBlank()) put("email", JsonPrimitive(email.trim()))
-          if (phone.isNotBlank()) put("phone", JsonPrimitive(phone.trim()))
           put("password", JsonPrimitive(password))
           putApp()
         },
@@ -294,8 +294,12 @@ class AuthRepository(
    *  شاگرد می‌سازد و روی همان دکان می‌نشاندش. دفعه‌ی بعد که همین
    *  دستگاه همان کد را بزند، همان حساب برمی‌گردد — نه یک عضو تازه.
    *
-   *  @param deviceUid همان شناسه‌ای که همگام‌سازی با آن کار می‌کند؛
-   *    همین است که «همان گوشی، همان حساب» را ممکن می‌کند.
+   *  ⛔ «همان دستگاه» را **رازِ دستگاه** ثابت می‌کند، نه شناسه‌اش (شناسه راز نیست؛ همکار در همگام‌سازی می‌بیندش):
+   *  رازی که سرور در نخستین پیوستن (`deviceKey`) یا از نشستِ باز ([ensureStaffDeviceKey]) داده، در حافظهٔ امنِ
+   *  [TokenStorage.staffDeviceKey] می‌ماند و هر بار همراهِ کد می‌رود. `keyVersion` به سرور می‌گوید این نسخه راز را
+   *  نگه می‌دارد (نسخهٔ کهنه رازی نمی‌گیرد که دور بریزد).
+   *
+   *  @param deviceUid همان شناسه‌ای که همگام‌سازی با آن کار می‌کند.
    */
   suspend fun loginWithStaffCode(
     code: String,
@@ -303,21 +307,44 @@ class AuthRepository(
     deviceUid: String,
     deviceName: String,
   ): ApiResult<SessionDto> = result {
-    keep(
-      api.postPublic(
-        ApiEndpoints.Auth.STAFF,
-        buildJsonObject {
-          put("code", JsonPrimitive(code.trim().uppercase()))
-          put("name", JsonPrimitive(name.trim()))
-          putApp()
-          put("device", buildJsonObject {
-            put("uid", JsonPrimitive(deviceUid))
-            put("name", JsonPrimitive(deviceName))
-            put("platform", JsonPrimitive("android"))
-          })
-        },
-      )
+    val key = runCatching { tokens.staffDeviceKey }.getOrNull()
+    val body = api.postPublic(
+      ApiEndpoints.Auth.STAFF,
+      buildJsonObject {
+        put("code", JsonPrimitive(code.trim().uppercase()))
+        put("name", JsonPrimitive(name.trim()))
+        putApp()
+        put("device", buildJsonObject {
+          put("uid", JsonPrimitive(deviceUid))
+          put("name", JsonPrimitive(deviceName))
+          put("platform", JsonPrimitive("android"))
+          put("keyVersion", JsonPrimitive(STAFF_KEY_VERSION))
+          if (!key.isNullOrBlank()) put("key", JsonPrimitive(key))
+        })
+      },
     )
+    val session = keep(body)
+    keepStaffDeviceKey(body)
+    session
+  }
+
+  /**
+   *  رازِ دستگاه برای نشستِ بازِ شاگردی که پیش از ۲.۱۴.۵ وارد شد (رازی نگرفته بود) — بی آن، پس از خروج دیگر با همان
+   *  کد به حسابِ خودش برنمی‌گشت. سرور فقط برای حسابِ کدِ شاگرد و فقط دستگاهِ همین نشست می‌دهد، و اگر رازی هست
+   *  هیچ (`reason`)؛ پس بی‌خطر بارها صدا زده می‌شود. `true` یعنی رازی هست (از قبل یا همین حالا).
+   */
+  suspend fun ensureStaffDeviceKey(): ApiResult<Boolean> = result {
+    if (!runCatching { tokens.staffDeviceKey }.getOrNull().isNullOrBlank()) return@result true
+    if (!tokens.signedIn) return@result false
+    keepStaffDeviceKey(api.post(ApiEndpoints.Auth.STAFF_DEVICE_KEY))
+  }
+
+  /** `deviceKey` ِ پاسخ ⇒ حافظهٔ امن؛ نبودنش یعنی «همان رازِ قبلی بماند» (ورودِ دوبارهٔ موفق راز را نمی‌چرخاند) */
+  private fun keepStaffDeviceKey(body: JsonObject): Boolean {
+    val fresh = (body["deviceKey"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim().orEmpty()
+    if (fresh.isEmpty()) return false
+    tokens.staffDeviceKey = fresh
+    return true
   }
 
   /**
@@ -355,13 +382,55 @@ class AuthRepository(
     Unit
   }
 
+  /** ورود با اپل روی این سرور باز است؟ (`/config` ⇐ `appleLogin`؛ فقط آیفون می‌پرسد) */
+  suspend fun appleEnabled(): Boolean =
+    serverConfig().valueOrNull()?.appleLogin ?: false
+
+  /** nonce ِ یک‌بارمصرف و ده‌دقیقه‌ایِ سرور — پیش از هر پنجرهٔ اپل یکی تازه */
+  suspend fun appleNonce(): ApiResult<String> = result {
+    val body = api.postPublic(ApiEndpoints.Auth.APPLE_NONCE, buildJsonObject { putApp() })
+    ApiJson.decode<AppleNonceDto>(body).nonce
+  }
+
+  /**
+   *  ورود با اپل — همان قاعدهٔ `loginWithGoogle` (۴۰۹ `apple_link_required` ⇐ `password` یا `code`)،
+   *  به‌علاوهٔ `nonce` ِ خامِ سرور و `name` ِ بارِ نخست (اپل نام را در توکن نمی‌گذارد).
+   */
+  suspend fun loginWithApple(
+    idToken: String,
+    nonce: String,
+    name: String = "",
+    password: String? = null,
+    code: String? = null,
+  ): ApiResult<SessionDto> = result {
+    keep(
+      api.postPublic(
+        ApiEndpoints.Auth.APPLE,
+        buildJsonObject {
+          put("idToken", JsonPrimitive(idToken))
+          put("nonce", JsonPrimitive(nonce))
+          if (name.isNotBlank()) put("name", JsonPrimitive(name.trim()))
+          if (!password.isNullOrEmpty()) put("password", JsonPrimitive(password))
+          if (!code.isNullOrBlank()) put("code", JsonPrimitive(code.trim()))
+          putApp()
+        },
+      )
+    )
+  }
+
+  /** کدِ اثبات برای وصل کردنِ اپل — به ایمیلِ خودِ حساب می‌رود (nonce مصرف نمی‌شود). */
+  suspend fun requestAppleLinkCode(idToken: String, nonce: String): ApiResult<Unit> = result {
+    api.postPublic(
+      ApiEndpoints.Auth.APPLE_LINK_CODE,
+      buildJsonObject { put("idToken", JsonPrimitive(idToken)); put("nonce", JsonPrimitive(nonce)); putApp() },
+    )
+    Unit
+  }
+
   /* ------------------------------ کد یک‌بارمصرف ------------------------------ */
 
   /**
-   *  خواستنِ کد برای شماره یا ایمیل.
-   *
-   *  کدام‌یک را خودِ سرور از روی مقصد تشخیص می‌دهد. هر دو کلیدِ قدیمی
-   *  (`phone` / `email`) هم فرستاده می‌شود تا سرورِ به‌روزنشده هم بفهمد.
+   *  خواستنِ کدِ ورود — فقط به ایمیل («فقط ایمیل»، ۱۴۰۵/۰۸/۲۳؛ سرور شماره را ۴۰۰ `email_required` می‌کند).
    */
   suspend fun requestOtp(destination: String): ApiResult<OtpChallengeDto> = result {
     ApiJson.decode<OtpChallengeDto>(
@@ -372,8 +441,8 @@ class AuthRepository(
   /**
    *  سنجشِ کد و ورود.
    *
-   *  اگر این شماره حساب نداشته باشد، سرور همان‌جا می‌سازدش — «ثبت‌نام» و
-   *  «ورود» با شماره یک راه‌اند، نه دو تا.
+   *  اگر این ایمیل حساب نداشته باشد، سرور همان‌جا می‌سازدش — «ثبت‌نام» و
+   *  «ورود» با کدِ ایمیل یک راه‌اند، نه دو تا.
    */
   suspend fun verifyOtp(destination: String, code: String, name: String = ""): ApiResult<SessionDto> =
     result {
@@ -477,6 +546,17 @@ class AuthRepository(
       ApiResult.Success(Unit) else attempt
   }
 
+  /**
+   *  AUTH-06 — «خروج از همهٔ دستگاه‌ها» (`POST /auth/logout-all`): سرور همهٔ نشست‌های همین حساب در همین بخش را
+   *  می‌بندد (و رازهای دستگاهِ شاگرد را باطل می‌کند) ⇒ شمارِ نشست‌های بسته. تأییدِ دوبارهٔ ورود را `ApiClient` با
+   *  همان `ReauthGate` می‌پرسد. ⛔ خودش هیچ توکنی پاک نمی‌کند: خروجِ همین دستگاه فقط پس از پذیرشِ سرور و از همان
+   *  راهِ امنِ `SafeSignOut.finish` است؛ ردِ سرور ⇒ خطا و حسابِ همین دستگاه همان (هرگز «خارج شدید» ِ دروغ).
+   */
+  suspend fun signOutEverywhere(): ApiResult<Int> = result {
+    val out = api.post(ApiEndpoints.Auth.LOGOUT_ALL, buildJsonObject { })
+    (out["sessions"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 0
+  }
+
   /* ------------------------------ درونی ------------------------------ */
 
   /**
@@ -484,14 +564,14 @@ class AuthRepository(
    *
    *  اگر توکن نبود، پیامِ خطا **می‌گوید سرور چه فرستاده**. پیامِ قبلی
    *  فقط «توکن نیامد» بود و آدم را سرِ حدس می‌گذاشت: پاسخ خالی بود؟
-   *  سرورِ قدیمی؟ چیزی وسط راه جوابِ دیگری داد؟ حالا کلیدهای پاسخ در
-   *  همان پیام هست و یک نگاه، تکلیف را روشن می‌کند.
+   *  سرورِ قدیمی؟ چیزی وسط راه جوابِ دیگری داد؟ ⛔ کلیدهای پاسخ دیگر در
+   *  پیامِ صفحه نیستند («هیچ جزئیاتِ فنی/زیرساخت در صفحه»، `docs/RULES-fa.md`).
    */
   private fun keep(body: JsonObject): SessionDto {
     val session = ApiJson.decode<SessionDto>(body)
     if (!session.isValid) throw ApiFailure.InvalidResponse(
-      if (body.isEmpty()) "پاسخِ سرور خالی بود"
-      else "توکن در پاسخ نبود — سرور فرستاد: ${body.keys.joinToString(", ").take(90)}"
+      if (body.isEmpty()) StrAppData.serverEmpty
+      else StrAppData.noTokenSent
     )
     tokens.save(session.accessToken, session.refreshToken, session.accessExpiresAt)
     runCatching { onSignedIn(session) }
@@ -539,14 +619,19 @@ class AuthRepository(
     put("appVersion", JsonPrimitive(ir.vil3ntec.tohid.core.config.AppConfig.appVersion))
   }
 
+  private companion object {
+    /** قراردادِ رازِ دستگاهِ شاگرد با سرور (`device.keyVersion`، `server/src/lib/staff-device-keys.js`) */
+    const val STAFF_KEY_VERSION = 1
+  }
+
   private inline fun destinationBody(
     destination: String,
     extra: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit = {},
   ): JsonObject = buildJsonObject {
+    //  «فقط ایمیل»: مقصدِ کد فقط ایمیل است (کلیدِ `phone` دیگر هرگز فرستاده نمی‌شود)
     val clean = destination.trim()
     put("destination", JsonPrimitive(clean))
-    if (clean.contains("@")) put("email", JsonPrimitive(clean))
-    else put("phone", JsonPrimitive(clean))
+    put("email", JsonPrimitive(clean))
     extra()
   }
 }

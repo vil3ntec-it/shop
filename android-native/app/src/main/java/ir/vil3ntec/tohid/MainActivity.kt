@@ -3,17 +3,15 @@ package ir.vil3ntec.tohid
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.*
 import androidx.lifecycle.lifecycleScope
 import ir.vil3ntec.tohid.data.ShopStore
-import ir.vil3ntec.tohid.ui.AppRoot
-import ir.vil3ntec.tohid.ui.screens.Motion
-import ir.vil3ntec.tohid.ui.screens.WelcomeScreen
-import ir.vil3ntec.tohid.ui.theme.ThemeChoice
-import ir.vil3ntec.tohid.ui.theme.TohidTheme
 import kotlinx.coroutines.launch
 
 /*
+ *  نقطهٔ ورودِ اندروید. بدنهٔ صفحه، پیوند، لمسِ اعلان، تنظیم‌های پیش از صفحه و همگام‌سازی در
+ *  `AppShellAndroid.kt` (`AppShell`، `AppStart`) است — همان که ریشهٔ آیفون هم صدا می‌زند؛ این‌جا فقط
+ *  چرخهٔ عمرِ Activity و آنچه فقط اندروید دارد.
+ *
  *  چرا `FragmentActivity` و نه `ComponentActivity`:
  *
  *  `BiometricPrompt` — که قفلِ برنامه با اثر انگشت را ممکن می‌کند —
@@ -28,28 +26,33 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
   /** سوکتِ «چیزی عوض شد» — با بسته شدنِ صفحه بسته می‌شود */
   private var live: ir.vil3ntec.tohid.sync.v1.LiveSocket? = null
 
-  /** برنامهٔ باز (singleTask) با لمسِ اعلانِ سفارش */
+  /** برنامهٔ باز (singleTask) با لمسِ اعلانِ سفارش، یا پیوندِ `vill3n://app/…` */
   override fun onNewIntent(intent: android.content.Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
     openNotice(intent)
+    handleLink(intent)
   }
 
-  private fun openNotice(intent: android.content.Intent?) {
-    val orderId = runCatching { ir.vil3ntec.tohid.data.OrderNotify.fromIntent(applicationContext, intent) }.getOrNull()
-    if (orderId != null) {
-      ir.vil3ntec.tohid.ui.OrdersLive.openFromNotice(orderId)
-      //  رسید همان دم (اگر نت هست)؛ وگرنه در صف تا دورِ بعدیِ OrdersLive
-      lifecycleScope.launch { runCatching { ir.vil3ntec.tohid.data.OrderNotify.flush(applicationContext) } }
-    }
-  }
+  /** M6: لمسِ اعلانِ سفارش ⇒ همان سفارش؛ رسید همان دم (اگر نت هست)، وگرنه در صف تا دورِ بعدیِ OrdersLive */
+  private fun openNotice(intent: android.content.Intent?) = AppStart.openNotice(applicationContext, intent, lifecycleScope)
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    //  OPS-03: پیش از هر کارِ دیگر — خطای گرفته‌نشده گزارشِ بی دادهٔ شخصی با کد می‌شود
+    ir.vil3ntec.tohid.data.platform.CrashReporter.install(applicationContext)
+    lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+      runCatching { ir.vil3ntec.tohid.data.platform.CrashReporter.flush(applicationContext) }
+    }
     enableEdgeToEdge()
 
+    //  «سرورِ بعدی» (پرچمِ `app.multi_server`) فقط این‌جا، پیش از هر دفتر و درخواستی، عوض می‌شود
+    ir.vil3ntec.tohid.platform.ServerSwitchAndroid.applyPending(applicationContext)
     store = ShopStore(applicationContext)
-    lifecycleScope.launch { store.loadAndSummarize() }
+    //  e-paymethods: پس از خواندنِ دفتر، پیش‌فرضِ «ترکیبی و شیفت» برای دستگاهی که هرگز انتخاب نکرده (`ShopStore.adoptPayDefault`)
+    lifecycleScope.launch { store.loadAndSummarize(adoptPay = true) }
+    //  O-01: پوشِ گوشی (Firebase) — فقط نشاندنِ سکو؛ تا پرچمِ دکان روشن نشود هیچ کارِ Firebase ای نیست
+    ir.vil3ntec.tohid.data.push.FcmPushAndroid.install()
 
     /*
      *  شستنِ توکن‌هایی که نسخه‌های قبلی روی گوشی جا گذاشته‌اند.
@@ -67,81 +70,37 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     //  M6: برنامه با لمسِ اعلانِ سفارش باز شد ⇒ رسید در صف و همان سفارش
     openNotice(intent)
 
-    // کلیدِ انیمیشن پیش از اولین کشیدنِ صفحه خوانده می‌شود
-    Motion.load(applicationContext)
-    LocaleChoice.load(applicationContext)
+    // کلیدِ انیمیشن و بقیهٔ تنظیم‌ها پیش از اولین کشیدنِ صفحه خوانده می‌شوند
+    AppStart.loadSettings(applicationContext)
+    //  «دستگاه‌ها»: بارکدخوانِ ثبت‌شده ⇒ سرویسِ اسکن در پس‌زمینه (بی بارکدخوان هیچ)
+    runCatching { ir.vil3ntec.tohid.scan.ScanBackground.sync(applicationContext) }
+    //  پیوندِ vill3n://app (رابطِ نسخهٔ ۳ تنها رابط است)
+    syncLinkAlias()
 
-    /*
-     *  ── Sync v1: کارِ پس‌زمینه و سوکتِ زنده ──────────────────────────
-     *  `schedule` کارِ دورهٔ پانزده‌دقیقه‌ای را ثبت می‌کند (از قبل ثبت
-     *  شده باشد، `KEEP` دست نمی‌زند). سوکت فقط «چیزی عوض شد» را
-     *  می‌آورد و خودِ Pull کارِ همان Worker است.
-     *
-     *  ⚠️ هیچ‌کدام خطا بیرون نمی‌دهند: برنامه باید بی‌اینترنت و بی‌حساب
-     *  هم کامل بالا بیاید.
-     */
-    //  حالتِ پیک (DLV-01): دفترِ دکانی در کار نیست — نه کارِ دوره‌ای، نه سوکت
+    //  Sync v1 (کارِ دوره‌ای و سوکتِ زنده؛ هیچ‌کدام خطا بیرون نمی‌دهد). حالتِ پیک (DLV-01): دفترِ دکانی در کار نیست
     ir.vil3ntec.tohid.data.ShopRole.courierMode.value = ir.vil3ntec.tohid.data.ShopRole.isCourier(applicationContext)
-    if (ir.vil3ntec.tohid.data.ShopRole.courierMode.value) {
-      runCatching { ir.vil3ntec.tohid.sync.v1.SyncV1Worker.cancel(applicationContext) }
-    } else runCatching {
-      ir.vil3ntec.tohid.sync.v1.SyncV1Worker.schedule(applicationContext)
-      live = ir.vil3ntec.tohid.sync.v1.LiveSocket(applicationContext) {
-        ir.vil3ntec.tohid.sync.v1.SyncV1Worker.now(applicationContext)
-      }
-      live?.connect()
-    }
+    live = AppStart.startSync(applicationContext)
 
-    setContent {
-      // انتخابِ ظاهر بین اجراها می‌ماند
-      val prefs = remember { getSharedPreferences("tohid", MODE_PRIVATE) }
-      var theme by remember {
-        mutableStateOf(
-          runCatching { ThemeChoice.valueOf(prefs.getString("theme", "SYSTEM")!!) }
-            .getOrDefault(ThemeChoice.SYSTEM)
-        )
-      }
+    setContent { ir.vil3ntec.tohid.ui.v3.ProvideV3Foreground { AppShell(applicationContext, store) } }
+    handleLink(intent)
+  }
 
-      // دروازهٔ ورود فقط بارِ اول می‌آید: یا وارد می‌شوید یا «ادامه بدون
-      // حساب» را می‌زنید. از آن به بعد سرِ راه کسی نمی‌ایستد.
-      var welcomed by remember { mutableStateOf(prefs.getBoolean("welcomed", false)) }
-      //  نقشِ نشست: «پیک» ⇒ حالتِ پیک به‌جای دکان — زنده، از هر راهی که نقش عوض شود
-      val courier by ir.vil3ntec.tohid.data.ShopRole.courierMode.collectAsState()
-      LaunchedEffect(courier) {
-        runCatching {
-          if (courier) ir.vil3ntec.tohid.sync.v1.SyncV1Worker.cancel(applicationContext)
-          else ir.vil3ntec.tohid.sync.v1.SyncV1Worker.schedule(applicationContext)   // KEEP: بی اثرِ دوم
-        }
-      }
-
-      TohidTheme(theme) {
-        // زبانِ صفحه و جهتش: فارسی و پشتو راست‌به‌چپ (پیش‌فرض، مثلِ پیش)، انگلیسی چپ‌به‌راست
-        ir.vil3ntec.tohid.ui.ProvideLang {
-          if (!welcomed) {
-            WelcomeScreen(store) {
-              prefs.edit().putBoolean("welcomed", true).apply()
-              welcomed = true
-            }
-          } else if (courier) {
-            ir.vil3ntec.tohid.ui.courier.CourierHome(onSignedOut = {
-              //  خروج از حسابِ پیک ⇒ صفحهٔ ورود؛ دفترِ دکانِ این گوشی دست نخورده است
-              prefs.edit().putBoolean("welcomed", false).apply()
-              welcomed = false
-            })
-          } else {
-            AppRoot(
-              store = store,
-              theme = theme,
-              onTheme = {
-                theme = it
-                prefs.edit().putString("theme", it.name).apply()
-              },
-            )
-          }
-        }
+  /**
+   *  `AppLinkAlias` ِ مانیفست (intent-filter ِ `vill3n://app`، پیش‌فرض `enabled="false"`) در هر اجرا روشن
+   *  می‌شود. فقط وقتی حالت فرق دارد چیزی نوشته می‌شود؛ خطا (مثلاً سیاستِ دستگاه) بی‌صدا.
+   */
+  private fun syncLinkAlias() {
+    runCatching {
+      val alias = android.content.ComponentName(this, "ir.vil3ntec.tohid.AppLinkAlias")
+      val want = android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+      if (packageManager.getComponentEnabledSetting(alias) != want) {
+        packageManager.setComponentEnabledSetting(alias, want, android.content.pm.PackageManager.DONT_KILL_APP)
       }
     }
   }
+
+  /** پیوندِ بیرونی (`vill3n://app/…`) ⇐ حالت و صفحهٔ دقیقش (`AppStart.openLink`) */
+  private fun handleLink(intent: android.content.Intent?) = AppStart.openLink(applicationContext, intent?.dataString)
 
   override fun onDestroy() {
     runCatching { live?.disconnect() }
@@ -155,10 +114,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
   override fun onResume() {
     super.onResume()
     ir.vil3ntec.tohid.data.ShopChatSync.foreground = true
+    //  اسکنِ بارکدخوانِ وصل‌شده از این لحظه یک‌راست به صفحهٔ باز می‌رود، نه صف
+    ir.vil3ntec.tohid.scan.ScanInbox.foreground = true
   }
 
   override fun onPause() {
     ir.vil3ntec.tohid.data.ShopChatSync.foreground = false
+    ir.vil3ntec.tohid.scan.ScanInbox.foreground = false
     super.onPause()
   }
 }

@@ -145,7 +145,7 @@ object OrderText {
     "out_of_stock" to "ناموجود", "closed" to "دکان بسته است", "busy" to "شلوغ", "out_of_area" to "خارج از محدوده",
     "other" to "دلیلِ دیگر", "timeout" to "پایانِ مهلت", "customer_request" to "درخواستِ مشتری", "no_show" to "مشتری نیامد",
     "no_answer" to "جواب نداد", "wrong_address" to "نشانیِ غلط", "refused" to "مشتری نپذیرفت",
-    "recalled" to "دکان پس از حرکتِ پیک برگرداند",
+    "recalled" to "دکان پس از حرکتِ پیک برگرداند", "courier" to "منتظرِ پیک",
   )
   /** ماشینِ جدای «نقد هنگامِ تحویل» (رویدادِ `cod` در خطِ زمانی) */
   val COD = mapOf(
@@ -211,7 +211,12 @@ object OrderText {
  *  قیمت به یک‌صدم می‌رود، بی ممیزِ شناور.
  */
 object OrderDraft {
-  data class LineInput(val name: String = "", val qty: String = "", val price: String = "")
+  /**
+   *  یک قلمِ فرم. [productId]/[unit] (۱۴۰۵/۰۸/۲۴، «سفارشِ دستی مثلِ سبد»): کالای برگزیده از فهرستِ کالاها با شناسه و واحدِ
+   *  موجودی، تا فروشِ تحویل همان کالا را کم کند (همان قاعدهٔ `DeliverLater`). تهی (قلمِ دستیِ بیرون از فهرست) ⇒ بدنه
+   *  بایت‌به‌بایت همان پیشین.
+   */
+  data class LineInput(val name: String = "", val qty: String = "", val price: String = "", val productId: String = "", val unit: String = "")
   data class Form(
     val source: String = "phone",
     val fulfillment: String = "pickup",
@@ -220,11 +225,19 @@ object OrderDraft {
     val addressText: String = "",
     val landmark: String = "",
     val deliveryFee: String = "",
+    /** «مشتری با چه مبلغی می‌پردازد؟» (CHK-14) — افغانیِ کامل؛ خالی ⇒ نگفته */
+    val cashTender: String = "",
     val note: String = "",
     val test: Boolean = false,
     val lines: List<LineInput> = listOf(LineInput(qty = "1")),
+    /** ترجیحِ کلیِ جایگزینی (CHK-15) — فقط وقتی `/config` ِ سرور `substitution` دارد نشان داده می‌شود */
+    val substitution: String = "",
   )
-  data class Line(val name: String, val qtyMilli: Long, val unitPriceMinor: Long)
+  /**
+   *  [productId]/[unit] (POS-38، `core/pos/DeliverLater`): قلمِ سبدِ صندوق با شناسهٔ کالا و واحد، تا فروشِ
+   *  تحویل همان کالا را کم کند. تهی (پیش‌فرض، فرمِ سفارشِ دستی) ⇒ فرستاده نمی‌شوند و بدنه همان پیشین است.
+   */
+  data class Line(val name: String, val qtyMilli: Long, val unitPriceMinor: Long, val productId: String = "", val unit: String = "")
   data class Body(
     val source: String,
     val fulfillment: String,
@@ -233,9 +246,13 @@ object OrderDraft {
     val addressText: String,
     val landmark: String,
     val deliveryFeeMinor: Long,
+    /** CHK-14 — null ⇒ کلید فرستاده نمی‌شود */
+    val cashTenderMinor: Long? = null,
     val lines: List<Line>,
     val note: String,
     val test: Boolean,
+    /** '' ⇒ کلید فرستاده نمی‌شود (سرورِ کهنه و پرچمِ خاموش همان بدنهٔ پیشین را می‌بینند) */
+    val substitution: String = "",
   )
 
   sealed class Result {
@@ -266,6 +283,9 @@ object OrderDraft {
     return m.groupValues[1].toLong() * pow + (if (f.isEmpty()) 0L else f.toLong())
   }
 
+  /** همان سقفِ واحدِ `lib/orders.js` (`text(x.unit, 30)`) */
+  private const val MAX_UNIT = 30
+
   fun build(form: Form): Result {
     fun err(m: String) = Result.Error(m)
     val delivery = form.fulfillment == "delivery"
@@ -287,13 +307,19 @@ object OrderDraft {
       val qtyMilli = scaled(q.ifEmpty { "1" }, 3)
       if (qtyMilli == null || qtyMilli == 0L) return err("مقدارِ «$ln» درست نیست")
       val unitPriceMinor = scaled(p, 2) ?: return err("قیمتِ «$ln» درست نیست")
-      lines += Line(ln, qtyMilli, unitPriceMinor)
+      lines += Line(ln, qtyMilli, unitPriceMinor, productId = r.productId.trim(), unit = r.unit.trim().take(MAX_UNIT))
     }
     if (lines.isEmpty()) return err("دست‌کم یک قلم بنویسید")
 
     var fee = 0L
     if (delivery && form.deliveryFee.isNotBlank()) {
       fee = scaled(form.deliveryFee, 2) ?: return err("هزینهٔ ارسال درست نیست")
+    }
+    //  CHK-14: قالب این‌جا؛ «نه کمتر از جمع، پول خرد کمتر از یک اسکناسِ ۱۰۰۰» را سرور با جمعِ خودش می‌سنجد
+    val tender = when (val t = if (delivery) DeliveryPrefs.parseTender(form.cashTender) else DeliveryPrefs.Tender.None) {
+      is DeliveryPrefs.Tender.Error -> return err(t.message)
+      is DeliveryPrefs.Tender.Ok -> t.minor
+      DeliveryPrefs.Tender.None -> null
     }
     return Result.Ok(
       Body(
@@ -304,9 +330,11 @@ object OrderDraft {
         addressText = if (delivery) addressText else "",
         landmark = if (delivery) landmark else "",
         deliveryFeeMinor = if (delivery) fee else 0L,
+        cashTenderMinor = tender,
         lines = lines,
         note = form.note.trim(),
         test = form.test,
+        substitution = OrderSubstitution.orderCodeOrEmpty(form.substitution),
       ),
     )
   }

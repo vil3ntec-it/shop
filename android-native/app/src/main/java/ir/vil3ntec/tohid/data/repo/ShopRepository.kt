@@ -9,13 +9,19 @@ import ir.vil3ntec.tohid.core.model.ShopDevicesDto
 import ir.vil3ntec.tohid.core.model.ShopStateDto
 import ir.vil3ntec.tohid.core.model.StaffCodeDto
 import ir.vil3ntec.tohid.core.model.StaffCodesDto
+import ir.vil3ntec.tohid.core.model.StaffKeysDto
+import ir.vil3ntec.tohid.core.model.StaffScopeConfigDto
+import ir.vil3ntec.tohid.core.model.StaffScopeMembersDto
 import ir.vil3ntec.tohid.core.net.ApiClient
 import ir.vil3ntec.tohid.core.net.ApiEndpoints
 import ir.vil3ntec.tohid.core.net.ApiJson
 import ir.vil3ntec.tohid.core.net.ApiResult
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /**
  *  دکان، کارمندان و کدهای شاگرد.
@@ -117,6 +123,42 @@ class ShopRepository(
     result { api.put(ApiEndpoints.Shop.memberPerms(memberId), buildJsonObject { put("perms", perms) }); Unit }
 
   /**
+   *  STF-01: نقشِ سفارشی — فقط صاحب؛ `perms` همان قالبِ لایهٔ `PermCore`. سرور مرجع است: لایهٔ گشادتر از
+   *  نقشِ پایه `exceeds_role`، نامِ تکراری `role_name_taken`، پرچمِ خاموش `custom_roles_disabled`.
+   */
+  suspend fun createCustomRole(name: String, baseRole: String, perms: JsonObject): ApiResult<Unit> =
+    result {
+      api.post(ApiEndpoints.Shop.CUSTOM_ROLES, buildJsonObject { put("name", name); put("baseRole", baseRole); put("perms", perms) })
+      Unit
+    }
+
+  suspend fun updateCustomRole(id: String, name: String, perms: JsonObject): ApiResult<Unit> =
+    result { api.put(ApiEndpoints.Shop.customRole(id), buildJsonObject { put("name", name); put("perms", perms) }); Unit }
+
+  /** کارمندانِ این نقش روی همان نقشِ پایه می‌مانند */
+  suspend fun deleteCustomRole(id: String): ApiResult<Unit> =
+    result { api.delete(ApiEndpoints.Shop.customRole(id)); Unit }
+
+  /** دادن (`roleId`) یا برداشتنِ (`null`) نقشِ سفارشیِ یک عضو؛ نقشِ او همان نقشِ پایه می‌شود */
+  suspend fun assignCustomRole(memberId: String, roleId: String?): ApiResult<Unit> =
+    result {
+      api.put(ApiEndpoints.Shop.customRoleMember(memberId), buildJsonObject { put("roleId", if (roleId == null) JsonNull else JsonPrimitive(roleId)) })
+      Unit
+    }
+
+  /** STF-06: سرورِ قدیمی یا پرچمِ خاموش ⇒ `enabled = false` و هیچ چیزِ تازه‌ای دیده نمی‌شود */
+  suspend fun staffScopeConfig(): StaffScopeConfigDto =
+    result { ApiJson.decode<StaffScopeConfigDto>(api.get(ApiEndpoints.Shop.STAFF_SCOPE_CONFIG)) }.valueOrNull() ?: StaffScopeConfigDto()
+
+  /** محدودهٔ هر عضو (صاحب و مدیر)؛ پرچمِ خاموش ⇒ `null` */
+  suspend fun staffScopeMembers(): StaffScopeMembersDto? =
+    result { ApiJson.decode<StaffScopeMembersDto>(api.get(ApiEndpoints.Shop.STAFF_SCOPE_MEMBERS)) }.valueOrNull()
+
+  /** فقط صاحب؛ `places` ِ خالی = همهٔ مکان‌ها. سرور مرجع است (`location_out_of_scope`) */
+  suspend fun setStaffScope(memberId: String, places: List<String>): ApiResult<Unit> =
+    result { api.put(ApiEndpoints.Shop.staffScope(memberId), buildJsonObject { put("places", JsonArray(places.map(::JsonPrimitive))) }); Unit }
+
+  /**
    *  ثبتِ کلیدِ عمومیِ تأییدِ همین دستگاه (STF-02). کلیدِ خصوصی و PIN هرگز
    *  نمی‌روند؛ پاسخ شناسهٔ کلید است که باید با `PinCrypto.keyId` بخواند.
    */
@@ -137,14 +179,32 @@ class ShopRepository(
   suspend fun revokeApproverKey(id: String): ApiResult<Unit> =
     result { api.delete(ApiEndpoints.Shop.approverKey(id)); Unit }
 
-  suspend fun devices(): ApiResult<List<ShopDeviceDto>> =
-    result { ApiJson.decode<ShopDevicesDto>(api.get(ApiEndpoints.Shop.DEVICES)).devices }
+  suspend fun devices(): ApiResult<List<ShopDeviceDto>> = devicePage().map { it.devices }
+
+  /** همان فهرست با پرچمِ «بازیابی از پشتیبان» (S44، `replay`) */
+  suspend fun devicePage(): ApiResult<ShopDevicesDto> =
+    result { ApiJson.decode<ShopDevicesDto>(api.get(ApiEndpoints.Shop.DEVICES)) }
 
   suspend fun disableDevice(deviceId: String): ApiResult<Unit> =
     result { api.post(ApiEndpoints.Shop.deviceDisable(deviceId)); Unit }
 
   suspend fun enableDevice(deviceId: String): ApiResult<Unit> =
     result { api.post(ApiEndpoints.Shop.deviceEnable(deviceId)); Unit }
+
+  /**
+   *  دستگاه‌های شناختهٔ کارمندان (رازِ ورود با کد) و «شاید همان عضوِ کهنه». سرورِ قدیمی این مسیر را ندارد ⇒ `null`
+   *  (بخش دیده نمی‌شود، بقیهٔ صفحه سالم).
+   */
+  suspend fun staffKeys(): StaffKeysDto? =
+    result { ApiJson.decode<StaffKeysDto>(api.get(ApiEndpoints.Shop.STAFF_KEYS)) }.valueOrNull()
+
+  /** «باطل کردنِ این دستگاه»: راز و نشست‌های همان دستگاه — دوباره‌زدنی */
+  suspend fun revokeStaffKey(keyId: String): ApiResult<Unit> =
+    result { api.post(ApiEndpoints.Shop.staffKeyRevoke(keyId)); Unit }
+
+  /** «خروج از همهٔ دستگاه‌ها» برای یک کارمند: نشست‌ها و رازهای دستگاهش در همین دکان */
+  suspend fun logoutMemberEverywhere(memberId: String): ApiResult<Unit> =
+    result { api.post(ApiEndpoints.Shop.staffKeysLogoutAll(memberId)); Unit }
 
   suspend fun rotateStandingCode(): ApiResult<IssuedCodeDto> =
     result { ApiJson.decode<IssuedCodeDto>(api.post(ApiEndpoints.Shop.STAFF_CODE_ROTATE)) }

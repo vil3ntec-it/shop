@@ -16,6 +16,8 @@
  *     سطر از `WarehouseEngine.kt`، `SalesEngine.kt`، `DebtorEngine.kt`، `CashShift.kt` و
  *     `OrderFulfillment.kt` برگردانده شده‌اند (نامِ تابعِ کاتلین کنارِ هر کدام).
  *   • «حالتِ هواپیما»: `offline = true` ⇒ هیچ درخواستی بیرون نمی‌رود (همان `Backend.isOnline`).
+ *   • پس از بازیابیِ سرور (§۹.۵): دوران، دوباره‌فرستادن و ساختنِ دوباره از Snapshot همان
+ *     `sync/v1/V1Restore.kt` و `core/sync/RestoreReplay.kt` (`restorePlan`، `replayAbove`).
  */
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -25,12 +27,55 @@ import { randomUUID } from 'node:crypto';
 const require = createRequire(import.meta.url);
 const ROOT = path.join(import.meta.dirname, '..', '..', '..', '..');
 export const core = require(path.join(ROOT, 'license', 'sync-core.js'));
+const countAbsorb = require(path.join(ROOT, 'license', 'count-absorb-core.js'));
 export const MODELS_KT = path.join(ROOT, 'android-native', 'app', 'src', 'main', 'java', 'ir', 'vil3ntec', 'tohid', 'data', 'Models.kt');
 /**
  * `X-App-Version` ِ پیش‌فرضِ دستگاه‌ها: گوشیِ `3.2.N` بالاتر از کفِ همهٔ فیلدهای
  * `server/src/lib/newer-fields.js` (A00) — همان قالبی که برنامهٔ واقعی می‌فرستد.
  */
 export const APP_VERSION = '3.2.9999';
+
+/* ---- §۹.۵ — قرینهٔ سطر به سطرِ `core/sync/RestoreReplay.kt` و `sync/v1/V1Restore.kt` ---- */
+
+/** `RestoreReplay.Epoch.from` */
+export function epochFrom(e) {
+  if (!e || typeof e !== 'object' || typeof e.id !== 'string' || !e.id) return null;
+  const base = Number(e.base);
+  const head = Number(e.head);
+  if (!Number.isInteger(base) || !Number.isInteger(head) || base < 0 || head < 0) return null;
+  return { id: e.id, base, head };
+}
+
+/** `RestoreReplay.plan` ⇒ {epoch, restore, base} */
+export function restorePlan(known, cursor, server, sentAbove = () => false) {
+  if (!server) return { epoch: known, restore: false, base: 0 };
+  const base = Math.min(server.base, server.head);
+  const rotated = known !== '' && known !== server.id;
+  const behind = cursor > server.head;
+  if (!rotated && !behind) return { epoch: server.id, restore: false, base };
+  return { epoch: server.id, restore: cursor > base || sentAbove(base), base };
+}
+
+/** `ReplayBook.replayAbove`: آخرین server_seq ِ هر op_id، به ترتیبِ همان شماره (خودی و گرفته‌شده با هم) */
+export function replayAbove(sent, base) {
+  const byId = new Map();
+  for (const s of sent) {
+    const prev = byId.get(s.id);
+    byId.set(s.id, prev ? { ...prev, seq: s.seq } : s);
+  }
+  return [...byId.values()].filter((s) => s.seq > base).sort((a, b) => a.seq - b.seq);
+}
+
+/** `SERVER_DEVICE` ِ `sync-v1.js` — opِ خودِ سرور در دفترچه نمی‌نشیند */
+export const SERVER_DEVICE = 'server';
+
+/** opِ گرفته‌شده ⇒ همان بدنه‌ای که دوباره فرستاده می‌شود (`SyncOp.fromJson(…).toJson()`) */
+function opOf(o) {
+  const op = { op_id: o.op_id, ts: Number(o.ts) || 0, table: o.table, row_id: o.row_id, type: o.type };
+  if (o.type !== 'delete') op.fields = o.fields || {};
+  op.hash = core.hashOf(op);
+  return op;
+}
 
 /* ═══════════════════════════ Models.kt ⇒ شکلِ ردیف ═══════════════════════════ */
 
@@ -47,7 +92,7 @@ function literal(src) {
 
 /** همهٔ `@Serializable data class` ها ⇒ {Class: [{name, key, def, required, never}]} */
 export function parseModels(file = MODELS_KT) {
-  const text = fs.readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
   const out = {};
   const re = /@Serializable\s+data class (\w+)\(([\s\S]*?)\n\)/g;
   let m;
@@ -156,6 +201,17 @@ export const COLLECTION_MODEL = Object.fromEntries((MODELS.ShopData || [])
  * همهٔ ردیف‌های مجموعه‌ها از درِ مدل؛ بقیهٔ کلیدهای دفتر دست نمی‌خورند. [keepOf]: مدلِ ساختی
  * قدیمی‌تر از `Models.kt` ِ امروز (مجموعه ⇒ پالایهٔ کلید، یا null یعنی همان مدلِ امروز).
  */
+/**
+ * مدلِ دفترِ یک ساختِ دیگر از دفتری که **همان ساخت** با همهٔ فیلدهایش پر نوشت (`android-native/app/src/test/resources/compat/
+ * old-maximal.json`، `tools/compat-ledger`): مجموعه ⇒ کلیدهای ردیف — گزینهٔ `model` ِ [NativeDevice].
+ */
+export function modelOfLedger(file) {
+  const t = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const out = {};
+  for (const c of core.COLLECTIONS) if (Array.isArray(t[c]) && t[c][0]) out[c] = new Set(Object.keys(t[c][0]));
+  return out;
+}
+
 export function projectLedger(tree, keepOf = null) {
   const out = { ...tree };
   for (const c of core.COLLECTIONS) {
@@ -201,12 +257,145 @@ const bodyOf = (name, src = LEDGER_DIFF_KT) => {
   const end = src.indexOf('\n  }\n', at);
   return src.slice(at, end < 0 ? undefined : end);
 };
+const SALES_ENGINE_KT = fs.readFileSync(path.join(ROOT, 'android-native', 'app', 'src', 'main', 'java', 'ir', 'vil3ntec', 'tohid', 'data', 'SalesEngine.kt'), 'utf8');
 export const KOTLIN = {
+  //  شمارهٔ فاکتور: `InvoiceNumber.next(d, series)` (ِ `SalesEngine.record`) — هرگز شماره‌ای که در همان سری در دفتر هست (پس از Snapshot،
+  //  ورودِ حسابِ دیگر روی همان دستگاه، یا فاکتورِ رسیده از همگام‌سازی). نبودش ⇒ همان `nextInvoiceNo` ِ پیشین (سفرِ J-SERIES سرخ)
+  invoiceBySeries: /val invoiceNumber = InvoiceNumber\.next\(d, series\)/.test(SALES_ENGINE_KT),
+  //  `SyncV1Engine.deviceId` ⇐ `V1ReplicaAndroid.kt` (`core/sync/SyncReplica.kt`): حسابِ دومِ تازه روی همان گوشی `device_id` ِ خودش را دارد.
+  //  نبودش ⇒ همان شناسهٔ دستگاه برای هر حساب (سفرِ J2b سرخ: فروشِ شاگرد به دفترِ صاحب روی همان گوشی نمی‌رسد)
+  replicaPerAccount: /fun deviceId\(\): String = V1Replica\.id\(/.test(SYNC_V1_ENGINE_KT) && /SyncReplica\.choose\(/.test(KT('V1ReplicaAndroid.kt')),
   applyRemoteShaped: /fromJson\(|modelTree\(/.test(bodyOf('applyRemote')),
   snapshotShaped: /modelTree\(/.test(bodyOf('writeShadow', SYNC_V1_ENGINE_KT)),
   keepsUnknownFields: /isModelField\(/.test(bodyOf('changedFields')),
   diffInModelTerms: /modelView\(/.test(bodyOf('diff')),
-  capsA00: /put\("caps"/.test(bodyOf('push', SYNC_V1_CLIENT_KT)),
+  //  بدنهٔ push از ۶۰h در `pushBody` ِ همان پرونده ساخته می‌شود (همان بایت‌ها به هاب هم می‌روند) ⇒ نشان در خودِ push یا در pushBody ای که push صدا می‌زند
+  capsA00: /put\("caps"/.test(bodyOf('push', SYNC_V1_CLIENT_KT))
+    || (/\bpushBody\(/.test(bodyOf('push', SYNC_V1_CLIENT_KT)) && /put\("caps"/.test(bodyOf('pushBody', SYNC_V1_CLIENT_KT))),
+  //  S143: بازیابی از `RestoreRoute.decide` ِ core می‌گذرد و هرگز op نمی‌سازد (پیش از آن «ذخیره»ٔ عادی بود)
+  restoreNoOps: restoreWiredNoOps(bodyOf('restoreBackup', fs.readFileSync(
+    path.join(ROOT, 'android-native', 'app', 'src', 'main', 'java', 'ir', 'vil3ntec', 'tohid', 'data', 'ShopStore.kt'), 'utf8'))),
+  //  پس از «کنار بگذار»/«اصلاح» ِ صاحب: کارگرِ همگام‌سازی (`SyncV1Worker` ⇒ `SetAsideSync.afterSync`) سند را از دفترِ شمرده
+  //  بیرون می‌برد (`SyncV1Engine.setAside` ⇒ `SetAsideCommit.run`). نبودش ⇒ [NativeDevice.settleRejected] هیچ (سفرِ JB6 سرخ)
+  setAside: /SetAsideCommit\.run\(/.test(SYNC_V1_ENGINE_KT) && /SetAsideSync\.afterSync\(/.test(KT('SyncV1Worker.kt')),
+  //  DATA-06: گوشیِ بازیابی‌شده از پشتیبانِ گوشیِ دیگر (`V1ReplicaAndroid.kt`، `core/sync/RestoredDevice.kt`) — `tohid-sync-v1` با
+  //  پشتیبان نمی‌رود، پایهٔ سایه = دفترِ بازیابی‌شده، و پیش از هر Pull «بازسازی از سرور» (کارگر). نبودش ⇒ همان نسخهٔ پیشین:
+  //  replica و cursor ِ گوشیِ اول روی گوشیِ دوم (سفرِ JB6 سرخ: سریِ دوتایی، دفترِ جدا از سرور)
+  restoredFence: restoredFenceWired(),
+};
+
+/* ---- پس از «کنار بگذار»/«اصلاح و ثبت» — قرینهٔ سطر به سطرِ `core/sync/RejectedSettle.kt` ---- */
+
+const isPlain = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** `RejectedSettle.same`: عدد با عدد، بقیه همان */
+function sameValue(a, b) {
+  if (typeof a === 'number' && typeof b === 'number') return a === b;
+  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+}
+
+/**
+ * `RejectedSettle.plan` ⇒ {undo, rows, ops, kept, touched} یا null. m: ردیفِ `/mine`؛ book: opهای ردشدهٔ همین دستگاه؛
+ * ledger: دفتر؛ done: شناسهٔ ردیف‌های صندوقی که پیش‌تر کنار گذاشته شدند.
+ */
+export function settlePlan(m, book, ledger, done) {
+  if (!m || !['dismissed', 'fixed'].includes(m.status) || done.has(m.id)) return null;
+  const s = m.settle;
+  if (!s || s.truncated || !Array.isArray(s.ops) || !s.ops.length) return null;
+  const mine = new Map();
+  for (const op of book) if (op.op_id && !mine.has(op.op_id)) mine.set(op.op_id, op);
+  const local = s.ops.map((o) => mine.get(o.id)).filter(Boolean);
+  if (!local.length) return null;
+  const missing = s.ops.filter((o) => !mine.has(o.id));
+  if (missing.some((o) => (o.type !== 'insert') || !o.table || !o.rowId)) return null;
+  const rowOf = (t, r) => (ledger[t] || []).find((x) => String(x.id) === r) || null;
+  const key = (t, r) => `${t}/${r}`;
+  const removed = new Map();
+  for (const op of local) if (op.type === 'insert') removed.set(key(op.table, op.row_id), [op.table, op.row_id]);
+  for (const o of missing) removed.set(key(o.table, o.rowId), [o.table, o.rowId]);
+  const inc = new Map(); const set = new Map(); const revive = new Map(); const kept = [];
+  for (const op of [...local].reverse()) {
+    const k = key(op.table, op.row_id);
+    if (removed.has(k)) continue;
+    const base = Object.prototype.hasOwnProperty.call(s.base || {}, k) ? s.base[k] : undefined;
+    if (op.type === 'update') {
+      for (const [f, v] of Object.entries(op.fields || {})) {
+        if (isPlain(v) && typeof v.$inc === 'number') {
+          const acc = inc.get(k) || new Map(); inc.set(k, acc);
+          acc.set(f, (acc.get(f) || 0) - v.$inc);
+          continue;
+        }
+        if (!isPlain(base) || !(f in base)) { kept.push(`${k}.${f}`); continue; }
+        if (!sameValue(rowOf(op.table, op.row_id)?.[f], v)) { kept.push(`${k}.${f}`); continue; }
+        const acc = set.get(k) || new Map(); set.set(k, acc);
+        acc.set(f, base[f]);
+      }
+    } else if (op.type === 'delete') {
+      if (rowOf(op.table, op.row_id)) continue;
+      if (isPlain(base)) revive.set(k, base); else kept.push(k);
+    }
+  }
+  const tag = String(m.id).replace(/[^A-Za-z0-9]/g, '').slice(-24);
+  const undo = [];
+  const mk = (table, rowId, type, fields) => undo.push({ op_id: `sx_${tag}_${undo.length}`, ts: 0, table, row_id: rowId, type, ...(fields ? { fields } : {}) });
+  for (const [k, row] of revive) { const [t, r] = [k.slice(0, k.indexOf('/')), k.slice(k.indexOf('/') + 1)]; mk(t, r, 'insert', { ...row }); }
+  for (const k of new Set([...inc.keys(), ...set.keys()])) {
+    const [t, r] = [k.slice(0, k.indexOf('/')), k.slice(k.indexOf('/') + 1)];
+    if (!rowOf(t, r)) continue;
+    const fields = {};
+    for (const [f, v] of set.get(k) || []) fields[f] = v;
+    for (const [f, d] of inc.get(k) || []) if (d !== 0) fields[f] = { $inc: d };
+    if (Object.keys(fields).length) mk(t, r, 'update', fields);
+  }
+  const rows = {};
+  for (const [k, [t, r]] of removed) {
+    const row = rowOf(t, r);
+    if (!row) continue;
+    if (s.base && s.base[k]) { kept.push(k); continue; }
+    (rows[t] = rows[t] || []).push(row);
+    mk(t, r, 'delete', null);
+  }
+  return { undo, rows, ops: local, kept, touched: new Set(undo.map((o) => key(o.table, o.row_id))) };
+}
+
+/** `restoredFence` ِ [KOTLIN]: قاعدهٔ پشتیبان، حصار با پایهٔ سایه، سدِ Pull و بازسازیِ کارگر — هر چهار در کدِ امروز */
+function restoredFenceWired() {
+  const rules = fs.readFileSync(path.join(ROOT, 'android-native', 'app', 'src', 'main', 'res', 'xml', 'backup_rules.xml'), 'utf8');
+  const cloud = rules.slice(rules.indexOf('<cloud-backup>'), rules.indexOf('</cloud-backup>'));
+  return /<exclude domain="sharedpref" path="tohid-sync-v1\.xml" \/>/.test(cloud)
+    && /baseline\(ledger\)/.test(KT('V1ReplicaAndroid.kt'))
+    && /!state\.restoredRebuild/.test(SYNC_V1_ENGINE_KT)
+    && /V1Replica\.rebuildRestored\(/.test(KT('SyncV1Worker.kt'));
+}
+
+/**
+ * `ShopStore.restoreBackup` واقعاً بی op است؟ تنها «decide هست» کافی نبود: `writeInternal` در شاخهٔ
+ * FROM_SERVER سبز می‌ماند (بازبینیِ #485). حالا: بدنه هیچ `writeInternal(`/`save(`/`record(` ندارد،
+ * LOCAL حتماً `engine.resetTo(` و FROM_SERVER حتماً `engine.rebuildFromServer(` است؛ وگرنه هارنس همان
+ * [NativeDevice.save] (تفاضل با سایه) را بازی می‌کند و S143 سرخ می‌شود.
+ */
+export function restoreWiredNoOps(body) {
+  if (!/RestoreRoute\.decide\(/.test(body)) return false;
+  if (/\b(writeInternal|save|record)\(/.test(body)) return false;
+  const branch = (name) => {
+    const at = body.indexOf(`RestoreRoute.Route.${name} ->`);
+    if (at < 0) return '';
+    const next = body.slice(at + 1).search(/RestoreRoute\.Route\.[A-Z_]+ ->/);
+    return body.slice(at, next < 0 ? undefined : at + 1 + next);
+  };
+  return /^RestoreRoute\.Route\.LOCAL -> runCatching \{ engine\.resetTo\(next, staging\) \}/.test(branch('LOCAL'))
+    //  e-newinstall (۱۴۰۵/۰۸/۲۶): آرگومانِ سومِ `carry` (صفِ نرفتهٔ نصبِ دیگرِ همین حساب از همان پشتیبان، پیش‌فرض خالی) همان راه است
+    && /^RestoreRoute\.Route\.FROM_SERVER -> try \{\s*when \(val out = engine\.rebuildFromServer\(next, pushedStaging(?:, carry)?\)\)/.test(branch('FROM_SERVER'));
+}
+
+/*
+ * برگشتِ تازه (`ReturnFlow.kt`، RET-07): شاخهٔ «ضایعات» از خودِ کدِ کاتلین خوانده می‌شود — ردیفِ اصلاحیِ
+ * انبار با `adjKind = "damage"` و حرکتِ `damage`. اگر کاتلین این شاخه را از دست بدهد، شبیه‌سازی هم
+ * کالای «خراب» را به موجودی برمی‌گرداند و `S13.waste` قرمز می‌شود.
+ */
+const RETURN_FLOW_KT = fs.readFileSync(path.join(ROOT, 'android-native', 'app', 'src', 'main', 'java', 'ir', 'vil3ntec', 'tohid', 'data', 'ReturnFlow.kt'), 'utf8');
+export const KOTLIN_RETURNS = {
+  waste: /adjKind = "damage"/.test(RETURN_FLOW_KT) && /type = "damage"/.test(RETURN_FLOW_KT),
 };
 
 /** ساختِ نصب‌شدهٔ پیش از A00: همان `applyRemote` ِ از درِ مدل، بی قاعده‌های تازه */
@@ -244,6 +433,21 @@ const todayOf = (t) => {
 const money = (n) => Math.round(n).toLocaleString('en-US');
 const roundHalfUp = (x) => Math.round(x);   //  `roundToLong()` ِ کاتلین برای عددهای مثبتِ این دفتر
 
+/** `SyncReplica.choose` ِ برنامه (core/sync/SyncReplica.kt) — همان `server/src/lib/sync-replica.js` (بردارهای مشترک در دو آزمون) */
+const replicaChoose = require(path.join(ROOT, 'server', 'src', 'lib', 'sync-replica.js')).choose;
+
+/**
+ * `InvoiceNumber.next` (‎data/InvoiceNumber.kt‎): `nextInvoiceNo` ِ دفتر، ولی هرگز نه پایین‌تر از بلندترین شمارهٔ **همان سری** + ۱
+ * (سریِ خالی = فاکتورهای بی سری). `nextInvoiceNo` همگام نمی‌شود؛ دفتری که از Snapshot ساخته شد (نصبِ دوباره، حسابِ
+ * دیگر روی همان دستگاه با همان سری) یا فاکتورِ همان سری را از همگام‌سازی گرفت، بی این شمارهٔ تکراری می‌ساخت.
+ */
+export function nextInvoiceNumber(d, series = '') {
+  const s = String(series || '').trim();
+  let top = 0;
+  for (const x of d.sales || []) if (String(x.series || '').trim() === s) top = Math.max(top, Number(x.invoiceNumber) || 0);
+  return Math.max(Number(d.nextInvoiceNo) || 1, top + 1);
+}
+
 export class NetworkDown extends Error { constructor() { super('به سرور نرسیدیم (حالتِ هواپیما)'); this.code = 'offline'; } }
 
 /* ═══════════════════════════ دستگاه ═══════════════════════════ */
@@ -259,20 +463,25 @@ export class NativeDevice {
    * @param {object} [o.kotlin]    قاعده‌های `LedgerDiff` ِ همین ساخت؛ پیش‌فرض همان کدِ امروز (`KOTLIN`).
    *                               `PRE_A00` = ساختِ نصب‌شدهٔ پیش از A00
    * @param {boolean} [o.raw]      دفترِ JSON ِ خام بی مدل — همان وب (`license/sync-core.js`)
+   * @param {object} [o.model]     مدلِ دفترِ ساختی دیگر: مجموعه ⇒ Set ِ کلیدهایی که آن ساخت می‌شناسد ([modelOfLedger])؛
+   *                               نبود ⇒ امروز (یا فهرستِ منجمدِ `PRE_A00`)
    */
-  constructor(E, label, { deviceId = null, seller = '', appVersion = APP_VERSION, kotlin = KOTLIN, raw = false } = {}) {
+  constructor(E, label, { deviceId = null, seller = '', appVersion = APP_VERSION, kotlin = KOTLIN, raw = false, phone = null, model = null } = {}) {
     this.E = E;
     this.label = label;
     this.appVersion = appVersion;
     this.kotlin = raw ? NO_MODEL : kotlin;
     this.raw = raw;
     //  مدلِ دفترِ همین ساخت: امروز ⇒ `Models.kt`؛ ساختِ پیش از A00 ⇒ فهرستِ منجمدِ همان نسخه
-    this.keepOf = this.kotlin.frozenModel ? oldModelOf(appVersion) : null;
+    this.keepOf = model ? (c) => (model[c] ? (k) => model[c].has(k) : null) : (this.kotlin.frozenModel ? oldModelOf(appVersion) : null);
     this.deviceId = deviceId || `e2e-${label}-${randomUUID().slice(0, 8)}`.replace(/[^A-Za-z0-9_-]/g, '');
     this.seller = seller || label;
     this.offline = false;
+    this.countAbsorb = false;   //  INV-10: `StockFlag` ⇐ `stockFlags()`
     this.token = '';
     this.refreshToken = '';
+    //  `TokenStorage.staffDeviceKey`: رازِ دستگاهِ شاگرد — مثلِ Keystore با نصبِ تازه (دستگاهِ نو) نمی‌آید و با خروج نمی‌رود
+    this.staffKey = '';
     this.refreshes = 0;
     this.ledger = emptyLedger();
     this.shadow = {};
@@ -280,10 +489,71 @@ export class NativeDevice {
     this.dropped = [];
     this.cursor = 0;
     this.snapshotAt = 0;
+    //  §۹.۵ (`V1Restore`): دورانِ بازیابیِ سرور، «در انتظارِ ساختنِ دوباره» و دفترچهٔ `ReplayBook`
+    this.epoch = '';
+    this.restorePending = false;
+    //  `SyncStateV1.epochLive`: آخرین pull دوران آورد (پرچمِ سرور روشن) ⇒ درِ دوران پرسیده می‌شود
+    this.epochLive = false;
+    this.epochCalls = 0;
+    this.sent = [];          //  …-sent.jsonl: {id, seq, op} ِ پذیرفته‌شده‌ها و گرفته‌شده‌ها (`sent` + `seen`)
+    this.replayedIds = new Set();
+    this.replayed = 0;
+    this.rebuilt = 0;
     this.lastError = '';
     this.holding = false;
+    //  `SyncState.serverSchema`: پله‌ای که سرور در push/pull گفته (۰ = هنوز نمی‌دانیم)
+    this.serverSchema = 0;
     this.requests = [];
+    //  `DocSeries.current`: سریِ سندِ همین دستگاه در همین دکان (خالی تا `ensureSeries`)
+    this.series = '';
+    //  حالِ مالِ **گوشی** (نه حساب) که میانِ حساب‌های همان گوشی مشترک است: `SyncStore.replicaOwner`
+    this.phone = phone || { replicaOwner: '' };
+    //  `SyncStateV1.replica` ِ همین حساب (یک بار انتخاب) و `lastPushAt`
+    this.syncId = '';
+    this.lastPushAt = 0;
+    //  DATA-06 (`SyncStateV1.restoredRebuild`): حالِ گوشیِ دیگر ⇒ تا «بازسازی از سرور» Pull نه
+    this.restoredRebuild = false;
   }
+
+  /**
+   *  پشتیبانِ خودکارِ اندروید از همین گوشی (`backup_rules.xml`): پرونده‌ها (`file`) — دفتر، صف و ردشده‌هایش، دفترچهٔ §۹.۵.
+   *  `tohid-sync`، `tohid-session*` و `tohid-doc-series` هرگز. `syncV1`: حالِ `tohid-sync-v1` (replica، cursor، سایه) — فقط
+   *  ساخت‌هایی که آن را بیرون نمی‌گذاشتند ([restoredFrom]).
+   */
+  deviceBackup() {
+    return {
+      ledger: clone(this.ledger), queue: clone(this.queue), dropped: clone(this.dropped), sent: clone(this.sent),
+      syncV1: clone({
+        shadow: this.shadow, cursor: this.cursor, snapshotAt: this.snapshotAt, lastPushAt: this.lastPushAt, epoch: this.epoch,
+        syncId: this.syncId,
+      }),
+    };
+  }
+
+  /**
+   *  گوشیِ **دیگری** که از [files] بالا آمد: شناسهٔ دستگاهِ تازه، بی نشست و بی سری.
+   *  کدِ امروز (`KOTLIN.restoredFence`، `V1Replica.fence`): پایهٔ سایه = دفترِ بازیابی‌شده (پیش از نخستین ذخیره) و «در انتظارِ
+   *  بازسازی» ⇒ نخستین دور: صف ⇐ بازسازی از سرور ⇐ Pull. ساختِ پیشین: `tohid-sync-v1` با replica ِ گوشیِ اول آمد.
+   *  `naive` (شاهدِ خطر، همان آیفونِ #1012 پیش از این): `tohid-sync-v1` با cursor و سایه، ولی replica ِ تازه و بی بازسازی.
+   */
+  static restoredFrom(E, label, files, { naive = false, ...opts } = {}) {
+    const d = new NativeDevice(E, label, opts);
+    d.ledger = clone(files.ledger);
+    d.queue = clone(files.queue);
+    d.dropped = clone(files.dropped);
+    d.sent = clone(files.sent);
+    if (naive || !d.kotlin.restoredFence) {
+      Object.assign(d, clone(files.syncV1));
+      if (naive) d.syncId = '';
+      return d;
+    }
+    d.shadow = core.shadowOf(d.ledger);
+    d.restoredRebuild = true;
+    return d;
+  }
+
+  /** `LedgerDiff.wireSchema(state.serverSchema)`: پلهٔ همان سرور روی سیم، نه بیشتر (پرچمِ گاوصندوق) */
+  wireSchema() { return core.wireSchema(this.serverSchema); }
 
   /* ---------------- شبکه ---------------- */
 
@@ -348,6 +618,54 @@ export class NativeDevice {
     return this;
   }
 
+  /**
+   * `AuthRepository.loginWithStaffCode`: شاگرد فقط با کدِ صاحب (`POST /auth/staff`) — بی ایمیل و رمز. همان دستگاه
+   * و همان دکان ⇒ همان حساب، نه عضوِ تازه — ⛔ از ۲.۱۴.۵ با **رازِ دستگاه** (`keyVersion: 1`، `key`)، نه فقط
+   * `device.uid`؛ `deviceKey` ِ پاسخ نگه داشته می‌شود. خطا ⇒ `Error` با `status` و `code` ِ سرور.
+   */
+  async loginStaff(code, name) {
+    const device = { uid: this.deviceId, name: this.label, platform: 'android', keyVersion: 1 };
+    if (this.staffKey) device.key = this.staffKey;
+    const r = await this.api('POST', '/auth/staff', {
+      code: String(code).trim().toUpperCase(), name: String(name).trim(), app: 'shop', device,
+    });
+    if (r.status !== 201 && r.status !== 200) {
+      const e = new Error(`${this.label}: ورودِ شاگرد ${r.status} ${JSON.stringify(r.body)}`);
+      e.status = r.status;
+      e.code = r.body?.error?.code || r.body?.code || '';
+      throw e;
+    }
+    this.token = r.body.access_token || r.body.accessToken;
+    this.refreshToken = r.body.refresh_token || r.body.refreshToken;
+    this.user = r.body.user;
+    this.shop = r.body.shop;
+    if (typeof r.body.deviceKey === 'string' && r.body.deviceKey) this.staffKey = r.body.deviceKey;
+    return this;
+  }
+
+  /**
+   * `SyncV1Engine.deviceId`: `device_id` ِ همین حساب روی همین گوشی برای push/pull/سری — نخستین حساب (یا حسابی با
+   * حالِ همگام‌سازی) شناسهٔ خامِ گوشی؛ حسابِ دیگری که تازه روی همین گوشی شروع می‌کند `<خام>-<برچسب>`.
+   */
+  replica() {
+    if (this.syncId) return this.syncId;
+    const account = String(this.user?.id || '').trim();
+    if (!this.kotlin.replicaPerAccount || !account) return this.deviceId;
+    const fresh = this.lastPushAt === 0;   //  `SyncStateV1.lastPushAt == 0`: هرگز از این گوشی push نکرده
+    const id = replicaChoose(this.deviceId, account, this.phone.replicaOwner, fresh);
+    if (id === this.deviceId && !this.phone.replicaOwner) this.phone.replicaOwner = account;
+    this.syncId = id;
+    return id;
+  }
+
+  /** `DocSeries.ensure`: سریِ این دستگاه (`POST /shop/series`)؛ سرور برای همان دستگاه همیشه همان را می‌دهد */
+  async ensureSeries() {
+    if (this.series) return this.series;
+    const r = await this.api('POST', '/shop/series', { deviceId: this.replica() });
+    if (r.status === 200 && /^[A-Z][1-9][0-9]{0,3}$/.test(String(r.body?.series || ''))) this.series = r.body.series;
+    return this.series;
+  }
+
   /** `LogoutGuard.decide(queued)` (core/sync/SyncGuard.kt) — صفِ پُر ⇒ بسته */
   logoutVerdict() { return this.queue.length > 0 ? { block: true, pending: this.queue.length } : { block: false }; }
 
@@ -380,38 +698,128 @@ export class NativeDevice {
     return ops.length;
   }
 
-  /** `SyncV1Engine.runOnce`: همهٔ صف در دسته‌ها، بعد pull تا تهِ cursor */
+  /**
+   *  `SyncV1Engine.checkEpoch` + `V1Restore.check` — هر دور، **فقط اگر** آخرین pull دوران آورد
+   *  (`V1Restore.asks`): دورانِ سرور؛ بازیابی ⇒ opهای خودِ دستگاه جلوی صف و «در انتظار». ۴۰۴ ⇒ `closed`.
+   */
+  async checkEpoch() {
+    if (!this.epochLive) return;
+    let r;
+    this.epochCalls++;
+    try { r = await this.api('GET', '/shop/sync-epoch'); } catch { return; }
+    if (r.status === 404) { this.epochLive = false; return; }
+    if (r.status !== 200) return;                              //  خطا ⇒ این دور رفتارِ پیشین
+    const latest = new Map();
+    for (const x of this.sent) latest.set(x.id, x.seq);
+    const plan = restorePlan(this.epoch, this.cursor, epochFrom(r.body?.epoch), (base) => [...latest.values()].some((q) => q > base));
+    if (!plan.restore) { this.epoch = plan.epoch; return; }
+    //  `OpQueue.pushFront`: جلوی صف، به ترتیبِ سرور، همان op_id، بی تکرارِ آنچه در صف هست
+    const have = new Set(this.queue.map((o) => o.op_id));
+    const again = replayAbove(this.sent, plan.base).filter((x) => !have.has(x.id) && have.add(x.id)).map((x) => x.op);
+    this.queue.unshift(...again);
+    this.replayed += again.length;
+    for (const o of again) this.replayedIds.add(o.op_id);
+    //  `SyncStateV1.commitRestore`
+    this.epoch = plan.epoch;
+    this.restorePending = true;
+  }
+
+  /**
+   *  `V1Restore.rebuild` + `SyncCommit.rebuild` — «نگه‌دارِ محلی»: دفتر = Snapshot + ردیف‌هایی که فقط
+   *  این‌جا هستند (جز آنچه سرور حذف‌شده می‌داند)؛ سایه = Snapshot ⇒ تنهاها «درج» به صف. فقط با صفِ
+   *  خالی و تفاضلِ هیچ (پس از ثبتِ همین لحظه).
+   */
+  async rebuild() {
+    const r = await this.api('GET', '/sync/v1/snapshot');
+    if (r.status !== 200) return false;
+    const ask = core.restoreLocalOnly(r.body, this.ledger);
+    let gone = [];
+    for (let i = 0; i < ask.length; i += 500) {
+      const d = await this.api('POST', '/shop/sync-epoch/deleted', { rows: ask.slice(i, i + 500) });
+      if (d.status === 404) break;
+      if (d.status !== 200) return false;
+      gone = gone.concat(d.body.deleted || []);
+    }
+    this.asked = (this.asked || 0) + ask.length;
+    if (this.queue.length) return false;
+    if (this.save(this.ledger) > 0) return false;
+    const merged = core.restoreMerge(r.body, this.ledger, gone);
+    //  `RestoreMerge.merge`: دفتر و سایه هر دو از درِ مدل (وب: خام)
+    this.ledger = this.raw ? merged.ledger : projectLedger(merged.ledger);
+    this.shadow = core.shadowOf(this.raw ? merged.shadow : projectLedger(merged.shadow));
+    this.cursor = Number(r.body.cursor || 0);
+    this.restorePending = false;
+    this.rebuilt++;
+    this.save(this.ledger);
+    return true;
+  }
+
+  /** `SyncV1Engine.pushAll`: همهٔ صف در دسته‌ها؛ پذیرفته‌ها پیش از بیرون رفتن در دفترچه */
+  async pushAll() {
+    let guard = 0;
+    while (this.queue.length && guard++ < 500) {
+      //  `OpQueue.batch()`: حداکثر ۲۰۰ op و ۲۵۶KB
+      const batch = [];
+      let size = 2;
+      for (const op of this.queue) {
+        const s = Buffer.byteLength(JSON.stringify(op)) + 1;
+        if (batch.length >= 200 || (batch.length && size + s > 256 * 1024)) break;
+        size += s;
+        batch.push(op);
+      }
+      //  A00 (`caps`) — جز دسته‌ای که opِ دوباره‌فرستاده دارد (شاید از ساختِ پیش از A00): §۹.۵، `SyncV1Engine.pushAll`
+      const known = new Set(this.sent.map((x) => x.id));
+      const marks = !this.raw && batch.some((o) => known.has(o.op_id)) ? {} : this.marks();
+      const r = await this.api('POST', '/sync/v1/push', { device_id: this.replica(), schema_version: this.wireSchema(), queued: this.queue.length, ops: batch, ...marks });
+      if (r.status === 426) {
+        //  `SyncV1Engine.pushQueue`: پلهٔ بالاتر از پایه را سرور دیگر نمی‌شناسد ⇒ بارِ بعد با پایه
+        if (this.wireSchema() > core.BASE_SCHEMA) this.serverSchema = 0;
+        this.holding = true; this.lastError = r.body?.message || 'upgrade'; return { ok: false, status: 426 };
+      }
+      if (r.status !== 200) { this.lastError = `${r.status} ${r.body?.error?.code || ''}`.trim(); return { ok: false, status: r.status, body: r.body }; }
+      this.holding = false;
+      this.lastPushAt = Date.now();
+      this.serverSchema = Number(r.body.schema_version || 0);
+      const res = r.body.results || [];
+      const ok = new Set(res.filter((x) => x.status === 'applied' || x.status === 'duplicate').map((x) => x.op_id));
+      //  `V1Restore.accepted`: پذیرفته‌شده‌ها با server_seq — پیش از بیرون رفتن از صف
+      const seqOf = new Map(res.filter((x) => ok.has(x.op_id) && Number(x.server_seq) > 0).map((x) => [x.op_id, Number(x.server_seq)]));
+      for (const op of batch) if (seqOf.has(op.op_id)) this.sent.push({ id: op.op_id, seq: seqOf.get(op.op_id), op });
+      //  `V1Restore.isReplay`: ردِ opِ دوباره‌فرستاده ردشده‌ای نیست که کاربر ببیند
+      const sentIds = new Set(this.sent.map((x) => x.id));
+      const bad = res.filter((x) => !ok.has(x.op_id));
+      for (const b of bad) if (!sentIds.has(b.op_id)) this.dropped.push({ ...batch.find((o) => o.op_id === b.op_id), why: b.reason || b.status });
+      const gone = new Set([...ok, ...bad.map((b) => b.op_id)]);
+      this.queue = this.queue.filter((o) => !gone.has(o.op_id));
+    }
+    return null;
+  }
+
+  /** `SyncV1Engine.runOnce`: دوران ⇒ همهٔ صف در دسته‌ها ⇒ (در انتظار و صفِ خالی ⇒ از نو) ⇒ pull تا تهِ cursor */
   async sync() {
     if (this.offline) { this.lastError = 'offline'; return { ok: false, offline: true }; }
     try {
-      let guard = 0;
-      while (this.queue.length && guard++ < 500) {
-        //  `OpQueue.batch()`: حداکثر ۲۰۰ op و ۲۵۶KB
-        const batch = [];
-        let size = 2;
-        for (const op of this.queue) {
-          const s = Buffer.byteLength(JSON.stringify(op)) + 1;
-          if (batch.length >= 200 || (batch.length && size + s > 256 * 1024)) break;
-          size += s;
-          batch.push(op);
-        }
-        const r = await this.api('POST', '/sync/v1/push', { device_id: this.deviceId, schema_version: core.SCHEMA_VERSION, queued: this.queue.length, ops: batch, ...this.marks() });
-        if (r.status === 426) { this.holding = true; this.lastError = r.body?.message || 'upgrade'; return { ok: false, status: 426 }; }
-        if (r.status !== 200) { this.lastError = `${r.status} ${r.body?.error?.code || ''}`.trim(); return { ok: false, status: r.status, body: r.body }; }
-        this.holding = false;
-        const res = r.body.results || [];
-        const ok = new Set(res.filter((x) => x.status === 'applied' || x.status === 'duplicate').map((x) => x.op_id));
-        const bad = res.filter((x) => !(x.status === 'applied' || x.status === 'duplicate'));
-        for (const b of bad) this.dropped.push({ ...batch.find((o) => o.op_id === b.op_id), why: b.reason || b.status });
-        const gone = new Set([...ok, ...bad.map((b) => b.op_id)]);
-        this.queue = this.queue.filter((o) => !gone.has(o.op_id));
+      await this.checkEpoch();
+      let step = await this.pushAll();
+      if (step) return step;
+      //  DATA-06 (`SyncV1Worker` ⇐ `V1Replica.rebuildRestored` = `ShopStore.restoreBackup` با دفترِ همین حالا): صف رفت ⇒ از سرور
+      if (this.restoredRebuild && this.token && !this.queue.length) {
+        const r = await this.restore(this.ledger, { pushed: true });
+        if (!r.ok) return { ok: false, restored: r };
+        this.restoredRebuild = false;
       }
-      for (let i = 0; i < 50; i++) {
-        const r = await this.api('GET', `/sync/v1/pull?device_id=${encodeURIComponent(this.deviceId)}&since=${this.cursor}`);
+      if (this.restorePending && !this.queue.length && await this.rebuild() && (step = await this.pushAll())) return step;
+      for (let i = 0; !this.restorePending && !this.restoredRebuild && i < 50; i++) {
+        const r = await this.api('GET', `/sync/v1/pull?device_id=${encodeURIComponent(this.replica())}&since=${this.cursor}`);
         if (r.status !== 200) { this.lastError = `${r.status} ${r.body?.error?.code || ''}`.trim(); return { ok: false, status: r.status, body: r.body }; }
         const ops = r.body.ops || [];
+        //  `ReplayBook.seen`: گرفته‌ها با شماره و دستگاه — پیش از نشاندن؛ opِ خودِ سرور نه
+        for (const o of ops) if (o.device_id && o.device_id !== SERVER_DEVICE && Number(o.server_seq) > 0) this.sent.push({ id: o.op_id, seq: Number(o.server_seq), op: opOf(o) });
+        //  `V1Restore.pulled`: دوران کنارِ pull ⇔ پرچمِ سرور روشن
+        this.epochLive = !!epochFrom(r.body?.epoch);
         if (ops.length) this.absorb(ops);
         this.cursor = Number(r.body.cursor || this.cursor);
+        if (Number(r.body.schema_version) > 0) this.serverSchema = Number(r.body.schema_version);
         if (!r.body.has_more) break;
       }
       this.lastError = '';
@@ -430,6 +838,37 @@ export class NativeDevice {
     this.shadow = core.shadowOf(shape(core.applyRemote(this.shadow, ops).data));
   }
 
+  /**
+   * `SetAsideSync.afterSync` (پس از دورِ همگام‌سازیِ کارگر؛ صفحهٔ تاریخچه `due` می‌گذارد) ⇒ `SyncV1Engine.setAside` ⇒
+   * `SetAsideCommit.run`: ردِ بازی هست ⇒ `/mine` ⇒ هر «کنار گذاشته/اصلاح‌شده» ِ همین دستگاه: opهای برگرداننده روی دفتر و
+   * سایه (همان [absorb]، cursor دست نمی‌خورد) و نشانِ `setAside` در همان نوشتن. هیچ op ای به صف نمی‌رود.
+   * @returns {Promise<number>} چند سند کنار گذاشته شد
+   */
+  async settleRejected() {
+    if (!this.kotlin.setAside || this.offline) return 0;
+    const book = this.dropped.map(({ why: _w, ...op }) => op);
+    const aside = () => this.ledger.setAside || [];
+    const settled = new Set(aside().flatMap((d) => d.ops.map((o) => o.op_id)));
+    if (!book.some((o) => !settled.has(o.op_id))) return 0;
+    const r = await this.api('GET', '/shop/conflict-inbox/mine');
+    if (r.status !== 200) return 0;
+    let n = 0;
+    for (const m of r.body.conflicts || []) {
+      const plan = settlePlan(m, book, this.ledger, new Set(aside().map((d) => d.id)));
+      if (!plan || this.queue.some((o) => plan.touched.has(`${o.table}/${o.row_id}`))) continue;
+      this.absorb(plan.undo);
+      this.ledger = {
+        ...this.ledger,
+        setAside: [...aside(), {
+          id: m.id, status: m.status, note: m.note || '', reason: m.reason || '', fixedDoc: m.fixedDoc || '', table: m.table, rowId: m.rowId,
+          resolvedAt: m.resolvedAt || 0, settledAt: this.now(), ops: plan.ops, rows: plan.rows, undo: plan.undo, kept: plan.kept,
+        }],
+      };
+      n++;
+    }
+    return n;
+  }
+
   /** `SyncV1Engine.firstSync`: دفترِ خالی ⇒ Snapshot؛ وگرنه کلِ دفتر یک بار */
   async firstSync() {
     const rows = core.COLLECTIONS.reduce((s, c) => s + (this.ledger[c] || []).length, 0);
@@ -443,6 +882,11 @@ export class NativeDevice {
       this.shadow = core.shadowOf(this.kotlin.snapshotShaped ? projectLedger(next, this.keepOf) : next);
       this.cursor = Number(r.body.cursor || 0);
       this.snapshotAt = Date.now();
+      //  `restoreFromServer`: دورانِ پیش از Snapshot کنارِ خودش — دستگاهِ تازه هم بداند Snapshot ِ کدام دوران
+      //  است (§۹.۵)، بی درِ جدای دوران
+      const seen = epochFrom(r.body?.epoch);
+      this.epochLive = !!seen;
+      if (seen) { this.epoch = seen.id; this.restorePending = false; }
       return { ok: true, rows: Number(r.body.rows || 0) };
     }
     this.queue.push(...core.diff({}, this.ledger).ops);
@@ -455,6 +899,64 @@ export class NativeDevice {
     const r = await this.sync();
     if (!r.ok || this.queue.length) throw new Error(`${this.label}: همگام نشد (${this.queue.length} در صف؛ ${this.lastError || JSON.stringify(r)})`);
     return r;
+  }
+
+  /**
+   * «بازیابیِ پشتیبان» = `ShopStore.restoreBackup` (S143، #455) — راه از `RestoreRoute.decide` ِ core
+   * (`core/.../backup/RestoreRoute.kt`؛ یکی را عوض کنی، هر دو را). بازیابی **هرگز op نمی‌سازد**:
+   *   • هرگز هم‌تراز نشده و (بی ورود یا Snapshot ِ خالی) ⇒ `SyncV1Engine.resetTo`: پشتیبان جای دفتر و خودش سایه، cursor صفر؛
+   *   • هرگز هم‌تراز نشده، واردشده و Snapshot ردیف دارد ⇒ همان راهِ همگام (پایین)؛ Snapshot نیامد ⇒ `sync_first`، هیچ؛
+   *   • همگام، بی ورود یا بی شبکه ⇒ هیچ چیزی عوض نمی‌شود؛
+   *   • همگام ⇒ `SyncRebuild.run`: صف تا ته (این‌جا همان دورِ همیشه)، بعد Snapshot — ردیف‌ها فقط از سرور،
+   *     از پشتیبان فقط آنچه همگام نمی‌شود (`fromServer`)، کفِ فاکتور (`withInvoiceCursor`)؛ سایه و
+   *     cursor با همان Snapshot.
+   * ساختی که بازیابی را هنوز «ذخیره» می‌کند (`KOTLIN.restoreNoOps` خاموش) ⇒ همان [save] (تفاضل با سایه).
+   * @returns {Promise<{ok:boolean, route:string, rows?:number, notOnServer?:number}>}
+   */
+  async restore(backup, { pushed: queueSent = false } = {}) {
+    if (!this.kotlin.restoreNoOps) { this.save(backup); return { ok: true, route: 'save' }; }
+    const shaped = (t) => (this.kotlin.snapshotShaped ? projectLedger(t, this.keepOf) : t);
+    const synced = this.cursor > 0 || this.snapshotAt > 0;
+    const signedIn = !!this.token;
+    //  #485: واردشده ولی هرگز همگام‌نشده ⇒ `SyncV1Engine.serverRows` (Snapshot.rows؛ نیامد ⇒ null)
+    let serverRows = null;
+    if (!synced && signedIn && !this.offline) {
+      const s = await this.api('GET', '/sync/v1/snapshot');
+      const n = s.status === 200 ? Number(s.body?.rows) : NaN;
+      serverRows = Number.isInteger(n) && n >= 0 ? n : null;
+    }
+    //  `RestoreRoute.decide` (v1؛ v3 این‌جا نیست)
+    if (!synced && (!signedIn || serverRows === 0)) {
+      this.ledger = this.raw ? backup : projectLedger(backup, this.keepOf);
+      this.shadow = core.shadowOf(shaped(backup));
+      this.cursor = 0;
+      return { ok: true, route: 'local' };
+    }
+    if (!synced && (serverRows === null || this.offline)) return { ok: false, route: 'sync_first' };
+    if (!signedIn) return { ok: false, route: 'need_sign_in' };
+    if (this.offline) return { ok: false, route: 'need_net' };
+    //  `queueSent`: صف همین دور رفت (حصارِ DATA-06 از درونِ [sync]) — همان `SyncRebuild.run` که خودش اول صف را می‌فرستد
+    const pushed = queueSent ? { ok: true } : await this.sync();
+    if (!pushed.ok) return { ok: false, route: 'from_server', error: this.lastError };
+    if (this.queue.length) return { ok: false, route: 'queue_left' };
+    const r = await this.api('GET', '/sync/v1/snapshot');
+    if (r.status !== 200) return { ok: false, route: 'from_server', status: r.status };
+    const syncedKeys = new Set([...core.COLLECTIONS, ...core.LIST_COLLECTIONS]);
+    const base = emptyLedger();
+    for (const [k, v] of Object.entries(backup)) if (!syncedKeys.has(k)) base[k] = v;
+    const next = core.fromSnapshot(r.body, base);
+    const highest = Math.max(0, ...(next.sales || []).map((s) => Number(s.invoiceNumber) || 0));
+    next.nextInvoiceNo = Math.max(Number(next.nextInvoiceNo) || 1, highest + 1);
+    this.ledger = this.raw ? next : projectLedger(next, this.keepOf);
+    this.shadow = core.shadowOf(shaped(next));
+    this.cursor = Number(r.body.cursor || 0);
+    this.snapshotAt = Date.now();
+    //  `RestoreRoute.notOnServer`: ردیف‌های پشتیبان که دفترِ تازه ندارد — افزوده نمی‌شوند، فقط شمرده
+    const notOnServer = core.COLLECTIONS.reduce((n, t) => {
+      const have = new Set((this.ledger[t] || []).map((x) => String(x.id)));
+      return n + new Set((backup[t] || []).map((x) => String(x.id)).filter((id) => !have.has(id))).size;
+    }, 0);
+    return { ok: true, route: 'from_server', rows: Number(r.body.rows || 0), notOnServer };
   }
 
   /* ---------------- کارهای دکان (سطر به سطرِ موتورهای کاتلین) ---------------- */
@@ -521,12 +1023,71 @@ export class NativeDevice {
     return id;
   }
 
-  /** `ShopStore.stock`: Σ ورودِ انبار − Σ (فروخته − برگشته)ِ فاکتورهای لغونشده */
+  /** `ShopStore.stock`: Σ ورودِ انبار − Σ (فروخته − برگشته)ِ فاکتورهای لغونشده − جذب‌شدهٔ INV-10 (`CountAbsorbWiring`) */
   stock(productId, d = this.ledger) {
     const entered = d.warehouseEntries.filter((e) => e.productId === productId).reduce((s, e) => s + e.units, 0);
     const cancelled = new Set(d.sales.filter((s) => s.status === 'cancelled').map((s) => s.id));
     const sold = d.saleItems.filter((i) => i.productId === productId && !cancelled.has(i.saleId)).reduce((s, i) => s + (i.quantity - i.returnedQty), 0);
-    return entered - sold;
+    const g = this.absorbed(d).get(productId);
+    return entered - sold - (g ? g.gapMilli / 1000 : 0);
+  }
+
+  /** `StockFlag.kick`: پرچم‌های موجودیِ دکان (INV-10: `countAbsorb` ⇒ `CountAbsorbWiring.serverFlag`) */
+  async stockFlags() {
+    const r = await this.api('GET', '/shop/stock-ledger/config');
+    this.countAbsorb = r.status === 200 && r.body.countAbsorb === true;
+    return this.countAbsorb;
+  }
+
+  /** `CountAbsorbWiring.gaps` — پرچم خاموش یا بی ردیفِ لحظه‌دار ⇒ خالی */
+  absorbed(d = this.ledger) {
+    if (!this.countAbsorb || !d.warehouseEntries.some((e) => e.countedAt != null)) return new Map();
+    const lines = d.warehouseEntries
+      .filter((e) => e.isAdjustment && e.productId && (e.countedAt != null || e.adjKind === 'count' || String(e.notes || '').startsWith('انبارگردانی')))
+      .map((e) => ({ id: e.id, productId: e.productId, countedAt: e.countedAt ?? e.createdAt, seenMilli: e.countedAt != null ? e.seenMilli ?? null : null, createdAt: e.createdAt, correctedAt: e.correctedAt ?? null }));
+    return countAbsorb.gaps(lines, this.absorbEvents(d));
+  }
+
+  /**
+   * «انبارگردانیِ تازه» (`CountToolsRoute`): `CountShift` + `WarehouseEngine.stockCount(…, COUNT, countedAt)` — هر
+   * اختلاف یک ردیفِ «اصلاحِ شمارش» با لحظهٔ کالا و دانستهٔ همین دستگاه (`CountAbsorbWiring.seen`).
+   * counted: {کالا: عدد}، at: {کالا: لحظه} ⇒ شمارِ اختلاف‌ها
+   */
+  count(counted, at, note = '') {
+    const d = clone(this.ledger);
+    const now = this.now();
+    const date = todayOf(now);
+    const why = ['انبارگردانی', note.trim()].filter(Boolean).join(' — ');
+    let n = 0;
+    for (const [pid, c] of Object.entries(counted)) {
+      const moved = d.stockMovements.filter((m) => m.productId === pid && !countAbsorb.TRANSFER_TYPES.includes(m.type) && m.createdAt > at[pid])
+        .reduce((s, m) => s + Math.round(m.qty * 1000), 0);
+      const diff = c - (this.stock(pid, d) - moved / 1000);
+      if (Math.abs(diff) < 0.0005) continue;
+      const p = d.products.find((x) => x.id === pid);
+      const moment = Math.min(at[pid], now);
+      const seenMilli = countAbsorb.seen(this.absorbEvents(d), pid, moment, now);
+      const id = core.ulid(now);
+      d.warehouseEntries.push(row('WarehouseEntry', {
+        id, productId: pid, cartons: 0, perCarton: 0, units: diff, unit: p.unit, price: 0, date, notes: why, isAdjustment: true,
+        createdAt: now, expiryDate: '', batch: '', productionDate: '', adjKind: 'count', countedAt: moment, seenMilli,
+      }));
+      d.stockMovements.push(row('StockMovement', {
+        id: core.ulid(now), productId: pid, type: 'count_adjust', qty: diff, date, notes: why, refId: id, createdAt: now, reason: why,
+      }));
+      d.auditLog.push(row('AuditEntry', {
+        id: core.ulid(now), type: 'stock_adjustment', date, refId: id, createdAt: now,
+        notes: `اصلاحِ شمارش «${p.name}» به مقدار ${diff > 0 ? '+' : '−'}${money(Math.abs(diff))} — دلیل: ${why}`,
+      }));
+      n += 1;
+    }
+    this.save(d);
+    return n;
+  }
+
+  /** `CountAbsorbWiring.events`: هر ردیفِ `stockMovements` */
+  absorbEvents(d) {
+    return d.stockMovements.map((m) => ({ id: m.id, productId: m.productId, at: m.createdAt, qtyMilli: Math.round(m.qty * 1000), type: m.type, refId: m.refId ?? null, correctedAt: m.correctedAt ?? null }));
   }
 
   /** `ShopStore.debt` */
@@ -536,9 +1097,11 @@ export class NativeDevice {
 
   /**
    * `SalesEngine.record`. lines: [{id, qty}]؛ payment: 'cash' | 'credit'
+   * `approval`: همان `Checkout.approval` ⇒ `Sale.approval` (برگهٔ امضاشده، یا ارجاعِ «درخواستِ تأیید» `{v:1, request}` ِ
+   * `RemoteApproval.ref`)؛ نیامده ⇒ فیلد نوشته نمی‌شود (`EncodeDefault.NEVER`)
    * @returns {{ok:true, saleId:string, invoiceNumber:number} | {ok:false, message:string}}
    */
-  sell({ lines, payment = 'cash', debtorId = null, paid = null, discountType = 'amount', discountValue = 0, saleId = null }) {
+  sell({ lines, payment = 'cash', debtorId = null, paid = null, discountType = 'amount', discountValue = 0, saleId = null, approval = null }) {
     const d = clone(this.ledger);
     const now = this.now();
     const today = todayOf(now);
@@ -564,11 +1127,13 @@ export class NativeDevice {
     if (payment === 'credit' && remaining > 0 && !debtorId) return { ok: false, message: 'برای فروش نسیه، قرض‌دار را انتخاب کنید' };
     const onCredit = payment === 'credit' && remaining > 0;
     const id = saleId || core.ulid(now);
-    const invoiceNumber = d.nextInvoiceNo || 1;
+    const invoiceNumber = this.kotlin.invoiceBySeries ? nextInvoiceNumber(d, this.series) : (d.nextInvoiceNo || 1);
     d.sales.push(row('Sale', {
       id, invoiceNumber, total: subtotal, discountType: discountType === 'percent' ? 'percent' : 'amount', discountValue: value, discount, finalTotal,
       paymentMethod: payment === 'cash' ? 'cash' : 'credit', debtorId: debtorId || null, paidAmount: p0, remaining, status: 'completed',
       debtGiven: onCredit ? remaining : 0, debtSettled: 0, createdAt: now, date: today, syncStatus: 'pending', seller: this.seller,
+      ...(this.series ? { series: this.series } : {}),
+      ...(approval ? { approval } : {}),
     }));
     for (const l of lines) {
       const p = d.products.find((x) => x.id === l.id);
@@ -740,6 +1305,126 @@ export class NativeDevice {
     return this.api('GET', '/shop/orders/config?caps=saleOnHandover');
   }
 
+  /**
+   * `SalesEngine.cancel` (`cancelPlain`؛ بی کارتِ هدیه و امتیاز): وضعیت ⇒ لغو، بدهیِ بازِ همان فاکتور با رسیدِ سیستمی
+   * (`kind = sale_cancel`، پولی به دخل نیامده) بسته، جنسِ نبرگشته با حرکتِ `sale_cancel` به گردشِ انبار، و سابقه.
+   */
+  cancelSale(saleId, reason = '', by = null) {
+    const d = clone(this.ledger);
+    const now = this.now();
+    const today = todayOf(now);
+    const sale = d.sales.find((s) => s.id === saleId);
+    if (!sale) return { ok: false, message: 'فاکتور پیدا نشد' };
+    if (sale.status === 'cancelled') return { ok: false, message: 'این فاکتور قبلاً لغو شده است' };
+    if (sale.channel === 'online' || String(sale.series || '').trim() === 'W') return { ok: false, message: 'فاکتورِ سفارشِ اینترنتی لغو نمی‌شود' };
+    const why = reason.trim();
+    const label = sale.series ? `${sale.series}-${sale.invoiceNumber}` : String(sale.invoiceNumber);
+    if (sale.debtorId) {
+      const outstanding = sale.debtGiven - sale.debtSettled;
+      if (outstanding > 0) {
+        d.transactions.push(row('DebtTransaction', {
+          id: core.ulid(now), debtorId: sale.debtorId, type: 'receive', amount: outstanding, date: today,
+          notes: `لغو فروش — فاکتور #${label}`, createdAt: now, refId: sale.id, kind: 'sale_cancel',
+        }));
+        sale.debtSettled += outstanding;
+      }
+    }
+    for (const it of d.saleItems.filter((x) => x.saleId === saleId && x.productId && x.quantity - x.returnedQty > 0)) {
+      d.stockMovements.push(row('StockMovement', {
+        id: core.ulid(now), productId: it.productId, type: 'sale_cancel', qty: it.quantity - it.returnedQty, date: today,
+        notes: `لغو فروش — فاکتور #${label}`, refId: saleId, createdAt: now,
+      }));
+    }
+    Object.assign(sale, { status: 'cancelled', cancelReason: why });
+    d.auditLog.push(row('AuditEntry', {
+      id: core.ulid(now), type: 'cancel_sale', date: today, refId: saleId,
+      notes: `لغو فروش فاکتور #${label}${why ? ` — دلیل: ${why}` : ''}`, createdAt: now, ...(by ? { by } : {}),
+    }));
+    this.save(d);
+    return { ok: true, saleId };
+  }
+
+  /** `LedgerEngine.addSupplier` */
+  addSupplier(name, phone = '') {
+    const d = clone(this.ledger);
+    const now = this.now();
+    const id = core.ulid(now);
+    d.suppliers.push(row('Supplier', { id, name: name.trim(), phone, address: '', notes: '', createdAt: now }));
+    this.save(d);
+    return id;
+  }
+
+  /**
+   * `LedgerEngine.addPurchase` — یک کار، چهار اثر: ورودِ انبار، حرکتِ `purchase_in`، ماندهٔ مبلغ به حسابِ تأمین‌کننده،
+   * و قیمتِ خریدِ تازه روی کالا با تاریخچه.
+   */
+  purchase({ supplierId, productId, quantity, price, paid = 0, notes = '' }) {
+    const d = clone(this.ledger);
+    const now = this.now();
+    const today = todayOf(now);
+    const supplier = d.suppliers.find((x) => x.id === supplierId);
+    if (!supplier) return { ok: false, message: 'تأمین‌کننده را انتخاب کنید' };
+    const product = d.products.find((x) => x.id === productId);
+    if (!product) return { ok: false, message: 'کالا را انتخاب کنید' };
+    if (!(quantity > 0)) return { ok: false, message: 'مقدار درست نیست' };
+    if (!(price >= 0)) return { ok: false, message: 'قیمت درست نیست' };
+    const unit = product.unit;
+    const totalAmount = Math.round(quantity * price);
+    const p0 = Math.min(Math.max(0, Number(paid) || 0), totalAmount);
+    const purchaseId = core.ulid(now);
+    const entryId = core.ulid(now);
+    if (product.purchasePrice !== price) {
+      d.priceHistory.push(row('PriceChange', { id: core.ulid(now), productId, oldPrice: product.purchasePrice, newPrice: price, date: today, createdAt: now }));
+      d.auditLog.push(row('AuditEntry', {
+        id: core.ulid(now), type: 'price_change', date: today, refId: productId,
+        notes: `تغییر قیمت خرید از ${money(product.purchasePrice)} به ${money(price)} افغانی`, createdAt: now,
+      }));
+      product.purchasePrice = price;
+    }
+    d.auditLog.push(row('AuditEntry', {
+      id: core.ulid(now), type: 'purchase', date: today, refId: purchaseId,
+      notes: `ثبت خرید ${money(quantity)} ${unit} از «${supplier.name}» به مبلغ ${money(totalAmount)} افغانی`, createdAt: now,
+    }));
+    d.warehouseEntries.push(row('WarehouseEntry', {
+      id: entryId, productId, cartons: 0, perCarton: 0, units: quantity, unit, price, date: today,
+      notes: notes || 'خرید از تأمین‌کننده', purchaseId, createdAt: now, expiryDate: '', productionDate: '',
+    }));
+    d.purchases.push(row('Purchase', {
+      id: purchaseId, productId, supplierId, quantity, unit, purchasePrice: price, totalAmount, date: today, notes,
+      paidAmount: p0, debt: totalAmount - p0, warehouseEntryId: entryId, createdAt: now,
+    }));
+    d.stockMovements.push(row('StockMovement', {
+      id: core.ulid(now), productId, type: 'purchase_in', qty: quantity, date: today, notes: notes || 'ثبت خرید', refId: purchaseId, createdAt: now,
+    }));
+    this.save(d);
+    return { ok: true, purchaseId, totalAmount, debt: totalAmount - p0 };
+  }
+
+  /** `LedgerEngine.paySupplier` (با کلید ⇒ دو لمس یک پرداخت) */
+  paySupplier(supplierId, amount, key = null) {
+    const d = clone(this.ledger);
+    const now = this.now();
+    if (key && d.supplierPayments.some((x) => x.id === key)) return { ok: false, message: 'این پرداخت ثبت شده است' };
+    const supplier = d.suppliers.find((x) => x.id === supplierId);
+    if (!supplier) return { ok: false, message: 'تأمین‌کننده پیدا نشد' };
+    if (!(amount > 0)) return { ok: false, message: 'مبلغ درست نیست' };
+    const id = key || core.ulid(now);
+    d.supplierPayments.push(row('SupplierPayment', { id, supplierId, amount, date: todayOf(now), notes: '', createdAt: now }));
+    d.auditLog.push(row('AuditEntry', {
+      id: key ? `${key}-a` : core.ulid(now), type: 'supplier_payment', date: todayOf(now), refId: id,
+      notes: `پرداخت به «${supplier.name}» به مبلغ ${money(amount)} افغانی`, createdAt: now,
+    }));
+    this.save(d);
+    return { ok: true, id };
+  }
+
+  /** `ShopStore.supplierDebt`: Σ خرید − Σ پیش‌پرداخت − Σ پرداخت */
+  supplierDebt(supplierId, d = this.ledger) {
+    const mine = d.purchases.filter((x) => x.supplierId === supplierId);
+    return mine.reduce((s, x) => s + x.totalAmount, 0) - mine.reduce((s, x) => s + x.paidAmount, 0)
+      - d.supplierPayments.filter((x) => x.supplierId === supplierId).reduce((s, x) => s + x.amount, 0);
+  }
+
   /** `DebtorEngine.addTransaction(kind = RECEIVE)` */
   receive(debtorId, amount) {
     const d = clone(this.ledger);
@@ -805,6 +1490,107 @@ export class NativeDevice {
     }));
     this.save(d);
     return { ok: true, totals: t, diff };
+  }
+
+  /**
+   * `ReturnFlow.post` (برگشتِ تازه، `ReturnSettings.enabled`) — با رسید، مقصدِ هر قلم «به موجودی» یا
+   * «ضایعات»، سطر به سطر از `ReturnFlow.quote/post`: مبلغ با سهمِ تخفیف و گردِ هر قلم، سقفِ مبلغِ
+   * نهاییِ فاکتور، بیش از «قابلِ برگشت» رد (نه بریده)، `docId` یکتا (تکرار رد)، ردیف‌های `SaleReturn`
+   * با `docId`/`disposition`/`refund`، حرکتِ `customer_return`، و برای ضایعات ردیفِ اصلاحیِ انبار
+   * (`adjKind = damage`) و حرکتِ `damage`.
+   *
+   * ⛔ زیرمجموعه: فقط صاحبِ دکان (دروازهٔ نقش `allow`)، فاکتورِ بی `payments` (#286)، و بازپرداختِ
+   * `original`/`cash` با همان ترتیبِ `Pay.refund`: اول بدهیِ بازِ همین فاکتور (رسیدِ `customer_return`)،
+   * بقیه نقد. اعتبارِ فروشگاه، بی رسید و تعویض این‌جا نیستند (آزمونِ `ReturnFlowTest`).
+   * picks: {saleItemId: {qty, disposition: 'restock' | 'damaged'}}
+   * @returns {{ok:true, docId:string, amount:number, cash:number, account:number} | {ok:false, code:string}}
+   */
+  returnFlow(saleId, picks, { reason = '', mode = 'original', docId = null, by = '', approval = null } = {}) {
+    const d = clone(this.ledger);
+    const now = this.now();
+    const today = todayOf(now);
+    const doc = docId || core.ulid(now);
+    if (d.returns.some((r) => r.docId === doc)) return { ok: false, code: 'ALREADY_POSTED' };
+    const why = reason.trim();
+    if (!why) return { ok: false, code: 'REASON_REQUIRED' };
+    const sale = d.sales.find((s) => s.id === saleId);
+    if (!sale) return { ok: false, code: 'SALE_NOT_FOUND' };
+    if (sale.status === 'cancelled') return { ok: false, code: 'SALE_CANCELLED' };
+    if (mode !== 'original' && mode !== 'cash') throw new Error(`returnFlow: روشِ «${mode}» در این شبیه‌سازی نیست`);
+    if ((sale.payments || []).length) throw new Error('returnFlow: پرداختِ ترکیبی (#286) در این شبیه‌سازی نیست');
+    //  `quote`
+    const ratio = sale.total > 0 && sale.discount > 0 ? Math.min(1, Math.max(0, (sale.total - sale.discount) / sale.total)) : 1;
+    const lines = [];
+    for (const item of d.saleItems) {
+      if (item.saleId !== saleId) continue;
+      const p = picks[item.id];
+      if (!p) continue;
+      const q = Number(p.qty);
+      if (!Number.isFinite(q) || q < 0) return { ok: false, code: 'BAD_QTY' };
+      if (q === 0) continue;
+      const disposition = p.disposition || 'restock';
+      if (disposition !== 'restock' && disposition !== 'damaged') return { ok: false, code: 'BAD_DISPOSITION' };
+      if (q > item.quantity - item.returnedQty + 1e-9) return { ok: false, code: 'QTY_EXCEEDS' };
+      const amount = item.quantity > 0 ? roundHalfUp(item.totalPrice / item.quantity * q * ratio) : 0;
+      lines.push({ item, q, amount, disposition });
+    }
+    if (!lines.length) return { ok: false, code: 'NOTHING_TO_RETURN' };
+    const cap = Math.max(0, sale.finalTotal - d.returns.filter((r) => r.saleId === saleId).reduce((s, r) => s + r.amount, 0));
+    let total = lines.reduce((s, l) => s + l.amount, 0);
+    if (total > cap) {
+      let extra = total - cap;
+      for (let i = lines.length - 1; i >= 0 && extra > 0; i--) { const cut = Math.min(extra, lines[i].amount); lines[i].amount -= cut; extra -= cut; }
+      total = lines.reduce((s, l) => s + l.amount, 0);
+    }
+    //  `split` (`Pay.refund`): اول بدهیِ بازِ همین فاکتور، بقیه نقد — به پول (یک‌صدم) و بی ممیزِ شناور
+    const minor = (afn) => Math.round(afn * 100);
+    let leftAccount = Math.min(minor(total), Math.max(0, minor(sale.debtGiven - sale.debtSettled)));
+    const account = leftAccount / 100;
+    const tag = `R-${doc.slice(-6).toUpperCase()}`;
+    const invoice = `فاکتور #${sale.series ? `${sale.series}-` : ''}${sale.invoiceNumber}`;
+    for (const l of lines) {
+      const rowId = core.ulid(now);
+      const accM = Math.min(leftAccount, minor(l.amount));
+      leftAccount -= accM;
+      d.returns.push(row('SaleReturn', {
+        id: rowId, saleId, saleItemId: l.item.id, productId: l.item.productId, quantity: l.q, amount: l.amount, reason: why,
+        date: today, createdAt: now, docId: doc, disposition: l.disposition, refund: mode,
+        toAccount: accM > 0 ? accM / 100 : null, by: by.trim() || null,
+        //  `SaleReturn.approval`: فقط روی نخستین ردیفِ سند (سند = `returns/<docId>`)
+        ...(approval && l === lines[0] ? { approval } : {}),
+      }));
+      l.item.returnedQty += l.q;
+      if (!l.item.productId) continue;
+      const product = d.products.find((x) => x.id === l.item.productId);
+      d.stockMovements.push(row('StockMovement', {
+        id: core.ulid(now), productId: l.item.productId, type: 'customer_return', qty: l.q, date: today,
+        notes: `برگشت ${tag} — ${invoice} — ${why}`, refId: rowId, createdAt: now,
+      }));
+      if (l.disposition === 'damaged' && KOTLIN_RETURNS.waste) {
+        d.warehouseEntries.push(row('WarehouseEntry', {
+          id: core.ulid(now), productId: l.item.productId, units: -l.q, unit: product ? product.unit : '', date: today,
+          notes: `ضایعاتِ برگشتی ${tag} — ${why}`, isAdjustment: true, createdAt: now, adjKind: 'damage', refId: doc,
+        }));
+        d.stockMovements.push(row('StockMovement', {
+          id: core.ulid(now), productId: l.item.productId, type: 'damage', qty: -l.q, date: today,
+          notes: `ضایعاتِ برگشتی ${tag} — ${why}`, refId: rowId, createdAt: now,
+        }));
+      }
+    }
+    if (account > 0 && sale.debtorId) {
+      d.transactions.push(row('DebtTransaction', {
+        id: core.ulid(now), debtorId: sale.debtorId, type: 'receive', amount: account, date: today,
+        notes: `برگشت ${tag} — ${invoice}`, createdAt: now, refId: doc, kind: 'customer_return',
+      }));
+      sale.debtSettled += account;
+    }
+    d.auditLog.push(row('AuditEntry', {
+      id: core.ulid(now), type: 'return', date: today, refId: saleId, createdAt: now, amount: total,
+      notes: `برگشت ${tag} به مبلغ ${money(total)} افغانی — ${invoice} — دلیل: ${why}`
+        + (lines.some((l) => l.disposition === 'damaged') ? ' — ضایعات' : ''),
+    }));
+    this.save(d);
+    return { ok: true, docId: doc, amount: total, account, cash: Math.round((total - account) * 100) / 100 };
   }
 
   /** `SalesEngine.recordReturn` — quantities: {saleItemId: qty} */

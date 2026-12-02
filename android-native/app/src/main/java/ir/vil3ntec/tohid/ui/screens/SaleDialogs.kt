@@ -53,6 +53,7 @@ import ir.vil3ntec.tohid.ui.components.staff.ApprovalDialog
 import ir.vil3ntec.tohid.ui.theme.Radius
 import ir.vil3ntec.tohid.ui.theme.Shop
 import kotlinx.coroutines.launch
+import ir.vil3ntec.tohid.ui.components.pos.touchKeysOnFocus
 
 /* ============================ تسویه ============================ */
 
@@ -74,10 +75,15 @@ fun CheckoutDialog(
   promo: ir.vil3ntec.tohid.data.PromoEngine.Outcome? = null,
   /** POS-14 — ثبت در جریان است ⇒ دکمه تا پایانش قفل */
   busy: Boolean = false,
-  /** POS-12 — تخفیفی که با فاکتورِ نگه‌داشته آمد (درصد، همان کادرِ کامپیوتر) */
+  /** POS-12 — تخفیفی که با فاکتورِ نگه‌داشته آمد (درصد، همان کادرِ کامپیوتر؛ [presetAmount] ⇒ مبلغ به افغانی، POS-20) */
   presetDiscount: String = "",
+  presetAmount: Boolean = false,
   /** شناسهٔ فاکتورِ همین سبد (`CartStore.saleKey`) — برگهٔ تأیید به آن بسته است */
   saleKey: String? = null,
+  /** PRM-13 — سبدِ پیش از امتیاز برای سنجشِ تخفیفِ ردیف (امتیاز تخفیفِ کارمند نیست)؛ `null` ⇒ همان [cart] */
+  gateCart: List<SalesEngine.CartLine>? = null,
+  /** PRM-13 — مبلغی که امتیاز از [cart] کم کرد (افغانی)؛ ۰ ⇒ همان ردیف‌های امروز */
+  pointsOff: Double = 0.0,
 ) {
   val context = LocalContext.current
   //  «نیازمند تأیید» هم کادرِ تخفیف را نشان می‌دهد؛ فقط «ممنوع» پنهانش می‌کند (STF-02)
@@ -86,7 +92,7 @@ fun CheckoutDialog(
   // باز می‌شود؛ وگرنه «نقدی». تخفیف هم پیش‌فرض درصدی است.
   val preset = presetDebtorId?.takeIf { id -> d.debtors.any { it.id == id } }
 
-  var discountType by remember { mutableStateOf(SalesEngine.DiscountType.PERCENT) }
+  var discountType by remember { mutableStateOf(if (presetAmount) SalesEngine.DiscountType.AMOUNT else SalesEngine.DiscountType.PERCENT) }
   var payment by remember { mutableStateOf(if (preset != null) SalesEngine.Payment.CREDIT else SalesEngine.Payment.CASH) }
   var discountText by remember { mutableStateOf(presetDiscount.ifBlank { "0" }) }
   var debtorId by remember { mutableStateOf(preset) }
@@ -101,27 +107,37 @@ fun CheckoutDialog(
     paidAmount = parseNumber(paidText) ?: 0.0,
     debtorId = debtorId,
     blockExpired = remember { ir.vil3ntec.tohid.data.ShopPolicy.blockExpired(context) },
+    rules = remember { ir.vil3ntec.tohid.data.CheckoutRulesPref.get(context) }, // POS-24، پیش‌فرض خاموش
     //  نامِ حسابِ واردشده — گزارشِ «فروشِ هر کاربر» از همین می‌خواند
-    seller = remember { runCatching { ir.vil3ntec.tohid.sync.SyncStore(context).accountName }.getOrDefault("") },
+    seller = remember { ir.vil3ntec.tohid.data.TillUser.me(context) }, // S46: کاربرِ صندوق؛ خاموش ⇒ همان نامِ حساب
+    cashRounding = remember { ir.vil3ntec.tohid.data.CashRoundPref.step(context) }, // PAY-09، پیش‌فرض خاموش
+    tax = remember { ir.vil3ntec.tohid.data.SaleTaxPref.active(context) }, // POS-37، پیش‌فرض خاموش
   )
   val totals = SalesEngine.totals(d, cart, checkout)
 
   //  S08: تخفیفِ بیش از سقف ⇒ «درخواستِ تأیید» با PINِ مدیر — همان تصمیمِ سرور
   var approval by remember { mutableStateOf<ApprovalSlip.Slip?>(null) }
   var askApproval by remember { mutableStateOf(false) }
+  //  POS-21 (پشتِ `LinePolicy.on`، پیش‌فرض خاموش): قیمتِ دستیِ زیرِ فهرست و تخفیفِ ردیف هم تخفیف‌اند
+  val lineGate = remember { ir.vil3ntec.tohid.data.LinePolicyPrefs.on(context) }
+  val basis = DiscountGate.basis(lineGate, d, gateCart ?: cart, promo, totals)
   val decision = ir.vil3ntec.tohid.data.ShopRole.decide(
-    context, "sales.discount", DiscountGate.req(totals.discount, totals.subtotal),
+    context, "sales.discount", DiscountGate.req(basis.discount, basis.subtotal),
   )
-  val gate = DiscountGate.state(decision.decision, saleKey, totals.discount, totals.subtotal, approval)
+  val gate = DiscountGate.state(decision.decision, saleKey, basis.discount, basis.subtotal, approval)
 
-  // در فروشِ نقدی مبلغِ پرداختی همیشه کلِ مبلغِ نهایی است
-  val paid = if (payment == SalesEngine.Payment.CASH) totals.finalTotal
-  else minOf(parseNumber(paidText)?.coerceAtLeast(0.0) ?: 0.0, totals.finalTotal)
-  val remaining = (totals.finalTotal - paid).coerceAtLeast(0.0)
-  val discountBad = canDiscount && numberInvalid(discountText)
-  //  PAY (v3 A4): پرداختِ ترکیبی — فقط با پرچم؛ خاموش ⇒ همان نقد/نسیهٔ امروز
+  //  PAY-09: نقدِ کاملِ پرداختِ ساده ⇒ ردیفِ گرد (همان حسابِ `SalesEngine.record`)؛ ترکیبی گردِ خودش را دارد
   val payV2 = remember { ir.vil3ntec.tohid.data.ShopPolicy.payV2(context) }
-  val payState = remember { ir.vil3ntec.tohid.ui.components.pos.PayPanelState() }
+  val rounding = if (!payV2 && payment == SalesEngine.Payment.CASH) ir.vil3ntec.tohid.data.PayFlow.cashRounding(totals.finalTotal, checkout.cashRounding) else 0.0
+  val due = totals.finalTotal + rounding
+  // در فروشِ نقدی مبلغِ پرداختی همیشه کلِ مبلغِ نهایی است
+  val paid = if (payment == SalesEngine.Payment.CASH) due
+  else minOf(parseNumber(paidText)?.coerceAtLeast(0.0) ?: 0.0, totals.finalTotal)
+  val remaining = (due - paid).coerceAtLeast(0.0)
+  val discountBad = canDiscount && numberInvalid(discountText)
+  //  PAY (v3 A4): پرداختِ ترکیبی — فقط با پرچم (`payV2` بالا)؛ خاموش ⇒ همان نقد/نسیهٔ امروز
+  //  PAY-24: کارتِ هدیه و اعتبارِ فروشگاه در روش‌ها فقط با تنظیمِ همین دستگاه (پیش‌فرض خاموش ⇒ همان پنل)؛ PAY-09: پلهٔ گرد
+  val payState = remember { ir.vil3ntec.tohid.ui.components.pos.PayPanelState().also { it.stored = ir.vil3ntec.tohid.data.GiftCardPref.on(context); it.off = ir.vil3ntec.tohid.data.PayMethodsPref.off(context); it.cashRounding = checkout.cashRounding } }
   val cashFocus = remember { androidx.compose.ui.focus.FocusRequester() }
   var payError by remember { mutableStateOf<String?>(null) }
   val paidBad = !payV2 && payment == SalesEngine.Payment.CREDIT && numberInvalid(paidText)
@@ -132,7 +148,11 @@ fun CheckoutDialog(
     val signed = if (gate == DiscountGate.State.APPROVED) approval?.let(DiscountGate::json) else null
     if (!payV2) { onConfirm(checkout.copy(paidAmount = paid, debtorId = debtorId, approval = signed)); return }
     when (val r = ir.vil3ntec.tohid.data.PayFlow.checkout(payState.draft(totals.finalTotal, debtorId))) {
-      is ir.vil3ntec.tohid.data.PayFlow.Outcome.Ok -> onConfirm(checkout.copy(settlement = r.value, debtorId = debtorId, approval = signed))
+      is ir.vil3ntec.tohid.data.PayFlow.Outcome.Ok -> {
+        val bad = if (payState.stored) ir.vil3ntec.tohid.data.GiftCards.problem(d, r.value, debtorId) else null
+        if (bad != null) payError = ir.vil3ntec.tohid.data.GiftCards.message(bad)
+        else onConfirm(checkout.copy(settlement = r.value, debtorId = debtorId, approval = signed))
+      }
       is ir.vil3ntec.tohid.data.PayFlow.Outcome.Bad -> payError = ir.vil3ntec.tohid.data.PayFlow.message(r.problem)
     }
   }
@@ -145,15 +165,20 @@ fun CheckoutDialog(
       modifier = Modifier.fillMaxWidth(),
     ) {
       Column(Modifier.padding(18.dp).verticalScroll(rememberScrollState())) {
-        Text("تسویه فروش", style = MaterialTheme.typography.titleMedium, color = Shop.colors.text)
+        Text(ir.vil3ntec.tohid.core.i18n.StrSalePages.settleSale, style = MaterialTheme.typography.titleMedium, color = Shop.colors.text)
         Spacer(Modifier.height(14.dp))
+        //  POS-21: کادرِ تخفیف پنهان است ولی قیمتِ ردیفی زیرِ فهرست مانده ⇒ چرا «ثبت» خاموش است
+        if (!canDiscount && gate == DiscountGate.State.DENIED) {
+          StatusPill(ir.vil3ntec.tohid.core.i18n.StrLine.reductionDenied, PillTone.DANGER)
+          Spacer(Modifier.height(14.dp))
+        }
 
         //  تخفیف فقط با صاحب و مدیر — `ShopRole.canDiscount`
         if (canDiscount) {
-        Text("نوع تخفیف", style = MaterialTheme.typography.labelMedium, color = Shop.colors.muted)
+        Text(ir.vil3ntec.tohid.core.i18n.StrSalePages.discountType, style = MaterialTheme.typography.labelMedium, color = Shop.colors.muted)
         Spacer(Modifier.height(6.dp))
         Segmented(
-          options = listOf("درصدی" to SalesEngine.DiscountType.PERCENT, "مبلغی" to SalesEngine.DiscountType.AMOUNT),
+          options = listOf(ir.vil3ntec.tohid.core.i18n.StrSale.percentWord to SalesEngine.DiscountType.PERCENT, ir.vil3ntec.tohid.core.i18n.StrSalePages.byAmount to SalesEngine.DiscountType.AMOUNT),
           selected = discountType,
           onSelect = { discountType = it },
         )
@@ -162,10 +187,10 @@ fun CheckoutDialog(
         OutlinedTextField(
           value = discountText,
           onValueChange = { discountText = numericInput(it) },
-          label = { Text(if (discountType == SalesEngine.DiscountType.PERCENT) "تخفیف (٪)" else "تخفیف (افغانی)") },
+          label = { Text(if (discountType == SalesEngine.DiscountType.PERCENT) ir.vil3ntec.tohid.core.i18n.StrSale.discountPct else ir.vil3ntec.tohid.core.i18n.StrSale.discountAmount) },
           singleLine = true,
           isError = discountBad,
-          supportingText = if (discountBad) { { Text("عدد درست نیست") } } else null,
+          supportingText = if (discountBad) { { Text(ir.vil3ntec.tohid.core.i18n.StrSale.badNumberShort) } } else null,
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
           modifier = Modifier.fillMaxWidth(),
         )
@@ -174,22 +199,22 @@ fun CheckoutDialog(
           DiscountGate.State.NEEDS_APPROVAL -> {
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              StatusPill("نیازمند تأیید", PillTone.WARNING)
+              StatusPill(ir.vil3ntec.tohid.core.i18n.StrSale.needsApproval, PillTone.AWAITING)
               Text(
-                if (decision.cap == "maxPct") "بیش از سقفِ ${qty(decision.limit ?: 0.0)}٪ِ شما"
-                else "بیش از اختیارِ شما",
+                if (decision.cap == "maxPct") ir.vil3ntec.tohid.core.i18n.StrSalePages.overYourCap(qty(decision.limit ?: 0.0))
+                else ir.vil3ntec.tohid.core.i18n.StrSale.overYourRights,
                 style = MaterialTheme.typography.bodySmall, color = Shop.colors.muted, modifier = Modifier.weight(1f),
               )
-              OutlinedButton(onClick = { askApproval = true }, enabled = saleKey != null && !busy) { Text("درخواستِ تأیید") }
+              OutlinedButton(onClick = { askApproval = true }, enabled = saleKey != null && !busy) { Text(ir.vil3ntec.tohid.core.i18n.StrSale.askApproval) }
             }
           }
           DiscountGate.State.APPROVED -> {
             Spacer(Modifier.height(6.dp))
-            StatusPill("تأیید شد", PillTone.SUCCESS)
+            StatusPill(ir.vil3ntec.tohid.core.i18n.StrSale.approved, PillTone.SUCCESS)
           }
           DiscountGate.State.DENIED -> {
             Spacer(Modifier.height(6.dp))
-            StatusPill("این تخفیف برای شما ممنوع است", PillTone.DANGER)
+            StatusPill(ir.vil3ntec.tohid.core.i18n.StrSale.discountDenied, PillTone.DANGER)
           }
           DiscountGate.State.FREE -> Unit
         }
@@ -197,10 +222,10 @@ fun CheckoutDialog(
         Spacer(Modifier.height(14.dp))
         }
         if (!payV2) {
-        Text("نوع پرداخت", style = MaterialTheme.typography.labelMedium, color = Shop.colors.muted)
+        Text(ir.vil3ntec.tohid.core.i18n.StrSalePages.paymentType, style = MaterialTheme.typography.labelMedium, color = Shop.colors.muted)
         Spacer(Modifier.height(6.dp))
         Segmented(
-          options = listOf("نقدی" to SalesEngine.Payment.CASH, "نسیه" to SalesEngine.Payment.CREDIT),
+          options = listOf(ir.vil3ntec.tohid.core.i18n.StrSale.cashPay to SalesEngine.Payment.CASH, ir.vil3ntec.tohid.core.i18n.StrSale.creditPay to SalesEngine.Payment.CREDIT),
           selected = payment,
           onSelect = { payment = it },
         )
@@ -219,7 +244,7 @@ fun CheckoutDialog(
          */
         Spacer(Modifier.height(12.dp))
         Text(
-          if (payV2) "مشتری — باقی‌مانده به حسابش می‌رود" else if (payment == SalesEngine.Payment.CREDIT) "قرض‌دار" else "مشتری (اختیاری)",
+          if (payV2) ir.vil3ntec.tohid.core.i18n.StrSale.customerToAccount else if (payment == SalesEngine.Payment.CREDIT) ir.vil3ntec.tohid.core.i18n.Str.debtor else ir.vil3ntec.tohid.core.i18n.StrSale.customerOptional,
           style = MaterialTheme.typography.labelMedium,
           color = Shop.colors.muted,
         )
@@ -231,17 +256,18 @@ fun CheckoutDialog(
           ) {
             Text(
               debtorId?.let { id -> d.debtors.find { it.id == id }?.name }
-                ?: if (d.debtors.isEmpty()) "— هنوز کسی ثبت نشده —" else "انتخاب",
+                ?: if (d.debtors.isEmpty()) ir.vil3ntec.tohid.core.i18n.StrSalePages.nobodyYet else ir.vil3ntec.tohid.core.i18n.StrSale.chooseWord,
             )
           }
           if (debtorId != null) {
-            TextButton(onClick = { debtorId = null }) { Text("برداشتن") }
+            TextButton(onClick = { debtorId = null }) { Text(ir.vil3ntec.tohid.core.i18n.StrAccount.remove) }
           }
         }
         if (debtorMenu) {
           SearchablePicker(
-            title = if (payment == SalesEngine.Payment.CREDIT) "انتخاب قرض‌دار" else "انتخاب مشتری",
-            options = d.debtors,
+            title = if (payment == SalesEngine.Payment.CREDIT) ir.vil3ntec.tohid.core.i18n.StrSalePages.chooseDebtor else ir.vil3ntec.tohid.core.i18n.StrSalePages.chooseCustomer,
+            //  ادغام‌شده دوباره انتخاب نمی‌شود (CRM-10)؛ بی ادغام همان فهرستِ امروز
+            options = ir.vil3ntec.tohid.data.CustomerCrm.active(d),
             idOf = { it.id },
             nameOf = { it.name },
             onClose = { debtorMenu = false },
@@ -259,6 +285,7 @@ fun CheckoutDialog(
             target = 48.dp,
             cashFocus = cashFocus,
             onSubmit = { confirm() },
+            ledger = d,
           )
           payError?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = Shop.colors.danger) }
         }
@@ -268,40 +295,50 @@ fun CheckoutDialog(
           OutlinedTextField(
             value = paidText,
             onValueChange = { paidText = numericInput(it) },
-            label = { Text("مبلغ پرداختی") },
+            label = { Text(ir.vil3ntec.tohid.core.i18n.StrSale.paidAmount) },
             singleLine = true,
             isError = paidBad,
-            supportingText = if (paidBad) { { Text("عدد درست نیست") } } else null,
+            supportingText = if (paidBad) { { Text(ir.vil3ntec.tohid.core.i18n.StrSale.badNumberShort) } } else null,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             modifier = Modifier.fillMaxWidth(),
           )
         }
 
+        //  PAY-21: حساب‌پی — فقط با پرچمِ سرور (`pay.hesabpay`) و نت؛ پیش از گرفتنِ پول، ثبت‌شدنیِ همین فاکتور سنجیده می‌شود
+        ir.vil3ntec.tohid.ui.components.pos.CheckoutGateways(
+          hook = ir.vil3ntec.tohid.ui.components.pos.GatewayHook(remember { ir.vil3ntec.tohid.pay.platform.HesabPayEnv.of(context) }, saleKey) { (SalesEngine.record(d, cart, checkout.copy(payment = SalesEngine.Payment.CASH), ir.vil3ntec.tohid.todayIso(), 0L, ::newId, saleId = saleKey) as? SalesEngine.Result.Failed)?.message },
+          total = totals.finalTotal, panel = if (payV2) payState else null, customerId = debtorId, busy = busy, modifier = Modifier.padding(top = 12.dp),
+          enabled = !discountBad && gate != DiscountGate.State.NEEDS_APPROVAL && gate != DiscountGate.State.DENIED,
+          onPaid = { st -> onConfirm(checkout.copy(settlement = st, debtorId = debtorId, approval = if (gate == DiscountGate.State.APPROVED) approval?.let(DiscountGate::json) else null)) },
+        )
+
         Spacer(Modifier.height(16.dp))
         Panel {
           //  S3: مثلِ خلاصهٔ صندوق — جمع پیش از تخفیف‌های خودکار، ردیفشان با نام، بعد تخفیفِ دستی
           if (promo != null && promo.stamp && promo.discount > 0) {
-            MoneyRow("جمع اقلام", promo.gross)
+            MoneyRow(ir.vil3ntec.tohid.core.i18n.StrSale.itemsTotal, promo.gross)
             MoneyRow(SaleReceipt.promoLabel(promo.applied.map { it.name }), promo.discount, negative = true)
-          } else MoneyRow("جمع اقلام", totals.subtotal)
-          MoneyRow("تخفیف", totals.discount)
+          } else MoneyRow(ir.vil3ntec.tohid.core.i18n.StrSale.itemsTotal, totals.subtotal + pointsOff)
+          if (pointsOff > 0) MoneyRow(ir.vil3ntec.tohid.core.i18n.StrLoyalty.use, pointsOff, negative = true) // PRM-13
+          MoneyRow(ir.vil3ntec.tohid.core.i18n.Str.discount, totals.discount)
+          if (rounding != 0.0) MoneyRow(ir.vil3ntec.tohid.core.i18n.StrRounding.line, kotlin.math.abs(rounding), negative = rounding < 0) // PAY-09
           HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Shop.colors.border)
-          MoneyRow("مبلغ نهایی", totals.finalTotal, strong = true)
+          MoneyRow(ir.vil3ntec.tohid.core.i18n.StrSale.finalAmount, due, strong = true)
           if (!payV2) {
-          MoneyRow("مبلغ پرداختی", paid)
-          MoneyRow("باقی‌مانده", remaining, tint = if (remaining > 0) Shop.colors.warning else null)
+          MoneyRow(ir.vil3ntec.tohid.core.i18n.StrSale.paidAmount, paid)
+          MoneyRow(ir.vil3ntec.tohid.core.i18n.StrSale.remaining, remaining, tint = if (remaining > 0) Shop.colors.warning else null)
           }
         }
 
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("انصراف") }
+          OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text(ir.vil3ntec.tohid.core.i18n.Str.cancel) }
           Button(
             onClick = { confirm() },
             enabled = !busy && !discountBad && !paidBad &&
               gate != DiscountGate.State.NEEDS_APPROVAL && gate != DiscountGate.State.DENIED,
             modifier = Modifier.weight(1f),
-          ) { Text(if (busy) "در حالِ ثبت…" else "ثبت فروش") }
+          ) { Text(if (busy) ir.vil3ntec.tohid.core.i18n.StrSale.posting else ir.vil3ntec.tohid.core.i18n.StrSale.recordSale) }
         }
       }
     }
@@ -310,11 +347,11 @@ fun CheckoutDialog(
 
   if (askApproval && saleKey != null) {
     ApprovalDialog(
-      title = "تأییدِ تخفیف",
-      summary = "تخفیفِ ${money(totals.discount)} ؋ روی فاکتورِ ${money(totals.subtotal)} ؋",
+      title = ir.vil3ntec.tohid.core.i18n.StrSale.discountApproval,
+      summary = ir.vil3ntec.tohid.core.i18n.StrSalePages.discountOnInvoice(money(basis.discount), money(basis.subtotal)),
       shopId = ir.vil3ntec.tohid.data.ShopRole.shopId(context),
-      requesterUserId = remember { runCatching { ir.vil3ntec.tohid.sync.SyncStore(context).accountId }.getOrDefault("") },
-      need = DiscountGate.need(saleKey, totals.discount, totals.subtotal),
+      requesterUserId = remember { ir.vil3ntec.tohid.data.TillUser.meId(context) },
+      need = DiscountGate.need(saleKey, basis.discount, basis.subtotal),
       onApproved = { approval = it; askApproval = false },
       onDismiss = { askApproval = false },
     )
@@ -398,13 +435,13 @@ fun InvoiceDialog(
     ) {
       Column(Modifier.padding(18.dp).verticalScroll(rememberScrollState())) {
         Text(
-          "فاکتور فروش #${sale.invoiceLabel() ?: "—"}",
+          ir.vil3ntec.tohid.core.i18n.StrSalePages.salesInvoiceNo(sale.invoiceLabel() ?: "—"),
           style = MaterialTheme.typography.titleMedium,
           color = Shop.colors.text,
         )
         Spacer(Modifier.height(4.dp))
         Text(
-          "${formatDate(sale.date)} — ${ir.vil3ntec.tohid.data.PayFlow.payLabel(sale, cash = "نقدی")}",
+          "${formatDate(sale.date)} — ${ir.vil3ntec.tohid.data.PayFlow.payLabel(sale, cash = ir.vil3ntec.tohid.core.i18n.StrSale.cashPay)}",
           style = MaterialTheme.typography.labelSmall,
           color = Shop.colors.muted,
         )
@@ -426,6 +463,7 @@ fun InvoiceDialog(
                 style = MaterialTheme.typography.labelSmall,
                 color = Shop.colors.muted,
               )
+              item.note?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = Shop.colors.muted) } // POS-11
             }
             Text(money(item.totalPrice), style = MaterialTheme.typography.bodyMedium, color = Shop.colors.text)
           }
@@ -436,33 +474,54 @@ fun InvoiceDialog(
         Spacer(Modifier.height(10.dp))
 
         //  «جمع اقلام» = جمعِ همان ستون؛ تخفیفِ خودکار فقط آگاهی است و دوباره کم نمی‌شود
-        MoneyRow("جمع اقلام", sale.total)
+        MoneyRow(ir.vil3ntec.tohid.core.i18n.StrSale.itemsTotal, sale.total)
         SaleReceipt.included(sale, items, stamped, ir.vil3ntec.tohid.ui.PromoLive::ruleName)?.let { MoneyRow(it.label, it.amount) }
-        MoneyRow("تخفیف", sale.discount)
-        MoneyRow("مبلغ نهایی", sale.finalTotal, strong = true)
-        MoneyRow("پرداختی", sale.paidAmount)
-        MoneyRow("باقی‌مانده", sale.remaining, tint = if (sale.remaining > 0) Shop.colors.warning else null)
+        MoneyRow(ir.vil3ntec.tohid.core.i18n.Str.discount, sale.discount)
+        ir.vil3ntec.tohid.data.PayFlow.rounding(sale)?.let { MoneyRow(ir.vil3ntec.tohid.core.i18n.StrRounding.line, kotlin.math.abs(it), negative = it < 0) } // PAY-09
+        MoneyRow(ir.vil3ntec.tohid.core.i18n.StrSale.finalAmount, sale.finalTotal, strong = true)
+        MoneyRow(ir.vil3ntec.tohid.core.i18n.StrSale.paid, sale.paidAmount)
+        MoneyRow(ir.vil3ntec.tohid.core.i18n.StrSale.remaining, sale.remaining, tint = if (sale.remaining > 0) Shop.colors.warning else null)
         //  PAY (v3 A4): ردیف‌های پرداختِ ترکیبی — فقط فاکتوری که `payments` دارد
         ir.vil3ntec.tohid.data.PayFlow.receiptLines(sale).forEach { (label, amount) -> MoneyRow(label, amount) }
+        //  PRM-13: امتیازِ مصرف‌شده و کسب‌شدهٔ همین فاکتور — بی امتیاز ⇒ هیچ
+        ir.vil3ntec.tohid.data.LoyaltyPoints.receiptLines(d, sale.id).forEach { (label, amount) ->
+          if (amount != null) MoneyRow(label, amount) else Text(label, style = MaterialTheme.typography.bodySmall, color = Shop.colors.success)
+        }
         if (debtor != null) {
           Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("قرض‌دار", style = MaterialTheme.typography.bodySmall, color = Shop.colors.muted)
+            Text(ir.vil3ntec.tohid.core.i18n.Str.debtor, style = MaterialTheme.typography.bodySmall, color = Shop.colors.muted)
             Text(debtor.name, style = MaterialTheme.typography.bodyMedium, color = Shop.colors.text)
           }
         }
+        sale.note?.takeIf { it.isNotBlank() }?.let { Text("${ir.vil3ntec.tohid.core.i18n.StrSale.invoiceNote}: $it", style = MaterialTheme.typography.bodySmall, color = Shop.colors.text, modifier = Modifier.padding(vertical = 3.dp)) } // POS-11
 
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("بستن") }
-          //  گوشی: فاکتور به واتساپ/تلگرامِ مشتری — بی چاپگر هم
+          OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text(ir.vil3ntec.tohid.core.i18n.Str.close) }
+          //  گوشی: فاکتور به واتساپ/تلگرامِ مشتری — بی چاپگر هم (با پیوندِ آنلاین اگر باشد، POS-32)
           if (!ir.vil3ntec.tohid.ui.Platform.DESKTOP) {
             OutlinedButton(
               onClick = { scope.launch { ir.vil3ntec.tohid.print.PrintJob.shareSale(context, d, sale)?.let(onMessage) } },
               modifier = Modifier.weight(1f),
-            ) { Text("فرستادن") }
+            ) { Text(ir.vil3ntec.tohid.core.i18n.StrAccount.send) }
+          } else {
+            //  POS-32، کامپیوتر: برگهٔ اشتراکِ سیستم نیست؛ پیوندِ فاکتورِ آنلاین کپی می‌شود تا در واتس‌اپ/تلگرامِ وب بنشیند.
+            //  فقط فروشِ نسخهٔ ۲ با توکن و پرچمِ `shop.receipt_v2` (`Receipts.publicUrl`)؛ وگرنه دکمه‌ای نیست
+            val link = remember(sale.id, sale.receiptToken) {
+              ir.vil3ntec.tohid.core.receipt.ReceiptShare.safeLink(ir.vil3ntec.tohid.print.Receipts.publicUrl(context, sale))
+            }
+            if (link != null) {
+              val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+              OutlinedButton(
+                onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(link)); onMessage(ir.vil3ntec.tohid.core.i18n.StrSalePages.linkCopied) },
+                modifier = Modifier.weight(1f),
+              ) { Text(ir.vil3ntec.tohid.core.i18n.StrSalePages.copyLink) }
+            }
           }
-          Button(onClick = { printer = true }, modifier = Modifier.weight(1f)) { Text("چاپ") }
+          Button(onClick = { printer = true }, modifier = Modifier.weight(1f)) { Text(ir.vil3ntec.tohid.core.i18n.StrMoney.print) }
         }
+        //  POS-32 (کامپیوتر: ذخیرهٔ تصویر/PDF ِ رسید) و POS-34 (پشتِ `GiftReceiptPrefs`، پیش‌فرض خاموش): رسیدِ هدیهٔ بی قیمت
+        ir.vil3ntec.tohid.ui.components.pos.InvoiceSaveRow(d, sale, onMessage); ir.vil3ntec.tohid.ui.components.pos.GiftReceiptButton(d, sale, onMessage)
       }
     }
     }
@@ -471,7 +530,7 @@ fun InvoiceDialog(
   //  HW-02: فاکتوری که پیش‌تر چاپ شده دوباره فقط با دلیل؛ چاپ از صفِ چاپ می‌رود و هرگز فروش نمی‌سازد
   var reprint by remember { mutableStateOf<Pair<String, Int>?>(null) }
   fun send(address: String, width: Int, reason: String?) {
-    onMessage("در حال فرستادن به چاپگر…")
+    onMessage(ir.vil3ntec.tohid.core.i18n.StrSale.sendingToPrinter)
     scope.launch { onMessage(ir.vil3ntec.tohid.print.PrintSpooler.printSale(context, d, sale, address, width, reason)) }
   }
   if (printer) {
@@ -493,16 +552,16 @@ fun InvoiceDialog(
 /** دلیلِ چاپِ دوباره — یکی از دلیل‌های رایج یا نوشتهٔ خودِ فروشنده */
 @Composable
 internal fun ReprintReasonDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
-  val reasons = listOf("کاغذ گیر کرد یا بریده شد", "چاپ ناخوانا بود", "مشتری نسخهٔ دوم خواست")
+  val reasons = listOf(ir.vil3ntec.tohid.core.i18n.StrSale.reprintJam, ir.vil3ntec.tohid.core.i18n.StrSale.reprintFaint, ir.vil3ntec.tohid.core.i18n.StrSale.reprintCopy)
   var picked by remember { mutableStateOf<String?>(null) }
   var other by remember { mutableStateOf("") }
   val reason = picked ?: other.trim()
-  AlertDialog(
+  ir.vil3ntec.tohid.ui.components.common.ShopAlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("این فاکتور پیش‌تر چاپ شده") },
+    title = { Text(ir.vil3ntec.tohid.core.i18n.StrSale.reprintTitle) },
     text = {
       Column {
-        Text("برای چاپِ دوباره دلیل را بگویید. روی کاغذ «چاپِ دوباره» می‌آید و فروشِ تازه‌ای ساخته نمی‌شود.",
+        Text(ir.vil3ntec.tohid.core.i18n.StrSale.reprintBody,
           style = MaterialTheme.typography.bodySmall, color = Shop.colors.muted)
         Spacer(Modifier.height(8.dp))
         reasons.forEach { r ->
@@ -513,12 +572,12 @@ internal fun ReprintReasonDialog(onDismiss: () -> Unit, onConfirm: (String) -> U
         }
         OutlinedTextField(
           value = other, onValueChange = { other = it.take(80); picked = null }, singleLine = true,
-          label = { Text("دلیلِ دیگر") }, modifier = Modifier.fillMaxWidth(),
+          label = { Text(ir.vil3ntec.tohid.core.i18n.StrOrderOps.delayReasonOther) }, modifier = Modifier.fillMaxWidth(),
         )
       }
     },
-    confirmButton = { Button(onClick = { onConfirm(reason) }, enabled = reason.isNotBlank()) { Text("چاپِ دوباره") } },
-    dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } },
+    confirmButton = { ir.vil3ntec.tohid.ui.components.common.ShopButton(onClick = { onConfirm(reason) }, enabled = reason.isNotBlank()) { Text(ir.vil3ntec.tohid.core.i18n.StrSale.reprint) } },
+    dismissButton = { ir.vil3ntec.tohid.ui.components.common.ShopTextButton(onClick = onDismiss) { Text(ir.vil3ntec.tohid.core.i18n.Str.cancel) } },
   )
 }
 
@@ -542,7 +601,7 @@ internal fun ReprintReasonDialog(onDismiss: () -> Unit, onConfirm: (String) -> U
 internal fun PrinterDialog(
   onDismiss: () -> Unit,
   /** «چاپ» در فروش؛ «ثبتِ چاپگر» در صفحهٔ دستگاه‌ها */
-  actionLabel: String = "چاپ",
+  actionLabel: String = ir.vil3ntec.tohid.core.i18n.StrMoney.print,
   /** در فروش، چاپگرِ انتخاب‌شده پیش‌فرض می‌شود و به فهرستِ چاپگرها می‌رود */
   makeDefault: Boolean = true,
   onPrint: (String, Int) -> Unit,
@@ -639,22 +698,22 @@ internal fun PrinterDialog(
     DialogEntry {
     Surface(color = Shop.colors.surfaceSolid, shape = RoundedCornerShape(Radius.lg), modifier = Modifier.fillMaxWidth()) {
       Column(Modifier.padding(18.dp).verticalScroll(rememberScrollState())) {
-        Text("چاپ فاکتور", style = MaterialTheme.typography.titleMedium, color = Shop.colors.text)
+        Text(ir.vil3ntec.tohid.core.i18n.StrSale.printInvoice, style = MaterialTheme.typography.titleMedium, color = Shop.colors.text)
         Spacer(Modifier.height(12.dp))
 
-        Text("عرض کاغذ", style = MaterialTheme.typography.labelMedium, color = Shop.colors.muted)
+        Text(ir.vil3ntec.tohid.core.i18n.StrSale.paperWidth, style = MaterialTheme.typography.labelMedium, color = Shop.colors.muted)
         Spacer(Modifier.height(6.dp))
         Segmented(
-          options = listOf("۵۸ میلی‌متر" to ThermalPrinter.WIDTH_58MM, "۸۰ میلی‌متر" to ThermalPrinter.WIDTH_80MM),
+          options = listOf(ir.vil3ntec.tohid.core.i18n.StrSalePages.paper58 to ThermalPrinter.WIDTH_58MM, ir.vil3ntec.tohid.core.i18n.StrSalePages.paper80 to ThermalPrinter.WIDTH_80MM),
           selected = width,
           onSelect = { width = it; prefs.edit().putInt("printer_width", it).apply() },
         )
 
         Spacer(Modifier.height(16.dp))
-        Text("چاپگر با چه چیزی وصل است؟", style = MaterialTheme.typography.labelMedium, color = Shop.colors.muted)
+        Text(ir.vil3ntec.tohid.core.i18n.StrSale.connectedBy, style = MaterialTheme.typography.labelMedium, color = Shop.colors.muted)
         Spacer(Modifier.height(6.dp))
         Segmented(
-          options = listOf("بلوتوث" to "bt", "وای‌فای" to "net", "سیم" to "usb"),
+          options = listOf(ir.vil3ntec.tohid.core.i18n.StrSale.kindBluetooth to "bt", ir.vil3ntec.tohid.core.i18n.StrSale.kindWifi to "net", (if (ir.vil3ntec.tohid.ui.Platform.DESKTOP) ir.vil3ntec.tohid.core.i18n.StrSale.kindSystem else ir.vil3ntec.tohid.core.i18n.StrSale.kindCable) to "usb"),
           selected = kind,
           onSelect = { kind = it },
         )
@@ -666,15 +725,15 @@ internal fun PrinterDialog(
           "bt" -> {
             if (!granted) {
               Text(
-                "برای دیدن چاپگرها، اجازهٔ بلوتوث لازم است.",
+                ir.vil3ntec.tohid.core.i18n.StrSale.btPermission,
                 style = MaterialTheme.typography.bodySmall,
                 color = Shop.colors.muted,
               )
               Spacer(Modifier.height(8.dp))
-              Button(onClick = { ask.launch(Manifest.permission.BLUETOOTH_CONNECT) }) { Text("اجازه دادن") }
+              Button(onClick = { ask.launch(Manifest.permission.BLUETOOTH_CONNECT) }) { Text(ir.vil3ntec.tohid.core.i18n.StrSale.allow) }
             } else if (paired.isEmpty()) {
               Text(
-                "چاپگری پیدا نشد. اول چاپگر را در تنظیمات بلوتوث گوشی جفت کنید، بعد اینجا برگردید.",
+                ir.vil3ntec.tohid.core.i18n.StrSale.btEmpty,
                 style = MaterialTheme.typography.bodySmall,
                 color = Shop.colors.muted,
               )
@@ -693,15 +752,15 @@ internal fun PrinterDialog(
           /* ---------------- وای‌فای ---------------- */
           "net" -> {
             Text(
-              "نشانیِ چاپگر در شبکهٔ دکان. روی خودِ چاپگر یا در برگهٔ تنظیماتش نوشته شده.",
+              ir.vil3ntec.tohid.core.i18n.StrSale.netNote,
               style = MaterialTheme.typography.bodySmall,
               color = Shop.colors.muted,
             )
-            Spacer(Modifier.height(8.dp))
+            LocalNetworkNotice(context)  // HW-13: اندروید ۱۷ و هدفِ ۳۷ ⇒ «اجازه دادن»؛ وگرنه همان فاصلهٔ ۸
             OutlinedTextField(
               value = host,
               onValueChange = { host = it },
-              label = { Text("نشانیِ IP") },
+              label = { Text(ir.vil3ntec.tohid.core.i18n.StrSale.ipAddress) },
               placeholder = { Text("192.168.1.50") },
               singleLine = true,
               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -711,14 +770,14 @@ internal fun PrinterDialog(
             OutlinedTextField(
               value = port,
               onValueChange = { port = ir.vil3ntec.tohid.normalizeDigits(it).filter { c -> c in '0'..'9' }.take(5) },
-              label = { Text("درگاه") },
+              label = { Text(ir.vil3ntec.tohid.core.i18n.StrSale.port) },
               singleLine = true,
               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
               modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(6.dp))
             Text(
-              "تقریباً همهٔ چاپگرها روی ۹۱۰۰ گوش می‌دهند؛ تا وقتی چاپگرتان چیزِ دیگری نگفته، دست نزنید.",
+              ir.vil3ntec.tohid.core.i18n.StrSale.portHint,
               style = MaterialTheme.typography.labelSmall,
               color = Shop.colors.muted2,
             )
@@ -728,7 +787,7 @@ internal fun PrinterDialog(
           else -> {
             if (usbList.isEmpty()) {
               Text(
-                "چاپگرِ سیمی پیدا نشد. کابل را وصل کنید و همین برگه را دوباره باز کنید.",
+                ir.vil3ntec.tohid.core.i18n.StrSale.usbEmpty,
                 style = MaterialTheme.typography.bodySmall,
                 color = Shop.colors.muted,
               )
@@ -743,7 +802,7 @@ internal fun PrinterDialog(
               }
               Spacer(Modifier.height(6.dp))
               Text(
-                "اولین بار اندروید اجازه می‌خواهد؛ «همیشه» را بزنید تا هر بار نپرسد.",
+                ir.vil3ntec.tohid.core.i18n.StrSale.usbHint,
                 style = MaterialTheme.typography.labelSmall,
                 color = Shop.colors.muted2,
               )
@@ -753,7 +812,7 @@ internal fun PrinterDialog(
 
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("انصراف") }
+          OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text(ir.vil3ntec.tohid.core.i18n.Str.cancel) }
           Button(
             enabled = link != null,
             onClick = {
@@ -806,26 +865,28 @@ fun DebtorPicker(
   selected: String?,
   onClose: () -> Unit,
   onPick: (String?) -> Unit,
+  /** POS-31 — کامپیوترِ لمسی (`PosTouchPrefs.extras()`): کلیدِ «حروف» و صفحه‌کلید برای نام؛ [onAdd] «مشتریِ تازه» (`TillNewCustomer`) */
+  touch: Boolean = false, onAdd: (suspend (name: String) -> String?)? = null,
 ) {
   var search by remember { mutableStateOf("") }
-  val shown = d.debtors.filter { search.isBlank() || it.name.contains(search.trim(), ignoreCase = true) }
+  val kb = ir.vil3ntec.tohid.ui.components.pos.rememberTouchKeyboard(); val keys = remember(kb, touch) { ir.vil3ntec.tohid.ui.components.pos.TouchTextKeys(kb, touch) } // §۵.۳: فوکوسِ نام ⇒ صفحه‌کلید
+  val shown = ir.vil3ntec.tohid.data.CustomerCrm.active(d).filter { search.isBlank() || it.name.contains(search.trim(), ignoreCase = true) }
 
   Dialog(onDismissRequest = onClose) {
     Surface(color = Shop.colors.surfaceSolid, shape = RoundedCornerShape(Radius.lg), modifier = Modifier.fillMaxWidth()) {
       Column(Modifier.padding(16.dp).heightIn(max = 520.dp)) {
-        Text("انتخاب قرض‌دار", style = MaterialTheme.typography.titleMedium, color = Shop.colors.text)
+        Text(ir.vil3ntec.tohid.core.i18n.StrSalePages.chooseDebtor, style = MaterialTheme.typography.titleMedium, color = Shop.colors.text)
         Spacer(Modifier.height(10.dp))
-        OutlinedTextField(
-          value = search,
-          onValueChange = { search = it },
-          placeholder = { Text("نام قرض‌دار") },
-          singleLine = true,
-          modifier = Modifier.fillMaxWidth(),
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          OutlinedTextField(value = search, onValueChange = { search = it }, placeholder = { Text(ir.vil3ntec.tohid.core.i18n.StrSale.debtorNameHint) },
+            singleLine = true, modifier = Modifier.weight(1f).touchKeysOnFocus(keys))
+          ir.vil3ntec.tohid.ui.components.pos.TouchKeysToggle(kb, touch, 48.dp) {}
+        }
+        ir.vil3ntec.tohid.ui.components.pos.TouchKeysPanel(kb, touch, 48.dp) { search = ir.vil3ntec.tohid.core.pos.TouchKeyboard.apply(search, it) }
+        TillNewCustomerButton(search, shown, onAdd)
         Spacer(Modifier.height(10.dp))
-
         if (shown.isEmpty()) {
-          EmptyNote(if (d.debtors.isEmpty()) "هنوز قرض‌داری ثبت نشده است" else "قرض‌داری پیدا نشد")
+          EmptyNote(if (d.debtors.isEmpty()) ir.vil3ntec.tohid.core.i18n.StrSale.noDebtorsYet else ir.vil3ntec.tohid.core.i18n.StrSale.debtorNotFound)
         } else {
           LazyColumn(Modifier.weight(1f, fill = false)) {
             items(shown, key = { it.id }) { debtor ->
@@ -840,11 +901,7 @@ fun DebtorPicker(
               ) {
                 Column(Modifier.weight(1f)) {
                   Text(debtor.name, style = MaterialTheme.typography.bodyMedium, color = Shop.colors.text)
-                  Text(
-                    debtStateText(d, debtor.id),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Shop.colors.muted,
-                  )
+                  Text(debtStateText(d, debtor.id), style = MaterialTheme.typography.labelSmall, color = Shop.colors.muted)
                 }
               }
             }
@@ -853,9 +910,9 @@ fun DebtorPicker(
 
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedButton(onClick = onClose, modifier = Modifier.weight(1f)) { Text("بستن") }
+          OutlinedButton(onClick = onClose, modifier = Modifier.weight(1f)) { Text(ir.vil3ntec.tohid.core.i18n.Str.close) }
           if (selected != null) {
-            Button(onClick = { onPick(null) }, modifier = Modifier.weight(1f)) { Text("بدون قرض‌دار") }
+            Button(onClick = { onPick(null) }, modifier = Modifier.weight(1f)) { Text(ir.vil3ntec.tohid.core.i18n.StrSale.noDebtor) }
           }
         }
       }
@@ -883,18 +940,51 @@ fun CartLineDialog(
   /** واحدِ فروشِ دومِ کالا و ضریبش — شرح سرِ `Product.saleUnit` */
   saleUnit: String = "",
   unitFactor: Double = 1.0,
+  /** قلمِ آزاد — سقفِ قیمتش (POS-10) به‌جای «قاعدهٔ جهت» */
+  free: Boolean = false,
+  /** POS-08/10/20 — سیاستِ قیمتِ ردیف (`LinePolicyPrefs.of`)؛ پیش‌فرض خاموش ⇒ همان کادرِ پیشین، بی تخفیفِ ردیف و بی سنجش */
+  linePolicy: ir.vil3ntec.tohid.core.pos.LinePricing.Policy = ir.vil3ntec.tohid.core.pos.LinePricing.Policy(),
+  /** POS-22 — گام‌های «چرا این قیمت؟» (`PriceWhyLine`)؛ `null` (تنظیمِ خاموش) ⇒ همان کادرِ پیشین */
+  why: List<ir.vil3ntec.tohid.core.pos.PriceWhy.Row>? = null,
+  /** POS-11 — یادداشتِ ردیف (`posLineNote`)؛ `null` (تنظیمِ خاموش) ⇒ همان کادرِ پیشین */
+  note: ir.vil3ntec.tohid.ui.components.pos.PosLineNote? = null,
+  serials: ir.vil3ntec.tohid.ui.components.pos.PosLineSerials? = null, // POS-28 — کالای سریال‌دار؛ `null` ⇒ همان کادرِ پیشین
+  /** S05 — واحدهای کالا با قیمتِ لیست و «بستهٔ کامل» (`TillGoodsPref.plan`)؛ `null` (خاموش) ⇒ همان کادرِ پیشین */
+  units: ir.vil3ntec.tohid.data.UnitLine.Plan? = null,
+  /** S45 — «درخواستِ تأیید» برای ردِ قاعدهٔ جهت یا سقفِ قلمِ آزاد (`PriceApproval`)؛ `null` ⇒ همان پیامِ رد */
+  priceAsk: ir.vil3ntec.tohid.data.PriceAsk? = null,
+  /** POS-41 — F5 («تخفیفِ ردیف»): فوکوس روی کادرِ تخفیفِ ردیف وقتی سیاست آن را نشان می‌دهد */
+  focusDiscount: Boolean = false, pinned: Boolean? = null, onPin: () -> Unit = {}, // POS-06 — سنجاقِ کاشیِ همین صندوق (`TillPinsPrefs`)؛ `null` ⇒ بی دکمه
 ) {
-  var qtyText by remember { mutableStateOf(qty(quantity)) }
+  val policy = linePolicy
+  var grant by remember { mutableStateOf<ir.vil3ntec.tohid.core.pos.PriceApproval.Grant?>(null) }
+  var asking by remember { mutableStateOf(false) }
+  var noteText by remember { mutableStateOf(note?.value.orEmpty()) }; var serialText by remember { mutableStateOf(serials?.text.orEmpty()) }
+  var qtyText by remember { mutableStateOf(qty(units?.startCount ?: quantity)) }
   var priceText by remember { mutableStateOf(qty(unitPrice)) }
-  var manual by remember { mutableStateOf(custom) }
+  var manual by remember { mutableStateOf(custom && units?.packPriced != true) }
+  var unitAt by remember { mutableStateOf(units?.startAt ?: 0) }
+  val unitNow = units?.units?.getOrNull(unitAt)
+  var discountText by remember { mutableStateOf("") }
+  var discountPercent by remember { mutableStateOf(true) }
   //  مقدار به کدام واحد تایپ می‌شود؛ موجودی و قیمت همیشه به `unit` می‌مانند
   var inSaleUnit by remember { mutableStateOf(false) }
   val hasSaleUnit = saleUnit.isNotBlank() && unitFactor > 0
 
   val typedQty = qtyText.toDoubleOrNull()
-  val parsedQty = typedQty?.let { if (inSaleUnit) Math.round(it * unitFactor * 1000.0) / 1000.0 else it }
+  val parsedQty = if (unitNow != null) ir.vil3ntec.tohid.core.product.UnitSale.toBase(typedQty, unitNow, units?.wholeOnly == true)
+    else typedQty?.let { if (inSaleUnit) ir.vil3ntec.tohid.core.product.UnitSale.typedToBase(it, unitFactor) else it } // PRD-07: همان هزارمِ هسته و سرور
+  val partBad = unitNow != null && typedQty != null && ir.vil3ntec.tohid.core.product.UnitSale.partRejected(typedQty, unitNow, units?.wholeOnly == true)
+  val listPrice = unitNow?.let(ir.vil3ntec.tohid.core.product.UnitSale::lineUnitPrice) // قیمتِ هر واحدِ پایه از قیمتِ بسته
   val parsedPrice = priceText.toDoubleOrNull()
-  val ok = parsedQty != null && parsedQty > 0 && (!manual || (parsedPrice != null && parsedPrice >= 0))
+  //  POS-08/10/20: قاعدهٔ جهت، سقفِ قلمِ آزاد و تخفیفِ ردیف؛ خاموش ⇒ بی رد و بی تخفیف. S45: تأییدِ گرفته‌شده فقط همان قاعده را
+  //  برای همان قیمت برمی‌دارد — `LinePolicy.checked`، همان برگهٔ ردیفِ گوشیِ نسخهٔ ۳ (⛔ پیش‌تر کدِ رد جای متنِ رد بود ⇒ دکمه هرگز)
+  val gate = ir.vil3ntec.tohid.data.LinePolicy.checked(
+    policy, free, basePrice, unitPrice, if (manual) parsedPrice else null, parsedQty, discountPercent, discountText, grant, canAsk = priceAsk != null, pack = unitNow,
+  ) // S45 (#۲۱): با بستهٔ قیمت‌دارِ انتخاب‌شده قاعده با قیمتِ همان بسته (`LinePricing.ruleListMinor`)
+  val firstEdit = gate.first; val edit = gate.edit; val granted = gate.granted; val askCode = gate.askCode
+  val typedMinor = if (manual) parsedPrice?.let(DiscountGate::minor) else null
+  val ok = parsedQty != null && parsedQty > 0 && (!manual || (parsedPrice != null && parsedPrice >= 0)) && edit.ok
 
   Dialog(onDismissRequest = onDismiss) {
     Surface(
@@ -905,17 +995,33 @@ fun CartLineDialog(
       Column(Modifier.padding(18.dp)) {
         Text(name, style = MaterialTheme.typography.titleMedium, color = Shop.colors.text)
         Spacer(Modifier.height(12.dp))
+        if (why != null) {
+          ir.vil3ntec.tohid.ui.components.pos.PriceWhyPanel(why) { money(it) }
+          Spacer(Modifier.height(12.dp))
+        }
 
-        if (hasSaleUnit) {
+        if (units != null) {
           SegmentedChoice(
-            options = listOf("stock" to unit.ifBlank { "واحد" }, "sale" to saleUnit),
+            options = units.units.mapIndexed { i, u -> i.toString() to ir.vil3ntec.tohid.data.UnitLine.label(u, unit) },
+            selected = unitAt.toString(),
+            onSelect = { c ->
+              val j = c.toIntOrNull() ?: 0
+              //  همان مقدار، به واحدِ تازه
+              if (j != unitAt) typedQty?.let { v -> qtyText = qty(ir.vil3ntec.tohid.core.product.UnitSale.fromBase(v * units.units[unitAt].sizeMilli / 1000.0, units.units[j])) }
+              unitAt = j
+            },
+          )
+          Spacer(Modifier.height(8.dp))
+        } else if (hasSaleUnit) {
+          SegmentedChoice(
+            options = listOf("stock" to unit.ifBlank { ir.vil3ntec.tohid.core.i18n.StrGrid.unit }, "sale" to saleUnit),
             selected = if (inSaleUnit) "sale" else "stock",
             onSelect = { choice ->
               val wantSale = choice == "sale"
               if (wantSale != inSaleUnit) {
                 //  همان مقدار، به واحدِ تازه — نه پاک شدنِ کادر
                 typedQty?.let { v ->
-                  qtyText = qty(if (wantSale) v / unitFactor else v * unitFactor)
+                  qtyText = qty(if (wantSale) v / unitFactor else ir.vil3ntec.tohid.core.product.UnitSale.typedToBase(v, unitFactor))
                 }
                 inSaleUnit = wantSale
               }
@@ -925,11 +1031,20 @@ fun CartLineDialog(
         }
         NumberField(
           value = qtyText,
-          onValueChange = { qtyText = it },
-          label = (if (inSaleUnit) saleUnit else unit).let { u -> if (u.isNotBlank()) "تعداد ($u)" else "تعداد" },
+          onValueChange = { if (!ir.vil3ntec.tohid.data.QtyExactWiring.tooPrecise(it)) qtyText = it }, // PRD-08: حداکثر سه رقمِ اعشار، مثلِ صفحه‌کلیدِ گوشی
+          label = (unitNow?.name ?: if (inSaleUnit) saleUnit else unit).let { u -> if (u.isNotBlank()) ir.vil3ntec.tohid.core.i18n.StrSalePages.qtyIn(u) else ir.vil3ntec.tohid.core.i18n.StrSale.qty },
           modifier = Modifier.fillMaxWidth(),
         )
-        if (inSaleUnit && parsedQty != null) {
+        ir.vil3ntec.tohid.ui.components.pos.ScaleWeighButton(unit) { qtyText = qty(it); inSaleUnit = false; unitAt = 0 }
+        if (unitNow != null && (unitAt > 0 || partBad)) {
+          Spacer(Modifier.height(4.dp))
+          Text(
+            if (partBad) ir.vil3ntec.tohid.core.product.UnitSale.partMessage(unitNow.name)
+            else "= ${qty(parsedQty ?: 0.0)} $unit" + (unitNow.priceMinor?.let { ir.vil3ntec.tohid.core.i18n.StrSalePages.listPriceTail(unitNow.name, money(it / 100.0)) } ?: ""),
+            style = MaterialTheme.typography.labelSmall,
+            color = if (partBad) Shop.colors.danger else Shop.colors.muted,
+          )
+        } else if (inSaleUnit && parsedQty != null) {
           Spacer(Modifier.height(4.dp))
           Text(
             "= ${qty(parsedQty)} $unit",
@@ -949,7 +1064,7 @@ fun CartLineDialog(
           )
           Spacer(Modifier.width(4.dp))
           Text(
-            "قیمت دستی برای این ردیف",
+            ir.vil3ntec.tohid.core.i18n.StrSalePages.manualPrice,
             style = MaterialTheme.typography.bodyMedium,
             color = Shop.colors.text,
           )
@@ -960,34 +1075,58 @@ fun CartLineDialog(
           AmountField(
             value = priceText,
             onValueChange = { priceText = it },
-            label = "قیمت هر واحد",
+            label = ir.vil3ntec.tohid.core.i18n.StrSale.unitPrice,
           )
           Spacer(Modifier.height(4.dp))
           Text(
-            "قیمت خودِ کالا ${money(basePrice)} ؋ است. این تغییر فقط روی همین فاکتور اثر دارد.",
+            ir.vil3ntec.tohid.core.i18n.StrSalePages.ownPriceNote(money(basePrice)),
             style = MaterialTheme.typography.labelSmall,
             color = Shop.colors.muted,
           )
         }
 
+        ir.vil3ntec.tohid.ui.components.pos.LineDiscountPanel(
+          show = edit.canDiscount, percent = discountPercent, text = discountText, problem = edit.problem,
+          onPercent = { discountPercent = it }, onText = { discountText = it },
+          focus = if (focusDiscount) remember { androidx.compose.ui.focus.FocusRequester() } else null,
+        )
+        if (askCode != null) TextButton(onClick = { asking = true }) { Text(ir.vil3ntec.tohid.core.i18n.StrTill.askApproval) }
+        granted?.let { Text(ir.vil3ntec.tohid.core.i18n.StrTill.approvedBy(it.by), style = MaterialTheme.typography.labelSmall, color = Shop.colors.success) }
+
         Spacer(Modifier.height(14.dp))
-        val shownPrice = if (manual) (parsedPrice ?: 0.0) else basePrice
+        val shownPrice = if (manual) (parsedPrice ?: 0.0) else listPrice ?: basePrice
         Text(
-          "جمع این ردیف: ${money((parsedQty ?: 0.0) * shownPrice)} ؋",
+          ir.vil3ntec.tohid.core.i18n.StrSalePages.lineTotal(money(ir.vil3ntec.tohid.data.QtyExactWiring.preview(shownPrice, parsedQty ?: 0.0))), // PRD-08: همان مبلغِ ثبت
           style = MaterialTheme.typography.titleSmall,
           color = Shop.colors.text,
         )
+        edit.net?.let { Text(ir.vil3ntec.tohid.core.i18n.StrLine.afterDiscount(money(it)), style = MaterialTheme.typography.titleSmall, color = Shop.colors.success) }
+        if (note != null) ir.vil3ntec.tohid.ui.components.pos.PosNoteField(noteText, { noteText = it }, ir.vil3ntec.tohid.core.i18n.StrSalePages.lineNote); if (serials != null) ir.vil3ntec.tohid.ui.components.pos.PosSerialField(serialText, { serialText = it }, parsedQty); if (pinned != null) TextButton(onClick = onPin) { Text(if (pinned) ir.vil3ntec.tohid.core.i18n.StrSale.unpinFirst else ir.vil3ntec.tohid.core.i18n.StrSale.pinFirst) } // POS-06
 
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
-          TextButton(onClick = onDismiss) { Text("انصراف") }
+          TextButton(onClick = onDismiss) { Text(ir.vil3ntec.tohid.core.i18n.Str.cancel) }
           Button(
             enabled = ok,
-            onClick = { onConfirm(parsedQty ?: 0.0, if (manual) parsedPrice else null) },
-          ) { Text("ثبت") }
+            //  تخفیفِ ردیف ⇒ قیمتِ واحدِ پس از تخفیف؛ وگرنه همان قیمتِ دستیِ پیشین
+            onClick = { onConfirm(parsedQty ?: 0.0, edit.netUnit ?: if (manual) parsedPrice else listPrice); note?.save?.invoke(noteText); serials?.save(serialText); if (firstEdit.problem != null) granted?.let { priceAsk?.onGranted?.invoke(it) } },
+          ) { Text(ir.vil3ntec.tohid.core.i18n.StrSalePages.record) }
         }
       }
     }
+  }
+  val ask = priceAsk
+  if (asking && ask != null && askCode != null && typedMinor != null) {
+    ir.vil3ntec.tohid.ui.components.staff.PinApprovalDialog(
+      title = ir.vil3ntec.tohid.core.i18n.StrTill.priceTitle,
+      summary = ir.vil3ntec.tohid.core.i18n.StrTill.priceSummary(name, money(ir.vil3ntec.tohid.data.LinePolicy.listMinor(basePrice, unitNow) / 100.0), money(typedMinor / 100.0)),
+      selfRole = ask.selfRole, selfName = ask.selfName, requesterUserId = ask.requesterUserId,
+      onApproved = { by, role, reason ->
+        grant = ir.vil3ntec.tohid.core.pos.PriceApproval.Grant(askCode, by, role, reason, ask.selfName, ir.vil3ntec.tohid.data.LinePolicy.listMinor(basePrice, unitNow), typedMinor)
+        asking = false
+      },
+      onDismiss = { asking = false },
+    )
   }
 }
 
@@ -1002,6 +1141,8 @@ fun CartLineDialog(
 fun FreeLineDialog(
   onDismiss: () -> Unit,
   onConfirm: (label: String, price: Double, quantity: Double) -> Unit,
+  /** POS-10 — سیاستِ قیمتِ ردیف (`LinePolicyPrefs.of`)؛ پیش‌فرض خاموش ⇒ بی سقف */
+  linePolicy: ir.vil3ntec.tohid.core.pos.LinePricing.Policy = ir.vil3ntec.tohid.core.pos.LinePricing.Policy(),
 ) {
   var label by remember { mutableStateOf("") }
   var priceText by remember { mutableStateOf("") }
@@ -1009,8 +1150,13 @@ fun FreeLineDialog(
 
   val parsedPrice = priceText.toDoubleOrNull()
   val parsedQty = qtyText.toDoubleOrNull()
+  //  POS-10 — سقفِ قیمتِ قلمِ آزاد برای همه جز صاحبِ دکان (خاموش ⇒ بی سقف)
+  val policy = linePolicy
+  val problem = ir.vil3ntec.tohid.data.LinePolicy.message(
+    parsedPrice?.let { ir.vil3ntec.tohid.core.pos.LinePricing.checkFreeLine(policy, DiscountGate.minor(it)) }, policy,
+  )
   val ok = label.isNotBlank() && parsedPrice != null && parsedPrice > 0 &&
-    parsedQty != null && parsedQty > 0
+    parsedQty != null && parsedQty > 0 && problem == null
 
   Dialog(onDismissRequest = onDismiss) {
     Surface(
@@ -1019,47 +1165,51 @@ fun FreeLineDialog(
       modifier = Modifier.fillMaxWidth(),
     ) {
       Column(Modifier.padding(18.dp)) {
-        Text("قلم آزاد", style = MaterialTheme.typography.titleMedium, color = Shop.colors.text)
+        Text(ir.vil3ntec.tohid.core.i18n.StrSale.freeItem, style = MaterialTheme.typography.titleMedium, color = Shop.colors.text)
         Spacer(Modifier.height(4.dp))
         Text(
-          "چیزی که در فهرست کالاها نیست. روی موجودی اثر نمی‌گذارد و کالای تازه‌ای هم ثبت نمی‌کند.",
+          ir.vil3ntec.tohid.core.i18n.StrSale.freeItemHint,
           style = MaterialTheme.typography.bodySmall,
           color = Shop.colors.muted,
         )
         Spacer(Modifier.height(14.dp))
 
-        OutlinedTextField(
+        val keys = ir.vil3ntec.tohid.ui.components.pos.rememberTouchTextKeys(); OutlinedTextField( // POS-31: لمسی ⇒ حروف با فوکوس
           value = label,
           onValueChange = { label = it },
-          label = { Text("نام") },
-          placeholder = { Text("مثلاً: کیسه") },
+          label = { Text(ir.vil3ntec.tohid.core.i18n.StrGrid.name) },
+          placeholder = { Text(ir.vil3ntec.tohid.core.i18n.StrSale.freeNameHint) },
           singleLine = true,
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier.fillMaxWidth().touchKeysOnFocus(keys),
         )
-        Spacer(Modifier.height(12.dp))
-        AmountField(value = priceText, onValueChange = { priceText = it }, label = "قیمت هر واحد")
+        ir.vil3ntec.tohid.ui.components.pos.TouchTextKeysPanel(keys, label, { label = it }); Spacer(Modifier.height(12.dp))
+        AmountField(value = priceText, onValueChange = { priceText = it }, label = ir.vil3ntec.tohid.core.i18n.StrSale.unitPrice)
         Spacer(Modifier.height(12.dp))
         NumberField(
           value = qtyText,
           onValueChange = { qtyText = it },
-          label = "تعداد",
+          label = ir.vil3ntec.tohid.core.i18n.StrSale.qty,
           modifier = Modifier.fillMaxWidth(),
         )
 
+        problem?.let {
+          Spacer(Modifier.height(8.dp))
+          Text(it, style = MaterialTheme.typography.labelMedium, color = Shop.colors.danger)
+        }
         Spacer(Modifier.height(14.dp))
         Text(
-          "جمع: ${money((parsedQty ?: 0.0) * (parsedPrice ?: 0.0))} ؋",
+          ir.vil3ntec.tohid.core.i18n.StrSalePages.total(money(ir.vil3ntec.tohid.data.QtyExactWiring.preview(parsedPrice ?: 0.0, parsedQty ?: 0.0))),
           style = MaterialTheme.typography.titleSmall,
           color = Shop.colors.text,
         )
 
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.align(Alignment.End)) {
-          TextButton(onClick = onDismiss) { Text("انصراف") }
+          TextButton(onClick = onDismiss) { Text(ir.vil3ntec.tohid.core.i18n.Str.cancel) }
           Button(
             enabled = ok,
             onClick = { onConfirm(label.trim(), parsedPrice ?: 0.0, parsedQty ?: 1.0) },
-          ) { Text("افزودن") }
+          ) { Text(ir.vil3ntec.tohid.core.i18n.StrFields.add) }
         }
       }
     }

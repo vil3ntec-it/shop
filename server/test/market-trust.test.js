@@ -15,12 +15,14 @@
  *      فقط برای مدیر، درخواستِ هم‌زمان یک پرونده.
  */
 process.env.RATE_TRUST_FILE_MAX = '6';
+process.env.RATE_TRUST_UPLOAD_MAX = '12';   //  سطلِ IP ِ بارگذاریِ مدرک — آزمونِ «مدرک: سقف‌ها» تا ۴۲۹ می‌رود
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const h = require('./helpers');
 const { query, one, newId, now } = require('../src/db');
 const { resetAll } = require('../src/middleware/ratelimit');
 const config = require('../src/config');
+const mailOf = (p) => `c${String(p).replace(/\D/g, '').slice(-9)}@test.local`;   //  «فقط ایمیل»: بلیتِ مشتری با ایمیل (شمارهٔ تماس جدا)
 
 let admin = '';
 let plainAdmin = '';
@@ -98,9 +100,9 @@ async function liveStore(label, { trust = true } = {}) {
 const tickets = new Map();
 async function ticketFor(slug, phone) {
   if (tickets.has(phone)) return tickets.get(phone);
-  const s = await h.post(`/api/store/${slug}/verify/start`, { phone });
+  const s = await h.post(`/api/store/${slug}/verify/start`, { email: mailOf(phone) });
   assert.equal(s.status, 200, JSON.stringify(s.body));
-  const c = await h.post(`/api/store/${slug}/verify/check`, { phone, code: s.body.devCode });
+  const c = await h.post(`/api/store/${slug}/verify/check`, { email: mailOf(phone), code: s.body.devCode });
   assert.equal(c.status, 200, JSON.stringify(c.body));
   tickets.set(phone, c.body.ticket);
   return c.body.ticket;
@@ -169,7 +171,6 @@ test('پرچمِ خاموش ⇒ همهٔ درهای مشتری و دکان ۴۰�
     await shopApi(s.token, 'GET', `/cases/tc_${'0'.repeat(24)}`),
     await shopApi(s.token, 'POST', `/cases/tc_${'0'.repeat(24)}/responses`, { body: 'پاسخ' }),
     await shopApi(s.token, 'POST', `/cases/tc_${'0'.repeat(24)}/appeal`, { body: 'اعتراضِ آزمایشی دکان' }),
-    await shopApi(s.token, 'GET', '/sanctions'),
   ];
   for (const r of calls) assert.equal(r.status, 404, JSON.stringify(r.body));
   //  پرچمِ خاموش و «ویترین نیست» یک جواب‌اند
@@ -224,7 +225,7 @@ test('ABUSE-01: شکایت از سفارش ⇒ پرونده، مدرک، پاس�
   const tr = await pub(s.slug, 'GET', `/cases/${c0.token}`);
   assert.equal(tr.status, 200);
   assert.equal(tr.body.case.status, 'open');
-  assert.equal((await pub(s.slug, 'GET', `/cases/${c0.token.slice(0, -2)}xx`)).status, 404);
+  assert.equal((await pub(s.slug, 'GET', `/cases/${h.tampered(c0.token)}`)).status, 404);
   const mine = await pub(s.slug, 'GET', '/cases', null, t);
   assert.deepEqual(mine.body.cases.map((x) => x.token), [c0.token]);
 
@@ -293,15 +294,16 @@ test('ABUSE-01: شکایت از سفارش ⇒ پرونده، مدرک، پاس�
   //  پیش از تصمیم اعتراض نمی‌شود
   assert.equal((await shopApi(s.token, 'POST', `/cases/${caseId}/appeal`, { body: 'هنوز تصمیمی نیست ولی اعتراض' })).body.error.code, 'not_appealable');
 
-  //  مدیر: صف (مدیرِ عادی ۴۰۳)، پرونده با شمارهٔ پوشیده و سابقهٔ دیدن
-  assert.equal((await adm('GET', '/cases', null, plainAdmin)).status, 403);
+  //  مدیر: صف (مدیرِ عادی از `trust-read.v1` می‌خواند، نمای کم‌ترش در `admin-trust-roles.test.js`؛ نوشتن ۴۰۳)، پرونده با
+  //  شمارهٔ پوشیده و سابقهٔ دیدن
+  assert.equal((await adm('GET', '/cases', null, plainAdmin)).status, 200);
   assert.equal((await adm('POST', `/cases/${caseId}/decide`, { outcome: 'upheld', reason: 'آزمون' }, plainAdmin)).status, 403);
   const q = await adm('GET', '/cases');
   assert.equal(q.status, 200);
   assert.ok(q.body.cases.some((x) => x.id === caseId));
   const full = await adm('GET', `/cases/${caseId}`);
   assert.equal(full.status, 200);
-  assert.match(full.body.case.reporterHint, /^\+937•+201$/);
+  assert.match(full.body.case.reporterHint, /^c•+@test\.local$/);   //  «فقط ایمیل»: شاکی با ایمیلِ تأییدشده، پوشیده
   assert.equal(full.body.case.evidence.length, 2);
   assert.ok(await auditRow('admin.trust_case_viewed', caseId));
   const ev = await h.download(`/api/admin/trust/cases/${caseId}/evidence/${up.body.evidenceId}`, { token: admin });
@@ -394,8 +396,10 @@ test('اعتراضِ پذیرفته جریمهٔ «پنهان کردنِ کال�
   assert.equal(ck.status, 409);
   assert.equal(ck.body.error.code, 'product_unavailable');
   assert.equal((await one('SELECT published FROM storefront_products WHERE shop_id=$1 AND product_id=$2', [s.shopId, 'oil'])).published, true);
-  const sanc = await shopApi(s.token, 'GET', '/sanctions');
-  assert.deepEqual(sanc.body.sanctions.map((x) => [x.kind, x.productId, x.active]), [['hide_listing', 'oil', true]]);
+  //  جریمه‌های دکان در نمای همان پرونده (`GET /shop/trust/cases/:id`)؛ فهرستِ جدای `/sanctions` صدازننده نداشت و رفت (B15)
+  const sanc = (await shopApi(s.token, 'GET', `/cases/${caseId}`)).body.case;
+  assert.deepEqual(sanc.sanctions.map((x) => [x.kind, x.productId, x.active]), [['hide_listing', 'oil', true]]);
+  assert.equal((await shopApi(s.token, 'GET', '/sanctions')).status, 404, 'درِ برداشته');
 
   const ap = await shopApi(s.token, 'POST', `/cases/${caseId}/appeal`, { body: 'فاکتورِ واردکننده را داریم و اصل است' });
   assert.equal(ap.status, 201, JSON.stringify(ap.body));
@@ -406,7 +410,7 @@ test('اعتراضِ پذیرفته جریمهٔ «پنهان کردنِ کال�
   assert.equal((typeof audited.detail === 'string' ? JSON.parse(audited.detail) : audited.detail).reason, 'فاکتورِ اصل ارائه شد');
   //  کالا برگشت؛ جریمه پاک نشد، «برداشته‌شده» با دلیل
   assert.deepEqual((await h.get(`/api/store/${s.slug}/products`)).body.items.map((p) => p.id).sort(), ['oil', 'rice']);
-  const sanc2 = (await shopApi(s.token, 'GET', '/sanctions')).body.sanctions[0];
+  const sanc2 = (await shopApi(s.token, 'GET', `/cases/${caseId}`)).body.case.sanctions[0];
   assert.equal(sanc2.active, false);
   assert.equal(sanc2.liftReason, 'فاکتورِ اصل ارائه شد');
   const seen = (await pub(s.slug, 'GET', `/cases/${rep.body.case.token}`)).body.case;
@@ -550,7 +554,244 @@ test('در دیتابیس شماره و IP ِ شاکی نیست — فقط HMAC 
   const dump = JSON.stringify(row);
   assert.ok(!dump.includes('790000901'));
   assert.ok(!dump.includes('127.0.0.1') && !dump.includes('::1'));
-  assert.equal(row.reporter_hint, '+937•••••901');
+  assert.equal(row.reporter_hint, 'c•••••••••@test.local');   //  «فقط ایمیل»: ایمیلِ پوشیده، نه خام
   const ev = await one('SELECT COUNT(*)::int AS n FROM trust_case_events WHERE case_id=$1 AND actor_id<>$2', [row.id, '']);
   assert.equal(ev.n, 0, 'رویدادِ مشتری شناسه ندارد');
+});
+
+/* ══════════════════════════════════════════════════════════════════
+   ترتیبِ تاریخچه: رویدادهای هم‌میلی‌ثانیه به ترتیبِ نوشتن (ABUSE-01)
+   ══════════════════════════════════════════════════════════════════ */
+
+test('تاریخچهٔ پرونده: رویدادهای هم‌میلی‌ثانیه به ترتیبِ نوشتن، نه به ترتیبِ شناسهٔ تصادفی', async () => {
+  const trust = require('../src/lib/market-trust');
+  const s = await liveStore('ترتیب');
+  const PHONE = '0790000291';
+  const order = await placeOrder(s, PHONE);
+  const t = await ticketFor(s.slug, PHONE);
+  const made = await pub(s.slug, 'POST', '/complaints', { subject: 'order', orderNo: order.orderNo, category: 'damaged', body: 'کالای خراب رسید' }, t);
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const caseId = (await shopApi(s.token, 'GET', '/cases')).body.cases[0].id;
+
+  //  ساعتِ ایستاده: همهٔ رویدادهای پس از این یک میلی‌ثانیه دارند. ترتیبِ «created_at, id» با شناسهٔ
+  //  تصادفی (`newId`) هر بار یکی از ۷۲۰ چینش بود؛ ترتیبِ درست فقط ترتیبِ نوشتن است.
+  const realNow = Date.now;
+  const T = realNow() + 60_000;
+  Date.now = () => T;
+  try {
+    await trust.assign('adm_order', caseId);
+    await trust.decide('adm_order', caseId, { outcome: 'upheld', sanction: { kind: 'warning' } }, 'خرابیِ کالا ثابت شد');
+    await trust.appeal({ shopId: s.shopId, userId: s.userId || 'usr_owner' }, caseId, { body: 'کالا هنگامِ تحویل سالم بود' });
+    await trust.decideAppeal('adm_order', caseId, { outcome: 'reversed' }, 'رسیدِ تحویل درست است');
+  } finally {
+    Date.now = realNow;
+  }
+  const hist = (await trust.adminView(caseId)).history;
+  assert.deepEqual(hist.map((e) => e.type).filter((x) => x !== 'evidence_added' && x !== 'flagged'),
+    ['filed', 'assigned', 'decided', 'sanction_applied', 'appealed', 'sanction_lifted', 'appeal_decided']);
+  //  زمان‌ها یکنوا و فقط به اندازهٔ لازم جلو رفته‌اند (نه ساعتِ دیگری)
+  const at = (await query('SELECT created_at FROM trust_case_events WHERE case_id=$1 ORDER BY created_at, id', [caseId])).rows
+    .map((r) => Number(r.created_at));
+  for (let i = 1; i < at.length; i++) assert.ok(at[i] > at[i - 1], `یکنوا: ${at}`);
+  assert.ok(at[at.length - 1] - T < 10, `جابه‌جاییِ زمان فقط چند میلی‌ثانیه: ${at}`);
+});
+
+test('تاریخچه به ترتیبِ رخداد است — «تصمیم» پیش از «جریمه»، حتی هر دو در یک میلی‌ثانیه', async (t) => {
+  //  دو رویدادِ یک تراکنش با همان `now()` و شناسهٔ تصادفی پیش‌تر به ترتیبِ شناسه خوانده می‌شدند
+  //  (ABUSE-01 در CI ِ تند گاهی «جریمه» را پیش از «تصمیم» دید)
+  const trust = require('../src/lib/market-trust');
+  const o = await shopOwner('ترتیبِ رویداد');
+  const at = now();
+  const ids = [];
+  for (let i = 0; i < 16; i++) {
+    const id = newId('tc');
+    await query(
+      `INSERT INTO trust_cases (id, shop_id, kind, subject, category, severity, reporter_key, created_at, updated_at)
+       VALUES ($1,$2,'complaint','shop','fraud','medium',$3,$4,$4)`,
+      [id, o.shopId, `order-${i}`, at]
+    );
+    ids.push(id);
+  }
+  t.mock.method(Date, 'now', () => at);
+  try {
+    for (const id of ids) await trust.decide('adm_order', id, { outcome: 'upheld', sanction: { kind: 'warning' } }, 'آزمونِ ترتیب');
+  } finally { t.mock.restoreAll(); }
+  for (const id of ids) {
+    assert.deepEqual((await trust.adminView(id)).history.map((e) => e.type), ['decided', 'sanction_applied'], id);
+  }
+});
+
+test('تاریخچه به ترتیبِ رخداد است — «تصمیم» پیش از «جریمه»، حتی هر دو در یک میلی‌ثانیه', async (t) => {
+  //  دو رویدادِ یک تراکنش با همان `now()` و شناسهٔ تصادفی پیش‌تر به ترتیبِ شناسه خوانده می‌شدند
+  //  (ABUSE-01 در CI ِ تند گاهی «جریمه» را پیش از «تصمیم» دید)
+  const trust = require('../src/lib/market-trust');
+  const o = await shopOwner('ترتیبِ رویداد');
+  const at = now();
+  const ids = [];
+  for (let i = 0; i < 16; i++) {
+    const id = newId('tc');
+    await query(
+      `INSERT INTO trust_cases (id, shop_id, kind, subject, category, severity, reporter_key, created_at, updated_at)
+       VALUES ($1,$2,'complaint','shop','fraud','medium',$3,$4,$4)`,
+      [id, o.shopId, `order-${i}`, at]
+    );
+    ids.push(id);
+  }
+  t.mock.method(Date, 'now', () => at);
+  try {
+    for (const id of ids) await trust.decide('adm_order', id, { outcome: 'upheld', sanction: { kind: 'warning' } }, 'آزمونِ ترتیب');
+  } finally { t.mock.restoreAll(); }
+  for (const id of ids) {
+    assert.deepEqual((await trust.adminView(id)).history.map((e) => e.type), ['decided', 'sanction_applied'], id);
+  }
+});
+
+test('تاریخچه به ترتیبِ رخداد است — «تصمیم» پیش از «جریمه»، حتی هر دو در یک میلی‌ثانیه', async (t) => {
+  //  دو رویدادِ یک تراکنش با همان `now()` و شناسهٔ تصادفی پیش‌تر به ترتیبِ شناسه خوانده می‌شدند
+  //  (ABUSE-01 در CI ِ تند گاهی «جریمه» را پیش از «تصمیم» دید)
+  const trust = require('../src/lib/market-trust');
+  const o = await shopOwner('ترتیبِ رویداد');
+  const at = now();
+  const ids = [];
+  for (let i = 0; i < 16; i++) {
+    const id = newId('tc');
+    await query(
+      `INSERT INTO trust_cases (id, shop_id, kind, subject, category, severity, reporter_key, created_at, updated_at)
+       VALUES ($1,$2,'complaint','shop','fraud','medium',$3,$4,$4)`,
+      [id, o.shopId, `order-${i}`, at]
+    );
+    ids.push(id);
+  }
+  t.mock.method(Date, 'now', () => at);
+  try {
+    for (const id of ids) await trust.decide('adm_order', id, { outcome: 'upheld', sanction: { kind: 'warning' } }, 'آزمونِ ترتیب');
+  } finally { t.mock.restoreAll(); }
+  for (const id of ids) {
+    assert.deepEqual((await trust.adminView(id)).history.map((e) => e.type), ['decided', 'sanction_applied'], id);
+  }
+});
+
+test('تاریخچهٔ پرونده به ترتیبِ ثبت است حتی در یک میلی‌ثانیه: پاسخ‌ها به همان ترتیب، «تصمیم» پیش از «جریمه»', async () => {
+  //  پیش‌تر ترتیب `created_at, id` بود و id تصادفی ⇒ رویدادهای یک میلی‌ثانیه جابه‌جا (سرخیِ گاه‌به‌گاهِ ABUSE-01)
+  const s = await liveStore('ترتیبِ رویداد');
+  const PHONE = '0790000401';
+  const order = await placeOrder(s, PHONE);
+  const t = await ticketFor(s.slug, PHONE);
+  const made = await pub(s.slug, 'POST', '/complaints', { subject: 'order', orderNo: order.orderNo, category: 'damaged', body: 'ترتیبِ رویدادها باید بماند' }, t);
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const caseId = (await shopApi(s.token, 'GET', '/cases')).body.cases[0].id;
+  const bodies = Array.from({ length: 8 }, (_, i) => `پاسخِ شمارهٔ ${i + 1} برای سنجشِ ترتیب`);
+  const realNow = Date.now;
+  const frozen = realNow();
+  Date.now = () => frozen;
+  try {
+    for (const body of bodies) {
+      const r = await shopApi(s.token, 'POST', `/cases/${caseId}/responses`, { body });
+      assert.equal(r.status, 201, JSON.stringify(r.body));
+    }
+    const dec = await adm('POST', `/cases/${caseId}/decide`, { outcome: 'upheld', reason: 'ترتیب سنجیده شد', sanction: { kind: 'warning' } });
+    assert.equal(dec.status, 200, JSON.stringify(dec.body));
+  } finally {
+    Date.now = realNow;
+  }
+  const hist = (await adm('GET', `/cases/${caseId}`)).body.case.history;
+  assert.deepEqual(hist.filter((e) => e.type === 'shop_response').map((e) => e.body), bodies);
+  assert.deepEqual(hist.map((e) => e.type).filter((x) => x !== 'evidence_added'),
+    ['filed', ...bodies.map(() => 'shop_response'), 'assigned', 'decided', 'sanction_applied'].filter((x) => hist.some((e) => e.type === x)));
+  const at = hist.map((e) => e.at);
+  assert.ok(at.every((x, i) => i === 0 || x > at[i - 1]), `زمان‌ها اکیداً صعودی: ${at}`);
+  //  نمای شاکی هم همان ترتیب
+  const seen = (await pub(s.slug, 'GET', `/cases/${made.body.case.token}`)).body.case;
+  assert.deepEqual(seen.history.filter((e) => e.type === 'shop_response').map((e) => e.body), bodies);
+});
+
+/* ══════════════════════════════════════════════════════════════════
+   TEN-03 / O-08 (گرفته‌شده ۱۴۰۵/۰۸/۱۳: ب، یک سال): پیگیریِ شکایت با پرچمِ `shop.storefront.link_expiry`
+   ══════════════════════════════════════════════════════════════════ */
+
+test('TEN-03: پرچمِ shop.storefront.link_expiry — پرونده‌ای که یک سال کاری نداشته با توکن ۴۱۰؛ خاموش یا کارِ تازه ⇒ باز', async () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const s = await liveStore('شکایتِ کهنه');
+  const PHONE = '0790000501';
+  const order = await placeOrder(s, PHONE);
+  const t = await ticketFor(s.slug, PHONE);
+  const made = await pub(s.slug, 'POST', '/complaints', { subject: 'order', orderNo: order.orderNo, category: 'damaged', body: 'برنج خراب رسید و عوض نشد' }, t);
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const tok = made.body.case.token;
+  const { id } = await one('SELECT id FROM trust_cases WHERE shop_id=$1', [s.shopId]);
+  const idle = (days) => query('UPDATE trust_cases SET created_at=$2, updated_at=$2 WHERE id=$1', [id, now() - days * DAY]);
+  const evidence = () => h.raw('POST', `/api/store/${s.slug}/trust/cases/${tok}/evidence`, jpegWithGps('k'), { headers: { 'Content-Type': 'image/jpeg' } });
+
+  //  پرچمِ خاموش (پیش‌فرض) ⇒ همان رفتارِ امروز، بی انقضا
+  await idle(400);
+  assert.equal((await pub(s.slug, 'GET', `/cases/${tok}`)).status, 200);
+
+  await setFlag(s.shopId, 'shop.storefront.link_expiry', true);
+  const old = await pub(s.slug, 'GET', `/cases/${tok}`);
+  assert.equal(old.status, 410, JSON.stringify(old.body));
+  assert.equal(old.body.error.code, 'link_expired');
+  assert.equal((await evidence()).status, 410, 'مدرکِ تازه روی لینکِ کهنه هم نه');
+  assert.equal(await rows('trust_evidence', s.shopId), 0);
+  //  توکنِ دست‌خورده همان ۴۰۴ (انقضا فقط به دارندهٔ توکنِ درست گفته می‌شود)
+  assert.equal((await pub(s.slug, 'GET', `/cases/${h.tampered(tok)}`)).status, 404);
+  //  شاکی با شمارهٔ تأییدشده‌اش پرونده را هنوز در فهرستش می‌بیند؛ پرونده پاک نشد
+  assert.deepEqual((await pub(s.slug, 'GET', '/cases', null, t)).body.cases.map((x) => x.token), [tok]);
+
+  //  کمتر از یک سال بی‌کاری ⇒ باز
+  await idle(300);
+  assert.equal((await pub(s.slug, 'GET', `/cases/${tok}`)).status, 200);
+  assert.equal((await evidence()).status, 201);
+});
+
+test('⛔ putEvidence (CodeQL type confusion): فقط Buffer؛ رشته، آرایه، شیءِ «length»دار، null و Uint8Array ⇒ ۴۰۰ bad_media بی هیچ ردیف؛ عکسِ درست مثلِ پیش', async () => {
+  const trust = require('../src/lib/market-trust');
+  const s = await liveStore('نوعِ مدرک');
+  const PHONE = '0790000271';
+  const order = await placeOrder(s, PHONE);
+  const made = await pub(s.slug, 'POST', '/complaints', { subject: 'order', orderNo: order.orderNo, category: 'damaged', body: 'نوعِ بدنه' }, await ticketFor(s.slug, PHONE));
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const store = await trust.storeOf(s.slug);
+  for (const bad of ['abcd', ['a', 'b'], { length: 5 }, null, undefined, 7, new Uint8Array([0xff, 0xd8, 0xff])]) {
+    await assert.rejects(trust.putEvidence(store, made.body.case.token, bad), (e) => e.status === 400 && e.code === 'bad_media', JSON.stringify(bad));
+  }
+  assert.equal(await rows('trust_evidence', s.shopId), 0);
+  const ok = await trust.putEvidence(store, made.body.case.token, jpegWithGps('type'));
+  assert.equal(ok.reused, false);
+  assert.equal(await rows('trust_evidence', s.shopId), 1);
+});
+
+test('مدرک: سقفِ حجم پیش از خواندن (۴۱۳)، ابعادِ سرآیند (بمبِ پیکسل ⇒ ۴۱۳)، نوع از بایت (۴۱۵) و سطلِ IP (۴۲۹) — هیچ ردیف', async () => {
+  const F = require('./image-fixtures');
+  const s = await liveStore('سقفِ مدرک');
+  const PHONE = '0790000281';
+  const order = await placeOrder(s, PHONE);
+  const made = await pub(s.slug, 'POST', '/complaints', { subject: 'order', orderNo: order.orderNo, category: 'damaged', body: 'سقفِ مدرک' }, await ticketFor(s.slug, PHONE));
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const url = `/api/store/${s.slug}/trust/cases/${made.body.case.token}/evidence`;
+  let calls = 0;
+  const up = (buf, headers = {}) => { calls++; return h.raw('POST', url, buf, { headers }); };
+
+  //  بزرگ‌تر از سقف: با Content-Length ِ درست، و بدنهٔ بزرگ‌تر از همان سقف
+  const big = Buffer.concat([jpegWithGps('big'), Buffer.alloc(config.trust.imageMax, 1)]);
+  const r1 = await up(big);
+  assert.equal(r1.status, 413, JSON.stringify(r1.body));
+  assert.equal(r1.body.error.code, 'too_large');
+  //  بمبِ پیکسل: PNG ِ چند ده کیلوبایتی با ۱۲۰۰۰×۱۲۰۰۰ (بیش از ۱۰٬۰۰۰ در هر بُعد) — پیش‌تر پذیرفته و در پنل/مرورگر گشوده می‌شد
+  const bomb = F.pngBomb(12000, 12000);
+  assert.ok(bomb.length < config.trust.imageMax);
+  const r2 = await up(bomb, { 'Content-Type': 'image/png' });
+  assert.equal(r2.status, 413, JSON.stringify(r2.body));
+  assert.equal(r2.body.error.code, 'image_too_large_dimensions');
+  const r3 = await up(Buffer.from('<html><script>alert(1)</script></html>'), { 'Content-Type': 'image/jpeg' });
+  assert.equal(r3.status, 415, JSON.stringify(r3.body));
+  assert.equal(await rows('trust_evidence', s.shopId), 0);
+  //  عکسِ درست هنوز پذیرفته
+  assert.equal((await up(jpegWithGps('ok'))).status, 201);
+  assert.equal(await rows('trust_evidence', s.shopId), 1);
+
+  //  سطلِ IP (`RATE_TRUST_UPLOAD_MAX` = ۱۲) پیش از خواندنِ بدنه: درخواستِ سیزدهم ۴۲۹، هیچ ردیفِ تازه
+  while (calls < 12) assert.notEqual((await up(jpegWithGps('ok'))).status, 429);
+  const over = await up(jpegWithGps('over'));
+  assert.equal(over.status, 429, JSON.stringify(over.body));
+  assert.equal(await rows('trust_evidence', s.shopId), 1);
 });

@@ -18,6 +18,7 @@
  * ⛔ هیچ قیمت، موجودی، بدهی یا دادهٔ دکانی در جدول‌های بانک نیست؛ جست‌وجو
  *    فقط جدول‌های بانک را می‌خواند (۳۷.۹ بندِ آخر).
  * ⛔ هیچ چیزی به سرویسِ بیرونی نمی‌رود — ‎lib/image-pipeline.js‎.
+ * کیفیت ─ پرچمِ خاموشِ `image_bank.quality`: نشان‌های پیشنهادیِ IMG-15 — ‎lib/image-originals.js‎.
  */
 const crypto = require('crypto');
 const db = require('../db');
@@ -26,9 +27,12 @@ const T = require('./text-core');
 const ID = require('./image-identity');
 const bytes = require('./image-bytes');
 const photos = require('./product-photos');
+const { checkOriginal, putBlob, tooLarge, ...QS } = require('./image-originals');
 const { ulid } = require('./ulid');
 const { stripControl } = require('./validate');
 const { ApiError, badRequest, notFound, conflict } = require('../middleware/errors');
+const { parseCsv } = require('./image-bank-csv');   //  CSV ِ ردیف‌های دسته (سقفِ طول، بی نوشتنِ پویا)
+const STUDIO = require('./image-studio');            //  درِ انتشارِ نسخهٔ خودِ دکان: فقط تأییدشده، هرگز تبلیغ
 
 const SHOP_FLAG = 'shop.image_bank';
 const CENTRAL_FLAG = 'image_bank.central';
@@ -43,7 +47,6 @@ const DERIV = {
   zoom: { side: 2400, bytes: BANK_MAX_BYTES },
 };
 const SIZES = ['original', ...Object.keys(DERIV)];
-const MIN_SIDE = 300;            // کوچک‌تر ⇒ نشانِ «too_small» برای بازبین
 const PAGE_MAX = 50;
 const CANDIDATE_MAX = 500;
 const FUZZY_SCAN = 500;
@@ -61,7 +64,6 @@ const json = (t, def) => { try { return JSON.parse(t); } catch { return def; } }
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 const q1 = async (c, t, p) => (await c.query(t, p)).rows[0] || null;
 const qa = async (c, t, p) => (await c.query(t, p)).rows;
-const tooLarge = (max) => new ApiError(413, 'too_large', `عکس بزرگ‌تر از ${Math.round(max / 1024)} کیلوبایت است`);
 const intIn = (v, lo, hi, def) => {
   const n = Number(v);
   return Number.isInteger(n) && n >= lo && n <= hi ? n : def;
@@ -82,6 +84,7 @@ async function flagOf(key, scope) {
 }
 const shopEnabled = (shopId) => flagOf(SHOP_FLAG, shopId);
 const centralEnabled = () => flagOf(CENTRAL_FLAG, 'all');
+const qualityOn = (scope) => flagOf('image_bank.quality', scope);
 
 function fileUrl(base, id, version, size) {
   return `${base}/file/${encodeURIComponent(id)}/${version}/${size}`;
@@ -90,26 +93,6 @@ function fileUrl(base, id, version, size) {
 // ════════════════════════════════════════════════════════════════════
 //  بایت‌ها و نسخه‌ها
 // ════════════════════════════════════════════════════════════════════
-
-/** سنجشِ اصل: نوع از محتوا، ابعاد، سقفِ حجم؛ نشانه‌های کیفیت برای بازبین. */
-function checkOriginal(buf, max) {
-  if (!Buffer.isBuffer(buf) || !buf.length) throw badRequest('عکس خالی است', 'image_empty');
-  if (buf.length > max) throw tooLarge(max);
-  const info = bytes.inspect(buf);
-  const flags = [...info.warnings];
-  if (Math.max(info.width, info.height) < MIN_SIDE) flags.push('too_small');
-  return { info, flags };
-}
-
-async function putBlob(c, buf, info) {
-  const hash = sha256(buf);
-  await c.query(
-    `INSERT INTO image_blobs (hash, mime, size, width, height, data, created_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (hash) DO NOTHING`,
-    [hash, info.mime, buf.length, info.width, info.height, buf, now()]
-  );
-  return hash;
-}
 
 /** همان محتوا در همان دامنهٔ دید (دکانِ خود، یا central+pending) — فقط نشان. */
 async function duplicatesOf(c, hash, space, ownerShopId, exceptId = '') {
@@ -129,6 +112,7 @@ async function insertImage(c, f) {
   const t = now();
   const lic = { ...LIC0, ...(f.license || {}) };
   const dups = f.dups || await duplicatesOf(c, f.hash, f.space, f.ownerShopId || '');
+  const q = f.quality && await QS.near(c, f, dups);
   await c.query(
     `INSERT INTO images (id, space, owner_shop_id, status, role, bank_product_id, shop_product_id,
         match_status, match_reasons, license_source, license_holder, license_type, license_status,
@@ -142,7 +126,7 @@ async function insertImage(c, f) {
       str(lic.source), str(lic.holder), str(lic.type, 64), oneOf(lic.status, LICENSES, 'unknown'),
       lic.commercial === true, lic.status === 'licensed' ? t : 0,
       f.originShopId || '', f.originImageId || '', f.consentBy || '', f.consentBy ? t : 0,
-      JSON.stringify(f.proposal || {}), JSON.stringify(dups), JSON.stringify(f.flags || []),
+      JSON.stringify(f.proposal || {}), JSON.stringify(dups), JSON.stringify(q ? q.flags : f.flags || []),
       f.batchId || '', f.createdBy || '', t]
   );
   await c.query(
@@ -150,7 +134,7 @@ async function insertImage(c, f) {
      VALUES ($1,1,'original',0,$2,$3,'','{}',$4,$5,$6)`,
     [id, f.hash, f.orientation || 0, f.versionReview || 'needs_review', f.createdBy || '', t]
   );
-  return { id, duplicate_of: dups };
+  return q ? { id, duplicate_of: dups, ...await QS.saveNear(c, id, q) } : { id, duplicate_of: dups };
 }
 
 async function addVersion(c, img, buf, info, { tool = '', settings = {}, review = 'needs_review', by = '' }) {
@@ -174,7 +158,7 @@ async function addVersion(c, img, buf, info, { tool = '', settings = {}, review 
 async function putDerivative(c, img, version, size, buf) {
   const spec = DERIV[size];
   if (!spec) throw badRequest('اندازه فقط thumb، display یا zoom', 'bad_size');
-  if (!Buffer.isBuffer(buf) || !buf.length) throw badRequest('عکس خالی است', 'image_empty');
+  if (Array.isArray(buf) || typeof buf === 'string' || !Buffer.isBuffer(buf) || !buf.length) throw badRequest('عکس خالی است', 'image_empty');
   if (buf.length > spec.bytes) throw tooLarge(spec.bytes);
   const ver = await q1(c,
     `SELECT v.version, v.orientation, b.width, b.height FROM image_versions v
@@ -210,11 +194,11 @@ async function putDerivative(c, img, version, size, buf) {
 
 async function readFile(imageId, version, size) {
   const r = size === 'original'
-    ? await one(`SELECT b.data, b.mime, b.hash FROM image_versions v JOIN image_blobs b ON b.hash=v.blob_hash
+    ? await one(`SELECT b.data, b.store_key, b.mime, b.hash FROM image_versions v JOIN image_blobs b ON b.hash=v.blob_hash
                   WHERE v.image_id=$1 AND v.version=$2`, [imageId, version])
-    : await one(`SELECT b.data, b.mime, b.hash FROM image_derivatives d JOIN image_blobs b ON b.hash=d.blob_hash
+    : await one(`SELECT b.data, b.store_key, b.mime, b.hash FROM image_derivatives d JOIN image_blobs b ON b.hash=d.blob_hash
                   WHERE d.image_id=$1 AND d.version=$2 AND d.size=$3`, [imageId, version, size]);
-  return r ? { data: Buffer.from(r.data), mime: r.mime, hash: r.hash } : null;
+  return QS.blobFile(r);
 }
 
 async function imageRow(id) {
@@ -449,18 +433,19 @@ async function bankRev() {
 // ════════════════════════════════════════════════════════════════════
 
 async function shopUpload(shopId, userId, buf, { productId = '', role = 'main' } = {}) {
-  const { info, flags } = checkOriginal(buf, SHOP_MAX_BYTES);
+  const { info, flags, metrics, dhash } = checkOriginal(buf, SHOP_MAX_BYTES, await qualityOn(shopId));
   const pid = productId ? photos.checkId(productId) : '';
   return tx(async (c) => {
     const n = await q1(c, 'SELECT COUNT(*)::int AS n FROM images WHERE owner_shop_id=$1', [shopId]);
     if (Number(n?.n || 0) >= SHOP_MAX_IMAGES) throw badRequest('سقفِ عکس‌های این دکان پر است', 'quota');
-    const hash = await putBlob(c, buf, info);
+    const hash = await putBlob(c, buf, info, dhash);
     const out = await insertImage(c, {
       space: 'shop', ownerShopId: shopId, status: 'APPROVED', role, shopProductId: pid, hash,
-      orientation: info.orientation, flags, createdBy: userId, versionReview: 'approved',
+      orientation: info.orientation, flags, createdBy: userId, versionReview: 'approved', quality: !!metrics,
       license: { source: 'shop_own', holder: shopId, type: 'shop_own_photo', status: 'unknown' },
     });
-    return { ...out, version: 1, width: info.width, height: info.height, mime: info.mime, quality_flags: flags };
+    return { ...out, version: 1, width: info.width, height: info.height, mime: info.mime, quality_flags: out.quality_flags || flags,
+      ...(metrics && { quality: metrics }) };
   });
 }
 
@@ -490,15 +475,6 @@ async function ownImage(c, shopId, id) {
   return img;
 }
 
-async function shopVersion(shopId, userId, id, buf) {
-  const { info } = checkOriginal(buf, SHOP_MAX_BYTES);
-  return tx(async (c) => {
-    const img = await ownImage(c, shopId, id);
-    if (!img) throw notFound('عکس پیدا نشد');
-    return addVersion(c, img, buf, info, { tool: 'client', review: 'approved', by: userId });
-  });
-}
-
 async function shopDerivative(shopId, id, version, size, buf) {
   return tx(async (c) => {
     const img = await ownImage(c, shopId, id);
@@ -521,7 +497,7 @@ async function shopList(shopId, { productId = '', cursor = '', limit = 50, base 
   return {
     items: rows.map((r) => ({
       id: r.id, product_id: r.shop_product_id, role: r.role, version: Number(r.current_version),
-      quality_flags: json(r.quality_flags, []), duplicate_of: json(r.duplicate_of, []),
+      quality_flags: json(r.quality_flags, []), duplicate_of: json(r.duplicate_of, []), near_duplicate_of: QS.nearOut(r),
       urls: { original: fileUrl(base, r.id, Number(r.current_version), 'original'),
         ...urlsOf(base, r.id, Number(r.current_version), derivs.get(r.id + '@' + r.current_version)) },
       proposals: props.filter((p) => p.origin_image_id === r.id)
@@ -539,82 +515,81 @@ async function shopList(shopId, { productId = '', cursor = '', limit = 50, base 
  *            آخرین عکسِ مرکزیِ همین کالا (IMG-BANK-16).
  *   shop     عکسِ خودِ دکان — آخرین عکسِ مرکزی برای بازگشت می‌ماند.
  *   none     بی عکس (placeholder).
+ * `selectIn` همان، درونِ تراکنشِ صدازننده (دستهٔ تغییرِ IMG-PRO-17: چند انتخاب، یا همه یا هیچ).
  */
-async function select(shopId, userId, body) {
+const select = (shopId, userId, body) => tx((c) => selectIn(c, shopId, userId, body));
+async function selectIn(c, shopId, userId, body) {
   const productId = photos.checkId(body.product_id);
   const source = oneOf(body.source, ['central', 'shop', 'none'], '');
   if (!source) throw badRequest('منبع: central، shop یا none', 'bad_source');
-  return tx(async (c) => {
-    const prev = await q1(c, 'SELECT * FROM shop_product_images WHERE shop_id=$1 AND product_id=$2 FOR UPDATE',
-      [shopId, productId]);
-    const row = {
-      source, image_id: '', version: 0, match_status: 'unconfirmed', confirmed_by: '',
-      central_image_id: prev?.central_image_id || '', central_version: Number(prev?.central_version || 0),
-      central_match: prev?.central_match || '', central_confirmed_by: prev?.central_confirmed_by || '',
-      bank_product_id: prev?.bank_product_id || '',
-    };
-    let classification = null;
-    if (source === 'central') {
-      const imageId = str(body.image_id, 40) || row.central_image_id;
-      if (!imageId) throw badRequest('عکسِ مرکزی انتخاب نشده', 'image_required');
-      const img = await q1(c, 'SELECT * FROM images WHERE id=$1', [imageId]);
-      if (!img || img.space !== 'central') throw notFound('عکس پیدا نشد');
-      if (img.status !== 'APPROVED' || !img.search_enabled) {
-        throw conflict('این عکس دیگر در بانک قابلِ انتخاب نیست', 'image_not_selectable');
-      }
-      const reverting = !body.image_id && imageId === row.central_image_id;
-      const version = body.version != null ? intIn(body.version, 1, 100000, 0)
-        : (reverting ? row.central_version : Number(img.current_version));
-      const v = await q1(c, 'SELECT review FROM image_versions WHERE image_id=$1 AND version=$2', [imageId, version]);
-      if (!v || v.review !== 'approved' || version > Number(img.current_version)) {
-        throw conflict('این نسخهٔ عکس تأیید نشده است', 'version_not_approved');
-      }
-      const bp = await q1(c, 'SELECT * FROM bank_products WHERE id=$1', [img.bank_product_id]);
-      if (!bp) throw conflict('عکس به کالای بانک وصل نیست', 'product_missing');
-      const expect = body.expect && typeof body.expect === 'object' ? body.expect : null;
-      //  بازگشت به همان عکسِ مرکزی: تطبیقِ همان بار (با تأییدش) معتبر است
-      classification = reverting && !expect && row.central_match
-        ? { status: row.central_match, reasons: ['previous_selection'], diffs: [], by: row.central_confirmed_by }
-        : ID.classify({ ...bp, alt_names: json(bp.alt_names, []) }, expect || {});
-      if (classification.reasons.includes('barcode_different')) {
-        throw new ApiError(409, 'barcode_mismatch', 'بارکدِ کالای شما با کالای این عکس فرق دارد');
-      }
-      if (classification.status !== 'exact' && body.confirm !== true) {
-        const e = new ApiError(409, 'needs_confirmation', 'تطبیق قطعی نیست — مشخصات را ببینید و تأیید کنید');
-        e.details = classification;
-        throw e;
-      }
-      const confirmedBy = classification.status === 'exact' ? '' : (classification.by || userId);
-      Object.assign(row, {
-        image_id: imageId, version, match_status: classification.status, confirmed_by: confirmedBy,
-        central_image_id: imageId, central_version: version, central_match: classification.status,
-        central_confirmed_by: confirmedBy, bank_product_id: bp.id,
-      });
-      if (!reverting && prev?.image_id !== imageId) {
-        await c.query('UPDATE images SET use_count=use_count+1 WHERE id=$1', [imageId]);
-      }
-    } else if (source === 'shop') {
-      const img = await ownImage(c, shopId, str(body.image_id, 40));
-      if (!img) throw notFound('عکس پیدا نشد');
-      const version = body.version != null ? intIn(body.version, 1, 100000, 0) : Number(img.current_version);
-      const v = await q1(c, 'SELECT 1 FROM image_versions WHERE image_id=$1 AND version=$2', [img.id, version]);
-      if (!v) throw notFound('این نسخه نیست');
-      Object.assign(row, { image_id: img.id, version, match_status: 'exact' });
+  const prev = await q1(c, 'SELECT * FROM shop_product_images WHERE shop_id=$1 AND product_id=$2 FOR UPDATE',
+    [shopId, productId]);
+  const row = {
+    source, image_id: '', version: 0, match_status: 'unconfirmed', confirmed_by: '',
+    central_image_id: prev?.central_image_id || '', central_version: Number(prev?.central_version || 0),
+    central_match: prev?.central_match || '', central_confirmed_by: prev?.central_confirmed_by || '',
+    bank_product_id: prev?.bank_product_id || '',
+  };
+  let classification = null;
+  if (source === 'central') {
+    const imageId = str(body.image_id, 40) || row.central_image_id;
+    if (!imageId) throw badRequest('عکسِ مرکزی انتخاب نشده', 'image_required');
+    const img = await q1(c, 'SELECT * FROM images WHERE id=$1', [imageId]);
+    if (!img || img.space !== 'central') throw notFound('عکس پیدا نشد');
+    if (img.status !== 'APPROVED' || !img.search_enabled) {
+      throw conflict('این عکس دیگر در بانک قابلِ انتخاب نیست', 'image_not_selectable');
     }
-    await c.query(
-      `INSERT INTO shop_product_images (shop_id, product_id, source, image_id, version, match_status, confirmed_by,
-          central_image_id, central_version, central_match, central_confirmed_by, bank_product_id, updated_by, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
-       ON CONFLICT (shop_id, product_id) DO UPDATE SET source=EXCLUDED.source, image_id=EXCLUDED.image_id,
-          version=EXCLUDED.version, match_status=EXCLUDED.match_status, confirmed_by=EXCLUDED.confirmed_by,
-          central_image_id=EXCLUDED.central_image_id, central_version=EXCLUDED.central_version,
-          central_match=EXCLUDED.central_match, central_confirmed_by=EXCLUDED.central_confirmed_by,
-          bank_product_id=EXCLUDED.bank_product_id, updated_by=EXCLUDED.updated_by, updated_at=EXCLUDED.updated_at`,
-      [shopId, productId, row.source, row.image_id, row.version, row.match_status, row.confirmed_by,
-        row.central_image_id, row.central_version, row.central_match, row.central_confirmed_by, row.bank_product_id,
-        userId, now()]);
-    return { product_id: productId, ...row, classification };
-  });
+    const reverting = !body.image_id && imageId === row.central_image_id;
+    const version = body.version != null ? intIn(body.version, 1, 100000, 0)
+      : (reverting ? row.central_version : Number(img.current_version));
+    const v = await q1(c, 'SELECT review FROM image_versions WHERE image_id=$1 AND version=$2', [imageId, version]);
+    if (!v || v.review !== 'approved' || version > Number(img.current_version)) {
+      throw conflict('این نسخهٔ عکس تأیید نشده است', 'version_not_approved');
+    }
+    const bp = await q1(c, 'SELECT * FROM bank_products WHERE id=$1', [img.bank_product_id]);
+    if (!bp) throw conflict('عکس به کالای بانک وصل نیست', 'product_missing');
+    const expect = body.expect && typeof body.expect === 'object' ? body.expect : null;
+    //  بازگشت به همان عکسِ مرکزی: تطبیقِ همان بار (با تأییدش) معتبر است
+    classification = reverting && !expect && row.central_match
+      ? { status: row.central_match, reasons: ['previous_selection'], diffs: [], by: row.central_confirmed_by }
+      : ID.classify({ ...bp, alt_names: json(bp.alt_names, []) }, expect || {});
+    if (classification.reasons.includes('barcode_different')) {
+      throw new ApiError(409, 'barcode_mismatch', 'بارکدِ کالای شما با کالای این عکس فرق دارد');
+    }
+    if (classification.status !== 'exact' && body.confirm !== true) {
+      const e = new ApiError(409, 'needs_confirmation', 'تطبیق قطعی نیست — مشخصات را ببینید و تأیید کنید');
+      e.details = classification;
+      throw e;
+    }
+    const confirmedBy = classification.status === 'exact' ? '' : (classification.by || userId);
+    Object.assign(row, {
+      image_id: imageId, version, match_status: classification.status, confirmed_by: confirmedBy,
+      central_image_id: imageId, central_version: version, central_match: classification.status,
+      central_confirmed_by: confirmedBy, bank_product_id: bp.id,
+    });
+    if (!reverting && prev?.image_id !== imageId) {
+      await c.query('UPDATE images SET use_count=use_count+1 WHERE id=$1', [imageId]);
+    }
+  } else if (source === 'shop') {
+    const img = await ownImage(c, shopId, str(body.image_id, 40));
+    if (!img) throw notFound('عکس پیدا نشد');
+    const version = body.version != null ? intIn(body.version, 1, 100000, 0) : Number(img.current_version);
+    STUDIO.publishable(await q1(c, 'SELECT review, settings FROM image_versions WHERE image_id=$1 AND version=$2', [img.id, version]));
+    Object.assign(row, { image_id: img.id, version, match_status: 'exact' });
+  }
+  await c.query(
+    `INSERT INTO shop_product_images (shop_id, product_id, source, image_id, version, match_status, confirmed_by,
+        central_image_id, central_version, central_match, central_confirmed_by, bank_product_id, updated_by, updated_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+     ON CONFLICT (shop_id, product_id) DO UPDATE SET source=EXCLUDED.source, image_id=EXCLUDED.image_id,
+        version=EXCLUDED.version, match_status=EXCLUDED.match_status, confirmed_by=EXCLUDED.confirmed_by,
+        central_image_id=EXCLUDED.central_image_id, central_version=EXCLUDED.central_version,
+        central_match=EXCLUDED.central_match, central_confirmed_by=EXCLUDED.central_confirmed_by,
+        bank_product_id=EXCLUDED.bank_product_id, updated_by=EXCLUDED.updated_by, updated_at=EXCLUDED.updated_at`,
+    [shopId, productId, row.source, row.image_id, row.version, row.match_status, row.confirmed_by,
+      row.central_image_id, row.central_version, row.central_match, row.central_confirmed_by, row.bank_product_id,
+      userId, now()]);
+  return { product_id: productId, ...row, classification };
 }
 
 /** کدام عکس برای این کالا نمایش داده می‌شود — منبع همیشه صریح است. */
@@ -624,7 +599,7 @@ async function resolve(shopId, productId, base = '') {
   if (!row) {
     //  رفتارِ امروز: عکسِ همگام‌شدهٔ ۰۴۵ — هیچ عکسِ مرکزی خودکار نمی‌نشیند
     const legacy = await one(
-      `SELECT hash FROM product_photos WHERE app='shop' AND account_id=$1 AND product_id=$2 AND data IS NOT NULL`, [shopId, pid]);
+      `SELECT hash FROM product_photos WHERE app='shop' AND account_id=$1 AND product_id=$2 AND ${photos.HAS}`, [shopId, pid]);
     return legacy
       ? { product_id: pid, source: 'legacy_photo', hash: legacy.hash, url: `/api/sync/v1/photos/${pid}`, placeholder: false }
       : { product_id: pid, source: 'none', placeholder: true };
@@ -677,7 +652,7 @@ async function propose(shopId, userId, imageId, body) {
     const out = await insertImage(c, {
       space: 'pending', status: 'NEEDS_REVIEW', role: img.role, bankProductId,
       match: 'unconfirmed', reasons: ['shop_proposal'], hash: v.blob_hash, orientation: v.orientation,
-      flags: json(img.quality_flags, []), createdBy: userId, proposal,
+      flags: json(img.quality_flags, []).filter((x) => x !== 'near_duplicate'), createdBy: userId, proposal, quality: await qualityOn('all'),
       originShopId: shopId, originImageId: img.id, consentBy: userId,
       license: { source: 'shop:' + shopId, holder: shopId, type: 'shop_own_photo', status: 'unknown' },
     });
@@ -714,20 +689,21 @@ function licenseInput(b, def = LIC0) {
 }
 
 async function adminUpload(adminId, buf, q) {
-  const { info, flags } = checkOriginal(buf, BANK_MAX_BYTES);
+  const { info, flags, metrics, dhash } = checkOriginal(buf, BANK_MAX_BYTES, await qualityOn('all'));
   return tx(async (c) => {
     const bankProductId = str(q.bank_product_id, 40);
     if (bankProductId && !await q1(c, 'SELECT 1 FROM bank_products WHERE id=$1', [bankProductId])) {
       throw notFound('کالای بانک پیدا نشد');
     }
-    const hash = await putBlob(c, buf, info);
+    const hash = await putBlob(c, buf, info, dhash);
     const out = await insertImage(c, {
-      space: 'pending', status: 'NEEDS_REVIEW', role: q.role, bankProductId, hash, orientation: info.orientation,
+      space: 'pending', status: 'NEEDS_REVIEW', role: q.role, bankProductId, hash, orientation: info.orientation, quality: !!metrics,
       //  پیوندِ صریحِ مدیر = تأییدِ انسانی
       match: bankProductId ? 'exact' : 'unconfirmed', reasons: bankProductId ? ['admin_linked'] : [],
       flags, createdBy: adminId, license: licenseInput(q),
     });
-    return { ...out, status: 'NEEDS_REVIEW', width: info.width, height: info.height, quality_flags: flags };
+    return { ...out, status: 'NEEDS_REVIEW', width: info.width, height: info.height, quality_flags: out.quality_flags || flags,
+      ...(metrics && { quality: metrics }) };
   });
 }
 
@@ -840,8 +816,8 @@ async function reject(adminId, id, { reason, version }) {
     if (version != null) {
       const ver = intIn(version, 2, 100000, 0);
       if (!ver || ver === Number(img.current_version)) throw conflict('نسخهٔ جاری رد نمی‌شود — بایگانی کنید', 'version_current');
-      const r = await q1(c, `UPDATE image_versions SET review='rejected' WHERE image_id=$1 AND version=$2 RETURNING version`, [id, ver]);
-      if (!r) throw notFound('این نسخه نیست');
+      const r = await q1(c, `UPDATE image_versions SET review='rejected' WHERE image_id=$1 AND version=$2 AND review <> 'approved' RETURNING version`, [id, ver]);
+      if (!r) throw (await q1(c, 'SELECT 1 FROM image_versions WHERE image_id=$1 AND version=$2', [id, ver])) ? conflict('نسخهٔ تأییدشده رد نمی‌شود — شاید دکانی روی آن باشد؛ برای کنار گذاشتن، عکس را بایگانی کنید', 'version_approved') : notFound('این نسخه نیست');   //  ⛔ IMG-13: تأییدشده شاید سنجاقِ دکانی است؛ کنار گذاشتن = بایگانی
       await c.query(`UPDATE images SET rev=nextval('image_bank_rev'), updated_at=$2 WHERE id=$1`, [id, t]);
       return { id, version: ver, review: 'rejected' };
     }
@@ -893,7 +869,7 @@ async function adminDetail(id, base) {
     license: { source: img.license_source, holder: img.license_holder, type: img.license_type,
       status: img.license_status, commercial_use: img.commercial_use, checked_at: Number(img.license_checked_at) },
     origin: img.origin_shop_id ? { shop_id: img.origin_shop_id, consent_by: img.consent_by, consent_at: Number(img.consent_at) } : null,
-    proposal: json(img.proposal, {}), duplicate_of: json(img.duplicate_of, []), quality_flags: json(img.quality_flags, []),
+    proposal: json(img.proposal, {}), duplicate_of: json(img.duplicate_of, []), quality_flags: json(img.quality_flags, []), near_duplicate_of: QS.nearOut(img),
     product: product ? productOut(product) : null, batch_id: img.batch_id, review_note: img.review_note,
     versions: versions.map((v) => ({
       version: v.version, kind: v.kind, parent: v.parent, tool: v.tool, review: v.review, mime: v.mime,
@@ -958,10 +934,10 @@ async function batchFile(id, name, buf) {
     await batchOf(c, id);
     let row;
     try {
-      const { info, flags } = checkOriginal(buf, BANK_MAX_BYTES);
+      const { info, flags, metrics, dhash } = checkOriginal(buf, BANK_MAX_BYTES, await qualityOn('all'));
       if (!bytes.extensionMatches(fname, info.mime)) flags.push('extension_mismatch');
-      const hash = await putBlob(c, buf, info);
-      row = { status: 'ok', error: '', hash, flags, orientation: info.orientation };
+      const hash = await putBlob(c, buf, info, dhash);
+      row = { status: 'ok', error: '', hash, flags, orientation: info.orientation, metrics };
     } catch (err) {
       if (!(err instanceof ApiError)) throw err;
       row = { status: 'failed', error: err.code, hash: '', flags: [], orientation: 0 };
@@ -972,37 +948,8 @@ async function batchFile(id, name, buf) {
        ON CONFLICT (batch_id, name) DO UPDATE SET blob_hash=EXCLUDED.blob_hash, status=EXCLUDED.status,
           error=EXCLUDED.error, warnings=EXCLUDED.warnings, orientation=EXCLUDED.orientation`,
       [id, fname, row.hash, row.status, row.error, JSON.stringify(row.flags), row.orientation, now()]);
-    return { name: fname, status: row.status, error: row.error, quality_flags: row.flags };
+    return { name: fname, status: row.status, error: row.error, quality_flags: row.flags, sha256: row.hash || sha256(buf), ...(row.metrics && { quality: row.metrics }) };
   }
-}
-
-/** CSV با سطرِ سرآیند ⇒ ردیف‌ها (row_no = شمارهٔ سطرِ فایل). نقل‌قولِ "…" پشتیبانی می‌شود. */
-function parseCsv(text) {
-  const lines = [];
-  let row = [], field = '', q = false;
-  const s = String(text || '').replace(/^﻿/, '');
-  for (let i = 0; i < s.length; i++) {
-    const ch = s[i];
-    if (q) {
-      if (ch === '"' && s[i + 1] === '"') { field += '"'; i++; } else if (ch === '"') q = false; else field += ch;
-    } else if (ch === '"') q = true;
-    else if (ch === ',') { row.push(field); field = ''; }
-    else if (ch === '\n' || ch === '\r') {
-      if (ch === '\r' && s[i + 1] === '\n') i++;
-      row.push(field); lines.push(row); row = []; field = '';
-    } else field += ch;
-  }
-  if (field || row.length) { row.push(field); lines.push(row); }
-  if (!lines.length) return [];
-  const head = lines[0].map((h) => h.trim().toLowerCase());
-  const out = [];
-  for (let n = 1; n < lines.length; n++) {
-    if (lines[n].every((x) => !x.trim())) continue;
-    const o = { row_no: n + 1 };
-    head.forEach((h, j) => { if (h) o[h] = (lines[n][j] || '').trim(); });
-    out.push(o);
-  }
-  return out;
 }
 
 const ROW_FIELDS = ['product_id', 'barcode', 'sku', 'name', 'brand', 'category', 'variant', 'size', 'unit',
@@ -1081,7 +1028,7 @@ async function processRow(c, batch, raw, adminId, dryRun) {
     space: 'pending', status: 'NEEDS_REVIEW', role: oneOf(input.image_role, ROLES, 'main'),
     bankProductId: res.match === 'ambiguous' ? '' : res.product_id, match: res.match, reasons,
     hash: file.blob_hash, orientation: Number(file.orientation), flags: json(file.warnings, []),
-    createdBy: adminId, batchId: batch.id, license: lic, dups: res.duplicate_of,
+    createdBy: adminId, batchId: batch.id, license: lic, dups: res.duplicate_of, quality: await qualityOn('all'),
     proposal: res.candidates.length ? { candidates: res.candidates } : {},
   });
   res.image_id = out.id;
@@ -1184,13 +1131,13 @@ async function batchReport(id) {
 }
 
 function reportCsv(rep) {
-  const esc = (v) => /[",\n\r]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
+  const { cell } = require('./finance-reports');   //  R18: هر خانه همان CSV ِ مالی (فرمول ⇒ «'»، متنِ فقط-عدد عدد)؛ ستون‌ها همان
   const lines = ['row_no,status,error,image_id,product_id,candidates'];
   for (const r of rep.rows) {
     if (r.status === 'ok') continue;
-    lines.push([r.row_no, r.status, r.error, r.image_id, r.product_id, r.candidates.join('|')].map(esc).join(','));
+    lines.push([r.row_no, r.status, r.error, r.image_id, r.product_id, r.candidates.join('|')].map(cell).join(','));
   }
-  for (const f of rep.files.failed) lines.push(['file:' + f.name, 'failed', f.error, '', '', ''].map(esc).join(','));
+  for (const f of rep.files.failed) lines.push(['file:' + f.name, 'failed', f.error, '', '', ''].map(cell).join(','));
   return '﻿' + lines.join('\r\n') + '\r\n';
 }
 
@@ -1203,9 +1150,9 @@ async function reportsList({ status = 'open', limit = 50 } = {}) {
 
 module.exports = {
   SHOP_FLAG, CENTRAL_FLAG, SIZES, DERIV, ROLES, LICENSES, REPORT_KINDS, ROWS_MAX,
-  shopEnabled, centralEnabled, imageRow, readFile, fileUrl, putBlob,
+  flagOf, shopEnabled, centralEnabled, imageRow, readFile, fileUrl, putBlob, addVersion, putDerivative, derivativesOf,
   productInput, insertProduct, updateProduct, productOut,
-  search, shopUpload, shopCanRead, shopVersion, shopDerivative, shopList, select, resolve, propose, report,
+  search, shopUpload, shopCanRead, shopDerivative, shopList, select, selectIn, resolve, propose, report,
   adminUpload, adminPatch, adminVersion, adminDerivative, approve, reject, archive, setSearch, adminDetail, queue,
   batchCreate, batchFile, batchRows, batchStatus, batchReport, reportCsv, reportsList, parseCsv, tx,
 };

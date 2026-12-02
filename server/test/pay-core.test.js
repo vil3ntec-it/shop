@@ -6,10 +6,9 @@
  * می‌خواند (`core/test-vectors/pay-v1.json`). عددهای بردار دستی و از روی
  * قاعده نوشته شده‌اند، نه از خروجیِ کد؛ پس این آزمون دوری نیست.
  *
- * بخشِ `legacyShift` رفتارِ امروزِ صندوق را می‌سنجد: خودِ `shiftTotals`ِ
- * `index.html` (از متنِ فایل بیرون کشیده و اجرا می‌شود) روی همان داده‌ها همان
- * عددی را می‌دهد که در بردار است، و هسته روی رویدادهای هم‌ارز یا همان عدد را
- * می‌دهد یا تفاوتش ثبت و مستند است. هیچ پایگاه‌داده‌ای لازم نیست.
+ * بخشِ `legacyShift`: هسته روی رویدادهای هم‌ارزِ همان داده‌ها یا همان عددِ صندوقِ پیشینِ وب (`legacyExpected` ِ
+ * بردار) را می‌دهد یا تفاوتش ثبت و مستند است. (خودِ `shiftTotals` ِ `index.html` که آن عدد را می‌ساخت با برداشتنِ
+ * وبِ دکان به تصمیمِ صاحب رفت، ۱۴۰۵/۰۸/۲۰؛ عددِ بردار همان می‌ماند.) هیچ پایگاه‌داده‌ای لازم نیست.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -152,7 +151,6 @@ test('بازپرداخت: روشِ اصلی، نقد یا اعتبار؛ با م
 
 function runSteps(steps, name) {
   let shift = null;
-  let last = null;
   steps.forEach((st, i) => {
     const label = `${name} — گامِ ${i + 1} (${st.op})`;
     let got;
@@ -168,10 +166,7 @@ function runSteps(steps, name) {
     } else if (st.op === 'x' || st.op === 'close' || st.op === 'z') {
       const r = st.op === 'x' ? P.xReport(shift, st.input) : st.op === 'close' ? P.closeShift(shift, st.input) : P.zReport(shift);
       if (r.ok && st.op === 'close') shift = r.shift;
-      if (r.ok && st.op !== 'x') last = r.report;
       got = r.ok ? dup(r, { report: r.report }) : r;
-    } else if (st.op === 'cashierView') {
-      got = { report: P.cashierView(last) };
     } else {
       throw new Error('گامِ ناشناخته: ' + st.op);
     }
@@ -198,24 +193,8 @@ test('شیفت: رویدادِ ردشده هیچ اثری نمی‌گذارد و
   assert.deepEqual(P.zReport(closed.shift).report, closed.report);
 });
 
-/** همان `shiftTotals`ِ امروزِ وب، از خودِ index.html */
-function legacyShiftTotals() {
-  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  const start = html.indexOf('function shiftTotals(sh, now){');
-  assert.ok(start > 0, 'shiftTotals در index.html پیدا نشد');
-  const end = html.indexOf('\n  }\n', start);
-  const src = html.slice(start, end + 4);
-  // eslint-disable-next-line no-new-func
-  return new Function('sales', 'transactions', 'returns', 'expenses', 'supplierPayments', 'purchases', src + '\nreturn shiftTotals;');
-}
-
-test('رفتارِ امروز (shiftTotals ِ index.html) و هسته روی داده‌های هم‌ارز', () => {
-  const make = legacyShiftTotals();
+test('هسته روی داده‌های هم‌ارزِ صندوقِ پیشینِ وب (legacyShift)', () => {
   for (const c of V.legacyShift) {
-    const d = c.data;
-    const totals = make(d.sales, d.transactions, d.returns, d.expenses, d.supplierPayments, d.purchases);
-    const t = totals({ open: { createdAt: c.from, amount: c.opening }, close: { createdAt: c.to } }, c.to);
-    assert.equal(t.expected, c.legacyExpected, c.name + ' — موتورِ امروز');
     const shift = runSteps(c.steps.map((s) => Object.assign({ expect: { ok: true } }, s)), c.name);
     const x = P.xReport(shift, { at: c.to });
     assert.deepEqual(x.report.expected, c.coreExpected, c.name + ' — هسته');
@@ -229,5 +208,45 @@ test('هسته خالص است: نه DOM، نه ساعت، نه ذخیره، ن�
     .replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   for (const bad of ['document', 'localStorage', 'fetch(', 'Date', 'Math.random', 'XMLHttpRequest']) {
     assert.ok(!src.includes(bad), 'pay-core.js نباید ' + bad + ' داشته باشد');
+  }
+});
+
+// ── POS-40: اصلاحِ روشِ پرداخت پس از فروش ─────────────────
+test('POS-40 اصلاحِ روشِ پرداخت: سنجشِ سندِ تازه (بردارِ payFix.check)', () => {
+  for (const c of V.payFix.check) {
+    const r = P.payFix(c.input);
+    assert.equal(r.ok, c.expect.ok, c.name + ' ⇐ ' + JSON.stringify(r));
+    if (!c.expect.ok) {
+      assert.equal(r.error, c.expect.error, c.name);
+      for (const k of ['field', 'method']) if (k in c.expect) assert.equal(r[k], c.expect[k], c.name + ' — ' + k);
+      continue;
+    }
+    assert.equal(r.duplicate, c.expect.duplicate, c.name);
+    assert.deepEqual(r.fix, c.expect.fix, c.name);
+  }
+});
+
+test('POS-40 اصلاحِ روشِ پرداخت: ردیف‌ها پس از اصلاح، جمعِ فاکتور همان (بردارِ payFix.apply)', () => {
+  for (const c of V.payFix.apply) {
+    const r = P.payFixApply(c.saleId, c.rows, c.fixes, c.until);
+    assert.deepEqual(r, c.expect, c.name);
+    assert.equal(sum(r.rows, (x) => x.amount), sum(c.rows, (x) => x.amount), c.name + ' — جمع');
+    for (const row of r.rows) assert.ok(row.amount > 0, c.name + ' — بی ردیفِ صفر یا منفی');
+  }
+});
+
+test('POS-40 اصلاحِ روشِ پرداخت: روزِ بسته (بردارِ payFix.closed)', () => {
+  for (const c of V.payFix.closed) assert.equal(P.payFixClosed(c.saleAt, c.saleDay, c.shifts), c.expect, c.name);
+});
+
+test('POS-40: سندِ پذیرفته روی ردیف‌های همان فاکتور همان چیزی است که apply می‌سازد', () => {
+  //  هر check ِ پذیرفته (نه تکراری) بر ردیف‌های پس از اصلاح‌های پیشین می‌نشیند و جمع را نگه می‌دارد
+  for (const c of V.payFix.check) {
+    if (!c.expect.ok || c.expect.duplicate) continue;
+    const before = P.payFixApply(c.expect.fix.saleId, c.input.sale.rows, c.input.existing || []);
+    const after = P.payFixApply(c.expect.fix.saleId, c.input.sale.rows, (c.input.existing || []).concat([c.expect.fix]));
+    assert.deepEqual(after.skipped, before.skipped, c.name);
+    assert.ok(after.applied.includes(c.expect.fix.id), c.name);
+    assert.equal(sum(after.rows, (x) => x.amount), sum(before.rows, (x) => x.amount), c.name);
   }
 });

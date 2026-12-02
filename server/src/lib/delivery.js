@@ -15,34 +15,31 @@
  *   پول ───── مبلغِ موردِ انتظار (سرور)، گرفته‌شده، کرایه، تحویل‌داده،
  *             دریافت‌شده، کسری/اضافه — جدا و عددِ صحیح به واحدِ کوچک.
  */
-const crypto = require('crypto');
 const db = require('../db');
 const { one, many, now, tx } = db;
 const D = require('./delivery-states');
+const codeRule = require('./delivery-code-rule');   //  DLV-08: «نقد یا گران‌قیمت ⇒ کد»، پشتِ پرچمِ خاموش
 const orders = require('./orders');
 const { ulid } = require('./ulid');
-const { stable } = require('./idempotency');
 const { can } = require('./permissions');
 const { sniff, MAX_BYTES: PHOTO_MAX_BYTES } = require('./product-photos');
-const config = require('../config');
 const { badRequest, notFound, conflict, ApiError } = require('../middleware/errors');
+const liveCap = require('./delivery-live-cap');   //  DLV-03: سقفِ کارِ هم‌زمانِ هر پیک (مهاجرتِ ۱۴۸)
+const courierArea = require('./delivery-courier-area');   //  S83: محدودهٔ خدمتِ هر پیک (مهاجرتِ ۲۵۰)؛ خالی = همه‌جا
+const courierChecks = require('./courier-checks');   //  DLV-07/17: کیسه‌ها هنگامِ گرفتن و «تحویل شد» نزدیکِ پین
 
 const FLAG_KEY = 'shop.delivery';
 const FEATURE_KEY = 'delivery';
-const KEY_RE = /^[A-Za-z0-9_.:-]{8,128}$/;
-const ID_RE = /^[0-9A-Z]{26}$/;
 
-const MAX_MONEY_MINOR = 100_000_000_000;   // یک میلیارد افغانی (همان سقفِ سفارش)
 const MAX_FARE_MINOR = 100_000_000;        // یک میلیون افغانی
 const MAX_BATCH = 100;
 const MAX_SETTLE = 500;
 const MAX_PHOTOS = 3;
-const CODE_MAX_ATTEMPTS = 5;
 const DEFAULT_CASH_CAP_MINOR = 1_000_000;  // D-18 (پیش‌نهاد): ۱۰٬۰۰۰ افغانی
 
-// ════════════════════════════════════════════════════════════════════
-//  پرچم و اشتراک
-// ════════════════════════════════════════════════════════════════════
+const { VIEW_FLAG, LOCATION_FLAG, ON_THE_WAY, LOCATION_TTL_MS, LOCATION_MIN_INTERVAL_MS } = require('./delivery-live');
+
+// ══════════════════════ پرچم و اشتراک ══════════════════════
 
 async function stateOf(shopId) {
   const ordersFlag = await orders.flagOf(shopId);
@@ -53,162 +50,12 @@ async function stateOf(shopId) {
   return { ordersFlag, flag, readable: ordersFlag && flag, entitled, enabled: ordersFlag && flag && entitled, ent };
 }
 
-// ════════════════════════════════════════════════════════════════════
-//  ورودی
-// ════════════════════════════════════════════════════════════════════
+//  ورودی (`delivery-input`) و کدِ تحویل (`delivery-codes`، PCK-11، DLV-08، DLV-15) — ماژول‌های کنار
+const { KEY_RE, ID_RE, MAX_MONEY_MINOR, str, text, noteText, int, optInt, eventKey, idOf, asJson, hashOf } = require('./delivery-input');
+const { CODE_MAX_ATTEMPTS, codeHash, codeFor, codeMatches } = require('./delivery-codes');
 
-const str = (v) => (typeof v === 'string' ? v.trim() : '');
-
-function text(v, max) {
-  const { stripControl } = require('./validate');
-  return stripControl(str(v)).slice(0, max);
-}
-
-function int(v, field, { min = 0, max = MAX_MONEY_MINOR, def } = {}) {
-  if ((v === undefined || v === null || v === '') && def !== undefined) return def;
-  if (typeof v !== 'number' || !Number.isSafeInteger(v)) throw badRequest(`${field} باید عددِ صحیح باشد`, 'bad_number');
-  if (v < min || v > max) throw badRequest(`${field} در بازهٔ مجاز نیست`, 'bad_number');
-  return v;
-}
-
-function optInt(v, field, opts) {
-  return v === undefined || v === null || v === '' ? null : int(v, field, opts);
-}
-
-function eventKey(raw, { required = true } = {}) {
-  const k = str(raw);
-  if (!k) {
-    if (required) throw badRequest('شناسهٔ یکتای رویداد لازم است', 'event_id_required');
-    return '';
-  }
-  if (!KEY_RE.test(k)) throw badRequest('شناسهٔ رویداد نامعتبر است', 'bad_event_id');
-  return k;
-}
-
-function idOf(raw, code = 'bad_id') {
-  const id = str(raw);
-  if (!ID_RE.test(id)) throw notFound('پیدا نشد', code);
-  return id;
-}
-
-const n = (x) => (x === null || x === undefined ? null : Number(x));
-const asJson = (x) => {
-  if (x && typeof x === 'object') return x;
-  try { return JSON.parse(x) || {}; } catch { return {}; }
-};
-const hashOf = (obj) => crypto.createHash('sha256').update(stable(obj)).digest('hex');
-
-// ════════════════════════════════════════════════════════════════════
-//  کدِ تحویل (PCK-11، DLV-08، DLV-15) — فقط HMAC در دیتابیس
-// ════════════════════════════════════════════════════════════════════
-
-function pepper() {
-  return config.secrets.api || config.secrets.otp || config.secrets.jwt || 'shop-delivery-code';
-}
-
-function codeHash(assignmentId, code) {
-  return crypto.createHmac('sha256', pepper()).update(`delivery:${assignmentId}:${code}`).digest('hex');
-}
-
-function newCode() {
-  return String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
-}
-
-function codeMatches(a, raw) {
-  const code = str(raw).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06F0));
-  if (!/^\d{6}$/.test(code)) return false;
-  const want = Buffer.from(a.code_hash, 'hex');
-  const got = Buffer.from(codeHash(a.id, code), 'hex');
-  return want.length === got.length && crypto.timingSafeEqual(want, got);
-}
-
-// ════════════════════════════════════════════════════════════════════
-//  مدلِ خواندنی
-// ════════════════════════════════════════════════════════════════════
-
-function staffView(a) {
-  return {
-    id: a.id,
-    orderId: a.order_id,
-    attemptNo: Number(a.attempt_no),
-    mode: a.mode,
-    courierId: a.courier_id,
-    externalName: a.external_name,
-    externalRef: a.external_ref,
-    status: a.status,
-    statusReason: a.status_reason,
-    live: D.LIVE.includes(a.status),
-    expectedCollectMinor: Number(a.expected_collect_minor),
-    cashCollectedMinor: n(a.cash_collected_minor),
-    fareMinor: Number(a.fare_minor),
-    cashReview: a.cash_review === true,
-    hasCode: Boolean(a.code_hash),
-    codeUsed: a.code_used_at != null,
-    codeLocked: Number(a.code_attempts) >= CODE_MAX_ATTEMPTS,
-    recall: a.recall_requested_at == null ? null : {
-      requestedAt: Number(a.recall_requested_at), reason: a.recall_reason, by: a.recall_by, outcome: a.recall_outcome,
-    },
-    deliveredAt: n(a.delivered_at),
-    settlementId: a.settlement_id,
-    version: Number(a.version),
-    createdAt: Number(a.created_at),
-    updatedAt: Number(a.updated_at),
-  };
-}
-
-/**
- * کارتِ مأموریتِ پیک (DLV-02) — «اول نشانه»، شمارهٔ پوشیده (۳.۱۱)، بی
- * زمان‌سنج (DLV-20). نشانی فقط تا مأموریت زنده است (§۳۸.۴).
- */
-function courierView(r) {
-  const live = D.LIVE.includes(r.status);
-  const addr = asJson(r.address);
-  const pref = asJson(r.delivery);
-  return {
-    id: r.id,
-    orderId: r.order_id,
-    orderNo: Number(r.order_no),
-    orderStatus: r.order_status,
-    status: r.status,
-    live,
-    address: live ? {
-      landmark: addr.landmark || '', text: addr.text || '',
-      ...(addr.lat !== undefined ? { lat: addr.lat, lng: addr.lng } : {}),
-    } : null,
-    customer: live ? { name: r.customer_name, phoneMasked: orders.maskPhone(r.customer_phone) } : null,
-    delivery: live ? { callBeforeArrival: pref.callBeforeArrival === true, leaveWith: pref.leaveWith || '' } : null,
-    itemsCount: Number(r.items_count),
-    paymentMethod: r.payment_method,
-    expectedCollectMinor: Number(r.expected_collect_minor),
-    cashCollectedMinor: n(r.cash_collected_minor),
-    fareMinor: Number(r.fare_minor),
-    requiresCode: Boolean(r.code_hash) && r.code_used_at == null,
-    photoAllowed: pref.photoConsent === true,
-    recall: r.recall_requested_at == null ? null : { requestedAt: Number(r.recall_requested_at), reason: r.recall_reason },
-    version: Number(r.version),
-    updatedAt: Number(r.updated_at),
-  };
-}
-
-function eventView(e) {
-  return {
-    seq: Number(e.seq), kind: e.kind, fromStatus: e.from_status, toStatus: e.to_status,
-    actorType: e.actor_type, actorId: e.actor_id, deviceId: e.device_id,
-    deviceTime: n(e.device_time), deviceSeq: n(e.device_seq), serverTime: Number(e.server_time),
-    reason: e.reason, note: e.note, detail: asJson(e.detail),
-  };
-}
-
-function courierRowView(c, stats = {}) {
-  return {
-    id: c.id, userId: c.user_id, name: c.name, phone: c.phone, active: c.active === true,
-    cashCapMinor: Number(c.cash_cap_minor),
-    cashHeldMinor: Number(stats.held || 0),
-    liveCount: Number(stats.live || 0),
-    liveExpectedMinor: Number(stats.live_expected || 0),
-    createdAt: Number(c.created_at), updatedAt: Number(c.updated_at),
-  };
-}
+//  مدلِ خواندنی (نمای کارمند، کارتِ پیک، رویداد، ردیفِ پیک) — `lib/delivery-views.js`
+const { staffView, courierView, eventView, courierRowView } = require('./delivery-views');
 
 // ════════════════════════════════════════════════════════════════════
 //  پیک‌ها
@@ -257,9 +104,10 @@ async function createCourier(shopId, body, actor) {
   const at = now();
   const id = ulid(at);
   const r = await db.query(
-    `INSERT INTO shop_couriers (id, shop_id, user_id, name, phone, cash_cap_minor, active, created_by, created_at, updated_at)
-     VALUES ($1,$2,$3,$4,$5,$6,true,$7,$8,$8) ON CONFLICT (shop_id, user_id) DO NOTHING RETURNING *`,
-    [id, shopId, userId, name, phone, cap, actor.userId || '', at]
+    `INSERT INTO shop_couriers (id, shop_id, user_id, name, phone, cash_cap_minor, max_live, areas, active, created_by, created_at, updated_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,true,$9,$10,$10) ON CONFLICT (shop_id, user_id) DO NOTHING RETURNING *`,
+    [id, shopId, userId, name, phone, cap, b.maxLive === undefined ? null : liveCap.parse(b.maxLive),
+      JSON.stringify(b.areas === undefined ? [] : courierArea.parse(b.areas)), actor.userId || '', at]
   );
   if (!r.rows[0]) throw conflict('این عضو پیش‌تر پیک ثبت شده است', 'courier_exists');
   return courierRowView(r.rows[0]);
@@ -303,9 +151,10 @@ async function updateCourier(shopId, id, body) {
   if (b.active !== undefined && typeof b.active !== 'boolean') throw badRequest('فعال/غیرفعال نامعتبر است', 'bad_active');
   const active = b.active !== undefined ? b.active : c.active;
   const r = await one(
-    `UPDATE shop_couriers SET name=$3, phone=$4, cash_cap_minor=$5, active=$6, updated_at=$7
+    `UPDATE shop_couriers SET name=$3, phone=$4, cash_cap_minor=$5, active=$6, max_live=$8, areas=$9::jsonb, updated_at=$7
       WHERE shop_id=$1 AND id=$2 RETURNING *`,
-    [shopId, c.id, name, phone, cap, active, now()]
+    [shopId, c.id, name, phone, cap, active, now(), b.maxLive !== undefined ? liveCap.parse(b.maxLive) : c.max_live,   //  maxLive: null ⇒ بی‌سقف
+      JSON.stringify(b.areas !== undefined ? courierArea.parse(b.areas) : courierArea.view(c))]   //  areas: [] یا null ⇒ همه‌جا
   );
   return courierRowView(r, await cashStats(viaDb, shopId, c.id));
 }
@@ -350,8 +199,10 @@ async function assign(shopId, orderId, body, actor, key = '') {
   if (mode === 'external' && !externalName) throw badRequest('نامِ شرکتِ پیک لازم است', 'external_name_required');
   const externalRef = mode === 'external' ? text(b.externalRef, 80) : '';
   const requireCode = mode === 'pickup' || b.requireCode === true;
-  if (b.overrideCashCap !== undefined && typeof b.overrideCashCap !== 'boolean') throw badRequest('نامعتبر', 'bad_override');
+  if ([b.overrideCashCap, b.overrideLiveCap, b.overrideArea].some((x) => x !== undefined && typeof x !== 'boolean')) throw badRequest('نامعتبر', 'bad_override');
   const reqHash = hashOf({ orderId: String(orderId || ''), mode, fareMinor, courierId, externalName, externalRef, requireCode });
+  const codePolicy = await codeRule.policyOf(shopId);
+  const rebuildable = (requireCode || codePolicy.on) && await orders.flagOf(shopId, VIEW_FLAG);
 
   return tx(async (c) => {
     const order = (await c.query(
@@ -384,21 +235,22 @@ async function assign(shopId, orderId, body, actor, key = '') {
     )).rows[0];
     if (live) throw conflict('این سفارش همین حالا مأموریتِ زنده دارد', 'already_assigned');
 
-    const expected = order.payment_method === 'cod' && order.payment_status !== 'paid' ? Number(order.total_minor) : 0;
+    const expected = require('./delivery-due').dueOf(order);   //  همان بدهی که ویرایش و پرداختِ بعدی نگه می‌دارند
+    const codeBy = codeRule.requires(codePolicy, { mode, totalMinor: Number(order.total_minor), expectedCollectMinor: expected });   //  DLV-08؛ خاموش ⇒ ''
 
-    let overCap = false;
+    let overCap = false; let overLive = false; let outOfArea = false;
     if (mode === 'shop_courier') {
       const cr = (await c.query(
         'SELECT * FROM shop_couriers WHERE shop_id=$1 AND id=$2 FOR UPDATE', [shopId, courierId]
       )).rows[0];
       if (!cr) throw notFound('پیک پیدا نشد', 'courier_not_found');
       if (!cr.active) throw conflict('این پیک غیرفعال است', 'courier_inactive');
+      outOfArea = courierArea.check(cr, order, b.overrideArea);   //  S83: زیرِ قفلِ سفارش و پیک؛ پذیرشِ آگاهانه در رویداد
       const st = await cashStats((t, p) => c.query(t, p), shopId, courierId);
       overCap = st.held + st.live_expected + expected > Number(cr.cash_cap_minor);
       //  DLV-11 / S40: بالای سقفِ نقد کار به پیک نمی‌رود، مگر مدیر آگاهانه بپذیرد
-      if (overCap && b.overrideCashCap !== true) {
-        throw conflict('نقدِ در دستِ این پیک از سقفش بیشتر می‌شود؛ اول تسویه کنید', 'cash_cap_exceeded');
-      }
+      if (overCap && b.overrideCashCap !== true) throw conflict('نقدِ در دستِ این پیک از سقفش بیشتر می‌شود؛ اول تسویه کنید', 'cash_cap_exceeded');
+      overLive = liveCap.check(cr, st, b.overrideLiveCap);   //  DLV-03: زیرِ همان قفلِ ردیفِ پیک؛ پذیرشِ آگاهانه در رویداد
     }
 
     const at = now();
@@ -406,21 +258,22 @@ async function assign(shopId, orderId, body, actor, key = '') {
     const attempt = Number((await c.query(
       'SELECT COALESCE(MAX(attempt_no), 0) + 1 AS n FROM delivery_assignments WHERE order_id=$1', [order.id]
     )).rows[0].n);
-    const code = requireCode ? newCode() : null;
+    const { code, nonce } = requireCode || codeBy ? codeFor(id, rebuildable) : { code: null, nonce: '' };
     const status = mode === 'shop_courier' ? 'requested' : 'assigned';
     await c.query(
       `INSERT INTO delivery_assignments (id, shop_id, order_id, attempt_no, mode, courier_id, external_name,
-         external_ref, status, expected_collect_minor, fare_minor, code_hash, created_by, created_at, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$14)`,
+         external_ref, status, expected_collect_minor, fare_minor, code_hash, code_nonce, created_by, created_at, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15)`,
       [id, shopId, order.id, attempt, mode, courierId, externalName, externalRef, status, expected, fareMinor,
-        code ? codeHash(id, code) : '', actor.userId || '', at]
+        code ? codeHash(id, code) : '', nonce, actor.userId || '', at]
     );
     const a = (await c.query('SELECT * FROM delivery_assignments WHERE id=$1', [id])).rows[0];
     await appendEvent(c, a, {
       key: key || `srv:${id}:created`, hash: reqHash, kind: 'created', to: status,
       actorType: 'user', actorId: actor.userId, deviceId: actor.deviceId,
-      detail: { mode, courierId, externalName, fareMinor, expectedCollectMinor: expected, requireCode,
-        ...(overCap ? { overCashCap: true } : {}) },
+      detail: { mode, courierId, externalName, fareMinor, expectedCollectMinor: expected, requireCode: requireCode || Boolean(codeBy),
+        ...(codeBy ? { codeRule: codeBy } : {}),
+        ...(overCap ? { overCashCap: true } : {}), ...(overLive ? { overLiveCap: true } : {}), ...(outOfArea ? { outOfArea: true } : {}) },
     }, at);
     return { assignment: staffView(a), code, replayed: false };
   });
@@ -428,18 +281,20 @@ async function assign(shopId, orderId, body, actor, key = '') {
 
 /** کدِ تازه (کدِ قبلی باطل، شمارِ تلاش صفر) — کد فقط همین یک بار دیده می‌شود. */
 async function regenerateCode(shopId, assignmentId, actor) {
+  const rebuildable = await orders.flagOf(shopId, VIEW_FLAG);
   return tx(async (c) => {
     const a = (await c.query(
       'SELECT * FROM delivery_assignments WHERE shop_id=$1 AND id=$2 FOR UPDATE', [shopId, String(assignmentId || '')]
     )).rows[0];
     if (!a) throw notFound('مأموریت پیدا نشد', 'assignment_not_found');
     if (!D.LIVE.includes(a.status) || a.status === 'failed') throw conflict('این مأموریت کدِ تازه نمی‌پذیرد', 'not_live');
-    const code = newCode();
+    const { code, nonce } = codeFor(a.id, rebuildable);
     const at = now();
     await c.query(
-      `UPDATE delivery_assignments SET code_hash=$3, code_attempts=0, code_used_at=NULL, version=version+1, updated_at=$4
+      `UPDATE delivery_assignments SET code_hash=$3, code_nonce=$5, code_attempts=0, code_used_at=NULL,
+              version=version+1, updated_at=$4
         WHERE shop_id=$1 AND id=$2`,
-      [shopId, a.id, codeHash(a.id, code), at]
+      [shopId, a.id, codeHash(a.id, code), at, nonce]
     );
     await appendEvent(c, a, {
       key: `srv:${ulid(at)}:code`, kind: 'code', from: a.status, to: a.status,
@@ -506,12 +361,13 @@ function parseEvent(raw, { requireKey = true } = {}) {
     to,
     from,
     reason,
-    note: text(e.note, 300),
+    note: noteText(e.note, 300),   //  S117
     cashCollectedMinor: optInt(e.cashCollectedMinor, 'مبلغِ گرفته‌شده'),
     cashReason,
     code: e.code === undefined || e.code === null ? '' : String(e.code).slice(0, 12),
     deviceTime: optInt(e.deviceTime, 'زمانِ دستگاه', { min: 0, max: 4102444800000 }),
     deviceSeq: optInt(e.deviceSeq, 'ترتیبِ دستگاه', { min: 0, max: Number.MAX_SAFE_INTEGER }),
+    ...courierChecks.parseInput(e),
   };
 }
 
@@ -522,12 +378,27 @@ function eventHash(ev) {
 }
 
 /**
+ * ترتیبِ قفل «سفارش ⇐ مأموریت» — همان ترتیبِ سپردن، پرداختِ آنلاین (`delivery-due.syncIn`)، ویرایش و جمع‌آوری.
+ * راهی که از مأموریت می‌آید (رویدادِ پیک، اصلاحِ نشانی) ردیفِ سفارش را **پیش از** ردیفِ مأموریت قفل می‌کند؛ پیش‌تر
+ * «تحویل شد» مأموریت ⇐ سفارش می‌گرفت و پرداختِ هم‌زمانِ همان سفارش سفارش ⇐ مأموریت ⇒ بن‌بستِ PostgreSQL (`40P01`،
+ * یکی ۵۰۰). PGlite تراکنش‌ها را پشتِ هم می‌گذارد و این را پنهان می‌کرد. `order_id` ِ مأموریت هرگز عوض نمی‌شود.
+ * مأموریتِ ناموجود ⇒ هیچ قفلی؛ همان «پیدا نشد» ِ پسین.
+ */
+function lockOrderOf(c, shopId, assignmentId) {
+  return c.query(
+    `SELECT o.id FROM delivery_assignments a JOIN online_orders o ON o.id = a.order_id AND o.shop_id = a.shop_id
+      WHERE a.shop_id=$1 AND a.id=$2 FOR UPDATE OF o`, [shopId, String(assignmentId || '')]
+  );
+}
+
+/**
  * یک رویداد را درونِ تراکنشِ `c` اعمال می‌کند. ردِ کسب‌وکاری استثنا نیست
  * (شمارِ تلاشِ کدِ نادرست باید بماند)؛ فقط خطای غیرمنتظره پرتاب می‌شود.
  * @param {{kind:'courier'|'staff', userId:string, role:string, courierId?:string, active?:boolean,
  *          canAssign?:boolean, canHandover?:boolean, deviceId?:string}} actor
  */
 async function applyEvent(c, shopId, ev, actor) {
+  await lockOrderOf(c, shopId, ev.assignmentId);
   const a = (await c.query(
     'SELECT * FROM delivery_assignments WHERE shop_id=$1 AND id=$2 FOR UPDATE', [shopId, ev.assignmentId]
   )).rows[0];
@@ -549,8 +420,10 @@ async function applyEvent(c, shopId, ev, actor) {
 
   const verdict = D.check(a, ev.to, { actor, reason: ev.reason, note: ev.note });
   if (!verdict.ok) return rejection(verdict.code, { current: a.status });
+  const pre = await courierChecks.verify(c, shopId, a, ev, actor);   //  پشتِ پرچم‌های خاموش؛ پیش از کدِ تحویل
+  if (pre.code) return rejection(pre.code, { current: a.status, ...pre.extra });
 
-  const detail = {};
+  const detail = { ...pre.detail };
   let collected = null;
   let cashReview = a.cash_review === true;
   let codeUsed = false;
@@ -621,10 +494,15 @@ async function applyEvent(c, shopId, ev, actor) {
             cash_collected_minor = CASE WHEN $3 = 'delivered' THEN $5::bigint ELSE cash_collected_minor END,
             cash_review=$6::boolean, delivered_at = CASE WHEN $3 = 'delivered' THEN $7::bigint ELSE delivered_at END,
             code_used_at = CASE WHEN $8::boolean THEN $7::bigint ELSE code_used_at END,
+            --  S5: کدِ مصرف‌شده یا مأموریتِ پایان‌یافته دیگر بازسازی نمی‌شود
+            code_nonce = CASE WHEN $8::boolean OR NOT ($3 = ANY($10::text[])) THEN '' ELSE code_nonce END,
+            eta_at = CASE WHEN $3 = ANY($11::text[]) THEN eta_at ELSE NULL END,
             recall_outcome=$9, version=version+1, updated_at=$7
       WHERE shop_id=$1 AND id=$2`,
-    [shopId, a.id, ev.to, reason, collected, cashReview, at, codeUsed, recallOutcome]
+    [shopId, a.id, ev.to, reason, collected, cashReview, at, codeUsed, recallOutcome, D.LIVE, ON_THE_WAY]
   );
+  //  S5: موقعیت فقط «در راه» می‌ماند — هر گذارِ دیگر (رسیدم، تحویل، …) همین‌جا پاکش می‌کند
+  if (!ON_THE_WAY.includes(ev.to)) await c.query('DELETE FROM delivery_locations WHERE assignment_id=$1', [a.id]);
   await appendEvent(c, a, {
     key: ev.key || `srv:${ulid(at)}:${ev.to}`, hash, kind: 'status', from: a.status, to: ev.to,
     actorType: actor.kind === 'courier' ? 'courier' : 'user', actorId: actor.userId,
@@ -671,7 +549,7 @@ async function courierEvents(shopId, body, actor) {
     }
     results[p.i] = out.ok
       ? { eventId, status: out.status, assignment: { id: out.assignment.id, status: out.assignment.status, version: Number(out.assignment.version) } }
-      : { eventId, status: 'rejected', code: out.code, message: out.message, ...(out.current ? { current: out.current } : {}) };
+      : { eventId, status: 'rejected', code: out.code, message: out.message, ...(out.current ? { current: out.current } : {}), ...(out.data ? { data: out.data } : {}) };
   }
   return { results, serverTime: now() };
 }
@@ -688,61 +566,90 @@ async function staffEvent(shopId, assignmentId, body, actor, key = '') {
   return { assignment: staffView(out.assignment), status: out.status };
 }
 
+//  لغو پس از حرکتِ پیک (۲۲.۲ C بندِ ۶) — `lib/delivery-recall.js`
+const { recall } = require('./delivery-recall')({ appendEvent });
+//  تماسِ پیک با مشتری (DLV-02 «دکمهٔ تماس») — `lib/delivery-call.js`
+const { CALL_FLAG, CALLABLE, callFlagOf, callCustomer } = require('./delivery-call');
+
 // ════════════════════════════════════════════════════════════════════
-//  لغو پس از حرکتِ پیک (۲۲.۲ C بندِ ۶)
+//  اصلاحِ نشانی (DLV-09: کارِ بعدی پس از ناموفق)
 // ════════════════════════════════════════════════════════════════════
+
+/** کلیدهای نشانی که در گزارش می‌آیند — فقط نامِ کلید، هرگز خودِ نشانی. */
+const ADDRESS_KEYS = Object.freeze(['landmark', 'area', 'gateColor', 'text', 'pin']);
+
+function addressFields(prev, next) {
+  const pick = (x, k) => (k === 'pin' ? (x.lat === undefined ? '' : `${x.lat},${x.lng}`) : String(x[k] || ''));
+  return ADDRESS_KEYS.filter((k) => pick(prev, k) !== pick(next, k));
+}
 
 /**
- * دکان می‌خواهد بسته برگردد. ⛔ چیزی را «متوقف» وانمود نمی‌کند: بسته‌ای که
- * تحویل یا برگردانده شده رد می‌شود؛ پیش از حرکت باید «پس‌گرفتن» زد. پس از
- * درخواست، نتیجه همان است که واقعاً می‌شود: پیک برمی‌گرداند (returned) یا
- * پیش از رسیدنِ خبر تحویل داده بود (too_late).
+ * دکان نشانیِ سفارشِ یک مأموریتِ زندهٔ ارسال را درست می‌کند (پیک «پیدا نشد» زده یا
+ * مشتری زنگ زد) تا پیک با نشانیِ درست دوباره برود. کارتِ پیک همین را از سفارش
+ * می‌خواند و `correctedAt` را می‌بیند.
+ *
+ * بدنه: `{address, keepPin?, expectedVersion?}` — `address` همان `orders.parseAddress`.
+ * ⛔ فقط ارسال (shop_courier / external)، فقط مأموریتِ زنده؛ دریافتِ حضوری نشانی ندارد.
+ * ⛔ `expectedVersion` (اختیاری) = نسخهٔ مأموریتی که کارمند دید: اگر میانِ کار عوض
+ *    شده باشد ۴۰۹ `assignment_changed` با وضعِ تازه، نه نوشتن روی وضعِ دیگر.
+ * ⛔ کلیدِ یکتایی (`idem`، سرآیندِ Idempotency-Key): پاسخِ گم‌شده با همان کلید همان
+ *    پاسخ است و نسخه دوباره بالا نمی‌رود.
+ * قفل‌ها به همان ترتیبِ `applyEvent`: اول مأموریت، بعد سفارش.
  */
-async function recall(shopId, assignmentId, body, actor, key = '') {
+async function fixAddress(shopId, assignmentId, body, idem = null) {
   const b = body && typeof body === 'object' ? body : {};
-  const reason = str(b.reason);
-  if (!D.REASONS.recall.includes(reason)) throw badRequest('دلیلِ لغو لازم است', reason ? 'bad_reason' : 'reason_required');
-  const note = text(b.note, 300);
-  if (reason === 'other' && !note) throw badRequest('توضیح لازم است', 'note_required');
-  const reqHash = hashOf({ assignmentId: String(assignmentId || ''), reason, note });
+  const address = orders.parseAddress(b.address);
+  if (b.keepPin !== undefined && typeof b.keepPin !== 'boolean') throw badRequest('نامعتبر', 'bad_keep_pin');
+  const expectedVersion = optInt(b.expectedVersion, 'نسخه', { min: 0, max: Number.MAX_SAFE_INTEGER });
+  const idempotency = require('./idempotency');
+  const pinOn = await require('./plus-code').flagOn(shopId);   // S33: پینِ تازه ⇒ Plus Code ِ تازه
 
   return tx(async (c) => {
+    if (idem) {
+      await idempotency.lock(c, idem);
+      const prev = await idempotency.find(idem, idempotency.viaClient(c));
+      if (prev) return { ...prev.response, replayed: true };
+    }
+    await lockOrderOf(c, shopId, assignmentId);
     const a = (await c.query(
       'SELECT * FROM delivery_assignments WHERE shop_id=$1 AND id=$2 FOR UPDATE', [shopId, String(assignmentId || '')]
     )).rows[0];
     if (!a) throw notFound('مأموریت پیدا نشد', 'assignment_not_found');
-    if (key) {
-      const prev = (await c.query(
-        'SELECT request_hash FROM delivery_events WHERE shop_id=$1 AND event_key=$2', [shopId, key]
-      )).rows[0];
-      if (prev) {
-        if (prev.request_hash !== reqHash) throw conflict('این کلیدِ یکتایی پیش‌تر به کار رفته است', 'idempotency_key_reused');
-        return { assignment: staffView(a), unchanged: true };
-      }
+    if (a.mode === 'pickup') throw conflict('دریافتِ حضوری نشانی ندارد', 'not_delivery');
+    if (!D.LIVE.includes(a.status)) throw conflict('این مأموریت تمام شده است', 'not_live');
+    if (expectedVersion !== null && Number(a.version) !== expectedVersion) {
+      const err = conflict('این مأموریت همین حالا جای دیگری عوض شد', 'assignment_changed');
+      err.current = staffView(a);
+      throw err;
     }
-    if (a.status === 'delivered') {
-      throw conflict('بسته تحویلِ مشتری شده است؛ لغو ممکن نیست — درخواستِ برگشتِ کالا را ثبت کنید', 'already_delivered');
-    }
-    if (a.status === 'returned') throw conflict('بسته پیش‌تر به دکان برگشته است', 'already_returned');
-    if (a.status === 'requested' || a.status === 'assigned') {
-      throw conflict('پیک هنوز حرکت نکرده است؛ مأموریت را پس بگیرید', 'not_departed');
-    }
-    if (!D.DEPARTED.includes(a.status)) throw conflict('این مأموریت زنده نیست', 'not_live');
-    if (a.recall_outcome === 'pending') return { assignment: staffView(a), unchanged: true };
+    const order = (await c.query(
+      'SELECT id, address FROM online_orders WHERE shop_id=$1 AND id=$2 FOR UPDATE', [shopId, a.order_id]
+    )).rows[0];
+    if (!order) throw notFound('سفارش پیدا نشد', 'order_not_found');
 
     const at = now();
+    const prev = asJson(order.address);
+    //  `keepPin`: میز نقشه ندارد؛ نشانه را درست می‌کند و پینِ درستِ مشتری می‌ماند.
+    //  بی آن (یا با پینِ تازه) نشانیِ آمده جای کلِ نشانی را می‌گیرد.
+    const kept = b.keepPin === true && address.lat === undefined && prev.lat !== undefined && prev.lat !== null
+      ? { lat: prev.lat, lng: prev.lng } : {};
+    const fixed = { ...kept, ...address };
+    const fields = addressFields(prev, fixed);
+    //  ناحیهٔ ارسالِ ویترین (`zone`، CHK-07) سندِ قیمتِ همان سفارش است و با اصلاحِ
+    //  نشانی عوض نمی‌شود — هزینهٔ ارسالِ گرفته‌شده پس از رخداد بازحساب نمی‌شود
+    const next = require('./plus-code').stamp({ ...fixed, ...(prev.zone && typeof prev.zone === 'object' ? { zone: prev.zone } : {}), correctedAt: at }, pinOn);
     await c.query(
-      `UPDATE delivery_assignments SET recall_requested_at=$3, recall_reason=$4, recall_by=$5,
-              recall_outcome='pending', version=version+1, updated_at=$3
-        WHERE shop_id=$1 AND id=$2`,
-      [shopId, a.id, at, reason, actor.userId || '']
+      `UPDATE online_orders SET address=$3::jsonb, version=version+1, updated_at=$4 WHERE shop_id=$1 AND id=$2`,
+      [shopId, order.id, JSON.stringify(next), at]
     );
-    await appendEvent(c, a, {
-      key: key || `srv:${ulid(at)}:recall`, hash: reqHash, kind: 'recall', from: a.status, to: a.status,
-      actorType: 'user', actorId: actor.userId, deviceId: actor.deviceId, reason, note,
-    }, at);
+    await c.query(
+      'UPDATE delivery_assignments SET version=version+1, updated_at=$3 WHERE shop_id=$1 AND id=$2', [shopId, a.id, at]
+    );
     const fresh = (await c.query('SELECT * FROM delivery_assignments WHERE id=$1', [a.id])).rows[0];
-    return { assignment: staffView(fresh), unchanged: false };
+    //  پاسخ (و نسخهٔ نگه‌داشتهٔ کلیدِ یکتایی) خودِ نشانی را ندارد — یک رونوشتِ کمتر از دادهٔ مشتری
+    const out = { assignment: staffView(fresh), correctedAt: at, fields };
+    if (idem) await idempotency.save(c, idem, { tenantId: shopId, resultId: a.id, response: out });
+    return { ...out, replayed: false };
   });
 }
 
@@ -764,7 +671,7 @@ async function missions(shopId, courierId, { scope = 'active', limit } = {}) {
       ORDER BY ${scope === 'active' ? 'a.created_at ASC' : 'a.updated_at DESC'}, a.id LIMIT $3`,
     [shopId, courierId, lim]
   );
-  return { scope, items: rows.map(courierView), serverTime: now() };
+  return { scope, items: await require('./courier-summary').withTimeline(shopId, rows, courierView), serverTime: now() };   //  + خطِ زمانی
 }
 
 async function forOrder(shopId, orderId) {
@@ -820,348 +727,15 @@ async function board(shopId, { scope = 'live', limit, before } = {}) {
   };
 }
 
-// ════════════════════════════════════════════════════════════════════
-//  شرکتِ پیکِ بیرونی (DLV-19) — فهرست و صورت‌حساب از خودِ مأموریت‌ها
-// ════════════════════════════════════════════════════════════════════
+const { externalCompanies, externalStatement } = require('./delivery-external');   //  DLV-19
 
-const MAX_STATEMENT = 1000;
+//  عکسِ تحویل (۲۲.۲ C بندِ ۴، DLV-08) — `lib/delivery-photos.js`
+const { putPhoto, listPhotos, getPhoto } = require('./delivery-photos')({ appendEvent, sniff, PHOTO_MAX_BYTES, MAX_PHOTOS });
 
-/**
- * شرکت‌هایی که این دکان تا امروز به آن‌ها سفارش سپرده — از
- * `delivery_assignments` (روشِ external)، بی جدولِ تازه. کرایهٔ آخرین
- * سپردن «کرایهٔ هر سفارشِ» پیش‌فرضِ فرمِ سپردن است.
- */
-async function externalCompanies(shopId) {
-  const rows = await many(
-    `SELECT external_name AS name,
-            COUNT(*)::int AS assignments,
-            COUNT(*) FILTER (WHERE status IN ('requested','assigned','picked_up','moving','arrived','failed'))::int AS live,
-            COUNT(*) FILTER (WHERE status = 'delivered')::int AS delivered,
-            (ARRAY_AGG(fare_minor ORDER BY created_at DESC, id DESC))[1] AS last_fare,
-            MAX(created_at) AS last_used_at
-       FROM delivery_assignments
-      WHERE shop_id=$1 AND mode='external' AND external_name <> ''
-      GROUP BY external_name
-      ORDER BY MAX(created_at) DESC, external_name
-      LIMIT 100`,
-    [shopId]
-  );
-  return {
-    items: rows.map((r) => ({
-      name: r.name, assignments: Number(r.assignments), live: Number(r.live), delivered: Number(r.delivered),
-      lastFareMinor: Number(r.last_fare || 0), lastUsedAt: Number(r.last_used_at),
-    })),
-  };
-}
+//  تسویهٔ پیک (DLV-11، DLV-12، S40، S57) — `lib/delivery-settle.js`
+const { SETTLE_ROWS, settleRowView, settlementPreview, settle, listSettlements } = require('./delivery-settle')({ cashStats, viaDb, MAX_SETTLE });
 
-/**
- * صورت‌حسابِ یک شرکت در یک بازه (زمانِ سپردن، به زمانِ سرور) — برای
- * تطبیق با صورت‌حسابی که شرکت می‌فرستد. «پس‌گرفته» (withdrawn) هرگز به
- * شرکت نرسیده و نمی‌آید؛ ناموفق/برگشت می‌آید تا اگر شرکت آن را هم حساب
- * کرده بود، دیده شود.
- */
-async function externalStatement(shopId, { name, from, to } = {}) {
-  const company = text(name, 80);
-  if (!company) throw badRequest('نامِ شرکتِ پیک لازم است', 'external_name_required');
-  const params = [shopId, company];
-  let where = `a.shop_id=$1 AND a.mode='external' AND a.external_name=$2 AND a.status <> 'withdrawn'`;
-  for (const [v, op] of [[from, '>='], [to, '<']]) {
-    if (v === undefined || v === '') continue;
-    const x = Number(v);
-    if (!Number.isSafeInteger(x) || x < 0) throw badRequest('بازهٔ زمانی معتبر نیست', 'bad_range');
-    params.push(x);
-    where += ` AND a.created_at ${op} $${params.length}`;
-  }
-  const rows = await many(
-    `SELECT a.id, a.order_id, a.external_ref, a.status, a.fare_minor, a.expected_collect_minor,
-            a.cash_collected_minor, a.delivered_at, a.created_at, o.order_no
-       FROM delivery_assignments a JOIN online_orders o ON o.id = a.order_id
-      WHERE ${where} ORDER BY a.created_at, a.id LIMIT ${MAX_STATEMENT + 1}`,
-    params
-  );
-  const truncated = rows.length > MAX_STATEMENT;
-  const list = rows.slice(0, MAX_STATEMENT).map((r) => ({
-    assignmentId: r.id, orderId: r.order_id, orderNo: Number(r.order_no), externalRef: r.external_ref || '',
-    status: r.status, fareMinor: Number(r.fare_minor), expectedCollectMinor: Number(r.expected_collect_minor),
-    cashCollectedMinor: n(r.cash_collected_minor), deliveredAt: n(r.delivered_at), createdAt: Number(r.created_at),
-  }));
-  const delivered = list.filter((r) => r.status === 'delivered');
-  return {
-    name: company,
-    rows: list,
-    truncated,
-    totals: {
-      count: list.length,
-      delivered: delivered.length,
-      deliveredFareMinor: delivered.reduce((s, r) => s + r.fareMinor, 0),
-      deliveredCashMinor: delivered.reduce((s, r) => s + (r.cashCollectedMinor || 0), 0),
-    },
-    serverTime: now(),
-  };
-}
-
-// ════════════════════════════════════════════════════════════════════
-//  عکسِ تحویل (۲۲.۲ C بندِ ۴، DLV-08)
-// ════════════════════════════════════════════════════════════════════
-
-/**
- * ⛔ قاعدهٔ رضایت — عکس فقط وقتی ذخیره می‌شود که همه باشد:
- *   ۱) مشتری هنگامِ سفارش رضایت داده (`delivery.photoConsent === true`)؛
- *   ۲) پیک تأیید کرده عکس فقط از بسته است، نه شخص (`parcelOnly: true`)؛
- *   ۳) خودِ پیکِ همین مأموریت، در «رسیدم» یا «تحویل شد».
- * در غیرِ این، هیچ بایتی نوشته نمی‌شود.
- */
-async function putPhoto(shopId, assignmentId, body, actor) {
-  const b = body && typeof body === 'object' ? body : {};
-  const key = eventKey(b.eventId);
-  if (b.parcelOnly !== true) throw badRequest('عکس فقط از بسته — تأییدش لازم است', 'parcel_only_required');
-  const b64 = typeof b.imageBase64 === 'string' ? b.imageBase64 : '';
-  if (!b64 || b64.length > Math.ceil(PHOTO_MAX_BYTES * 4 / 3) + 8) throw badRequest('عکس بزرگ‌تر از حدِ مجاز است', 'photo_too_large');
-  const buf = Buffer.from(b64, 'base64');
-  if (buf.length < 100) throw badRequest('عکس خالی است', 'bad_photo');
-  if (buf.length > PHOTO_MAX_BYTES) throw badRequest('عکس بزرگ‌تر از حدِ مجاز است', 'photo_too_large');
-  const mime = sniff(buf);
-  if (!mime) throw badRequest('فقط JPEG، PNG یا WebP', 'bad_photo');
-  const hash = crypto.createHash('sha256').update(buf).digest('hex');
-  const deviceTime = optInt(b.deviceTime, 'زمانِ دستگاه', { min: 0, max: 4102444800000 });
-
-  return tx(async (c) => {
-    const a = (await c.query(
-      'SELECT * FROM delivery_assignments WHERE shop_id=$1 AND id=$2 FOR UPDATE', [shopId, String(assignmentId || '')]
-    )).rows[0];
-    if (!a || a.mode !== 'shop_courier' || a.courier_id !== actor.courierId) throw notFound('مأموریت پیدا نشد', 'assignment_not_found');
-    const prev = (await c.query(
-      'SELECT id, hash, assignment_id FROM delivery_photos WHERE shop_id=$1 AND event_key=$2', [shopId, key]
-    )).rows[0];
-    if (prev) {
-      if (prev.hash !== hash || prev.assignment_id !== a.id) throw conflict('این شناسه پیش‌تر برای عکسِ دیگری به کار رفته است', 'event_key_reused');
-      return { photoId: prev.id, replayed: true };
-    }
-    if (!['arrived', 'delivered'].includes(a.status)) throw conflict('عکسِ تحویل فقط هنگامِ رسیدن یا تحویل', 'photo_not_allowed_now');
-    const order = (await c.query('SELECT delivery FROM online_orders WHERE id=$1', [a.order_id])).rows[0];
-    if (asJson(order.delivery).photoConsent !== true) {
-      throw new ApiError(403, 'photo_consent_missing', 'مشتری به عکسِ تحویل رضایت نداده است');
-    }
-    const count = Number((await c.query('SELECT COUNT(*)::int AS n FROM delivery_photos WHERE assignment_id=$1', [a.id])).rows[0].n);
-    if (count >= MAX_PHOTOS) throw conflict(`حداکثر ${MAX_PHOTOS} عکس برای هر مأموریت`, 'too_many_photos');
-    const at = now();
-    const id = ulid(at);
-    const consent = { customer: true, parcelOnly: true };
-    await c.query(
-      `INSERT INTO delivery_photos (id, shop_id, assignment_id, order_id, courier_id, event_key, mime, size, hash,
-         data, consent, device_time, created_by, created_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13,$14)`,
-      [id, shopId, a.id, a.order_id, a.courier_id, key, mime, buf.length, hash, buf, JSON.stringify(consent),
-        deviceTime, actor.userId || '', at]
-    );
-    await appendEvent(c, a, {
-      key: `photo:${key}`, hash, kind: 'photo', from: a.status, to: a.status,
-      actorType: 'courier', actorId: actor.userId, deviceId: actor.deviceId, deviceTime,
-      detail: { photoId: id, size: buf.length, mime },
-    }, at);
-    return { photoId: id, replayed: false };
-  });
-}
-
-async function listPhotos(shopId, assignmentId) {
-  //  مأموریتِ دکانِ دیگر (یا ناموجود) همان ۴۰۴ِ بقیهٔ درهای شناسه‌دار است، نه «۲۰۰ و فهرستِ خالی»
-  const own = await one('SELECT 1 AS ok FROM delivery_assignments WHERE shop_id=$1 AND id=$2', [shopId, String(assignmentId || '')]);
-  if (!own) throw notFound('مأموریت پیدا نشد', 'assignment_not_found');
-  const rows = await many(
-    `SELECT id, assignment_id, order_id, courier_id, mime, size, hash, consent, device_time, created_at
-       FROM delivery_photos WHERE shop_id=$1 AND assignment_id=$2 ORDER BY created_at, id`,
-    [shopId, String(assignmentId || '')]
-  );
-  return rows.map((r) => ({
-    id: r.id, assignmentId: r.assignment_id, orderId: r.order_id, courierId: r.courier_id, mime: r.mime,
-    size: Number(r.size), hash: r.hash, consent: asJson(r.consent), deviceTime: n(r.device_time),
-    createdAt: Number(r.created_at),
-  }));
-}
-
-async function getPhoto(shopId, photoId) {
-  const r = await one('SELECT mime, data, order_id FROM delivery_photos WHERE shop_id=$1 AND id=$2', [shopId, String(photoId || '')]);
-  if (!r) throw notFound('عکس پیدا نشد', 'photo_not_found');
-  return { mime: r.mime, data: Buffer.from(r.data), orderId: r.order_id };
-}
-
-// ════════════════════════════════════════════════════════════════════
-//  تسویهٔ پیک (DLV-11، DLV-12، S40، S57)
-// ════════════════════════════════════════════════════════════════════
-
-const SETTLE_ROWS = `
-  SELECT a.id, a.order_id, a.expected_collect_minor, a.cash_collected_minor, a.fare_minor, a.cash_review,
-         a.delivered_at, a.status, a.settlement_id, o.order_no
-    FROM delivery_assignments a JOIN online_orders o ON o.id = a.order_id`;
-
-function settleRowView(r) {
-  const expected = Number(r.expected_collect_minor);
-  const collected = Number(r.cash_collected_minor || 0);
-  return {
-    assignmentId: r.id, orderId: r.order_id, orderNo: Number(r.order_no), deliveredAt: n(r.delivered_at),
-    expectedCollectMinor: expected, cashCollectedMinor: collected, collectionDiffMinor: collected - expected,
-    fareMinor: Number(r.fare_minor), cashReview: r.cash_review === true,
-  };
-}
-
-async function courierInShop(run, shopId, courierId) {
-  const cr = (await run('SELECT * FROM shop_couriers WHERE shop_id=$1 AND id=$2', [shopId, String(courierId || '')])).rows[0];
-  if (!cr) throw notFound('پیک پیدا نشد', 'courier_not_found');
-  return cr;
-}
-
-/** پیش‌نمایشِ تسویه: مأموریت‌های تحویل‌شده و تسویه‌نشده، به زمانِ سرور. */
-async function settlementPreview(shopId, courierId) {
-  const cr = await courierInShop(viaDb, shopId, courierId);
-  const rows = await many(
-    `${SETTLE_ROWS} WHERE a.shop_id=$1 AND a.courier_id=$2 AND a.status='delivered' AND a.settlement_id=''
-      ORDER BY a.delivered_at, a.id LIMIT ${MAX_SETTLE}`,
-    [shopId, cr.id]
-  );
-  const t = D.settlementTotals(rows);
-  return {
-    courier: courierRowView(cr, await cashStats(viaDb, shopId, cr.id)),
-    rows: rows.map(settleRowView),
-    totals: {
-      count: t.count, expectedCashMinor: t.expectedCashMinor, collectedCashMinor: t.collectedCashMinor,
-      collectionDiffMinor: t.collectionDiffMinor, fareTotalMinor: t.fareTotalMinor,
-    },
-    serverTime: now(),
-  };
-}
-
-function settlementView(s) {
-  return {
-    id: s.id, settleNo: Number(s.settle_no), courierId: s.courier_id, status: s.status, currency: s.currency,
-    assignmentsCount: Number(s.assignments_count), periodFrom: n(s.period_from), periodTo: n(s.period_to),
-    expectedCashMinor: Number(s.expected_cash_minor), collectedCashMinor: Number(s.collected_cash_minor),
-    collectionDiffMinor: Number(s.collection_diff_minor), fareTotalMinor: Number(s.fare_total_minor),
-    farePaidFromCash: s.fare_paid_from_cash === true, handoverDueMinor: Number(s.handover_due_minor),
-    handedOverMinor: Number(s.handed_over_minor), receivedMinor: Number(s.received_minor),
-    shortageMinor: Number(s.shortage_minor), excessMinor: Number(s.excess_minor),
-    reason: s.reason, note: s.note, confirmedBy: s.confirmed_by, createdAt: Number(s.created_at),
-  };
-}
-
-/**
- * تسویهٔ پایانِ روز (DLV-12): شمارش (received)، مقایسه با بدهیِ پیک،
- * اختلاف با دلیل، تأییدِ مدیر (همین کننده با `delivery.settle`). سندِ بسته.
- * ⛔ هر مأموریت فقط یک‌بار؛ تکرارِ همان درخواست ⇒ همان سند (کلیدِ یکتایی).
- */
-async function settle(shopId, courierId, body, actor, key) {
-  const b = body && typeof body === 'object' ? body : {};
-  if (!key) throw badRequest('کلیدِ یکتاییِ تسویه لازم است', 'idempotency_key_required');
-  if (!Array.isArray(b.assignmentIds) || b.assignmentIds.length === 0) throw badRequest('مأموریتی برای تسویه نیامد', 'bad_assignments');
-  if (b.assignmentIds.length > MAX_SETTLE) throw badRequest(`حداکثر ${MAX_SETTLE} مأموریت`, 'bad_assignments');
-  const ids = [...new Set(b.assignmentIds.map((x) => str(x)))];
-  if (ids.length !== b.assignmentIds.length || ids.some((x) => !ID_RE.test(x))) throw badRequest('فهرستِ مأموریت‌ها نامعتبر است', 'bad_assignments');
-  const handedOverMinor = int(b.handedOverMinor, 'مبلغِ تحویل‌داده');
-  const receivedMinor = int(b.receivedMinor, 'مبلغِ دریافت‌شده');
-  if (b.farePaidFromCash !== undefined && typeof b.farePaidFromCash !== 'boolean') throw badRequest('نامعتبر', 'bad_fare_policy');
-  const farePaidFromCash = b.farePaidFromCash === true;
-  const reason = text(b.reason, 200);
-  const note = text(b.note, 300);
-  const reqHash = hashOf({ courierId: String(courierId || ''), ids: [...ids].sort(), handedOverMinor, receivedMinor, farePaidFromCash, reason, note });
-
-  return tx(async (c) => {
-    const run = (t, p) => c.query(t, p);
-    await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`delivery-settle:${shopId}`]);
-    const prev = (await c.query(
-      'SELECT * FROM courier_settlements WHERE shop_id=$1 AND client_key=$2', [shopId, key]
-    )).rows[0];
-    if (prev) {
-      if (prev.request_hash !== reqHash) throw conflict('این کلیدِ یکتایی پیش‌تر برای تسویهٔ دیگری به کار رفته است', 'idempotency_key_reused');
-      const rows = (await c.query(`${SETTLE_ROWS} WHERE a.shop_id=$1 AND a.settlement_id=$2 ORDER BY a.delivered_at, a.id`, [shopId, prev.id])).rows;
-      return { settlement: settlementView(prev), rows: rows.map(settleRowView), replayed: true };
-    }
-    const cr = await courierInShop(run, shopId, courierId);
-    const ph = ids.map((_, i) => `$${i + 3}`).join(',');
-    const rows = (await c.query(
-      `${SETTLE_ROWS} WHERE a.shop_id=$1 AND a.courier_id=$2 AND a.id IN (${ph}) ORDER BY a.delivered_at, a.id FOR UPDATE OF a`,
-      [shopId, cr.id, ...ids]
-    )).rows;
-    if (rows.length !== ids.length || rows.some((r) => r.status !== 'delivered' || r.settlement_id !== '')) {
-      throw conflict('فهرستِ تسویه عوض شده است (مأموریتِ تسویه‌شده یا نامربوط)؛ دوباره پیش‌نمایش بگیرید', 'settlement_changed');
-    }
-    const t = D.settlementTotals(rows, { handedOverMinor, receivedMinor, farePaidFromCash });
-    if ((t.shortageMinor || t.excessMinor || t.collectionDiffMinor) && !reason) {
-      throw badRequest('اختلاف هست؛ دلیلش لازم است', 'reason_required');
-    }
-    const at = now();
-    const id = ulid(at);
-    const no = Number((await c.query(
-      'SELECT COALESCE(MAX(settle_no), 0) + 1 AS n FROM courier_settlements WHERE shop_id=$1', [shopId]
-    )).rows[0].n);
-    const times = rows.map((r) => Number(r.delivered_at));
-    await c.query(
-      `INSERT INTO courier_settlements (id, shop_id, courier_id, settle_no, client_key, request_hash, status,
-         assignments_count, period_from, period_to, expected_cash_minor, collected_cash_minor, collection_diff_minor,
-         fare_total_minor, fare_paid_from_cash, handover_due_minor, handed_over_minor, received_minor,
-         shortage_minor, excess_minor, reason, note, confirmed_by, created_at)
-       VALUES ($1,$2,$3,$4,$5,$6,'confirmed',$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)`,
-      [id, shopId, cr.id, no, key, reqHash, t.count, Math.min(...times), Math.max(...times),
-        t.expectedCashMinor, t.collectedCashMinor, t.collectionDiffMinor, t.fareTotalMinor, farePaidFromCash,
-        t.handoverDueMinor, t.handedOverMinor, t.receivedMinor, t.shortageMinor, t.excessMinor,
-        reason, note, actor.userId || '', at]
-    );
-    await c.query(
-      `UPDATE delivery_assignments SET settlement_id=$2, version=version+1, updated_at=$3
-        WHERE shop_id=$1 AND id IN (${ids.map((_, i) => `$${i + 4}`).join(',')})`,
-      [shopId, id, at, ...ids]
-    );
-    //  نقدِ «گرفته‌شده توسطِ پیک» اکنون به دکان رسید — ماشینِ جدای COD
-    const orderActor = { type: 'user', id: actor.userId || '', role: actor.role || '' };
-    for (const r of rows) {
-      const o = (await c.query('SELECT cod_status FROM online_orders WHERE id=$1', [r.order_id])).rows[0];
-      if (o && o.cod_status === 'collected_by_courier') {
-        await orders.codIn(c, shopId, r.order_id, 'settled_to_shop', orderActor, { settlementId: id, settleNo: no });
-      }
-    }
-    const s = (await c.query('SELECT * FROM courier_settlements WHERE id=$1', [id])).rows[0];
-    return { settlement: settlementView(s), rows: rows.map(settleRowView), replayed: false };
-  });
-}
-
-/** گزارشِ تسویه‌ها با جمعِ کل (به زمانِ سرور). */
-async function listSettlements(shopId, { courierId, from, to, limit } = {}) {
-  const params = [shopId];
-  let where = 'shop_id=$1';
-  if (courierId) { params.push(String(courierId)); where += ` AND courier_id=$${params.length}`; }
-  for (const [v, op] of [[from, '>='], [to, '<']]) {
-    if (v === undefined || v === '') continue;
-    const x = Number(v);
-    if (!Number.isSafeInteger(x)) throw badRequest('بازهٔ زمانی معتبر نیست', 'bad_range');
-    params.push(x);
-    where += ` AND created_at ${op} $${params.length}`;
-  }
-  const lim = Math.min(200, Math.max(1, Number.parseInt(limit, 10) || 50));
-  const items = await many(`SELECT * FROM courier_settlements WHERE ${where} ORDER BY created_at DESC, id LIMIT ${lim}`, params);
-  const sums = await one(
-    `SELECT COUNT(*)::int AS n, COALESCE(SUM(assignments_count),0) AS assignments,
-            COALESCE(SUM(expected_cash_minor),0) AS expected, COALESCE(SUM(collected_cash_minor),0) AS collected,
-            COALESCE(SUM(fare_total_minor),0) AS fares, COALESCE(SUM(handover_due_minor),0) AS due,
-            COALESCE(SUM(received_minor),0) AS received, COALESCE(SUM(shortage_minor),0) AS shortage,
-            COALESCE(SUM(excess_minor),0) AS excess
-       FROM courier_settlements WHERE ${where}`,
-    params
-  );
-  return {
-    items: items.map(settlementView),
-    totals: {
-      settlements: Number(sums.n), assignments: Number(sums.assignments), expectedCashMinor: Number(sums.expected),
-      collectedCashMinor: Number(sums.collected), fareTotalMinor: Number(sums.fares),
-      handoverDueMinor: Number(sums.due), receivedMinor: Number(sums.received),
-      shortageMinor: Number(sums.shortage), excessMinor: Number(sums.excess),
-    },
-  };
-}
-
-async function getSettlement(shopId, id) {
-  const s = await one('SELECT * FROM courier_settlements WHERE shop_id=$1 AND id=$2', [shopId, String(id || '')]);
-  if (!s) throw notFound('تسویه پیدا نشد', 'settlement_not_found');
-  const rows = await many(`${SETTLE_ROWS} WHERE a.shop_id=$1 AND a.settlement_id=$2 ORDER BY a.delivered_at, a.id`, [shopId, s.id]);
-  return { settlement: settlementView(s), rows: rows.map(settleRowView) };
-}
+const { customerView, putLocation, putEta, purgeLocations } = require('./delivery-live');   //  S5: نمای پیک برای مشتری
 
 /** دسترسی‌های کارمند برای `D.check`. */
 function staffActor(req) {
@@ -1172,9 +746,11 @@ function staffActor(req) {
 }
 
 module.exports = {
-  FLAG_KEY, FEATURE_KEY, KEY_RE, DEFAULT_CASH_CAP_MINOR, CODE_MAX_ATTEMPTS,
+  FLAG_KEY, FEATURE_KEY, KEY_RE, DEFAULT_CASH_CAP_MINOR, CODE_MAX_ATTEMPTS, MAX_LIVE_LIMIT: liveCap.MAX_LIVE_LIMIT,
+  VIEW_FLAG, LOCATION_FLAG, LOCATION_TTL_MS, LOCATION_MIN_INTERVAL_MS, ON_THE_WAY, customerView, putLocation, putEta, purgeLocations,
   stateOf, staffActor, courierOfUser, listCouriers, createCourier, updateCourier, enrollCourierMember,
-  assign, regenerateCode, courierEvents, staffEvent, recall, missions, forOrder, board,
-  putPhoto, listPhotos, getPhoto, settlementPreview, settle, listSettlements, getSettlement,
-  externalCompanies, externalStatement, eventKey,
+  assign, regenerateCode, courierEvents, staffEvent, recall, fixAddress, missions, forOrder, board, courierSummary: (...a) => require('./courier-summary').summary(...a), periodStarts: (...a) => require('./courier-summary').periodStarts(...a),
+  CALL_FLAG, CALLABLE, callFlagOf, callCustomer,
+  putPhoto, listPhotos, getPhoto, settlementPreview, settle, listSettlements,
+  externalCompanies, externalStatement, eventKey, _forSummary: { cashStats, viaDb, SETTLE_ROWS, settleRowView },
 };

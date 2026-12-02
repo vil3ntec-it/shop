@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.data
 
+import ir.vil3ntec.tohid.core.i18n.StrLedger
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -9,6 +10,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -36,10 +39,11 @@ import java.io.IOException
  *  در بالا آمدنِ بعدی آن را یکی می‌کند: **سبدِ جاری می‌بَرد**، نسخهٔ هم‌کلیدِ
  *  نگه‌داشته کنار می‌رود.
  *
- *  ── فقط همین دستگاه ──────────────────────────────────────────────────
- *  فعلاً همگام نمی‌شود. بازیابی روی دستگاهِ دیگر و قفلِ «در دستِ دستگاهِ ۲»
- *  (S09) گامِ بعدی است و به جدول و opِ همگام‌سازی نیاز دارد؛ فیلدِ `device`
- *  برای همان است.
+ *  ── پشتیبانِ سرور (S09) ──────────────────────────────────────────────
+ *  پشتِ پرچمِ خاموشِ `shop.held_sync` هر تغییرِ دفتر به سرور می‌رود و دستگاهِ
+ *  تازه یا دیگرِ دکان همه را پس می‌گیرد (`HeldSync`، `onChange`، `absorb`).
+ *  خاموش ⇒ همین دستگاه، بایت‌به‌بایت همان پیشین. روشن ⇒ بازگرداندن پیش از آن از سرور می‌پرسد («در دستِ دستگاهِ X»،
+ *  ادعای نرم با تأییدِ صریح برای گرفتن؛ `HeldSyncEngine.claim`) و دستگاه‌های دیگر با دورِ بعد می‌بینند.
  */
 @Serializable
 data class HeldInvoice(
@@ -63,15 +67,53 @@ data class HeldInvoice(
   val paid: String = "",
   /** کدهای تخفیفِ زده‌شده (`SaleDraft.coupons`) — با فاکتور برمی‌گردند؛ نگه‌داشتهٔ نسخهٔ پیش ندارد */
   val coupons: List<String> = emptyList(),
+  /**
+   *  POS-20: `discount` مبلغ (افغانی) است، نه درصد — فقط تخفیفِ کلِ فاکتورِ کامپیوتر به مبلغ
+   *  (پشتِ `LinePolicyPrefs.on`). ⛔ `false` نوشته نمی‌شود (`EncodeDefault.NEVER`)، پس فایلِ
+   *  نگه‌داشته‌های درصدی بایت‌به‌بایت همان امروز است و نگه‌داشتهٔ نسخهٔ پیش ⇒ درصد.
+   */
+  @OptIn(ExperimentalSerializationApi::class)
+  @EncodeDefault(EncodeDefault.Mode.NEVER)
+  val discountAmount: Boolean = false,
+  /**
+   *  POS-11 — یادداشتِ **فاکتور** (`SaleDraft.note`، روی رسید)، جدا از [note] ِ برگه. پیش‌تر با نگه‌داشتن گم می‌شد.
+   *  `null` نوشته نمی‌شود ⇒ نگه‌داشتهٔ بی یادداشتِ فاکتور بایت‌به‌بایت همان پیشین.
+   */
+  @OptIn(ExperimentalSerializationApi::class)
+  @EncodeDefault(EncodeDefault.Mode.NEVER)
+  val saleNote: String? = null,
+  /** POS-18 — لیستِ قیمتِ دستیِ فاکتور (`SaleDraft.priceList`)؛ `null` نوشته نمی‌شود */
+  @OptIn(ExperimentalSerializationApi::class)
+  @EncodeDefault(EncodeDefault.Mode.NEVER)
+  val priceList: String? = null,
+  /**
+   *  فروشندهٔ فاکتورِ اصلاح‌شده (`HeldExtras.seller`، `SaleReopen`) — پیش‌تر با نگه‌داشتن گم می‌شد و فاکتورِ برگشته به نامِ
+   *  صندوق‌دارِ همین لحظه ثبت می‌شد. خالی نوشته نمی‌شود ⇒ نگه‌داشتهٔ بی آن (و نسخهٔ پیش) بایت‌به‌بایت همان پیشین.
+   */
+  @OptIn(ExperimentalSerializationApi::class)
+  @EncodeDefault(EncodeDefault.Mode.NEVER)
+  val seller: String = "",
 ) {
-  fun draft(): SaleDraft = SaleDraft(key = id, lines = lines, debtorId = debtorId, savedAt = heldAt, coupons = coupons)
+  fun draft(): SaleDraft =
+    SaleDraft(key = id, lines = lines, debtorId = debtorId, savedAt = heldAt, coupons = coupons, note = saleNote, priceList = priceList)
 }
 
 /**
  *  حالتِ صفحه که با هر فاکتور جابه‌جا می‌شود ولی در `CartStore` نیست.
  *  `payment` `null` ⇒ فاکتورِ تازه یا نگه‌داشتهٔ نسخهٔ پیش: صفحه از مشتری می‌سازد (مشتری ⇒ نسیه).
  */
-data class HeldExtras(val discount: String = "", val payment: SalesEngine.Payment? = null, val paid: String = "")
+data class HeldExtras(
+  val discount: String = "",
+  val payment: SalesEngine.Payment? = null,
+  val paid: String = "",
+  /** POS-20: `discount` به مبلغ (افغانی) است، نه درصد — بی آن عددِ مبلغ پس از جابه‌جایی درصد خوانده می‌شد */
+  val discountAmount: Boolean = false,
+  /**
+   *  فروشندهٔ **فاکتورِ** اصلاح‌شده (`Sale.seller`، `SaleReopen.extras`): فاکتورِ دوباره ثبت‌شده به نامِ همان فروشنده می‌ماند،
+   *  نه کسی که اصلاحش کرد (ردِ اصلاح‌کننده در سندِ لغو است). خالی ⇒ کاربرِ همین صندوق، همان امروز.
+   */
+  val seller: String = "",
+)
 
 /** شماره، نام و یادداشتِ فاکتورِ **جاری** — تا با هر جابه‌جایی عوض نشوند */
 @Serializable
@@ -79,6 +121,30 @@ data class HeldTag(val id: String, val number: Int, val label: String = "", val 
 
 @Serializable
 data class HeldBook(val v: Int = 1, val items: List<HeldInvoice> = emptyList(), val current: HeldTag? = null)
+
+/**
+ *  INV-03 — «قابل‌فروش» در صندوق: مقدارِ هر کالا در فاکتورهای **نگه‌داشتهٔ** همین دستگاه (`HeldBook.items`؛ سبدِ جاری در آن
+ *  نیست)، تا آخرین دانه‌ای که برای مشتریِ دیگری کنار گذاشته شده «موجود» دیده نشود. قلمِ آزاد (بی کالا) و مقدارِ نامعتبر
+ *  بیرون. بی نگه‌داشته (پیش‌فرض: «چند فاکتورِ هم‌زمان» خاموش) ⇒ خالی ⇒ همان موجودیِ امروز. رزروِ سفارشِ اینترنتی (O-06) با
+ *  [withOnline] (`OnlineHolds`، پرچمِ خاموشِ سرورِ `shop.stock_reserve`؛ صفحه: `rememberSellableHeld`).
+ */
+object HeldStock {
+  fun reserved(book: HeldBook): Map<String, Double> {
+    val out = LinkedHashMap<String, Double>()
+    for (h in book.items) for (l in h.lines) {
+      if (l.productId.isBlank() || !l.quantity.isFinite() || l.quantity <= 0) continue
+      out[l.productId] = (out[l.productId] ?: 0.0) + l.quantity
+    }
+    return out
+  }
+
+  /** POS-05 — موجودیِ «قابل‌فروش» ِ کاشیِ صندوق (گوشی و کامپیوتر): موجودی − مقدارِ همان کالا در نگه‌داشته‌ها ([reserved]) */
+  fun sellable(stock: Double, productId: String, held: Map<String, Double>): Double = stock - (held[productId] ?: 0.0)
+
+  /** POS-05/INV-03 — نگه‌داشته‌های صندوق ([reserved]) + رزروِ سفارش‌های اینترنتی (`OnlineHolds.reserved`) ⇒ همان ورودیِ [sellable] */
+  fun withOnline(local: Map<String, Double>, online: Map<String, Double>): Map<String, Double> =
+    ir.vil3ntec.tohid.core.stock.OnlineHolds.merge(local, online)
+}
 
 object HeldInvoiceCodec {
   private val json = Json { ignoreUnknownKeys = true; isLenient = true; encodeDefaults = true }
@@ -99,10 +165,10 @@ object HeldRules {
   /** فاکتورِ نگه‌داشتهٔ کهنه‌تر از این به مدیر نشان داده می‌شود (S09) */
   const val STALE_HOURS = 24
 
-  const val EMPTY = "سبد خالی است — چیزی برای نگه‌داشتن نیست"
-  const val FULL = "حداکثر $MAX_OPEN فاکتورِ باز با هم. یکی را تمام کنید، باز کنید یا دور بیندازید."
-  const val GONE = "این فاکتور دیگر نگه‌داشته نیست"
-  const val NOTHING_LEFT = "کالاهای این فاکتور دیگر فروختنی نیستند (پاک یا غیرفعال شده‌اند). فاکتور نگه‌داشته ماند."
+  val EMPTY: String get() = StrLedger.heldEmpty
+  val FULL: String get() = StrLedger.heldFull(MAX_OPEN)
+  val GONE: String get() = StrLedger.heldGone
+  val NOTHING_LEFT: String get() = StrLedger.heldNothingLeft
 
   sealed interface Result {
     /** `cart` = فاکتورِ تازهٔ صندوق (`null` = خالی)؛ `extras` = آنچه صفحه باید بگذارد */
@@ -153,10 +219,15 @@ object HeldRules {
       payment = extras.payment?.name.orEmpty(),
       paid = extras.paid.trim(),
       coupons = active.coupons,
+      //  کادرِ خالی واحد ندارد — نگه‌داشتهٔ بی تخفیف همان شکلِ امروز را می‌گیرد
+      discountAmount = extras.discountAmount && extras.discount.isNotBlank(),
+      saleNote = active.note,
+      priceList = active.priceList,
+      seller = extras.seller.trim(),
     )
 
   private fun extrasOf(h: HeldInvoice) =
-    HeldExtras(h.discount, SalesEngine.Payment.values().firstOrNull { it.name == h.payment }, h.paid)
+    HeldExtras(h.discount, SalesEngine.Payment.values().firstOrNull { it.name == h.payment }, h.paid, h.discountAmount, h.seller)
 
   /** F6 — فاکتورِ جاری نگه داشته می‌شود و صندوق خالی. `label`/`note` `null` ⇒ همان قبلی. */
   fun hold(book: HeldBook, active: SaleDraft, extras: HeldExtras, label: String?, note: String?, now: Long, device: String): Result {
@@ -168,6 +239,19 @@ object HeldRules {
     val number = activeNumber(book.copy(items = others), active) ?: return Result.Refused(FULL)
     val item = park(book, active, extras, label, note, now, device, number)
     return Result.Ok(HeldBook(items = (others + item).sortedBy { it.number }, current = null), null, HeldExtras(), number)
+  }
+
+  /**
+   *  فاکتوری که از بیرونِ سبد ساخته شد (اسکن‌های پس‌زمینه، `ScanSaleHold`) کنارِ نگه‌داشته‌ها می‌نشیند؛ سبدِ جاری دست
+   *  نمی‌خورد. همان شناسه پیش‌تر هست ⇒ همان دفتر (واردکردنِ دوباره فاکتورِ دوم نمی‌سازد). جا برای سبدِ صندوق می‌ماند.
+   */
+  fun park(book: HeldBook, item: HeldInvoice): Result {
+    if (item.lines.isEmpty()) return Result.Refused(EMPTY)
+    book.items.firstOrNull { it.id == item.id }?.let { return Result.Ok(book, null, HeldExtras(), it.number) }
+    if (book.items.size >= MAX_OPEN - 1) return Result.Refused(FULL)
+    val used = book.items.map { it.number } + listOfNotNull(book.current?.number)
+    val number = free(used) ?: return Result.Refused(FULL)
+    return Result.Ok(book.copy(items = (book.items + item.copy(number = number)).sortedBy { it.number }), null, HeldExtras(), number)
   }
 
   /**
@@ -251,6 +335,99 @@ object HeldRules {
   }
 }
 
+/**
+ *  DATA-SAFETY §۸ — فاکتورهای نگه‌داشته و سبدِ جاری در پشتیبانِ کامل (`DeviceDocsBundle`، قلمِ `device/held-invoices.json`).
+ *
+ *  با پرچمِ خاموشِ `shop.held_sync` (پیش‌فرض) نگه‌داشته‌ها و سبدِ نیمه‌کاره فقط در `held-invoices.json` و `sale-draft.json`
+ *  ِ همین دستگاه بودند: نصبِ دوباره پس از پشتیبانِ دستی، یا بازیابیِ پشتیبانِ کامل، همه را می‌برد. حالا با همان پشتیبان
+ *  می‌روند و برمی‌گردند — **همه به‌شکلِ نگه‌داشته**: سبدِ جاریِ پشتیبان هرگز روی سبدِ این دستگاه نمی‌نشیند (`CartStore`
+ *  در حافظه است و نوشتنِ بعدی‌اش آن را می‌برد) و کاربر خودش بازش می‌کند.
+ *
+ *  ⛔ قاعدهٔ امن‌تر (نه آمیختن با شناسه): فقط روی دستگاهی که **خودش هیچ فاکتورِ بازی ندارد** — نه نگه‌داشته، نه سبدِ پُرِ
+ *     دیگری (سبدِ همان کلید هست ⇒ همان بماند، بقیه بیایند). بی سنگِ قبرِ محلی، آمیختن نگه‌داشتهٔ برگشته یا دور انداخته را
+ *     زنده می‌کرد و نسخهٔ کهنهٔ هم‌کلیدِ سبد دو فاکتورِ یکسان می‌ساخت. همان قاعدهٔ پیش‌فاکتورها.
+ *  ⛔ فقط در همان دکان: صاحبِ دفتر هنگامِ پشتیبان (`LedgerOwner`) با صاحبِ دفترِ روی میز هنگامِ بازیابی یکی (دفترِ بی‌دکان ⇒
+ *     همان کاربر). نگه‌داشتهٔ ماندهٔ حسابِ دیگرِ همین دستگاه (سریِ سندِ دیگر) هرگز در پشتیبان نمی‌رود.
+ *  ⛔ آن‌که در دفترِ بازیابی‌شده فروش رفته (`SaleDraftRules.posted`) هرگز دوباره پیشنهاد نمی‌شود.
+ *  ⛔ شماره‌ها همان، مگر گرفته باشند؛ حداکثر `MAX_OPEN` (همان «نگه‌داشته‌ها + سبد» ِ پشتیبان).
+ *  ⛔ راهِ خودکارِ پس از ورود (`CloudSettingsRestore`، بی پرسش) فقط پشتیبانی که **همین دستگاه** نوشت ([HeldBackup.from]):
+ *     پشتیبانِ ابریِ گوشیِ دیگرِ همان حساب روی کامپیوترِ تازه نگه‌داشته‌های هنوز-بازِ آن گوشی را دوتایی نمی‌کند (هم‌کلید ⇒
+ *     دو فروشِ یک شناسه). بازیابیِ آگاهانهٔ فایل (`BackupRestore.confirm`) هر دستگاه.
+ */
+@Serializable
+data class HeldBackup(
+  val v: Int = 1,
+  /** صاحبِ دفترِ روی میز هنگامِ پشتیبان (`LedgerOwner`) */
+  val user: String = "",
+  val shop: String = "",
+  /** دستگاهی که پشتیبان را نوشت ([HeldBackupRules.machineOf]: هشِ شناسهٔ سیستم، نه خودِ آن) — راهِ خودکارِ پس از ورود فقط همین */
+  val from: String = "",
+  val items: List<HeldInvoice> = emptyList(),
+  /** سبدِ جاری (`sale-draft.json`) با شماره و نامِ برگه‌اش — با بازیابی نگه‌داشته می‌شود */
+  val cart: HeldInvoice? = null,
+)
+
+object HeldBackupRules {
+  private val json = Json { ignoreUnknownKeys = true; isLenient = true; encodeDefaults = true }
+  fun encode(b: HeldBackup): String = json.encodeToString(b)
+  /** نشانِ دستگاه در پشتیبان: ۱۶ نویسهٔ هگزِ SHA-256 ِ شناسهٔ سیستم (`Platform.machineFingerprint`)؛ خودِ شناسه هرگز */
+  fun machineOf(fingerprint: String): String {
+    if (fingerprint.isBlank()) return ""
+    return ir.vil3ntec.tohid.core.audit.Sha256.hexOf("tohid-shop|held-backup|v1|$fingerprint").take(16)
+  }
+
+  /** خراب یا بیگانه ⇒ `null` (هیچ اثری) */
+  fun decode(raw: String?): HeldBackup? =
+    raw?.takeIf { it.isNotBlank() }?.let { runCatching { json.decodeFromString(HeldBackup.serializer(), it) }.getOrNull() }
+
+  /** پشتیبان: نگه‌داشته‌های همین حساب (سریِ همین دستگاه یا بی سری) و سبدِ جاری (سبد می‌بَرد، همان `reconcile`)؛ هیچ ⇒ `null` */
+  fun of(book: HeldBook, cart: SaleDraft?, series: String, user: String, shop: String, now: Long, from: String = ""): HeldBackup? {
+    val open = cart?.takeIf { it.key != null && it.lines.isNotEmpty() }
+    val items = book.items.filter { it.lines.isNotEmpty() && it.id != open?.key && (it.device.isBlank() || it.device == series) }
+    val parked = open?.let { d ->
+      val tag = book.current?.takeIf { it.id == d.key }
+      //  برگهٔ صندوقِ همین سبد (`SaleDraft.page`: تخفیف، روشِ پرداخت، دریافتی، فروشندهٔ فاکتورِ اصلاح‌شده) — همان `HeldRules.hold`
+      val x = d.page?.extras() ?: HeldExtras()
+      HeldInvoice(
+        id = d.key!!, number = tag?.number ?: 0, label = tag?.label.orEmpty(), lines = d.lines, debtorId = d.debtorId,
+        discount = x.discount.trim(), note = tag?.note.orEmpty(), heldAt = d.savedAt.takeIf { it > 0 } ?: now, device = series,
+        payment = x.payment?.name.orEmpty(), paid = x.paid.trim(), coupons = d.coupons,
+        discountAmount = x.discountAmount && x.discount.isNotBlank(), saleNote = d.note, priceList = d.priceList, seller = x.seller.trim(),
+      )
+    }
+    if (items.isEmpty() && parked == null) return null
+    return HeldBackup(user = user, shop = shop, from = from, items = items, cart = parked)
+  }
+
+  /**
+   *  بازیابی، پس از نشستنِ دفتر ([d] = دفترِ روی میز). @param live سبدِ همین حالای این دستگاه
+   *  @param machine نشانِ همین دستگاه ([machineOf]) ⇒ فقط پشتیبانی که همین دستگاه نوشت؛ `null` = هر دستگاه (بازیابیِ فایل)
+   *  @return دفترِ نگه‌داشته‌های تازه، یا `null` = هیچ تغییری (قاعده‌ها سرِ [HeldBackup])
+   */
+  fun restore(mine: HeldBook, backup: HeldBackup, user: String, shop: String, live: SaleDraft?, d: ShopData, machine: String? = null): HeldBook? {
+    if (machine != null && (machine.isBlank() || backup.from != machine)) return null
+    if (backup.shop != shop || (shop.isBlank() && backup.user != user)) return null
+    if (mine.items.isNotEmpty()) return null
+    val liveKey = live?.takeIf { it.lines.isNotEmpty() }?.let { it.key ?: "" }
+    if (liveKey != null && liveKey != backup.cart?.id) return null
+    val seen = HashSet<String>()
+    val wanted = (backup.items + listOfNotNull(backup.cart))
+      .filter { it.lines.isNotEmpty() && it.id.isNotBlank() && it.id != liveKey && !SaleDraftRules.posted(d, it.id) && seen.add(it.id) }
+    if (wanted.isEmpty()) return null
+    val cap = if (liveKey != null) HeldRules.MAX_OPEN - 1 else HeldRules.MAX_OPEN
+    val used = HashSet<Int>().apply { if (liveKey != null) mine.current?.takeIf { it.id == liveKey }?.let { add(it.number) } }
+    val out = ArrayList<HeldInvoice>()
+    //  شماره‌ای که روی برگه دیده می‌شد همان می‌ماند؛ بی شماره یا گرفته ⇒ کوچک‌ترین آزاد
+    for (h in wanted.sortedBy { if (it.number in 1..HeldRules.MAX_OPEN) it.number else Int.MAX_VALUE }) {
+      if (out.size >= cap) break
+      val n = h.number.takeIf { it in 1..HeldRules.MAX_OPEN && it !in used } ?: (1..HeldRules.MAX_OPEN).firstOrNull { it !in used } ?: break
+      used += n
+      out += h.copy(number = n)
+    }
+    return mine.copy(items = out.sortedBy { it.number })
+  }
+}
+
 /** فایلِ دفترِ نگه‌داشته‌ها. `write` باید پس از بازگشت روی دیسک باشد و شکست را پرتاب کند. */
 interface HeldDisk {
   fun read(): String?
@@ -293,6 +470,23 @@ class HeldInvoiceStore(
   @Volatile private var loaded = false
   private var deviceId = ""
 
+  /**
+   *  S09 — پس از هر تغییرِ دفتر (زیرِ همان قفل، پس از نوشتنِ دیسک): پشتیبانِ سرور (`HeldSync`، پرچمِ خاموشِ
+   *  `shop.held_sync`). `null` (پیش‌فرض، آموزش و آزمون) ⇒ هیچ. خطایش هرگز کارِ صندوق را نمی‌شکند.
+   */
+  @Volatile var onChange: ((before: HeldBook, after: HeldBook, why: HeldChange) -> Unit)? = null
+
+  private fun told(before: HeldBook, why: HeldChange) {
+    val after = _book.value
+    if (after != before) onChange?.let { runCatching { it(before, after, why) } }
+  }
+
+  /** هر کارِ دفتر: پس از پایان (هر راهی، حتی ردِ میانه) آنچه واقعاً عوض شد به [onChange] می‌رسد */
+  private inline fun <T> changing(why: HeldChange, block: () -> T): T {
+    val before = _book.value
+    try { return block() } finally { told(before, why) }
+  }
+
   sealed interface Outcome {
     /** `extras` ناتهی ⇒ صفحه آن‌ها را برای فاکتورِ تازهٔ صندوق بگذارد */
     data class Done(val message: String, val extras: HeldExtras? = null) : Outcome
@@ -320,7 +514,7 @@ class HeldInvoiceStore(
 
   private suspend fun commit(next: HeldBook): Boolean = write(next).also { if (it) _book.value = next }
 
-  private fun title(number: Int, label: String) = if (label.isBlank()) "فاکتورِ #$number" else "فاکتورِ #$number «$label»"
+  private fun title(number: Int, label: String) = if (label.isBlank()) StrLedger.heldTitle(number) else StrLedger.heldTitleNamed(number, label)
 
   /**
    *  هستهٔ هر جابه‌جایی: سبد تا پایان قفل است و لغوِ صفحه (رفتن به صفحهٔ دیگر،
@@ -335,7 +529,7 @@ class HeldInvoiceStore(
   suspend fun hold(cart: HeldCart, extras: HeldExtras, label: String? = null, note: String? = null): Outcome = lock.withLock {
     ensureLoaded()
     if (cart.busy) return Outcome.Refused(BUSY)
-    switching(cart) {
+    changing(HeldChange.HOLD) { switching(cart) {
       when (val r = HeldRules.hold(_book.value, cart.snapshot(), extras, label, note, clock(), deviceId)) {
         is HeldRules.Result.Refused -> Outcome.Refused(r.message)
         is HeldRules.Result.Ok -> {
@@ -343,16 +537,16 @@ class HeldInvoiceStore(
           if (!commit(r.book)) return@switching Outcome.Refused(NOT_SAVED)
           cart.replace(null)
           val h = r.book.items.first { it.number == r.number }
-          Outcome.Done("${title(h.number, h.label)} نگه داشته شد", HeldExtras())
+          Outcome.Done(StrLedger.heldDone(title(h.number, h.label)), HeldExtras())
         }
       }
-    }
+    } }
   }
 
   suspend fun resume(cart: HeldCart, id: String, extras: HeldExtras, d: ShopData? = null): Outcome = lock.withLock {
     ensureLoaded()
     if (cart.busy) return Outcome.Refused(BUSY)
-    switching(cart) {
+    changing(HeldChange.RESUME) { switching(cart) {
       val before = _book.value
       val active = cart.snapshot()
       val r = HeldRules.resume(before, id, active, extras, clock(), deviceId, d)
@@ -374,47 +568,82 @@ class HeldInvoiceStore(
       //  ۳) هدف از دفتر بیرون. نرسید ⇒ `reconcile` در بالا آمدنِ بعدی
       write(r.book)
       _book.value = r.book
-      val dropped = if (r.dropped > 0) " — ${r.dropped} ردیف که کالایش دیگر فروختنی نیست کنار رفت" else ""
-      Outcome.Done("${title(target.number, target.label)} باز شد$dropped", r.extras)
-    }
+      val dropped = if (r.dropped > 0) StrLedger.heldDropped(r.dropped) else ""
+      Outcome.Done(StrLedger.heldOpened(title(target.number, target.label), dropped), r.extras)
+    } }
+  }
+
+  /** فاکتورِ ساخته از اسکن‌ها (`HeldRules.park`) — سبدِ جاری دست نمی‌خورد */
+  suspend fun park(item: HeldInvoice): Outcome = lock.withLock {
+    ensureLoaded()
+    changing(HeldChange.PARK) { when (val r = HeldRules.park(_book.value, item.copy(device = item.device.ifBlank { deviceId }))) {
+      is HeldRules.Result.Refused -> Outcome.Refused(r.message)
+      is HeldRules.Result.Ok -> if (r.book == _book.value || commit(r.book)) Outcome.Done(title(r.number, item.label)) else Outcome.Refused(NOT_SAVED)
+    } }
   }
 
   /** فاکتورِ باز بعدی (`dir` > ۰) یا قبلی */
   suspend fun step(cart: HeldCart, dir: Int, extras: HeldExtras, d: ShopData? = null): Outcome {
     load()
-    val id = HeldRules.neighbour(_book.value, cart.snapshot(), dir) ?: return Outcome.Refused("فاکتورِ نگه‌داشته‌ای نیست")
+    val id = HeldRules.neighbour(_book.value, cart.snapshot(), dir) ?: return Outcome.Refused(StrLedger.heldNone)
     return resume(cart, id, extras, d)
   }
 
   /** دور انداختن — صفحه پیش از آن تأیید می‌گیرد */
   suspend fun discard(id: String): Outcome = lock.withLock {
     ensureLoaded()
-    val h = _book.value.items.firstOrNull { it.id == id } ?: return Outcome.Refused(HeldRules.GONE)
-    if (!commit(HeldRules.discard(_book.value, id))) return Outcome.Refused(NOT_SAVED)
-    Outcome.Done("${title(h.number, h.label)} دور انداخته شد")
+    changing(HeldChange.DISCARD) {
+      val h = _book.value.items.firstOrNull { it.id == id } ?: return Outcome.Refused(HeldRules.GONE)
+      if (!commit(HeldRules.discard(_book.value, id))) return Outcome.Refused(NOT_SAVED)
+      Outcome.Done(StrLedger.heldDiscarded(title(h.number, h.label)))
+    }
   }
 
   suspend fun rename(id: String, label: String, note: String): Outcome = lock.withLock {
     ensureLoaded()
-    if (_book.value.items.none { it.id == id }) return Outcome.Refused(HeldRules.GONE)
-    if (!commit(HeldRules.rename(_book.value, id, label, note))) return Outcome.Refused(NOT_SAVED)
-    Outcome.Done("ذخیره شد")
+    changing(HeldChange.RENAME) {
+      if (_book.value.items.none { it.id == id }) return Outcome.Refused(HeldRules.GONE)
+      if (!commit(HeldRules.rename(_book.value, id, label, note))) return Outcome.Refused(NOT_SAVED)
+      Outcome.Done(StrLedger.saved)
+    }
   }
 
   /** پاک کردنِ نگه‌داشته‌های کهنه — صفحه مجوز و تأیید را می‌گیرد */
   suspend fun dropStale(hours: Int = HeldRules.STALE_HOURS): Outcome = lock.withLock {
     ensureLoaded()
-    val n = HeldRules.stale(_book.value, clock(), hours).size
-    if (n == 0) return Outcome.Refused("فاکتورِ کهنه‌ای نیست")
-    if (!commit(HeldRules.dropStale(_book.value, clock(), hours))) return Outcome.Refused(NOT_SAVED)
-    Outcome.Done("$n فاکتورِ کهنه پاک شد")
+    changing(HeldChange.STALE) {
+      val n = HeldRules.stale(_book.value, clock(), hours).size
+      if (n == 0) return Outcome.Refused(StrLedger.heldNoOld)
+      if (!commit(HeldRules.dropStale(_book.value, clock(), hours))) return Outcome.Refused(NOT_SAVED)
+      Outcome.Done(StrLedger.heldOldCleared(n))
+    }
+  }
+
+  /**
+   *  POS-12 — پاک‌سازیِ **خودکارِ** کهنه‌ها: همان قاعدهٔ `dropStale` ِ دستی، بی پرسش. [on] تنظیمِ
+   *  «پاک‌سازیِ خودکار» است (پیش‌فرض خاموش؛ عوض کردنش فقط با «لغوِ فاکتور»، `HeldInvoiceSettings`).
+   *  خاموش ⇒ حتی فایل هم خوانده نمی‌شود. فاکتورِ جاریِ صندوق (`CartStore`) هرگز این‌جا نیست.
+   *  @return شمارِ پاک‌شده‌ها؛ بی کهنه یا نوشتنِ ناموفق ⇒ ۰ و دفتر همان
+   */
+  suspend fun autoDropStale(on: Boolean, hours: Int = HeldRules.STALE_HOURS): Int {
+    if (!on) return 0
+    return lock.withLock {
+      ensureLoaded()
+      changing(HeldChange.STALE) {
+        val now = clock()
+        val n = HeldRules.stale(_book.value, now, hours).size
+        if (n == 0 || !commit(HeldRules.dropStale(_book.value, now, hours))) 0 else n
+      }
+    }
   }
 
   /** پس از تغییرِ دفتر (فروش، حذفِ کالا یا مشتری) */
   suspend fun prune(d: ShopData) = lock.withLock {
     ensureLoaded()
-    val next = HeldRules.prune(_book.value, d)
-    if (next != _book.value) { write(next); _book.value = next }
+    changing(HeldChange.PRUNE) {
+      val next = HeldRules.prune(_book.value, d)
+      if (next != _book.value) { write(next); _book.value = next }
+    }
   }
 
   /**
@@ -425,13 +654,40 @@ class HeldInvoiceStore(
   suspend fun reconcile(cart: HeldCart) = lock.withLock {
     ensureLoaded()
     if (cart.recovering) return@withLock
-    val next = HeldRules.reconcile(_book.value, cart.snapshot())
-    if (next != _book.value) { write(next); _book.value = next }
+    changing(HeldChange.RECONCILE) {
+      val next = HeldRules.reconcile(_book.value, cart.snapshot())
+      if (next != _book.value) { write(next); _book.value = next }
+    }
+  }
+
+  /**
+   *  S09 — نگه‌داشته‌های رسیده از سرور (`HeldSyncEngine`): [plan] دفترِ تازه را از دفترِ کنونی می‌سازد، زیرِ همین قفل.
+   *  [onChange] صدا زده نمی‌شود — برگرداندنِ همان به سرور فقط پژواک بود. نوشتنِ ناموفق ⇒ `false` و دفتر همان.
+   */
+  suspend fun absorb(plan: (HeldBook) -> HeldBook): Boolean = lock.withLock {
+    ensureLoaded()
+    val next = plan(_book.value)
+    next == _book.value || commit(next)
+  }
+
+  /**
+   *  S09 «در دستِ دستگاهِ X» — همان نگه‌داشته با شناسهٔ تازه ([next] = کلیدِ تازهٔ فروش؛ شماره، نام و ردیف‌ها همان)، زیرِ
+   *  همین قفل و بی [onChange] (`HeldSyncEngine` صفِ خودش را می‌سازد). نبود یا نوشتنِ ناموفق ⇒ `false` و دفتر همان.
+   */
+  suspend fun rekey(id: String, next: String): Boolean {
+    if (id == next) return false
+    var moved = false
+    val ok = absorb { b ->
+      if (b.items.none { it.id == id } || b.items.any { it.id == next } || b.current?.id == next) b
+      else { moved = true; b.copy(items = b.items.map { if (it.id == id) it.copy(id = next) else it }) }
+    }
+    //  دفتر همان ماند (شناسهٔ تازه از پیش هست) ⇒ `false` — وگرنه صندوق نگه‌داشتهٔ دیگری را باز می‌کرد
+    return ok && moved
   }
 
   companion object {
     const val FILE = "held-invoices.json"
-    const val BUSY = "فروش در حالِ ثبت است — لحظه‌ای بعد"
-    const val NOT_SAVED = "روی دستگاه نوشته نشد — چیزی جابه‌جا نشد؛ دوباره بزنید."
+    val BUSY: String get() = StrLedger.saleBusy
+    val NOT_SAVED: String get() = StrLedger.heldNotSaved
   }
 }

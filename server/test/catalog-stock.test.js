@@ -158,9 +158,23 @@ test('⛔ پرچمِ shop.catalog خاموش: هیچ ردیفی، سفارش م�
   const cfg = await cat(s, '/config');
   assert.equal(cfg.status, 200);
   assert.equal(cfg.body.enabled, false);
-  const blocked = await cat(s, '/products');
-  assert.equal(blocked.status, 403);
-  assert.equal(blocked.body.error.code, 'catalog_disabled');
+  //  ⛔ درهای پیش‌ساخته (سرور هست، رابطِ برنامه نه؛ PARTIAL-MAP ِ INV-01/INV-11/CHK-18) با پرچمِ خاموش دقیقاً همان
+  //  درِ ناشناخته‌اند؛ درهایی که برنامه صدا می‌زند (`GET /transfers`، `/reserved`) همان ۴۰۳ ِ بخش
+  const unknown = await cat(s, '/no-such-door');
+  assert.equal(unknown.status, 404, JSON.stringify(unknown.body));
+  const PREBUILT = [['PUT', '/settings'], ['POST', '/refresh'], ['GET', '/products'], ['GET', '/products/off1'],
+    ['PUT', '/products/off1/low'], ['GET', '/moves'], ['GET', '/report'], ['GET', '/tasks'], ['POST', '/tasks/x1/resolve'],
+    ['POST', '/moves'], ['POST', '/transfers'], ['POST', '/transfers/x1/receive'], ['POST', '/transfers/x1/reject']];
+  for (const [m, p] of PREBUILT) {
+    const r = await h.api(m, `/api/shop/catalog${p}`, { token: s.token, body: m === 'GET' ? null : { reason: 'آزمون' }, headers: { 'Idempotency-Key': `k-${p.length}-${m}-off-key` } });
+    assert.equal(r.status, 404, `${m} ${p} ⇒ ${r.status} ${JSON.stringify(r.body)}`);
+    assert.deepEqual(r.body, unknown.body, `${m} ${p}: همان پاسخِ درِ ناشناخته`);
+  }
+  for (const p of ['/transfers', '/reserved']) {
+    const blocked = await cat(s, p);
+    assert.equal(blocked.status, 403, p);
+    assert.equal(blocked.body.error.code, 'catalog_disabled', p);
+  }
   assert.equal(await catalog.publicStock(s.shopId, ['off1']), null);
   for (const t of ['catalog_settings', 'catalog_products', 'catalog_sync_state', 'stock_moves', 'stock_levels',
     'stock_reservations', 'stock_sources', 'stock_tasks']) {
@@ -239,6 +253,7 @@ test('INV-03: قفسه و انبار صفر ⇒ «تمام شده» و سفار�
   assert.match(o.body.error.message, /روغن/);
   assert.equal(await count('online_orders', s.shopId), before, 'سفارشِ ردشده نباید ردیف بسازد');
   assert.equal(await count('stock_reservations', s.shopId), 0);
+  await reconciled(s, 'z1');
 });
 
 test('INV-04: ۵ موجود ⇒ سفارشِ ۴ چیزی کم نمی‌کند؛ بیش از ۵ رد با مقدارِ قابلِ سفارش؛ فروشِ دستگاه کم می‌کند', async () => {
@@ -396,6 +411,7 @@ test('INV-10: واحدِ دوم (کارتن = ۲۴ دانه) با ضریب سن�
   assert.equal(over.body.error.lines[0].requestedMilli, 48000);
   assert.equal(over.body.error.lines[0].availableMilli, 30000);
   assert.equal((await stockOf(s, 'u1')).sellableMilli, 30000);
+  await reconciled(s, 'u1');
 });
 
 test('INV-11: کاربرِ دکانِ B موجودی و حرکتِ دکانِ A را نه می‌بیند نه عوض می‌کند', async () => {
@@ -416,6 +432,8 @@ test('INV-11: کاربرِ دکانِ B موجودی و حرکتِ دکانِ A 
   assert.equal(buy.status, 409);
   assert.equal(buy.body.error.code, 'product_unavailable');
   assert.equal((await stockOf(a, 'iso1')).levels.shop_floor, 3000, 'موجودیِ A دست نخورد');
+  await reconciled(a, 'iso1');
+  await reconciled(b);
 });
 
 test('INV-12: اصلاحِ دستی بی دلیل یا بی اجازه رد می‌شود؛ اصلاحِ مجاز کاربر، دلیل و زمان دارد', async () => {
@@ -468,6 +486,7 @@ test('INV-13: کالای غیرفعال، حذف‌شده یا ناشناس در
   }
   const pub = await catalog.publicStock(s.shopId, ['in1', 'dl1', 'ghost']);
   assert.deepEqual([...pub.values()].map((x) => x.status), ['unavailable', 'unavailable', 'unavailable']);
+  await reconciled(s);
 });
 
 test('INV-14: دستگاهِ کهنه یا صفِ نفرستاده ⇒ «در حال بررسی»، هرگز «موجود»', async () => {
@@ -495,6 +514,7 @@ test('INV-14: دستگاهِ کهنه یا صفِ نفرستاده ⇒ «در ح
   assert.equal(b.reason, 'pending_sync');
   await push(s, [], { queued: 0 });
   assert.equal((await stockOf(s, 'st1')).badge.status, 'in_stock');
+  await reconciled(s, 'st1');
 });
 
 test('INV-15: خرید، لغو و حرکتِ دستیِ تکراری با همان کلید اثرِ دوم ندارد', async () => {
@@ -716,3 +736,58 @@ test('QA #263: خواندنِ کاملِ دفتر (full) فقط مالک و مد
   assert.equal((await stockOf(s, 'r1')).levels.shop_floor, 4000, 'خواندنِ دوباره دو بار نمی‌شمارد');
   await reconciled(s, 'r1');
 });
+
+test('S97: شروعِ ساده (دکان فقط با نام، پرچم‌های پیشرفته خاموش) و روشن کردنِ کاتالوگ بعداً — همان دکان و همان کالا، موجودی از دفترِ پیشین، بی ردیفِ تکراری', async () => {
+  //  شروعِ ساده: کالا، ورودِ انبار و فروش از دستگاه — هیچ تنظیمِ دیگری، هیچ ردیفِ کاتالوگ
+  const s = await shop('شروعِ ساده');
+  await push(s, [product('qs1', { name: 'چای سبز' }), entry('qs1-e', 'qs1', 6), ...sale('qs1-s', [['qs1-i', 'qs1', 2]])]);
+  for (const t of ['catalog_products', 'stock_moves', 'stock_levels']) assert.equal(await count(t, s.shopId), 0, `${t} پیش از روشن شدن`);
+
+  //  پیشرفته بعداً، روی همان دکان: کالای پیشین با همان شناسه و موجودیِ ۶ − ۲ از همان دفتر
+  await enable(s);
+  const first = await stockOf(s, 'qs1');
+  assert.equal(first.levels.shop_floor, 4000, JSON.stringify(first));
+  const list = await cat(s, '/products');
+  assert.equal(list.status, 200, JSON.stringify(list.body));
+  assert.deepEqual(list.body.items.filter((i) => i.id === 'qs1').map((i) => i.name), ['چای سبز'], 'یک کالا، همان نام');
+  const moves = await count('stock_moves', s.shopId);
+  const products = await count('catalog_products', s.shopId);
+
+  //  خواندنِ دوباره و فروشِ تازه پس از روشن شدن چیزی را دو بار نمی‌سازد
+  assert.equal((await stockOf(s, 'qs1')).levels.shop_floor, 4000);
+  assert.equal(await count('stock_moves', s.shopId), moves, 'خواندنِ دوباره حرکتِ تازه نساخت');
+  assert.equal(await count('catalog_products', s.shopId), products, 'کالای تکراری ساخته نشد');
+  await push(s, sale('qs1-s2', [['qs1-i2', 'qs1', 1]]));
+  assert.equal((await stockOf(s, 'qs1')).levels.shop_floor, 3000);
+  await reconciled(s, 'qs1');
+});
+
+test('خواندنِ هم‌زمانِ ویترین (#1010: کالاها، دکان و برجسته‌ها با هم): درخواستِ دوم و سوم منتظرِ همان خواندنِ کاتالوگ می‌مانند، نه «قابلِ سفارش نیست»', async () => {
+  const s = await shop('هم‌زمان');
+  await enable(s);
+  await push(s, [product('cc1'), entry('cc1-e1', 'cc1', 4)]);
+  await new Promise((r) => setTimeout(r, catalog.REFRESH_THROTTLE_MS + 100));   //  پنجرهٔ پیشینِ همین دکان بسته شود
+  //  خواندنِ نخست کُند (دیتابیسِ کُندِ CI): تنظیمِ درونِ تراکنشِ `ingestTx` دیر برمی‌گردد
+  const orig = stock.settingsOf;
+  stock.settingsOf = async (shopId, c) => {
+    if (c) await new Promise((r) => setTimeout(r, 300));
+    return orig(shopId, c);
+  };
+  try {
+    const all = await Promise.all([1, 2, 3].map(() => catalog.publicStock(s.shopId, ['cc1'])));
+    assert.deepEqual(all.map((m) => m.get('cc1').status), ['in_stock', 'in_stock', 'in_stock']);
+  } finally {
+    stock.settingsOf = orig;
+  }
+});
+
+test('GATE-NEW-02: هر سناریوی INV-xx ِ همین پرونده با تطبیقِ دفتر (`reconciled`: مانده = جمعِ دفتر = بازپخشِ stock-core) تمام می‌شود', () => {
+  const src = fs.readFileSync(__filename, 'utf8');
+  const blocks = src.split(/\ntest\(/).slice(1).filter((b) => /^'INV-\d\d/.test(b));
+  assert.ok(blocks.length >= 14, `سناریوهای INV: ${blocks.length}`);
+  const ids = new Set(blocks.flatMap((b) => [...b.slice(0, 80).matchAll(/INV-(\d\d)/g)].map((m) => Number(m[1]))));
+  for (let i = 1; i <= 15; i++) if (i !== 9) assert.ok(ids.has(i), `INV-${String(i).padStart(2, '0')} سناریو ندارد`);
+  const missing = blocks.filter((b) => !b.includes('await reconciled(')).map((b) => b.slice(1, 7));
+  assert.deepEqual(missing, [], 'سناریوی بی تطبیقِ دفتر');
+});
+

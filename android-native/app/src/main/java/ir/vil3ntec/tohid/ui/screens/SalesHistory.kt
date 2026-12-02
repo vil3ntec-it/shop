@@ -1,5 +1,7 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import ir.vil3ntec.tohid.ui.components.common.ShopAlertDialog
+import ir.vil3ntec.tohid.ui.components.common.ShopTextButton
 import ir.vil3ntec.tohid.data.invoiceLabel
 import ir.vil3ntec.tohid.data.isOnlineOrder
 import androidx.compose.foundation.background
@@ -30,11 +32,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import ir.vil3ntec.tohid.core.audit.InvoiceVoid
 import ir.vil3ntec.tohid.data.Sale
 import ir.vil3ntec.tohid.data.SalesEngine
 import ir.vil3ntec.tohid.data.ShopData
 import ir.vil3ntec.tohid.data.ShopStore
-import ir.vil3ntec.tohid.formatDate
+import ir.vil3ntec.tohid.displayDate
 import ir.vil3ntec.tohid.money
 import ir.vil3ntec.tohid.plain
 import ir.vil3ntec.tohid.qty
@@ -43,6 +46,12 @@ import ir.vil3ntec.tohid.ui.pressMenu
 import ir.vil3ntec.tohid.ui.theme.Radius
 import ir.vil3ntec.tohid.ui.theme.Shop
 import kotlinx.coroutines.launch
+import ir.vil3ntec.tohid.core.i18n.Str
+import ir.vil3ntec.tohid.core.i18n.StrInvoices
+import ir.vil3ntec.tohid.core.i18n.StrNav
+import ir.vil3ntec.tohid.core.i18n.StrPos
+import ir.vil3ntec.tohid.core.i18n.StrSale
+import ir.vil3ntec.tohid.core.i18n.StrSettings
 
 /**
  *  تاریخچهٔ فروش.
@@ -50,6 +59,8 @@ import kotlinx.coroutines.launch
  *  هر فاکتوری که ثبت شده اینجاست — از جمله لغوشده‌ها. فاکتور هیچ‌وقت پاک
  *  نمی‌شود، فقط لغو می‌شود؛ فروشی که افتاده حقیقتی است که در گزارشِ سود و
  *  حسابِ قرض‌دار اثر گذاشته، و برداشتنش آن عددها را عوض می‌کند.
+ *
+ *  // i18n: سه‌زبانه — نوشته‌ها در `StrInvoices` (LOC-06)؛ دلیلِ لغو و نامِ قلمِ آزاد داده‌اند.
  */
 @Composable
 fun SalesHistoryScreen(
@@ -70,9 +81,20 @@ fun SalesHistoryScreen(
   var invoiceFor by remember { mutableStateOf<Sale?>(null) }
   var returnFor by remember { mutableStateOf<Sale?>(null) }
   var cancelFor by remember { mutableStateOf<Sale?>(null) }
+  var payFixFor by remember { mutableStateOf<Sale?>(null) }
+  //  STF-02: نقشِ «نیازمندِ تأیید» ِ `sales.cancel` روی Sync v3 ⇒ برگهٔ PIN ِ مدیر پیش از پنجرهٔ لغو (`CancelAsk`)؛ «اصلاح» نه
+  var cancelAsk by remember { mutableStateOf<Sale?>(null) }
+  var cancelSlip by remember { mutableStateOf<ir.vil3ntec.tohid.core.perm.ApprovalSlip.Slip?>(null) }
 
   val roleContext = androidx.compose.ui.platform.LocalContext.current
   val canCancel = remember { ir.vil3ntec.tohid.data.ShopRole.canCancelSale(roleContext) }
+  val askCancel = remember { ir.vil3ntec.tohid.data.CancelAsk.offered(roleContext) }
+  //  POS-40 — «اصلاحِ روشِ پرداخت» فقط با تنظیمِ روشنِ همین دستگاه (`PayFixPref`) و مجوزِ `sales.pay_fix` جز «ممنوع»
+  val payFix = remember { ir.vil3ntec.tohid.data.PayFixPref.on(roleContext) && ir.vil3ntec.tohid.data.PayFixPref.decision(roleContext) != "deny" }
+  //  POS-40: نشانِ «اصلاح‌شده» در ستونِ «نوع» (از هر دستگاه؛ دفترِ بی اصلاح ⇒ هیچ)
+  val fixedSales = remember(d) { ir.vil3ntec.tohid.data.PayFixFlow.fixedSales(d) }
+  //  RPT-09 — «سابقهٔ ضدتقلب» (`FraudTrailPref`، پیش‌فرض خاموش): نامِ همین کاربر روی لغو و مرجوعی؛ خاموش ⇒ null
+  val trailBy = remember { ir.vil3ntec.tohid.data.FraudTrailPref.by(roleContext) }
   //  RET (v3 §۶.۸) — «برگشت و تعویضِ تازه»؛ خاموش ⇒ همان پنجرهٔ مرجوعیِ امروز
   val returnsShot = ReturnsShot.open.value
   val returnsV2 = remember { ir.vil3ntec.tohid.data.ReturnSettings.enabled(roleContext) } || returnsShot != null
@@ -84,8 +106,8 @@ fun SalesHistoryScreen(
     when (returnsShot) {
       "first" -> {
         noReceipt = false
-        returnFor = d.sales.filter { s -> s.status != "cancelled" && d.saleItems.any { it.saleId == s.id && SalesEngine.returnable(it) > 0 } }
-          .maxByOrNull { it.createdAt }
+        val left = ir.vil3ntec.tohid.data.ReturnLeft.Index(d)
+        returnFor = d.sales.filter { left.canReturn(it) }.maxByOrNull { it.createdAt }
       }
       "none" -> { returnFor = null; noReceipt = true }
       "close" -> { returnFor = null; noReceipt = false }
@@ -101,7 +123,7 @@ fun SalesHistoryScreen(
     when (result) {
       is SalesEngine.Result.Failed -> toast(result.message)
       is SalesEngine.Result.Ok -> {
-        scope.launch { store.save(result.data) }
+        scope.launch { store.save(d, result.data) }
         toast(done)
         after()
       }
@@ -159,11 +181,12 @@ fun SalesHistoryScreen(
   val shift = remember(d) { ir.vil3ntec.tohid.data.CashShift.current(d) }
   //  PAY (v3 A4): صندوقِ شیفت با هستهٔ pay-core — فقط با پرچم (`ShiftPanelV2`)؛ خاموش ⇒ کارتِ امروز
   val payV2 = remember { ir.vil3ntec.tohid.data.ShopPolicy.payV2(roleContext) }
+  val safeBook = remember { ir.vil3ntec.tohid.data.SafeBookPref.on(roleContext) } // PAY-18: گاوصندوق، پیش‌فرض خاموش ⇒ همان صفحهٔ امروز
 
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
     item {
       Text(
-        "فاکتورهای ثبت‌شده، مرجوعی و لغو فروش",
+        StrNav.salesHistorySub,
         style = MaterialTheme.typography.bodySmall,
         color = Shop.colors.muted,
       )
@@ -172,9 +195,9 @@ fun SalesHistoryScreen(
 
     item {
       StatTile(
-        label = "جمع فروش",
+        label = StrInvoices.salesTotal,
         value = "${money(active.sumOf { it.finalTotal })} ؋",
-        hint = "${plain(active.size)} فاکتور — ${plain(d.sales.size - active.size)} لغوشده",
+        hint = StrInvoices.invoicesHint(plain(active.size), plain(d.sales.size - active.size)),
         modifier = Modifier.fillMaxWidth(),
       )
       Spacer(Modifier.height(12.dp))
@@ -188,37 +211,38 @@ fun SalesHistoryScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
           Column(Modifier.weight(1f)) {
             Text(
-              if (shift == null) "صندوق بسته است" else "صندوق باز — از ${ir.vil3ntec.tohid.formatMillis(shift.open.createdAt)}",
+              if (shift == null) StrInvoices.registerClosed else StrInvoices.registerOpenSince(ir.vil3ntec.tohid.formatMillis(shift.open.createdAt)),
               style = MaterialTheme.typography.titleSmall,
               color = Shop.colors.text,
             )
             if (shift != null) {
               val t = ir.vil3ntec.tohid.data.CashShift.totalsOf(d, shift, System.currentTimeMillis())
               Text(
-                "نقدِ مورد انتظار در دخل: ${money(t.expected)} ؋",
+                StrInvoices.expectedInDrawer(money(t.expected)),
                 style = MaterialTheme.typography.labelSmall,
                 color = Shop.colors.muted,
               )
             }
           }
-          TextButton(onClick = { shiftHistory = true }) { Text("سابقه") }
-          Button(onClick = { shiftDialog = true }) { Text(if (shift == null) "باز کردن" else "بستن صندوق") }
+          TextButton(onClick = { shiftHistory = true }) { Text(StrInvoices.history) }
+          Button(onClick = { shiftDialog = true }) { Text(if (shift == null) StrSettings.open else StrInvoices.closeRegister) }
         }
       }
       Spacer(Modifier.height(12.dp))
     }
+    if (safeBook) item { SafePanel(d = d, store = store, me = me, toast = ::toast) }
 
     item {
       OutlinedTextField(
         value = search,
         onValueChange = { search = ir.vil3ntec.tohid.latinDigits(it) },
-        placeholder = { Text("شمارهٔ فاکتور یا نام مشتری") },
+        placeholder = { Text(StrInvoices.searchHint) },
         singleLine = true,
         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Shop.colors.muted) },
         trailingIcon = {
           if (search.isNotEmpty()) {
             IconButton(onClick = { search = "" }) {
-              Icon(Icons.Filled.Close, contentDescription = "پاک کردن جستجو", tint = Shop.colors.muted)
+              Icon(Icons.Filled.Close, contentDescription = StrInvoices.clearSearch, tint = Shop.colors.muted)
             }
           } else if (returnsV2 && !ir.vil3ntec.tohid.ui.Platform.DESKTOP) {
             //  گوشی: QRِ رسید با دوربین؛ کامپیوتر: اسکنرِ دستی همین کادر را پر می‌کند
@@ -231,12 +255,12 @@ fun SalesHistoryScreen(
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
           Text(
-            "برای برگشت، QRِ رسید را اسکن کنید یا شماره و نامِ مشتری را بنویسید.",
+            StrInvoices.returnHint,
             style = MaterialTheme.typography.labelSmall,
             color = Shop.colors.muted,
             modifier = Modifier.weight(1f),
           )
-          OutlinedButton(onClick = { noReceipt = true }) { Text("برگشتِ بی رسید") }
+          OutlinedButton(onClick = { noReceipt = true }) { Text(StrPos.returnNoReceipt) }
         }
       }
       Spacer(Modifier.height(10.dp))
@@ -247,7 +271,7 @@ fun SalesHistoryScreen(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
-        listOf("all" to "همه", "cash" to "نقدی", "credit" to "نسیه", ir.vil3ntec.tohid.data.PayFlow.NON_CASH to "غیرنقد", "cancelled" to "لغوشده").forEach { (id, label) ->
+        listOf("all" to Str.all, "cash" to Str.cashSale, "credit" to Str.credit, ir.vil3ntec.tohid.data.PayFlow.NON_CASH to StrInvoices.nonCash, "cancelled" to StrSale.cancelled).forEach { (id, label) ->
           FilterChip(selected = filter == id, onClick = { filter = id }, label = { Text(label) })
         }
       }
@@ -260,7 +284,7 @@ fun SalesHistoryScreen(
           FilterChip(
             selected = month == m,
             onClick = { month = m },
-            label = { Text(if (m == ALL_MONTHS) "همهٔ ماه‌ها" else ir.vil3ntec.tohid.formatMonth(m)) },
+            label = { Text(if (m == ALL_MONTHS) StrInvoices.allMonths else ir.vil3ntec.tohid.formatMonth(m)) },
           )
         }
       }
@@ -268,7 +292,7 @@ fun SalesHistoryScreen(
     }
 
     if (shown.isEmpty()) {
-      item { Panel { EmptyNote("فاکتوری با این جستجو یا فیلتر پیدا نشد.") } }
+      item { Panel { EmptyNote(StrInvoices.noMatch) } }
     } else {
       /*
        *  جدولِ فاکتورها.
@@ -286,11 +310,11 @@ fun SalesHistoryScreen(
             .background(Shop.colors.surface2)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
-          InvoiceCell("شماره", 0.7f, head = true)
-          InvoiceCell("تاریخ", 1.1f, head = true)
-          InvoiceCell("نام", 1.3f, head = true)
-          InvoiceCell("نوع", 0.8f, head = true)
-          InvoiceCell("مبلغ", 1.2f, head = true, end = true)
+          InvoiceCell(StrInvoices.colNumber, 0.7f, head = true)
+          InvoiceCell(StrInvoices.colDate, 1.1f, head = true)
+          InvoiceCell(StrInvoices.colName, 1.3f, head = true)
+          InvoiceCell(StrInvoices.colKind, 0.8f, head = true)
+          InvoiceCell(StrPos.amount, 1.2f, head = true, end = true)
           Spacer(Modifier.width(28.dp))
         }
       }
@@ -307,8 +331,10 @@ fun SalesHistoryScreen(
           onReturnReceipt = { receiptFor = it },
           //  لغو و «ویرایش در سبد» (که خودش لغو است) فقط با صاحب و مدیر —
           //  سرور هم opِ لغوِ شاگرد را رد می‌کند (`sales.cancel`)
-          onCancel = { if (canCancel) cancelFor = sale else toast(CANCEL_DENIED) },
-          onReopen = { if (canCancel) reopenFor = sale else toast(CANCEL_DENIED) },
+          onCancel = { if (canCancel) cancelFor = sale else if (askCancel) cancelAsk = sale else toast(StrInvoices.cancelDenied) },
+          onReopen = { if (canCancel) reopenFor = sale else toast(StrInvoices.cancelDenied) },
+          onPayFix = if (payFix) ({ payFixFor = sale }) else null,
+          fixed = sale.id in fixedSales,
         )
       }
     }
@@ -320,20 +346,20 @@ fun SalesHistoryScreen(
     var amount by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     val t = shift?.let { ir.vil3ntec.tohid.data.CashShift.totalsOf(d, it, System.currentTimeMillis()) }
-    AlertDialog(
+    ShopAlertDialog(
       onDismissRequest = { shiftDialog = false },
       containerColor = Shop.colors.surfaceSolid,
-      title = { Text(if (shift == null) "باز کردنِ صندوق" else "بستنِ صندوق", color = Shop.colors.text) },
+      title = { Text(if (shift == null) StrInvoices.openRegisterTitle else StrInvoices.closeRegisterTitle, color = Shop.colors.text) },
       text = {
         Column {
           if (t != null) {
             (listOf(
-              "اول صندوق" to t.opening, "فروش نقدی" to t.sales, "رسید قرض‌داران" to t.receipts,
-              "مرجوعی" to -t.returns, "مصارف" to -t.expenses, "پرداخت به تأمین‌کننده و خرید" to -t.suppliers,
+              StrInvoices.openingFloat to t.opening, StrInvoices.cashSales to t.sales, StrInvoices.debtorReceipts to t.receipts,
+              StrInvoices.returns to -t.returns, Str.expenses to -t.expenses, StrInvoices.supplierPayments to -t.suppliers,
             ) + listOfNotNull(
               //  PAY: ورود/خروجِ نقدِ صندوقِ pay v2 — داده است، با پرچمِ خاموش هم شمرده می‌شود
-              ("ورودِ نقد" to t.cashIn).takeIf { t.cashIn > 0 },
-              ("خروجِ نقد" to -t.cashOut).takeIf { t.cashOut > 0 },
+              (StrInvoices.cashIn to t.cashIn).takeIf { t.cashIn > 0 },
+              (StrInvoices.cashOut to -t.cashOut).takeIf { t.cashOut > 0 },
             )).forEach { (label, v) ->
               Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(label, style = MaterialTheme.typography.bodySmall, color = Shop.colors.muted)
@@ -341,14 +367,17 @@ fun SalesHistoryScreen(
               }
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-              Text("مورد انتظار", style = MaterialTheme.typography.titleSmall, color = Shop.colors.text)
+              Text(StrInvoices.expected, style = MaterialTheme.typography.titleSmall, color = Shop.colors.text)
               Text("${money(t.expected)} ؋", style = MaterialTheme.typography.titleSmall, color = Shop.colors.text)
             }
+            //  «ثبت از اسکنر» (کارتِ فرمان) در همین صندوق
+            shift?.let { ir.vil3ntec.tohid.ui.v3.sales.drawer.DrawerModel.scannerLine(d, it.open.createdAt, Long.MAX_VALUE, seesMoney = true) }
+              ?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Shop.colors.muted) }
           }
           OutlinedTextField(
             value = amount,
             onValueChange = { amount = ir.vil3ntec.tohid.latinDigits(it) },
-            label = { Text(if (shift == null) "پولِ اولِ صندوق" else "پولِ شمرده‌شده در دخل") },
+            label = { Text(if (shift == null) StrInvoices.openingCash else StrInvoices.countedCash) },
             singleLine = true,
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
               keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
@@ -361,9 +390,9 @@ fun SalesHistoryScreen(
               val diff = counted - t.expected
               Text(
                 when {
-                  kotlin.math.abs(diff) < 0.5 -> "بی اختلاف"
-                  diff > 0 -> "اضافه: ${money(diff)} ؋"
-                  else -> "کسری: ${money(-diff)} ؋"
+                  kotlin.math.abs(diff) < 0.5 -> StrInvoices.noDifference
+                  diff > 0 -> StrInvoices.overBy(money(diff))
+                  else -> StrInvoices.shortBy(money(-diff))
                 },
                 style = MaterialTheme.typography.labelMedium,
                 color = if (kotlin.math.abs(diff) < 0.5) Shop.colors.success else Shop.colors.danger,
@@ -371,13 +400,13 @@ fun SalesHistoryScreen(
             }
             OutlinedTextField(
               value = note, onValueChange = { note = it },
-              label = { Text("یادداشت (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+              label = { Text(StrInvoices.noteOptional) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             )
           }
         }
       },
       confirmButton = {
-        TextButton(onClick = {
+        ShopTextButton(onClick = {
           val v = amount.toDoubleOrNull() ?: Double.NaN
           val r = if (shift == null) {
             ir.vil3ntec.tohid.data.CashShift.open(d, v, me, ir.vil3ntec.tohid.todayIso(), System.currentTimeMillis(), ::newId)
@@ -387,33 +416,33 @@ fun SalesHistoryScreen(
           when (r) {
             is ir.vil3ntec.tohid.data.CashShift.Result.Failed -> toast(r.message)
             is ir.vil3ntec.tohid.data.CashShift.Result.Ok -> {
-              scope.launch { store.save(r.data) }
-              toast(if (shift == null) "صندوق باز شد" else "صندوق بسته شد")
+              scope.launch { store.save(d, r.data) }
+              toast(if (shift == null) StrInvoices.registerOpened else StrInvoices.registerClosedNow)
               shiftDialog = false
             }
           }
-        }) { Text(if (shift == null) "باز کن" else "ببند") }
+        }) { Text(if (shift == null) StrInvoices.openIt else StrInvoices.closeIt) }
       },
-      dismissButton = { TextButton(onClick = { shiftDialog = false }) { Text("انصراف") } },
+      dismissButton = { ShopTextButton(onClick = { shiftDialog = false }) { Text(Str.cancel) } },
     )
   }
 
   if (shiftHistory) {
     val shifts = remember(d) { ir.vil3ntec.tohid.data.CashShift.list(d).take(60) }
-    AlertDialog(
+    ShopAlertDialog(
       onDismissRequest = { shiftHistory = false },
       containerColor = Shop.colors.surfaceSolid,
-      title = { Text("سابقهٔ صندوق", color = Shop.colors.text) },
+      title = { Text(StrInvoices.registerHistory, color = Shop.colors.text) },
       text = {
         Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-          if (shifts.isEmpty()) Text("هنوز صندوقی باز نشده.", color = Shop.colors.muted)
+          if (shifts.isEmpty()) Text(StrInvoices.noShiftsYet, color = Shop.colors.muted)
           shifts.forEach { sh ->
             Text(
               ir.vil3ntec.tohid.formatMillis(sh.open.createdAt) + " — " + sh.open.notes,
               style = MaterialTheme.typography.bodySmall, color = Shop.colors.text,
             )
             Text(
-              sh.close?.let { ir.vil3ntec.tohid.formatMillis(it.createdAt) + " — " + it.notes } ?: "هنوز باز است",
+              sh.close?.let { ir.vil3ntec.tohid.formatMillis(it.createdAt) + " — " + it.notes } ?: StrInvoices.stillOpen,
               style = MaterialTheme.typography.labelSmall,
               color = if (sh.close == null) Shop.colors.warning else Shop.colors.muted,
             )
@@ -421,7 +450,7 @@ fun SalesHistoryScreen(
           }
         }
       },
-      confirmButton = { TextButton(onClick = { shiftHistory = false }) { Text("بستن") } },
+      confirmButton = { ShopTextButton(onClick = { shiftHistory = false }) { Text(Str.close) } },
     )
   }
 
@@ -457,7 +486,7 @@ fun SalesHistoryScreen(
           //  یک فاکتورِ زنده ⇒ همان لحظه فرمِ برگشت
           ir.vil3ntec.tohid.data.ReturnFlow.find(d, code, shopTag = myReceiptTag).singleOrNull()?.takeIf { it.status != "cancelled" }?.let { returnFor = it }
         },
-        title = "اسکنِ QRِ رسید",
+        title = StrInvoices.scanReceiptQr,
         qr = true,
       )
     }
@@ -470,108 +499,63 @@ fun SalesHistoryScreen(
       onDismiss = { returnFor = null },
       onConfirm = { quantities, reason ->
         apply(
-          SalesEngine.recordReturn(d, sale.id, quantities, reason, todayIso(), System.currentTimeMillis(), ::newId),
-          "مرجوعی با موفقیت ثبت شد",
+          SalesEngine.recordReturn(d, sale.id, quantities, reason, todayIso(), System.currentTimeMillis(), ::newId, by = trailBy),
+          StrInvoices.returnRecorded,
         ) { returnFor = null }
       },
     )
   }
 
   /*
-   *  اصلاحِ فاکتور.
-   *
-   *  ویرایشِ مستقیمِ فاکتورِ ثبت‌شده ممکن نیست و نباید هم باشد: فاکتور
-   *  سند است و شمارهٔ آن در حسابِ قرض‌دار و سابقهٔ عملیات نوشته شده.
-   *
-   *  ولی تا دیروز راهی هم برای اشتباهِ ساده نبود: فروشنده باید فاکتور را
-   *  لغو می‌کرد و کلِ سبد را از نو می‌ساخت. حالا همان کار یک دکمه است —
-   *  فاکتور لغو می‌شود (پس موجودی برمی‌گردد) و اقلامش با همان قیمتِ
-   *  همان فاکتور دوباره در سبد می‌نشینند.
+   *  SEC-03 — لغو و «اصلاح»: کنترل از `InvoiceVoid.check` (core؛ همان که `CancelSheet` ِ نسخهٔ ۳ می‌خواند)،
+   *  اثرِ دفتری همان `SalesEngine.cancel`، و فقط پس از نشستنِ لغو در دفتر (نه با قفلِ نرم) سندِ معکوس در
+   *  زنجیرهٔ اسنادِ دستگاه (`DocChainSync.recordVoid`؛ پرچمِ خاموشِ `shop.doc_chain` ⇒ هیچ). همان `SalesVoid.run` ِ نسخهٔ ۳:
+   *  STF-02 برگهٔ لغو ([slip]) جای «اجازه» و روی `Sale.cancelApproval`؛ PRM-02 پس از لغو کدهای فاکتور آزاد (`PromoLive.releaseOnVoid`).
    */
-  reopenFor?.let { sale ->
-    AlertDialog(
-      onDismissRequest = { reopenFor = null },
-      containerColor = Shop.colors.surfaceSolid,
-      title = { Text("اصلاح فاکتور؟", color = Shop.colors.text) },
-      text = {
-        Text(
-          "فاکتور #${sale.invoiceLabel() ?: "0"} لغو می‌شود و اقلامش با همان قیمت به سبد خرید برمی‌گردند. " +
-            "بعد از اصلاح، فروش را دوباره ثبت کنید — شمارهٔ فاکتور تازه‌ای می‌گیرد.",
-          style = MaterialTheme.typography.bodySmall,
-          color = Shop.colors.muted,
-        )
-      },
-      confirmButton = {
-        TextButton(onClick = {
-          val lines = d.saleItems
-            .filter { it.saleId == sale.id }
-            .mapNotNull { item ->
-              val left = item.quantity - item.returnedQty
-              if (left <= 0) null
-              else if (item.productId.isBlank()) SalesEngine.CartLine(
-                productId = newId(),
-                quantity = left,
-                unitPrice = item.unitPrice,
-                label = item.name.ifBlank { "قلم آزاد" },
-              )
-              else SalesEngine.CartLine(
-                productId = item.productId,
-                quantity = left,
-                unitPrice = item.unitPrice,
-              )
-            }
-          apply(
-            SalesEngine.cancel(d, sale.id, todayIso(), System.currentTimeMillis(), ::newId, reason = "ویرایش در سبد"),
-            "فاکتور لغو شد و اقلامش در سبد است",
-          ) {
-            cartStore.set(lines)
-            cartStore.setDebtor(sale.debtorId)
-            reopenFor = null
-            onEditInCart()
-          }
-        }) { Text("لغو و بردن به سبد") }
-      },
-      dismissButton = { TextButton(onClick = { reopenFor = null }) { Text("بازگشت") } },
-    )
+  fun voidSale(sale: Sale, kind: InvoiceVoid.Kind, reason: String, done: String, slip: ir.vil3ntec.tohid.core.perm.ApprovalSlip.Slip? = null, after: () -> Unit) {
+    val before = d
+    when (val r = SalesVoid.run(before, sale.id, canCancel, kind, reason, todayIso(), System.currentTimeMillis(), ::newId, trailBy, StrInvoices.cancelDenied, slip?.let(ir.vil3ntec.tohid.data.DiscountGate::json))) {
+      is SalesVoid.Outcome.Denied -> toast(r.message)
+      is SalesVoid.Outcome.Failed -> toast(r.message)
+      is SalesVoid.Outcome.Ok -> {
+        scope.launch { if (store.save(before, r.data)) ir.vil3ntec.tohid.sync.platform.DocChainSync.recordVoid(roleContext, before, sale.id, kind, r.reason) }
+        //  PRM-02: کدهای سقف‌دارِ فاکتور پس از نشستنِ لغو در دفتر آزاد می‌شوند (بی اینترنت ⇒ صفِ همین دستگاه)
+        ir.vil3ntec.tohid.ui.PromoLive.releaseOnVoid(roleContext, store, sale)
+        toast(done)
+        after()
+      }
+    }
   }
 
-  cancelFor?.let { sale ->
-    //  لغو بی دلیل ثبت نمی‌شود — دلیل در فاکتور و سابقه می‌ماند
-    var reason by remember(sale.id) { mutableStateOf("") }
-    AlertDialog(
-      onDismissRequest = { cancelFor = null },
-      containerColor = Shop.colors.surfaceSolid,
-      title = { Text("لغو فروش؟", color = Shop.colors.text) },
-      text = {
-        Column {
-          Text(
-            SalesEngine.cancelWarning(sale),
-            style = MaterialTheme.typography.bodySmall,
-            color = Shop.colors.muted,
-          )
-          Spacer(Modifier.height(10.dp))
-          OutlinedTextField(
-            value = reason,
-            onValueChange = { reason = it.take(120) },
-            label = { Text("دلیلِ لغو") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-          )
+  //  اصلاحِ فاکتور: لغو (سندِ معکوس) و بردنِ اقلام با همان قیمت به سبد — شرح سرِ `ReopenInvoiceDialog`
+  reopenFor?.let { sale ->
+    ReopenInvoiceDialog(sale, onDismiss = { reopenFor = null }) {
+      //  همان راهِ گوشی (`SaleReopen`): نشان‌های ردیف، تخفیف، یادداشت و لیستِ فاکتور هم — پیش‌تر می‌افتادند
+      val lines = ir.vil3ntec.tohid.data.SaleReopen.lines(d, sale, ::newId, ir.vil3ntec.tohid.todayIso())
+      voidSale(sale, InvoiceVoid.Kind.CORRECTION, InvoiceVoid.CORRECTION_REASON, StrInvoices.reopenedToCart) {
+        cartStore.set(lines)
+        cartStore.setDebtor(sale.debtorId)
+        cartStore.setNote(ir.vil3ntec.tohid.data.SaleReopen.note(sale))
+        if (ir.vil3ntec.tohid.ui.components.pos.PriceListPrefs.on(roleContext)) {
+          cartStore.setPriceList(ir.vil3ntec.tohid.data.CartPriceList.keep(d, lines, sale.debtorId?.let { id -> d.debtors.find { it.id == id }?.priceList.orEmpty() }))
         }
-      },
-      confirmButton = {
-        TextButton(
-          enabled = reason.isNotBlank(),
-          onClick = {
-            apply(
-              SalesEngine.cancel(d, sale.id, todayIso(), System.currentTimeMillis(), ::newId, reason = reason),
-              "فروش لغو شد",
-            ) { cancelFor = null }
-          },
-        ) { Text("لغو فروش", color = if (reason.isNotBlank()) Shop.colors.danger else Shop.colors.muted) }
-      },
-      dismissButton = { TextButton(onClick = { cancelFor = null }) { Text("بازگشت") } },
-    )
+        //  تخفیفِ فاکتور به صندوقِ کامپیوتر (`DeskSale` همان را برای همین سبد برمی‌دارد)
+        ir.vil3ntec.tohid.ui.v3.sales.cart.HeldSession.keep(cartStore, ir.vil3ntec.tohid.data.SaleReopen.extras(d, sale, lines))
+        reopenFor = null
+        onEditInCart()
+      }
+    }
+  }
+
+  payFixFor?.let { sale -> PayFixHost(d, store, sale, me, ::toast) { payFixFor = null } }
+  cancelAsk?.let { sale ->
+    CancelApprovalDialog(sale, remember { ir.vil3ntec.tohid.data.ShopRole.shopId(roleContext) }, remember { ir.vil3ntec.tohid.data.TillUser.meId(roleContext) },
+      onApproved = { cancelAsk = null; cancelSlip = it; cancelFor = sale }) { cancelAsk = null }
+  }
+  cancelFor?.let { sale ->
+    CancelInvoiceDialog(sale, onDismiss = { cancelFor = null; cancelSlip = null }) { reason ->
+      voidSale(sale, InvoiceVoid.Kind.VOID, reason, StrInvoices.saleCancelled, cancelSlip) { cancelFor = null; cancelSlip = null }
+    }
   }
 }
 
@@ -596,6 +580,9 @@ private fun SaleRow(
   onReopen: () -> Unit,
   returnsV2: Boolean = false,
   onReturnReceipt: (String) -> Unit = {},
+  onPayFix: (() -> Unit)? = null,
+  /** POS-40: روشِ پرداختِ این فاکتور اصلاح شد ⇒ نشان در ستونِ «نوع» */
+  fixed: Boolean = false,
 ) {
   val cancelled = sale.status == "cancelled"
   //  RET-12 — سندهای برگشتِ تازهٔ همین فاکتور، برای چاپِ دوبارهٔ رسید
@@ -603,7 +590,8 @@ private fun SaleRow(
   //  ORD-20: فاکتورِ سریِ W را سرور هنگامِ تحویلِ سفارشِ اینترنتی ساخته — لغو و «اصلاح» ندارد
   val online = sale.isOnlineOrder()
   val debtor = sale.debtorId?.let { id -> d.debtors.find { it.id == id } }
-  val canReturn = !cancelled && d.saleItems.any { it.saleId == sale.id && SalesEngine.returnable(it) > 0 }
+  //  همان حسابِ پنجرهٔ برگشت (`ReturnLeft`، برگشتِ دستگاه‌های دیگر هم) — نه شمارندهٔ تنها
+  val canReturn = ir.vil3ntec.tohid.data.ReturnLeft.canReturn(d, sale)
   var menu by remember { mutableStateOf(false) }
 
   val kindTint = when {
@@ -629,13 +617,13 @@ private fun SaleRow(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       InvoiceCell(sale.invoiceLabel() ?: "0", 0.7f, bold = true)
-      InvoiceCell(formatDate(sale.date), 1.1f)
-      InvoiceCell(debtor?.name ?: "نقدی", 1.3f)
+      InvoiceCell(displayDate(sale.date), 1.1f)
+      InvoiceCell(debtor?.name ?: Str.cashSale, 1.3f)
       InvoiceCell(
         when {
-          cancelled -> "لغوشده"
-          online -> "اینترنتی"
-          else -> ir.vil3ntec.tohid.data.PayFlow.payLabel(sale, cash = "نقدی")
+          cancelled -> StrSale.cancelled
+          online -> StrInvoices.online
+          else -> ir.vil3ntec.tohid.data.PayFixFlow.kindLabel(ir.vil3ntec.tohid.data.PayFlow.payLabel(sale, cash = Str.cashSale), fixed)
         },
         0.8f,
         tint = kindTint,
@@ -651,26 +639,27 @@ private fun SaleRow(
         IconButton(onClick = { menu = true }, modifier = Modifier.size(28.dp)) {
           Icon(
             Icons.Filled.MoreVert,
-            contentDescription = "کارها",
+            contentDescription = StrInvoices.actions,
             tint = Shop.colors.muted2,
             modifier = Modifier.size(17.dp),
           )
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-          DropdownMenuItem(text = { Text("دیدن فاکتور") }, onClick = { menu = false; onInvoice() })
+          DropdownMenuItem(text = { Text(StrInvoices.viewInvoice) }, onClick = { menu = false; onInvoice() })
           if (canReturn) {
-            DropdownMenuItem(text = { Text(if (returnsV2) "برگشت یا تعویض" else "مرجوعی") }, onClick = { menu = false; onReturn() })
+            DropdownMenuItem(text = { Text(if (returnsV2) StrInvoices.returnOrExchange else StrInvoices.returnItems) }, onClick = { menu = false; onReturn() })
           }
           returnDocs.forEach { id ->
             DropdownMenuItem(
-              text = { Text("رسیدِ برگشت ${ir.vil3ntec.tohid.data.ReturnFlow.label(id)}") },
+              text = { Text(StrInvoices.returnReceiptOf(ir.vil3ntec.tohid.data.ReturnFlow.label(id))) },
               onClick = { menu = false; onReturnReceipt(id) },
             )
           }
           if (!cancelled && !online) {
-            DropdownMenuItem(text = { Text("اصلاح فاکتور") }, onClick = { menu = false; onReopen() })
+            onPayFix?.let { f -> DropdownMenuItem(text = { Text(ir.vil3ntec.tohid.core.i18n.StrPayFix.menu) }, onClick = { menu = false; f() }) }
+            DropdownMenuItem(text = { Text(StrInvoices.correctInvoice) }, onClick = { menu = false; onReopen() })
             DropdownMenuItem(
-              text = { Text("لغو فروش", color = Shop.colors.danger) },
+              text = { Text(StrInvoices.cancelSale, color = Shop.colors.danger) },
               onClick = { menu = false; onCancel() },
             )
           }
@@ -688,32 +677,34 @@ private fun ReturnDialog(
   onDismiss: () -> Unit,
   onConfirm: (Map<String, Double>, String) -> Unit,
 ) {
-  val items = d.saleItems.filter { it.saleId == sale.id && SalesEngine.returnable(it) > 0 }
+  //  همان ماندهٔ دکمه و ثبت (`ReturnLeft`: برگشتِ دستگاه‌های دیگر هم، JB5) — نه شمارندهٔ تنها
+  val left = remember(d, sale) { d.saleItems.filter { it.saleId == sale.id }.associate { it.id to ir.vil3ntec.tohid.data.ReturnLeft.left(d, it) } }
+  val items = d.saleItems.filter { it.saleId == sale.id && (left[it.id] ?: 0.0) > 0 }
   var quantities by remember { mutableStateOf(mapOf<String, String>()) }
   var reason by remember { mutableStateOf("") }
 
   val total = items.sumOf { item ->
-    val wanted = (quantities[item.id]?.toDoubleOrNull() ?: 0.0).coerceIn(0.0, SalesEngine.returnable(item))
-    if (item.quantity > 0) Math.round(item.totalPrice / item.quantity * wanted).toDouble() else 0.0
+    val wanted = (quantities[item.id]?.toDoubleOrNull() ?: 0.0).coerceIn(0.0, left[item.id] ?: 0.0)
+    SalesEngine.returnAmount(d, sale, item, wanted)   //  همان مبلغی که ثبت می‌شود (سهمِ تخفیف، گردِ تجمعی)
   }
 
   Dialog(onDismissRequest = onDismiss) {
     DialogEntry {
     Surface(color = Shop.colors.surfaceSolid, shape = RoundedCornerShape(Radius.lg), modifier = Modifier.fillMaxWidth()) {
       Column(Modifier.padding(18.dp).verticalScroll(rememberScrollState())) {
-        Text("مرجوعی — فاکتور #${sale.invoiceLabel() ?: "0"}",
+        Text(StrInvoices.returnTitle(sale.invoiceLabel() ?: "0"),
           style = MaterialTheme.typography.titleMedium, color = Shop.colors.text)
         Spacer(Modifier.height(12.dp))
 
         if (items.isEmpty()) {
-          EmptyNote("موردی برای مرجوعی وجود ندارد.")
+          EmptyNote(StrInvoices.nothingToReturn)
         } else {
           items.forEach { item ->
             val product = d.products.find { it.id == item.productId }
-            val allowed = SalesEngine.returnable(item)
+            val allowed = left[item.id] ?: 0.0
             Column(Modifier.padding(bottom = 12.dp)) {
               Text(
-                "${SalesEngine.itemName(d, item)} — قابل مرجوعی: ${qty(allowed)}${product?.unit?.takeIf { it.isNotBlank() }?.let { " $it" } ?: ""}",
+                StrInvoices.returnable(SalesEngine.itemName(d, item), qty(allowed)) + (product?.unit?.takeIf { it.isNotBlank() }?.let { " $it" } ?: ""),
                 style = MaterialTheme.typography.bodySmall,
                 color = Shop.colors.muted,
               )
@@ -721,7 +712,7 @@ private fun ReturnDialog(
               NumberField(
                 value = quantities[item.id].orEmpty(),
                 onValueChange = { quantities = quantities + (item.id to it) },
-                label = "مقدار مرجوعی",
+                label = StrInvoices.returnQty,
                 modifier = Modifier.fillMaxWidth(),
               )
             }
@@ -730,7 +721,7 @@ private fun ReturnDialog(
           if (total > 0) {
             Panel {
               Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("مبلغ مرجوعی", style = MaterialTheme.typography.bodySmall, color = Shop.colors.muted)
+                Text(StrInvoices.returnAmount, style = MaterialTheme.typography.bodySmall, color = Shop.colors.muted)
                 Text("${money(total)} ؋", style = MaterialTheme.typography.titleSmall, color = Shop.colors.text)
               }
             }
@@ -740,14 +731,14 @@ private fun ReturnDialog(
           OutlinedTextField(
             value = reason,
             onValueChange = { reason = it },
-            label = { Text("دلیل (اختیاری)") },
+            label = { Text(StrInvoices.reasonOptional) },
             modifier = Modifier.fillMaxWidth(),
           )
         }
 
         Spacer(Modifier.height(18.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("انصراف") }
+          OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text(Str.cancel) }
           Button(
             enabled = items.isNotEmpty(),
             onClick = {
@@ -759,7 +750,7 @@ private fun ReturnDialog(
               )
             },
             modifier = Modifier.weight(1f),
-          ) { Text("ثبت مرجوعی") }
+          ) { Text(StrInvoices.recordReturn) }
         }
       }
     }
@@ -797,5 +788,3 @@ private fun RowScope.InvoiceCell(
 
 /** «همهٔ ماه‌ها» — کلیدی که هیچ ماهی نمی‌تواند باشد */
 private const val ALL_MONTHS = "*"
-
-private const val CANCEL_DENIED = "لغوِ فاکتور با صاحب یا مدیرِ دکان است"

@@ -45,6 +45,11 @@ function ledger() {
     stockMovements: [{ id: 'm1', productId: 'p1', type: 'purchase_in', qty: 100, date: '2026-08-02', refId: 'w1', createdAt: 1700000000000 }],
     priceHistory: [],
     auditLog: [{ id: 'a1', type: 'shift_open', date: '2026-08-28', refId: null, notes: 'صندوق', createdAt: 1700000000000, amount: 1000 }],
+    safeEntries: [{ id: 'sf1', kind: 'to_bank', amountMinor: 250000, createdAt: 1700000000000, bagNo: 'K-17' }],
+    //  سندِ ردشده‌ای که صاحب کنار گذاشت (پشتیبانِ برنامهٔ نصبی؛ `ShopData.setAside`)
+    setAside: [{ id: 'cf_1', status: 'dismissed', note: 'مشتری نخواست', reason: 'approval_required', fixedDoc: '', table: 'sales', rowId: 's9',
+      saleId: 's9', resolvedAt: 1700000000000, settledAt: 1700000001000, ops: [{ op_id: 'o1', table: 'sales', row_id: 's9', type: 'insert' }],
+      rows: { sales: [{ id: 's9', finalTotal: 1200 }] }, undo: [{ op_id: 'sx_1_0', table: 'sales', row_id: 's9', type: 'delete' }], kept: [] }],
     settings: { storeName: 'دکان آزمون', theme: 'dark', motion: 'full' },
   };
 }
@@ -177,6 +182,34 @@ test('CRC32 همان CRCِ استاندارد است', () => {
   assert.equal(X.crc32(new TextEncoder().encode('123456789')), 0xCBF43926);
 });
 
+test('POS-23: فروشندهٔ ردیف (`saleItems[].seller`) ستونِ «فروشنده» ِ برگهٔ اقلام است؛ قلمِ بی آن همان ستون‌های پیشین', async () => {
+  const src = ledger();
+  const before = await book(src);
+  const items = (b) => sheetRows(b.files.get(`xl/worksheets/sheet${b.names.indexOf('اقلام فاکتورها') + 1}.xml`));
+  assert.ok(!items(before)[0].some((c) => c.v === 'فروشنده'), 'بی فروشندهٔ ردیف ستونی افزوده نمی‌شود');
+  src.saleItems = src.saleItems.concat([{ id: 'si2', saleId: 's1', productId: 'p2', quantity: 1, unitPrice: 0, purchasePrice: 0, totalPrice: 0, seller: 'زهرا' }]);
+  const rows = items(await book(src));
+  const col = rows[0].findIndex((c) => c.v === 'فروشنده');
+  assert.ok(col > 0, 'همان برچسبِ `seller` ِ OwnerExport.HEADERS');
+  assert.equal(rows[2].find((c) => c.v === 'زهرا') !== undefined, true);
+});
+
+test('گاوصندوقِ چندارزی: هر ردیف ستونِ «ارز» پس از مبلغ دارد؛ بی ارز همان AFN، و JSON دست نمی‌خورد', async () => {
+  const src = ledger();
+  src.safeEntries = src.safeEntries.concat([
+    { id: 'sf2', kind: 'in', amountMinor: 12550, createdAt: 1700000000500, reason: 'deposit', currency: 'USD' },
+  ]);
+  const back = JSON.parse(X.json(src, META));
+  assert.deepEqual(back.safeEntries, src.safeEntries, 'JSON همان دفتر است — ردیفِ افغانی `currency` نمی‌گیرد');
+  const b = await book(src);
+  const rows = sheetRows(b.files.get(`xl/worksheets/sheet${b.names.indexOf('گاوصندوق') + 1}.xml`));
+  const head = rows[0].map((c) => c.v);
+  const col = head.indexOf('ارز');
+  assert.equal(col, head.indexOf('مبلغ (پول)') + 1, 'ستونِ «ارز» درست پس از مبلغ');
+  assert.deepEqual(rows.slice(1).map((r) => r[col].v), ['AFN', 'USD']);
+  assert.deepEqual(src.safeEntries.map((e) => e.currency), [undefined, 'USD'], 'دفترِ ورودی دست نخورد');
+});
+
 test('همان نام‌های فارسیِ برنامهٔ نصبی (OwnerExport.kt)', () => {
   const kt = fs.readFileSync(path.join(ROOT, 'android-native/app/src/main/java/ir/vil3ntec/tohid/data/OwnerExport.kt'), 'utf8');
   const block = (name) => {
@@ -194,26 +227,8 @@ test('همان نام‌های فارسیِ برنامهٔ نصبی (OwnerExport
   assert.equal(Number(konst('MAX_ROWS').replace(/_/g, '')), X.MAX_ROWS);
 });
 
-test('صفحه دکمه‌ها را دارد و فایل را بار می‌کند؛ سرویس‌ورکر هم آن را نگه می‌دارد', () => {
-  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-  assert.match(html, /<script src="license\/owner-export\.js\?v=\d+" defer><\/script>/);
-  assert.ok(html.includes('id="btn-owner-export-xlsx"') && html.includes('id="btn-owner-export-json"'));
-  assert.ok(sw.includes("'./license/owner-export.js'"));
-  const handler = html.slice(html.indexOf("'btn-owner-export-'"), html.indexOf("'btn-owner-export-'") + 900);
-  assert.ok(!/markBackupTaken|localStorage\.setItem/.test(handler), 'خروجی مُهرِ پشتیبان نمی‌زند');
-  assert.ok(handler.includes("shopRole() === 'staff'"), '۲۱.۲: فقط مالک/نقشِ مجاز');
-  assert.ok(handler.includes("logAudit('data_export'"), '۲۱.۲: خروجی در سابقهٔ عملیات ثبت می‌شود');
-  assert.ok(/data_export:'[^']+'/.test(html), 'نوعِ سابقهٔ data_export برچسبِ فارسی دارد');
-});
-
-test('F0-25: خروجیِ مالک پشتِ قفلِ اشتراک نمی‌رود', () => {
-  //  «دسترسی خواندن و export دادهٔ مالک… نباید به‌خاطر انقضا از بین برود»
-  const lic = fs.readFileSync(path.join(ROOT, 'license/license-client.js'), 'utf8');
-  const gated = lic.slice(lic.indexOf('const FEATURE_ELEMENTS'), lic.indexOf('};', lic.indexOf('const FEATURE_ELEMENTS')));
-  assert.ok(gated.length > 20, 'FEATURE_ELEMENTS پیدا نشد');
-  assert.ok(!gated.includes('btn-owner-export'), 'دکمهٔ خروجیِ کامل به قابلیتِ اشتراکی بسته شده');
-});
+//  صفحهٔ وبِ دکان (دکمه‌ها، بارکننده، سرویس‌ورکر و قفلِ اشتراکِ `license-client.js`) به تصمیمِ صاحب برداشته شد
+//  (۱۴۰۵/۰۸/۲۰)؛ خودِ `license/owner-export.js` هم‌زادِ `OwnerExport.kt` و `finance-reports.js` است و همین‌جا سنجیده می‌شود.
 
 test('قالبِ امن: متنِ شبیهِ فرمول فرمول نمی‌شود', async () => {
   //  ‎.xlsx‎ فقط عنصرِ <f> را فرمول می‌داند؛ هر رشته inlineStr است

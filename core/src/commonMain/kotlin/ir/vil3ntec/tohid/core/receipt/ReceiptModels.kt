@@ -36,6 +36,11 @@ data class ReceiptInput(
   val qrUrl: String? = null,
   /** «برای دیدنِ این خرید اسکن کنید» زیرِ QR — فقط برای نشانیِ عمومی، نه کدِ داخلیِ برگشت */
   val qrCaption: Boolean = true,
+  /**
+   *  MKT-10: QR ِ ویترینِ دکان (پیوندِ کمپینِ «QR ِ رسید»، `/store/go/<کد>`) زیرِ فاکتورِ فروش؛ null ⇒ همان رسیدِ امروز.
+   *  تنظیمِ همین دستگاه است (پیش‌فرض خاموش) و فقط نشانیِ درست (`CampaignLinks.receiptUrlOk`) چاپ می‌شود.
+   */
+  val storeQrUrl: String? = null,
   /** لوگوی یک‌بیتیِ همین کاغذ (`LogoDither`)؛ null ⇒ بی لوگو */
   val logo: MonoImage? = null,
   /** «نسخهٔ دوم» و مانندِ آن (#300) */
@@ -45,6 +50,12 @@ data class ReceiptInput(
    *  کم نمی‌شوند: [subtotal] همان جمعِ ستونِ قلم‌هاست و مبلغ‌ها همان پرداختی. صفرها نمی‌آیند.
    */
   val included: List<DiscountLine> = emptyList(),
+  /** یادداشتِ فاکتور (POS-11، `SaleNotes.clean`)؛ null یا خالی ⇒ چاپ نمی‌شود */
+  val note: String? = null,
+  /** PAY-09: ردیفِ جدای گردکردنِ نقدی (علامت‌دار، پس از تخفیف‌ها)؛ ۰ ⇒ چاپ نمی‌شود. [total] همین حالا آن را دارد */
+  val rounding: Double = 0.0,
+  /** POS-37: مالیاتِ فاکتور (پس از تخفیف‌ها، پیش از گرد)؛ ۰ ⇒ چاپ نمی‌شود. [total] همین حالا آن را دارد */
+  val tax: Double = 0.0,
 )
 
 data class ShopHeader(
@@ -63,6 +74,8 @@ data class LineView(
   val returnedQty: Double = 0.0,
   /** قیمتِ پیش از تخفیفِ ویژه (پیگیریِ #307)؛ null یا ≤ قیمتِ واحد ⇒ چاپ نمی‌شود */
   val listPrice: Double? = null,
+  /** یادداشتِ همین ردیف (POS-11)؛ null یا خالی ⇒ چاپ نمی‌شود */
+  val note: String? = null,
 )
 
 data class DiscountLine(val label: String, val amount: Double)
@@ -86,13 +99,22 @@ interface ReceiptFormat {
   fun phone(text: String): String
   /** تاریخِ خورشیدیِ عددی از `YYYY-MM-DD` */
   fun date(iso: String): String
+  /**
+   *  تاریخِ قمریِ اختیاری (LOC-01، بخشِ ۳.۱۴) — null یعنی ردیفش چاپ نشود. پیش‌فرض null است،
+   *  پس هر `ReceiptFormat` ِ پیشین همان فاکتورِ امروز را می‌دهد؛ برنامه فقط با تنظیمِ دکان پرش می‌کند.
+   */
+  fun lunarDate(iso: String): String? = null
 }
 
-/** برچسب‌های فاکتور — پیش‌فرضِ دری؛ سازوکارِ سه‌زبانه (#348) همین را جایگزین می‌کند */
+/**
+ *  برچسب‌های فاکتور — پیش‌فرض فارسی ([FA]). برنامه برچسبِ زبانِ خودش را می‌دهد (#348، `StrReceipt` ⇐ `Receipts.labels`:
+ *  فارسی همین [FA]، دری از لایهٔ واژه، انگلیسی و پشتو ترجمه)؛ هسته فقط می‌چیند.
+ */
 data class ReceiptLabels(
   val fallbackShop: String = "فروشگاه",
   val invoiceNo: String = "شمارهٔ فاکتور",
   val date: String = "تاریخ",
+  val lunarDate: String = "تاریخِ قمری",
   val cashier: String = "فروشنده",
   val kind: String = "نوع",
   val cancelled: String = "لغو شد",
@@ -100,7 +122,11 @@ data class ReceiptLabels(
   val listPrice: String = "قیمتِ اصلی",
   val count: String = "تعداد اقلام",
   val rows: String = "ردیف",
+  /** «۱ ردیف» — زبانی که مفرد و جمع دارد (انگلیسی «1 line»، پشتو «1 قطار»)؛ فارسی همان [rows] */
+  val rowOne: String = "ردیف",
   val pieces: String = "عدد",
+  /** «۱ عدد» — همان [rowOne] برای شمارِ دانه‌ها؛ فارسی همان [pieces] */
+  val pieceOne: String = "عدد",
   val subtotal: String = "جمع اقلام",
   val discount: String = "تخفیف",
   val total: String = "مبلغ نهایی",
@@ -111,10 +137,17 @@ data class ReceiptLabels(
   val debtor: String = "قرض‌دار",
   val phone: String = "تلفن",
   val scan: String = "برای دیدنِ این خرید اسکن کنید",
+  /** MKT-10: نوشتهٔ بالای QR ِ ویترین */
+  val storeScan: String = "سفارشِ اینترنتی از همین دکان — اسکن کنید",
   val footer: String = "تشکر از خرید شما",
   val cash: String = "نقدی",
   val credit: String = "نسیه",
   val online: String = "آنلاین",
+  val note: String = "یادداشت",
+  /** PAY-09: ردیفِ جدای گردکردنِ نقدی */
+  val rounding: String = "گردکردنِ نقدی",
+  /** POS-37: ردیفِ مالیاتِ فاکتور */
+  val tax: String = "مالیات",
 ) {
   companion object {
     val FA = ReceiptLabels()

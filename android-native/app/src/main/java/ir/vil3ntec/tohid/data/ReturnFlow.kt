@@ -1,10 +1,20 @@
 package ir.vil3ntec.tohid.data
 
+import ir.vil3ntec.tohid.core.i18n.StrGiftCard
+import ir.vil3ntec.tohid.core.i18n.StrInvoices
+import ir.vil3ntec.tohid.core.i18n.StrLedger
+import ir.vil3ntec.tohid.core.i18n.StrOnline
+import ir.vil3ntec.tohid.core.i18n.StrSale
+import ir.vil3ntec.tohid.core.money.ReturnShare
 import ir.vil3ntec.tohid.core.pay.PaidRow
 import ir.vil3ntec.tohid.core.pay.PayMethod
 import ir.vil3ntec.tohid.core.pay.Pay
 import ir.vil3ntec.tohid.core.pay.PayResult
+import ir.vil3ntec.tohid.core.pay.PayStatus
 import ir.vil3ntec.tohid.core.pay.RefundInput
+import ir.vil3ntec.tohid.core.pay.TillRounding
+import ir.vil3ntec.tohid.core.pay.StoredPay
+import ir.vil3ntec.tohid.core.returns.ReturnPolicy
 import ir.vil3ntec.tohid.core.returns.ReturnReasons
 import ir.vil3ntec.tohid.core.text.LocaleFormat
 import ir.vil3ntec.tohid.core.text.TextNormalizer
@@ -31,9 +41,10 @@ import kotlin.math.roundToLong
  *  می‌فرستد (`LedgerDiff.INC_FIELDS`)، نه بازنویسی.
  *
  *  ── پول ────────────────────────────────────────────────────────────
- *  مبلغِ هر قلم همان فرمولِ امروز است: قیمتِ همان قلم در همان فاکتور × سهمِ
- *  پرداخت‌شده پس از تخفیف (RET-03)، گرد به افغانیِ کامل. جمعِ همهٔ برگشت‌های
- *  یک فاکتور از مبلغِ نهاییِ آن بیشتر نمی‌شود (اضافهٔ گرد از قلمِ آخر کم می‌شود).
+ *  مبلغِ هر قلم: قیمتِ همان قلم در همان فاکتور × سهمِ پرداخت‌شده پس از تخفیف
+ *  (RET-03)، «تجمعی» (`ReturnShare`، SEC-DATA-01) و O-22 ب: رو به پایین تا افغانیِ کامل، برگشتِ پایانِ
+ *  قلم دقیقاً باقی‌مانده تا یک‌صدم. جمعِ همهٔ برگشت‌های یک فاکتور از مبلغِ نهاییِ آن بیشتر نمی‌شود (اضافهٔ گرد
+ *  از قلمِ آخر کم می‌شود).
  *  تقسیمِ بازپرداخت با `Pay.refund`ِ هستهٔ پرداخت (#237): اول بدهیِ بازِ همین
  *  فاکتور (مثلِ امروز)، بقیه به روشِ اصلی، نقد یا اعتبارِ فروشگاه.
  *  اعتبارِ فروشگاه = «رسید» روی حسابِ مشتری (ماندهٔ منفی = طلبِ مشتری)؛ پس صندوق
@@ -92,24 +103,24 @@ object ReturnFlow {
   }
 
   fun message(code: String, detail: String = ""): String = when (code) {
-    Code.ALREADY_POSTED -> "این برگشت یک بار ثبت شده است و دوباره ثبت نمی‌شود"
-    Code.SALE_NOT_FOUND -> "فاکتور پیدا نشد"
-    Code.SALE_CANCELLED -> "این فاکتور لغو شده است؛ برگشت نمی‌پذیرد"
-    Code.REASON_REQUIRED -> "دلیلِ برگشت را انتخاب کنید"
-    Code.REASON_NOT_LISTED -> "دلیلِ برگشت را از فهرستِ دکان انتخاب کنید"
-    Code.NOTHING_TO_RETURN -> "مقدار معتبری برای برگشت وارد نشده"
-    Code.QTY_EXCEEDS -> "بیش از مقدارِ فروخته‌شده برنمی‌گردد" + if (detail.isNotEmpty()) " ($detail)" else ""
-    Code.BAD_QTY -> "مقدار درست نیست" + if (detail.isNotEmpty()) " — $detail" else ""
-    Code.BAD_PRICE -> "قیمتِ برگشت درست نیست"
-    Code.UNKNOWN_PRODUCT -> "کالا پیدا نشد"
-    Code.BAD_DISPOSITION -> "مقصدِ کالا را انتخاب کنید"
-    Code.BAD_MODE -> "روشِ بازپرداخت درست نیست"
-    Code.CUSTOMER_REQUIRED -> "برای اعتبارِ فروشگاه، مشتری را انتخاب کنید"
-    Code.RETURN_DENIED -> "این برگشت برای شما مجاز نیست"
-    Code.APPROVAL_REQUIRED -> "این برگشت تأیید لازم دارد"
-    Code.REFUND_FAILED -> "بازپرداخت حساب نشد" + if (detail.isNotEmpty()) " ($detail)" else ""
-    Code.EXCHANGE_FAILED -> detail.ifEmpty { "فروشِ تعویض ثبت نشد" }
-    else -> "درخواستِ برگشت درست نیست"
+    Code.ALREADY_POSTED -> StrLedger.returnPosted
+    Code.SALE_NOT_FOUND -> StrInvoices.invoiceNotFound
+    Code.SALE_CANCELLED -> StrSale.cancelledNoReturn
+    Code.REASON_REQUIRED -> StrLedger.returnPickReason
+    Code.REASON_NOT_LISTED -> StrLedger.returnReasonListed
+    Code.NOTHING_TO_RETURN -> StrLedger.returnNothing
+    Code.QTY_EXCEEDS -> StrLedger.returnTooMuch + if (detail.isNotEmpty()) " ($detail)" else ""
+    Code.BAD_QTY -> StrOnline.errQty + if (detail.isNotEmpty()) " — $detail" else ""
+    Code.BAD_PRICE -> StrLedger.returnPriceBad
+    Code.UNKNOWN_PRODUCT -> StrLedger.productNotFound
+    Code.BAD_DISPOSITION -> StrLedger.returnPickDisposition
+    Code.BAD_MODE -> StrLedger.refundModeBad
+    Code.CUSTOMER_REQUIRED -> StrGiftCard.errNoCustomer
+    Code.RETURN_DENIED -> StrSale.returnDenied
+    Code.APPROVAL_REQUIRED -> StrLedger.returnNeedsApproval
+    Code.REFUND_FAILED -> StrLedger.refundNotCounted + if (detail.isNotEmpty()) " ($detail)" else ""
+    Code.EXCHANGE_FAILED -> detail.ifEmpty { StrLedger.exchangeNotSaved }
+    else -> StrLedger.returnBad
   }
 
   sealed interface Outcome<out T> {
@@ -132,7 +143,7 @@ object ReturnFlow {
   fun isForeignReceipt(query: String, shopTag: String): Boolean =
     ir.vil3ntec.tohid.core.receipt.ReceiptToken.parse(query)?.let { it.first != shopTag } ?: false
 
-  const val FOREIGN_RECEIPT = "این رسیدِ دکانِ دیگری است"
+  val FOREIGN_RECEIPT: String get() = StrLedger.foreignReceipt
 
   /**
    *  RET-01 — اسکنِ QRِ رسید، شمارهٔ فاکتور (`B1-154`، `154`، `#154`، با رقمِ
@@ -193,9 +204,9 @@ object ReturnFlow {
 
   fun returnable(item: SaleItem): Double = SalesEngine.returnable(item)
 
-  /** جمعِ پس‌داده از یک فاکتور تا امروز (هر دو نوعِ برگشت) */
+  /** جمعِ پس‌داده از یک فاکتور تا امروز (هر دو نوعِ برگشت)؛ به پول جمع، تا مبلغِ تا یک‌صدم (O-22 ب) بی خطای Double */
   fun returnedAmount(d: ShopData, saleId: String): Double =
-    d.saleReturns.filter { it.saleId == saleId }.sumOf { it.amount }
+    PayFlow.major(d.saleReturns.filter { it.saleId == saleId }.sumOf { PayFlow.minor(it.amount) })
 
   private fun okDisposition(v: String) = v == RESTOCK || v == DAMAGED
 
@@ -206,8 +217,7 @@ object ReturnFlow {
   fun quote(d: ShopData, saleId: String, picks: Map<String, Pick>): Outcome<Quote> {
     val sale = d.sales.find { it.id == saleId } ?: return Outcome.Bad(Code.SALE_NOT_FOUND)
     if (sale.status == "cancelled") return Outcome.Bad(Code.SALE_CANCELLED)
-    val paidRatio =
-      if (sale.total > 0 && sale.discount > 0) ((sale.total - sale.discount) / sale.total).coerceIn(0.0, 1.0) else 1.0
+    val paidRatio = SalesEngine.paidRatio(sale) // POS-37: با سهمِ مالیاتِ فاکتور؛ بی مالیات همان سهمِ پس از تخفیف
     val lines = ArrayList<Line>()
     for (item in d.saleItems) {
       if (item.saleId != saleId) continue
@@ -216,30 +226,30 @@ object ReturnFlow {
       if (q.isNaN() || q.isInfinite() || q < 0) return Outcome.Bad(Code.BAD_QTY)
       if (q == 0.0) continue
       if (!okDisposition(pick.disposition)) return Outcome.Bad(Code.BAD_DISPOSITION)
-      val allowed = returnable(item)
+      //  قلمِ سفارشِ اینترنتی که «کالا به انبار برگشت؟» پیش‌تر برگرداند دوباره برنمی‌گردد
+      val allowed = (ReturnLeft.left(d, item) - OrderFulfillment.restockedQty(d, item.id)).coerceAtLeast(0.0)   //  JB5: برگشتِ دستگاه‌های دیگر هم
       val name = SalesEngine.itemName(d, item)
       if (q > allowed + 1e-9) return Outcome.Bad(Code.QTY_EXCEEDS, "$name: ${qty(allowed)}")
       val product = d.products.find { it.id == item.productId }
       if (product != null) SalesEngine.quantityProblem(product, q)?.let { return Outcome.Bad(Code.BAD_QTY, it) }
-      val amount = if (item.quantity > 0) (item.totalPrice / item.quantity * q * paidRatio).roundToLong().toDouble() else 0.0
+      //  گردِ تجمعی (SEC-DATA-01): برگشتِ تکه‌تکهٔ یک قلم بیش از برگشتِ یک‌جای همان مقدار پس نمی‌دهد؛
+      //  مبنا پولِ واقعاً پس‌داده برای همین قلم است (#586، برگشت‌های کهنهٔ فرمولِ جداجدا)
+      val prior = d.saleReturns.filter { it.saleItemId == item.id }
+      val amount = ReturnShare.amount(
+        item.totalPrice, item.quantity, ReturnLeft.returned(d, item), q, paidRatio,
+        refundedBefore = prior.sumOf { it.amount }, refundedQty = prior.sumOf { it.quantity },
+      )
       val unit = if (item.quantity > 0) item.totalPrice / item.quantity else item.unitPrice
       lines += Line(item.id, item.productId, name, q, unit, amount, pick.disposition)
     }
     if (lines.isEmpty()) return Outcome.Bad(Code.NOTHING_TO_RETURN)
-    //  گردکردنِ هر قلم نباید جمعِ برگشت‌ها را از مبلغِ نهاییِ فاکتور بیشتر کند
-    val cap = max(0.0, sale.finalTotal - returnedAmount(d, saleId))
-    var total = lines.sumOf { it.amount }
-    if (total > cap) {
-      var extra = total - cap
-      for (i in lines.indices.reversed()) {
-        if (extra <= 0) break
-        val cut = minOf(extra, lines[i].amount)
-        lines[i] = lines[i].copy(amount = lines[i].amount - cut)
-        extra -= cut
-      }
-      total = lines.sumOf { it.amount }
-    }
-    return Outcome.Ok(Quote(lines, total))
+    //  گردِ هر قلم جمعِ برگشت‌ها را از مبلغِ نهاییِ فاکتور بیشتر نمی‌کند (اضافه از قلمِ آخر کم می‌شود)؛ PAY-09 (فاکتورِ گردشده):
+    //  برگشتِ کامل دقیقاً ماندهٔ پرداختی (`TillRounding.refund`). به پول، تا مبلغِ تا یک‌صدمِ O-22 ب بی خطای Double بماند
+    val completes = (sale.roundingMinor ?: 0L) != 0L &&
+      d.saleItems.filter { it.saleId == saleId }.all { it.returnedQty + (picks[it.id]?.qty ?: 0.0) >= it.quantity - 1e-9 }
+    val fixed = TillRounding.refund(lines.map { PayFlow.minor(it.amount) }, PayFlow.minor(sale.finalTotal), PayFlow.minor(returnedAmount(d, saleId)), completes)
+    lines.indices.forEach { i -> lines[i] = lines[i].copy(amount = PayFlow.major(fixed[i])) }
+    return Outcome.Ok(Quote(lines, PayFlow.major(fixed.sum())))
   }
 
   /** RET-04 — برگشتِ بی رسید: کالا از فهرست، قیمتِ واحد (پیش‌فرض قیمتِ امروزِ کالا) */
@@ -274,6 +284,8 @@ object ReturnFlow {
   const val WHY_DAMAGED = "damaged"
   const val WHY_OVER_LIMIT = "over_limit"
   const val WHY_PERM = "perm_denied"
+  /** RET-09 — بیرون از سیاستِ برگشت (مهلت یا قلمِ غیرقابلِ برگشت) */
+  const val WHY_POLICY = "policy"
 
   private val RANK = mapOf("staff" to 1, "manager" to 2, "owner" to 3)
 
@@ -289,16 +301,33 @@ object ReturnFlow {
    *    approve | deny)، یا `null` وقتی هسته هنوز این کلید را ندارد (پیش از PRِ
    *    اجرای مجوزها). صفحه آن را با [permDecision] می‌سازد.
    *  @param limitMinor سقفِ دکان برای مدیر و شاگرد (به پول)؛ ۰ = بی سقف.
+   *  @param priorMinor برگشت‌های پیشینِ همین فاکتور ([priorMinor])؛ سقف تجمعی سنجیده می‌شود
+   *    (`ReturnApprovals.overDeviceLimit`، همان قاعدهٔ سقفِ نقش). بی رسید ⇒ ۰.
+   *  @param policyBreach RET-09 — بیرون از سیاستِ برگشت ([policyCheck])؛ شاگرد تأییدِ مدیر می‌خواهد و
+   *    مدیر و صاحب خودشان استثنا می‌گذارند (همان قاعدهٔ «بی رسید» و «ضایعات»)
    */
-  fun gate(role: String?, perm: String?, amountMinor: Long, noReceipt: Boolean, damaged: Boolean, limitMinor: Long): Gate {
+  fun gate(
+    role: String?, perm: String?, amountMinor: Long, noReceipt: Boolean, damaged: Boolean, limitMinor: Long,
+    priorMinor: Long = 0L, policyBreach: Boolean = false,
+  ): Gate {
     val r = roleOf(role)
     if (perm == "deny") return Gate("deny", listOf(WHY_PERM), "owner")
     val why = ArrayList<String>()
-    if (perm == "approve" || (r != "owner" && limitMinor > 0 && amountMinor > limitMinor)) why += WHY_OVER_LIMIT
+    val overLimit = r != "owner" && ir.vil3ntec.tohid.core.perm.ReturnApprovals.overDeviceLimit(priorMinor, amountMinor, limitMinor)
+    if (perm == "approve" || overLimit) why += WHY_OVER_LIMIT
     if (noReceipt && r == "staff") why += WHY_NO_RECEIPT
     if (damaged && r == "staff") why += WHY_DAMAGED
+    if (policyBreach && r == "staff") why += WHY_POLICY
     val approver = if (WHY_OVER_LIMIT in why) "owner" else "manager"
     return Gate(if (why.isEmpty()) "allow" else "approve", why, approver)
+  }
+
+  /** RET-09 — قلم‌های این سند با سیاستِ دکان (`ReturnPolicyPrefs`)؛ سیاستِ خاموش ⇒ همیشه «پذیرفته» */
+  fun policyCheck(d: ShopData, sale: Sale?, lines: List<Line>, policy: ReturnPolicy.Policy, today: String): ReturnPolicy.Verdict {
+    if (!policy.on) return ReturnPolicy.Verdict()
+    val items = lines.mapNotNull { l -> d.products.find { it.id == l.productId } }.distinctBy { it.id }
+      .map { ReturnPolicy.Item(it.id, it.name, it.category, it.subcategory, it.barcodes) }
+    return ReturnPolicy.check(policy, sale?.date, today, items)
   }
 
   /** آیا این نقش این برگشت را تأیید می‌کند */
@@ -313,14 +342,27 @@ object ReturnFlow {
    *  `PermCore` نیست. ⛔ قلابِ تأیید (STF-02): وقتی PRِ «اجرای مجوزها» برسد، همین
    *  تابع سقفِ نقش را از لایه‌های سرور می‌خواند و `ReturnApproval` برگهٔ امضاشده را.
    */
-  fun permDecision(role: String?, layers: List<Any?>?, amountMinor: Long): String? {
+  fun permDecision(role: String?, layers: List<Any?>?, amountMinor: Long, priorMinor: Long = 0L): String? {
     val core = ir.vil3ntec.tohid.core.perm.PermCore
     if ("returns.create" !in core.keys()) return null
-    return core.evaluate(roleOf(role), layers, "returns.create", mapOf("amount" to amountMinor.toDouble())).decision
+    //  RET-10: سقفِ نقش تجمعیِ هر فاکتور است، همان سرور (`cumulativeNeed`) — پیشین + همین سند
+    val amount = ir.vil3ntec.tohid.core.perm.ReturnApprovals.cumulative(priorMinor, amountMinor)
+    return core.evaluate(roleOf(role), layers, "returns.create", mapOf("amount" to amount.toDouble())).decision
   }
 
-  /** چه کسی تأیید کرد — نام و نقش */
-  data class Approval(val by: String, val role: String)
+  /** جمعِ برگشت‌های پیشینِ یک فاکتور به پول (هر ردیف جدا گرد، همان سرور)؛ بی رسید ⇒ ۰ */
+  fun priorMinor(d: ShopData, saleId: String?): Long =
+    if (saleId.isNullOrBlank()) 0L else d.saleReturns.filter { it.saleId == saleId }.sumOf { minor(it.amount) }
+
+  /**
+   *  چه کسی تأیید کرد — نام و نقش، و [slip] «برگهٔ امضاشده»ی همین سند (`ReturnApproval.requester`،
+   *  PINِ تأییدکننده). با برگه، [post] آن را روی نخستین ردیفِ سند می‌گذارد تا سرور هم بپذیرد.
+   */
+  data class Approval(
+    val by: String,
+    val role: String,
+    val slip: ir.vil3ntec.tohid.core.perm.ApprovalSlip.Slip? = null,
+  )
 
   /* ============================ بازپرداخت ============================ */
 
@@ -333,9 +375,6 @@ object ReturnFlow {
   fun minor(afn: Double): Long = Math.round(afn * 100)
   private fun major(m: Long): Double = m / 100.0
 
-  /** وضع‌هایی که پولشان سرِ صندوق گرفته شده: «در انتظار»ِ ثبتِ دستیِ غیرنقد (PAY-08) هم */
-  private val TAKEN = setOf("confirmed", "partially_refunded", "pending")
-
   /**
    *  ردیف‌های پرداختِ فاکتور از نگاهِ بازپرداخت.
    *
@@ -344,7 +383,12 @@ object ReturnFlow {
    *  هیچ روشی بیش از دریافتی‌اش پس نگیرد. بی `payments` (فاکتورِ امروز): پرداختیِ همان
    *  لحظه = نقد، بدهی = «به حساب». بی رسید ⇒ فقط نقد.
    */
-  private fun paidRows(sale: Sale?, amount: Double, prior: List<SaleReturn>): Pair<List<PaidRow>, List<PayMethod>?> {
+  private fun paidRows(
+    sale: Sale?,
+    amount: Double,
+    prior: List<SaleReturn>,
+    changes: List<ir.vil3ntec.tohid.core.pay.PayStatus.Change> = emptyList(),
+  ): Pair<List<PaidRow>, List<PayMethod>?> {
     if (sale == null) return listOf(PaidRow(Pay.CASH, minor(amount), 0, "confirmed")) to null
     val list = sale.payments?.filter { it.amountMinor > 0 }
     if (list.isNullOrEmpty()) {
@@ -359,16 +403,20 @@ object ReturnFlow {
     prior.forEach { r -> r.toMethods?.forEach { (m, a) -> used[m] = (used[m] ?: 0L) + minor(a) } }
     val known = Pay.DEFAULT_METHODS.associateBy { it.id }
     val extra = LinkedHashMap<String, PayMethod>()
-    val rows = list.map { p ->
+    //  PAY-07/PAY-23: فقط پولِ رسیده، همان X/Z (`PayStatus.forRefund`): ثبتِ دستی و امانتِ پیک بله؛ «در انتظار» تا «پول رسید»، «ناموفق»، «لغو» و «نیازمند بررسی» نه
+    val now = PayStatusFlow.rows(sale).let { all ->
+      PayStatus.forRefund(all, PayStatus.apply(sale.id, all, changes).statuses, sale.isOnlineOrder()).filterIndexed { i, _ -> all[i].amount > 0 }
+    }
+    val rows = list.mapIndexed { i, p ->
       val id = when {
-        p.kind == Pay.CASH -> Pay.CASH
+        p.kind == Pay.CASH || p.kind == Pay.FX -> Pay.CASH // PAY-10: سهمِ ارزِ نقد به افغانیِ نقد پس داده می‌شود
         p.method == Pay.ACCOUNT || p.kind == Pay.ACCOUNT -> Pay.ACCOUNT
         else -> p.method
       }
       if (id != Pay.CASH && id != Pay.ACCOUNT && id !in known && id !in extra) {
         extra[id] = PayMethod(id, if (p.kind in Pay.KINDS && p.kind != Pay.CASH) p.kind else "other", id)
       }
-      val status = if (p.status in TAKEN) "confirmed" else p.status
+      val status = now[i]
       val back = if (id == Pay.CASH || id == Pay.ACCOUNT) 0L else minOf(used[id] ?: 0L, p.amountMinor)
       if (back > 0) used[id] = (used[id] ?: 0L) - back
       PaidRow(id, p.amountMinor, back, status)
@@ -388,11 +436,15 @@ object ReturnFlow {
     approvedBy: String,
     customerId: String?,
     prior: List<SaleReturn> = emptyList(),
+    /** PAY-07 — سندهای وضعیتِ همین فاکتور (`PayStatusFlow.bySale`) */
+    changes: List<ir.vil3ntec.tohid.core.pay.PayStatus.Change> = emptyList(),
   ): Outcome<Split> {
     if (amount <= 0) return Outcome.Ok(Split(0.0, 0.0, 0.0))
     val m = if (sale == null && mode == ORIGINAL) CASH else mode
     if (m != ORIGINAL && m != CASH && m != STORE_CREDIT) return Outcome.Bad(Code.BAD_MODE)
-    val (rows, methods) = paidRows(sale, amount, prior)
+    val (rows, methods) = paidRows(sale, amount, prior, changes)
+    val waiting = if (rows.any { it.status == PayStatus.PENDING }) StrLedger.refundAwaitsPayment else "REFUND_EXCEEDS"
+    PayStatus.refundRoom(rows, prior.sumOf { minor(it.amount) })?.let { if (minor(amount) > it) return Outcome.Bad(Code.REFUND_FAILED, waiting) }
     val outstanding = if (sale == null) 0L else max(0L, minor(sale.debtGiven - sale.debtSettled))
     val r = Pay.refund(
       RefundInput(
@@ -406,11 +458,16 @@ object ReturnFlow {
       )
     )
     return when (r) {
-      is PayResult.Err -> Outcome.Bad(if (r.code == "CUSTOMER_REQUIRED") Code.CUSTOMER_REQUIRED else Code.REFUND_FAILED, r.code)
+      is PayResult.Err -> Outcome.Bad(if (r.code == "CUSTOMER_REQUIRED") Code.CUSTOMER_REQUIRED else Code.REFUND_FAILED,
+        if (r.code == "REFUND_EXCEEDS") waiting else r.code)
       is PayResult.Ok -> {
         var account = 0L; var credit = 0L; var cash = 0L
         val other = LinkedHashMap<String, Long>()
-        r.value.payouts.forEach {
+        //  PAY-24: سهمِ ردیف‌های کارتِ هدیه و اعتبارِ فروشگاه همیشه به همان روش (هر روش تا آنچه گرفت)؛ بی آن‌ها همان `payouts`
+        val routed = StoredPay.route(r.value, rows, m, (Pay.table(methods) as PayResult.Ok).value)
+        if (routed.giftMinor > 0) other[StoredPay.GIFT] = routed.giftMinor
+        if (routed.creditMinor > 0) other[StoredPay.CREDIT] = routed.creditMinor
+        routed.payouts.forEach {
           when (it.kind) {
             Pay.ACCOUNT -> account += it.amount
             Pay.STORE_CREDIT -> credit += it.amount
@@ -451,6 +508,8 @@ object ReturnFlow {
     val limit: Double = 0.0,
     val approval: Approval? = null,
     val exchangeSaleId: String? = null,
+    /** RET-09 — سیاستِ برگشتِ دکان (`ReturnPolicyPrefs.of`)؛ `null` ⇒ بی سیاست (رفتارِ پیشین) */
+    val policy: ReturnPolicy.Policy? = null,
   )
 
   data class Posted(val data: ShopData, val docId: String, val total: Double, val split: Split, val gate: Gate)
@@ -460,7 +519,15 @@ object ReturnFlow {
   /**
    *  ثبتِ یک سندِ برگشت. اگر چیزی درست نباشد دفتر دست‌نخورده می‌ماند (همه یا هیچ).
    */
-  fun post(d: ShopData, req: Request, today: String, now: Long, newId: () -> String): Outcome<Posted> {
+  fun post(d: ShopData, req: Request, today: String, now: Long, newId: () -> String): Outcome<Posted> =
+    when (val o = postPlain(d, req, today, now, newId)) {
+      //  PRM-13: سهمِ امتیازِ همین برگشت؛ فاکتورِ بی امتیاز ⇒ همان شیء. PAY-17: مهرِ کشوی نام‌دارِ همین دستگاه (خاموش ⇒ همان شیء)
+      is Outcome.Ok -> LoyaltyPoints.afterReturn(d, o.value.data, req.saleId, req.docId, today, now, req.by.trim().ifEmpty { null })
+        .let { TillDrawer.stampNew(d, it) }.let { if (it === o.value.data) o else Outcome.Ok(o.value.copy(data = it)) }
+      else -> o
+    }
+
+  private fun postPlain(d: ShopData, req: Request, today: String, now: Long, newId: () -> String): Outcome<Posted> {
     if (req.docId.isBlank()) return Outcome.Bad(Code.BAD_REQUEST)
     if (d.saleReturns.any { it.docId == req.docId }) return Outcome.Bad(Code.ALREADY_POSTED)
     val typed = req.reason.trim()
@@ -478,20 +545,27 @@ object ReturnFlow {
       id
     } else null
 
-    val g = gate(req.role, req.perm, minor(quote.total), sale == null, quote.lines.any { it.disposition == DAMAGED }, minor(req.limit))
+    //  RET-09، RET-10: همان سدی که فرمِ برگشت نشان می‌دهد (`ReturnDecision.of`) — سقفِ تجمعیِ فاکتور و سیاستِ برگشت
+    val (verdict, g) = ReturnDecision.gate(d, sale, quote.lines, quote.total, req.role, req.perm, req.limit, req.policy, today)
     if (g.decision == "deny") return Outcome.Bad(Code.RETURN_DENIED)
     val approval = req.approval?.takeIf { it.by.isNotBlank() }
     if (g.decision == "approve" && (approval == null || !canApprove(g, approval.role))) return Outcome.Bad(Code.APPROVAL_REQUIRED)
+    //  برگه باید همین سند را تا همین مبلغ بپوشاند (همان `covers` ِ سرور)؛ وگرنه سرور سند را رد می‌کرد
+    val slip = approval?.slip?.takeIf { g.decision == "approve" }
+    if (slip != null && ir.vil3ntec.tohid.core.perm.ReturnApprovals.covers(slip, req.docId, quote.lines.sumOf { minor(it.amount) }) != null) {
+      return Outcome.Bad(Code.APPROVAL_REQUIRED)
+    }
     val approvedBy = if (g.decision == "approve") approval!!.by else req.by.trim()
 
     val prior = if (sale == null) emptyList() else d.saleReturns.filter { it.saleId == sale.id }
-    val s = when (val r = split(sale, quote.total, req.mode, approvedBy, creditTo, prior)) {
+    val changes = sale?.let { PayStatusFlow.bySale(d)[it.id] }.orEmpty()
+    val s = when (val r = split(sale, quote.total, req.mode, approvedBy, creditTo, prior, changes)) {
       is Outcome.Bad -> return r
       is Outcome.Ok -> r.value
     }
 
     val tag = label(req.docId)
-    val invoice = sale?.let { "فاکتور #${it.invoiceLabel() ?: "0"}" } ?: "بی رسید"
+    val invoice = sale?.let { "فاکتور #${it.invoiceLabel() ?: "0"}" } ?: "بی رسید"  // داده: یادداشتِ سابقهٔ دفتر (ذخیره و همگام می‌شود)
     val items = d.saleItems.toMutableList()
     val rows = ArrayList<SaleReturn>()
     val movements = ArrayList<StockMovement>()
@@ -536,6 +610,8 @@ object ReturnFlow {
         by = req.by.trim().ifEmpty { null },
         approvedBy = if (g.decision == "approve") approvedBy else null,
         exchangeSaleId = req.exchangeSaleId,
+        //  برگه فقط روی نخستین ردیفِ سند (سرور از هر ردیفِ سند برمی‌دارد و یک بار مصرف می‌کند)
+        approval = slip?.takeIf { rows.isEmpty() }?.let { DiscountGate.json(it) },
         //  `channel` نه، حتی برای فروشِ آنلاین: `online` روی مرجوعی یعنی «بیرون از دخل» و `CashShift`
         //  کلِ ردیف را نمی‌شمارد، ولی نقدِ این برگشت از همین دخل رفت (#340)؛ درگاه از راهِ `toMethods`
       )
@@ -548,14 +624,14 @@ object ReturnFlow {
       //  گردشِ انبار: کالا از مشتری برگشت؛ اگر ضایعات است، همان لحظه از موجودی بیرون
       movements += StockMovement(
         id = newId(), productId = line.productId, type = "customer_return", qty = line.qty, date = today,
-        notes = "برگشت $tag — $invoice — $reason", refId = rowId, createdAt = now,
+        notes = "برگشت $tag — $invoice — $reason", refId = rowId, createdAt = now,  // داده: یادداشتِ سابقهٔ دفتر (ذخیره و همگام می‌شود)
       )
       when {
         //  با رسید: موجودی از `returnedQty` برمی‌گردد؛ ضایعات آن را با ردیفِ اصلاحی خنثی می‌کند
         sale != null && line.disposition == DAMAGED -> {
           entries += WarehouseEntry(
             id = newId(), productId = line.productId, units = -line.qty, unit = product?.unit.orEmpty(),
-            date = today, notes = "ضایعاتِ برگشتی $tag — $reason", isAdjustment = true, createdAt = now,
+            date = today, notes = "ضایعاتِ برگشتی $tag — $reason", isAdjustment = true, createdAt = now,  // داده: یادداشتِ سابقهٔ دفتر (ذخیره و همگام می‌شود)
             //  دفترِ موجودی (`StockLedger`) اصلاح را از همین نوع می‌شناسد
             adjKind = "damage", refId = req.docId,
           )
@@ -564,14 +640,17 @@ object ReturnFlow {
         sale == null && line.disposition == RESTOCK -> {
           entries += WarehouseEntry(
             id = newId(), productId = line.productId, units = line.qty, unit = product?.unit.orEmpty(),
-            date = today, notes = "برگشتِ بی رسید $tag — $reason", isAdjustment = true, createdAt = now,
-            refId = req.docId,
+            date = today, notes = "برگشتِ بی رسید $tag — $reason", isAdjustment = true, createdAt = now,  // داده: یادداشتِ سابقهٔ دفتر (ذخیره و همگام می‌شود)
+            //  نوعِ اصلاح «برگشتِ مشتری»: نگهبانِ نقش (A16، `PermCore.checkRows`) اصلاحِ موجودیِ
+            //  قلمِ برگشت را از رسیدِ انبارِ دستی همین‌طور جدا می‌کند (isAdjustment، بی قیمت، همان
+            //  کالا و نه بیش از مقدارِ قلم، یک اصلاح برای هر قلم) — صندوق‌دار فقط این را می‌نویسد
+            adjKind = "customer_return", refId = req.docId,
           )
         }
       }
       if (line.disposition == DAMAGED) movements += StockMovement(
         id = newId(), productId = line.productId, type = "damage", qty = -line.qty, date = today,
-        notes = "ضایعاتِ برگشتی $tag — $reason", refId = rowId, createdAt = now,
+        notes = "ضایعاتِ برگشتی $tag — $reason", refId = rowId, createdAt = now,  // داده: یادداشتِ سابقهٔ دفتر (ذخیره و همگام می‌شود)
       )
     }
 
@@ -580,29 +659,45 @@ object ReturnFlow {
     if (sale != null && s.account > 0 && sale.debtorId != null) {
       transactions += DebtTransaction(
         id = newId(), debtorId = sale.debtorId, type = "receive", amount = s.account, date = today,
-        notes = "برگشت $tag — $invoice", createdAt = now, refId = req.docId, kind = RECEIPT_KIND,
+        notes = "برگشت $tag — $invoice", createdAt = now, refId = req.docId, kind = RECEIPT_KIND,  // داده: یادداشتِ سابقهٔ دفتر (ذخیره و همگام می‌شود)
       )
       updatedSale = sale.copy(debtSettled = sale.debtSettled + s.account)
     }
     if (creditTo != null && s.credit > 0) {
       transactions += DebtTransaction(
         id = newId(), debtorId = creditTo, type = "receive", amount = s.credit, date = today,
-        notes = "اعتبارِ فروشگاه — برگشت $tag — $invoice", createdAt = now, refId = req.docId, kind = RECEIPT_KIND,
+        notes = "اعتبارِ فروشگاه — برگشت $tag — $invoice", createdAt = now, refId = req.docId, kind = RECEIPT_KIND,  // داده: یادداشتِ سابقهٔ دفتر (ذخیره و همگام می‌شود)
       )
     }
+    //  PAY-24: سهمِ کارت به همان کارت‌ها و سهمِ اعتبار به اعتبارِ مشتریِ فاکتور (رسیدِ غیرنقد)؛ فاکتورِ بی آن‌ها ⇒ هیچ
+    val stored = if (sale == null) GiftCards.Rows() else when (
+      val g = GiftCards.forReturn(
+        d, sale, req.docId, minor(s.methods[StoredPay.GIFT] ?: 0.0), minor(s.methods[StoredPay.CREDIT] ?: 0.0),
+        "برگشت $tag — $invoice", today, now, req.by.trim().ifEmpty { null },  // داده: یادداشتِ سابقهٔ دفتر (ذخیره و همگام می‌شود)
+      )
+    ) {
+      is GiftCards.Out.Bad -> return Outcome.Bad(Code.REFUND_FAILED, g.message)
+      is GiftCards.Out.Ok -> g.rows
+    }
+    transactions += stored.transactions
 
     val refundText = buildList {
-      if (s.cash > 0) add("نقد ${money(s.cash)}")
-      if (s.account > 0) add("از حساب ${money(s.account)}")
-      if (s.credit > 0) add("اعتبار ${money(s.credit)}")
+      if (s.cash > 0) add("نقد ${money(s.cash)}")  // داده: یادداشتِ سابقهٔ دفتر (ذخیره و همگام می‌شود)
+      if (s.account > 0) add("از حساب ${money(s.account)}")  // داده: یادداشتِ سابقهٔ دفتر (ذخیره و همگام می‌شود)
+      if (s.credit > 0) add("اعتبار ${money(s.credit)}")  // داده: یادداشتِ سابقهٔ دفتر (ذخیره و همگام می‌شود)
       s.methods.forEach { (m, a) -> add("${methodName(m)} ${money(a)}") }
     }.joinToString("، ")
     val notes = buildString {
-      append("برگشت $tag به مبلغ ${money(quote.total)} افغانی — $invoice — دلیل: $reason")
-      if (refundText.isNotEmpty()) append(" — بازپرداخت: $refundText")
-      if (quote.lines.any { it.disposition == DAMAGED }) append(" — ضایعات")
-      if (g.decision == "approve") append(" — تأیید: $approvedBy (${g.reasons.joinToString("+")})")
-      if (req.by.isNotBlank()) append(" — ثبت: ${req.by.trim()}")
+      append("برگشت $tag به مبلغ ${money(quote.total)} افغانی — $invoice — دلیل: $reason")  // داده: یادداشتِ سابقهٔ دفتر (ذخیره و همگام می‌شود)
+      if (refundText.isNotEmpty()) append(" — بازپرداخت: $refundText")  // داده: یادداشتِ سابقهٔ دفتر (ذخیره و همگام می‌شود)
+      if (quote.lines.any { it.disposition == DAMAGED }) append(" — ضایعات")  // داده: یادداشتِ سابقهٔ دفتر (ذخیره و همگام می‌شود)
+      if (g.decision == "approve") append(" — تأیید: $approvedBy (${g.reasons.joinToString("+")})")  // داده: یادداشتِ سابقهٔ دفتر (ذخیره و همگام می‌شود)
+      //  RET-09: هر استثنا روی سیاستِ برگشت در سابقهٔ سند می‌ماند (شاگرد با تأیید، مدیر و صاحب خودشان)
+      if (!verdict.ok) append(" — استثنای سیاستِ برگشت: " + buildList {  // داده: یادداشتِ سابقهٔ دفتر (ذخیره و همگام می‌شود)
+        if (verdict.late) add("${verdict.ageDays} روز پس از فاکتور")  // داده: یادداشتِ سابقهٔ دفتر (ذخیره و همگام می‌شود)
+        verdict.blockedIds.forEach { id -> add("غیرقابلِ برگشت: " + (d.products.find { it.id == id }?.name ?: id)) }  // داده: یادداشتِ سابقهٔ دفتر (ذخیره و همگام می‌شود)
+      }.joinToString("، "))
+      if (req.by.isNotBlank()) append(" — ثبت: ${req.by.trim()}")  // داده: یادداشتِ سابقهٔ دفتر (ذخیره و همگام می‌شود)
     }
 
     val out = d.copy(
@@ -620,7 +715,7 @@ object ReturnFlow {
         notes = notes,
         createdAt = now,
         amount = quote.total,
-      ),
+      ) + stored.audit,
     )
     return Outcome.Ok(Posted(out, req.docId, quote.total, s, g))
   }
@@ -662,7 +757,7 @@ object ReturnFlow {
       is Outcome.Bad -> return r
       is Outcome.Ok -> r.value
     }
-    return when (val s = SalesEngine.record(posted.data, cart, checkout, today, now, newId, series, saleId = saleKey)) {
+    return when (val s = SalesEngine.record(posted.data, cart, ExchangeTill.sale(checkout, posted.split), today, now, newId, series, saleId = saleKey)) {
       is SalesEngine.Result.Failed -> Outcome.Bad(Code.EXCHANGE_FAILED, s.message)
       is SalesEngine.Result.Ok -> {
         val sale = s.data.sales.first { it.id == saleKey }
@@ -675,6 +770,19 @@ object ReturnFlow {
         )
       }
     }
+  }
+
+  /**
+   *  S22 — نیازِ منقضیِ فروشِ تعویض که تأییدِ همراهِ [checkout] (`TillGuards.exchange`) نمی‌پوشاند، روی همان دفترِ پس از برگشت
+   *  که [exchange] به `SalesEngine.record` می‌دهد. `null` ⇒ ثبت آزاد: سدِ خاموش، «فروخته نشود» (بستن بر تأیید پیش است)، بی
+   *  منقضی، پوشیده، یا برگشتی که خودش رد می‌شود (پیامِ همان را [exchange] می‌دهد).
+   */
+  fun exchangeExpiry(
+    d: ShopData, req: Request, cart: List<SalesEngine.CartLine>, checkout: SalesEngine.Checkout, today: String, now: Long, newId: () -> String,
+  ): Map<String, Long>? {
+    if (!checkout.expiryGate || checkout.blockExpired || cart.isEmpty()) return null
+    val after = (post(d, req, today, now, newId) as? Outcome.Ok)?.value?.data ?: return null
+    return SalesEngine.expiredNeed(after, cart, today).takeUnless { ir.vil3ntec.tohid.core.stock.ExpiryGate.covers(it, checkout.expiryApproval) }
   }
 
   /* ============================ نمای سند (رسید) ============================ */
@@ -701,7 +809,7 @@ object ReturnFlow {
     val rows = d.saleReturns.filter { it.docId == docId }
     if (rows.isEmpty()) return null
     val first = rows.first()
-    val total = rows.sumOf { it.amount }
+    val total = PayFlow.major(rows.sumOf { PayFlow.minor(it.amount) })
     val account = rows.sumOf { it.toAccount ?: 0.0 }
     val credit = rows.sumOf { it.toCredit ?: 0.0 }
     val methods = LinkedHashMap<String, Double>()
@@ -725,17 +833,17 @@ object ReturnFlow {
   /** نامِ قلمِ یک ردیفِ برگشت */
   fun rowName(d: ShopData, row: SaleReturn): String {
     d.saleItems.find { it.id == row.saleItemId }?.let { return SalesEngine.itemName(d, it) }
-    return d.products.find { it.id == row.productId }?.name ?: "(کالا)"
+    return d.products.find { it.id == row.productId }?.name ?: StrSale.itemWord
   }
 
   /** نامِ روشِ پرداخت برای رسید — همان جدولِ پیش‌فرضِ هستهٔ پرداخت */
   fun methodName(id: String): String = Pay.DEFAULT_METHODS.firstOrNull { it.id == id }?.name ?: id
 
-  fun dispositionName(v: String?): String = if (v == DAMAGED) "ضایعات" else "به موجودی"
+  fun dispositionName(v: String?): String = if (v == DAMAGED) StrSale.damagedWord else StrSale.toStock
 
   fun modeName(v: String?): String = when (v) {
-    CASH -> "نقد"
-    STORE_CREDIT -> "اعتبارِ فروشگاه"
-    else -> "روشِ اصلی"
+    CASH -> StrLedger.cash
+    STORE_CREDIT -> StrSale.storeCredit
+    else -> StrSale.originalMethod
   }
 }

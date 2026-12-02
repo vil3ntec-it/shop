@@ -1,5 +1,7 @@
 package ir.vil3ntec.tohid.core.storefront
 
+import kotlin.math.sign
+
 /**
  *  «ارسال و زمان» ِ ویترین از سمتِ صاحب دکان (CHK-06/07/10/12) — قاعده‌های
  *  خالصِ کادرها، همان که سرور (`server/src/lib/storefront-delivery.js`) و نسخهٔ
@@ -10,6 +12,9 @@ package ir.vil3ntec.tohid.core.storefront
  *           به کیلومتر، ۰٫۰۵ تا ۵۰)، با هزینه، حداقل و «رایگان از…» ِ اختیاری.
  *  بازه ─── روش، روزها، «10:00-12:00»، ظرفیت (۱ تا ۱۰۰۰) و مهلت (دقیقه)؛ دو
  *           بازهٔ فعالِ یک روش در یک روز روی هم نمی‌افتند.
+ *  هزینه ── (مهاجرتِ ۱۳۸) «هزینهٔ سبدِ کوچک» ِ ناحیه (CHK-06): سبدِ زیرِ حداقل به‌جای
+ *           رد با این مبلغ پذیرفته می‌شود — بی حداقل معنا ندارد. «هزینهٔ بازه» (CHK-07،
+ *           زمانِ تحویل): فقط برای «ارسال»؛ «دریافت از دکان» همیشه صفر می‌فرستد.
  */
 object StorefrontDelivery {
 
@@ -22,10 +27,14 @@ object StorefrontDelivery {
     val fee: String = "0",
     val min: String = "0",
     val free: String = "",
+    /** هزینهٔ سبدِ کوچک (اختیاری؛ خالی ⇒ زیرِ حداقل رد) */
+    val small: String = "",
     val center: String = "",
     val radiusKm: String = "2",
     val polygon: String = "",
     val active: Boolean = true,
+    /** CHK-10 — چندضلعیِ همین ناحیه همان‌طور که از سرور آمد ("" = تازه): همان چندضلعی بی تغییر از سنجشِ [crossing] می‌گذرد (سرور هم) */
+    val savedPolygon: String = "",
   )
 
   /** کادرهای یک بازه */
@@ -35,17 +44,20 @@ object StorefrontDelivery {
     val range: String = "10:00-12:00",
     val capacity: String = "5",
     val cutoff: String = "60",
+    /** هزینهٔ اضافهٔ این بازه (فقط ارسال) */
+    val fee: String = "0",
     val active: Boolean = true,
   )
 
   data class ZoneOut(
     val name: String, val kind: String, val feeMinor: Long, val minOrderMinor: Long, val freeOverMinor: Long?,
     val center: LatLng?, val radiusM: Int?, val polygon: List<LatLng>, val active: Boolean,
+    val smallBasketFeeMinor: Long? = null,
   )
 
   data class RuleOut(
     val fulfillment: String, val weekdays: List<Int>, val startMin: Int, val endMin: Int,
-    val capacity: Int, val cutoffMin: Int, val active: Boolean,
+    val capacity: Int, val cutoffMin: Int, val active: Boolean, val feeMinor: Long = 0,
   )
 
   /** خطاها به کلیدِ کادر: «z0.name»، «r1.range»، «slotDays» … */
@@ -86,6 +98,52 @@ object StorefrontDelivery {
 
   fun formatPolygon(points: List<LatLng>): String = points.joinToString("\n") { formatLatLng(it) }
 
+  /**
+   *  CHK-10 — دو لبهٔ ناهمسایه هم را می‌بُرند یا به هم می‌رسند (پاپیون: دو نقطهٔ جابه‌جا) ⇒ `[[a, a2], [b, b2]]` (شمارهٔ
+   *  نقطهٔ آغاز و پایانِ هر لبه از صفر؛ نخستین جفت با a < b)، وگرنه null. همزادِ `crossing` ِ `server/src/lib/storefront-delivery.js`
+   *  با بردارِ `core/test-vectors/delivery-zone-v1.json`: حساب با عددِ صحیحِ میکرودرجه (Long، بی خطای ممیزِ شناور)؛ نقطهٔ
+   *  تکراریِ پیاپی و نقطهٔ پایانیِ برابر با نخستین یک نقطه‌اند.
+   */
+  fun crossing(points: List<LatLng>): List<List<Int>>? {
+    val pts = ArrayList<P>(points.size)
+    points.forEachIndexed { i, p ->
+      val q = P(Math.round(p.lat * 1e6), Math.round(p.lng * 1e6), i)
+      val last = pts.lastOrNull()
+      if (last == null || last.y != q.y || last.x != q.x) pts += q
+    }
+    while (pts.size > 1 && pts.first().y == pts.last().y && pts.first().x == pts.last().x) pts.removeAt(pts.size - 1)
+    val n = pts.size
+    fun orient(a: P, b: P, c: P): Int = ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)).sign
+    fun within(a: P, b: P, c: P): Boolean =
+      minOf(a.x, b.x) <= c.x && c.x <= maxOf(a.x, b.x) && minOf(a.y, b.y) <= c.y && c.y <= maxOf(a.y, b.y)
+    fun meet(p1: P, p2: P, p3: P, p4: P): Boolean {
+      val d1 = orient(p3, p4, p1)
+      val d2 = orient(p3, p4, p2)
+      val d3 = orient(p1, p2, p3)
+      val d4 = orient(p1, p2, p4)
+      if (d1 * d2 < 0 && d3 * d4 < 0) return true
+      return (d1 == 0 && within(p3, p4, p1)) || (d2 == 0 && within(p3, p4, p2)) ||
+        (d3 == 0 && within(p1, p2, p3)) || (d4 == 0 && within(p1, p2, p4))
+    }
+    for (i in 0 until n) for (j in i + 2 until n) {
+      if (i == 0 && j == n - 1) continue  // همسایه از راهِ بستن
+      if (meet(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n])) {
+        return listOf(listOf(pts[i].i, pts[(i + 1) % n].i), listOf(pts[j].i, pts[(j + 1) % n].i))
+      }
+    }
+    return null
+  }
+
+  /** نقطهٔ [crossing] به میکرودرجه، با شمارهٔ ورود */
+  private data class P(val y: Long, val x: Long, val i: Int)
+
+  /** پیامِ کنارِ کادرِ نقطه‌ها برای [crossing] — همان شماره‌های پیامِ سرور، با رقمِ فارسی */
+  fun crossingError(x: List<List<Int>>): String {
+    fun n(i: Int) = StorefrontOwner.toFa((i + 1).toString())
+    return "لبهٔ نقطه‌های ${n(x[0][0])} و ${n(x[0][1])} لبهٔ نقطه‌های ${n(x[1][0])} و ${n(x[1][1])} را می‌بُرد؛ " +
+      "نقطه‌ها را به ترتیبِ دورِ ناحیه بنویسید"
+  }
+
   /** «10:00-12:00» ⇒ (۶۰۰، ۷۲۰) */
   fun parseRange(raw: String): Pair<Pair<Int, Int>?, String?> {
     val d = StorefrontOwner.parseDay(raw)
@@ -119,6 +177,9 @@ object StorefrontDelivery {
       val fee = money("$k.fee", z.fee, StorefrontOwner.MAX_FEE_MINOR) ?: 0L
       val min = money("$k.min", z.min) ?: 0L
       val free = money("$k.free", z.free)
+      //  CHK-06: خالی ⇒ null (زیرِ حداقل رد)؛ صفر هم یعنی «نه» تا سرور صفر را رد نکند
+      val small = money("$k.small", z.small, StorefrontOwner.MAX_FEE_MINOR)?.takeIf { it > 0 }
+      if (small != null && min == 0L) e["$k.small"] = "اول حداقلِ سفارش را بنویسید؛ این هزینه به‌جای ردِ زیرِ آن است"
       var center: LatLng? = null
       var radius: Int? = null
       var poly: List<LatLng> = emptyList()
@@ -130,8 +191,11 @@ object StorefrontDelivery {
       } else {
         val (pts, err) = parsePolygon(z.polygon)
         if (err != null) e["$k.polygon"] = err else poly = pts!!
+        //  CHK-10: پاپیون ⇒ خطا، مگر همان چندضلعیِ ذخیره‌شده (سرور هم همان را بی تغییر می‌پذیرد)
+        val x = if (err == null) crossing(poly) else null
+        if (x != null && parsePolygon(z.savedPolygon).first != poly) e["$k.polygon"] = crossingError(x)
       }
-      ZoneOut(z.name.trim().take(60), if (z.kind == "radius") "radius" else "polygon", fee, min, free, center, radius, poly, z.active)
+      ZoneOut(z.name.trim().take(60), if (z.kind == "radius") "radius" else "polygon", fee, min, free, center, radius, poly, z.active, small)
     }
 
     val rs = rules.mapIndexed { i, r ->
@@ -143,8 +207,11 @@ object StorefrontDelivery {
       if (cap == null || cap < 1 || cap > 1000) e["$k.capacity"] = "۱ تا ۱۰۰۰"
       val cut = StorefrontOwner.asciiDigits(r.cutoff.ifBlank { "0" }).toIntOrNull()
       if (cut == null || cut < 0 || cut > 10080) e["$k.cutoff"] = "۰ تا ۱۰۰۸۰ دقیقه"
-      RuleOut(if (r.fulfillment == "pickup") "pickup" else "delivery", r.weekdays.sorted(),
-        range?.first ?: 0, range?.second ?: 0, cap ?: 0, cut ?: 0, r.active)
+      val pickup = r.fulfillment == "pickup"
+      //  CHK-07: «دریافت از دکان» هزینهٔ بازه ندارد ⇒ همیشه صفر، کادرش هم دیده نمی‌شود
+      val fee = if (pickup) 0L else money("$k.fee", r.fee.ifBlank { "0" }, StorefrontOwner.MAX_FEE_MINOR) ?: 0L
+      RuleOut(if (pickup) "pickup" else "delivery", r.weekdays.sorted(),
+        range?.first ?: 0, range?.second ?: 0, cap ?: 0, cut ?: 0, r.active, fee)
     }
 
     val days = StorefrontOwner.asciiDigits(slotDays).toIntOrNull()
@@ -162,5 +229,6 @@ object StorefrontDelivery {
     append(" · ارسال ").append(StorefrontOwner.toFa(StorefrontOwner.formatMinor(z.feeMinor))).append(" افغانی")
     if (z.minOrderMinor > 0) append(" · حداقل ").append(StorefrontOwner.toFa(StorefrontOwner.formatMinor(z.minOrderMinor)))
     z.freeOverMinor?.let { append(" · رایگان از ").append(StorefrontOwner.toFa(StorefrontOwner.formatMinor(it))) }
+    z.smallBasketFeeMinor?.let { append(" · سبدِ کوچک ").append(StorefrontOwner.toFa(StorefrontOwner.formatMinor(it))) }
   }
 }

@@ -6,10 +6,14 @@ on:
     branches: [main]
     paths:
       - 'android-native/**'
+      - 'desktop/**'
+      - 'ios/**'
       - 'core/**'
-      #  تغییرِ فقط فایل‌های مرجع روی main نسخهٔ آزمایشی نمی‌سازد (در PR سنجیده می‌شود)
       - '!core/test-vectors/**'
+      - 'install.ps1'
       - '.github/workflows/tohid-native.yml'
+      - '.github/workflows/tohid-desktop.yml'
+      - '.github/workflows/tohid-native-preview.yml'
   # PR هم ساخته می‌شود تا APKِ شکسته پیش از مرج دیده شود؛ انتشار فقط از main است
   pull_request:
     paths:
@@ -18,6 +22,11 @@ on:
       - 'core/**'
       #  بردارهای مرجعِ مشترک با JS (StockCoreVectorsTest همین‌ها را می‌خواند)
       - 'license/test-vectors/**'
+      #  OPS-05: «تازه‌ها» همراهِ برنامه ساخته می‌شود (`WhatsNewFileTest`)؛ فقط PR، تا سطرِ تنها نسخهٔ آزمایشی نسازد
+      - 'docs/WHATS-NEW-fa.md'
+      #  برنامهٔ خریدِ مشتری (کارِ «customer» ِ پایین؛ فقط PR، تا تغییرِ فقط آن روی main نسخهٔ آزمایشیِ دکان نسازد)
+      - 'customer-android/**'
+      - 'server/test/shopper-live.mjs'
       - '.github/workflows/tohid-native.yml'
   #  ⛔ F0-27: push به main فقط کانالِ آزمایشی (`tohid-native-beta`) را می‌سازد.
   #  برچسبِ پایدار (`tohid-native`، همان که همهٔ گوشی‌ها می‌پرسند) فقط از این‌جا:
@@ -29,6 +38,25 @@ on:
         type: choice
         options: [beta, stable]
         default: beta
+      #  پایدار همان کامیتی را بسازد که در آزمایشی آزموده شد: main با هر مرج جلو می‌رود و Run workflow همیشه
+      #  سرِ main را می‌سازد. پر ⇒ اگر سرِ main این کامیت نیست، کار پیش از ساخت می‌ایستد (docs/RELEASE-STABLE-fa.md).
+      sha:
+        description: 'اختیاری (پایدار): کامیتِ آزموده‌شده — پایینِ انتشارِ tohid-native-beta. سرِ main چیزِ دیگری باشد ⇒ ایست. خالی ⇒ بی سنجش'
+        type: string
+        required: false
+        default: ''
+      #  شناسهٔ نصب (تصمیمِ صاحب‌کار ۱۴۰۵/۰۸/۲۴): همیشه `com.vill3n.dailyshop`. فقط برای «پلِ گذار» — یک بار، پیش از
+      #  نخستین پایدارِ شناسهٔ تازه — همین کد با شناسهٔ قدیمی ساخته می‌شود تا گوشی‌های `ir.vil3ntec.tohid` اول برگهٔ
+      #  «برنامه با نامِ تازه آمده» را مثلِ یک به‌روزرسانیِ عادی بگیرند (docs/spec/OWNER-ACTIONS-fa.md).
+      legacy_id:
+        description: 'پلِ گذار: ساخت با شناسهٔ قدیمی ir.vil3ntec.tohid (فقط یک بار، پیش از نخستین پایدارِ com.vill3n.dailyshop). خاموش ⇒ شناسهٔ تازه'
+        type: boolean
+        required: false
+        default: false
+
+#  `TOHID_LEGACY_APP_ID` را `app/build.gradle.kts` (applicationId)، `apk-gates.sh` و گامِ Firebase می‌خوانند؛ push و PR همیشه «»
+env:
+  TOHID_LEGACY_APP_ID: ${{ inputs.legacy_id && 'true' || '' }}
 
 concurrency:
   #  انتشارِ پایدار با pushِ بعدی لغو نشود. PR: pushِ تازه اجرای قبلیِ همان PR را لغو می‌کند؛
@@ -36,42 +64,85 @@ concurrency:
   group: tohid-native-${{ github.event.pull_request.number || github.ref }}-${{ inputs.channel || 'push' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+#  ⛔ §۱۴ (docs/security/supply-fa.md): کارِ ساخت (کدِ PR، Gradle و همهٔ وابستگی‌هایش) فقط توکنِ
+#  خواندنی دارد؛ برچسب و انتشار در کارِ جدای «انتشار» با `contents: write` و بی اجرای کدِ ساخت.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
     name: ساخت نسخهٔ بومی
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    #  معمولاً ۲۱ دقیقه (سنجشِ حساب‌ها ۵، APK ۸، کافه‌بازار ۸)؛ روی ماشینِ کندترِ GitHub همه ۴۵٪ کندتر شد و به سقفِ ۳۰ خورد (#1054)
+    timeout-minutes: 45
+    outputs:
+      publish: ${{ steps.meta.outputs.publish }}
+      channel: ${{ steps.meta.outputs.channel }}
+      tag: ${{ steps.meta.outputs.tag }}
+      shop_version: ${{ steps.meta.outputs.shop_version }}
+      apk_name: ${{ steps.meta.outputs.apk_name }}
+      apk_mb: ${{ steps.meta.outputs.apk_mb }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: شمارهٔ مشترک دیلی‌شاپ
+        shell: bash
+        run: |
+          version=$(bash core/shop-version.sh)
+          echo "SHOP_VERSION=$version" >> "$GITHUB_ENV"
 
       #  کدام برچسب؟ فقط main منتشر می‌کند؛ پایدار فقط با workflow_dispatch.
       #  نصبیِ آزمایشی به `.apk` ختم نمی‌شود (`….apk.beta`): برنامه‌های نصب‌شده
       #  وقتی سرور در دسترس نیست از api.github.com فهرستِ انتشارها را می‌خوانند و
       #  اولین `.apk`ی را که ببینند برمی‌دارند — نسخهٔ آزمایشی نباید به آن‌ها برسد.
       - name: کانال
+        env:
+          INPUT_CHANNEL: ${{ inputs.channel }}
+          INPUT_SHA: ${{ inputs.sha }}
         run: |
-          if [ "${{ github.ref }}" != "refs/heads/main" ]; then
+          if [ -n "$INPUT_SHA" ]; then
+            want=$(printf '%s' "$INPUT_SHA" | tr -d '[:space:]' | tr 'A-F' 'a-f')
+            case "$want" in
+              *[!0-9a-f]*) echo "::error::sha فقط نویسهٔ هگز: «$INPUT_SHA»"; exit 1 ;;
+            esac
+            if [ ${#want} -lt 7 ] || [ ${#want} -gt 40 ]; then echo "::error::sha باید ۷ تا ۴۰ نویسه باشد: «$INPUT_SHA»"; exit 1; fi
+            case "$GITHUB_SHA" in
+              "$want"*) echo "کامیتِ خواسته‌شده همان سرِ main است: $GITHUB_SHA" ;;
+              *) echo "::error::سرِ main ($GITHUB_SHA) همان کامیتِ آزموده‌شده ($want) نیست — main پس از آزمایشی جلو رفته؛ نسخهٔ آزمایشیِ تازه را بیازمایید یا sha ِ تازه را بدهید"; exit 1 ;;
+            esac
+          fi
+          #  شناسهٔ نصبِ این ساخت (`app-id.txt` ِ انتشار و سنجشِ دروازه‌ها از همین)
+          if [ "$TOHID_LEGACY_APP_ID" = true ]; then
+            echo "::notice::پلِ گذار: این ساخت شناسهٔ قدیمیِ ir.vil3ntec.tohid را دارد"
+            echo "APP_ID=ir.vil3ntec.tohid" >> "$GITHUB_ENV"
+          else
+            echo "APP_ID=com.vill3n.dailyshop" >> "$GITHUB_ENV"
+          fi
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
             echo "PUBLISH=false" >> "$GITHUB_ENV"
-          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.channel }}" = "stable" ]; then
+          elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$INPUT_CHANNEL" = "stable" ]; then
             printf 'PUBLISH=true\nCHANNEL=stable\nTAG=tohid-native\n' >> "$GITHUB_ENV"
           else
             printf 'PUBLISH=true\nCHANNEL=beta\nTAG=tohid-native-beta\n' >> "$GITHUB_ENV"
           fi
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: 17
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
 
       # کلیدِ امضا فقط از secret می‌آید. ⛔ SEC-ART-05: فایلِ کلید و رمزِ پیش‌فرضش از مخزنِ (عمومیِ)
       # پیشین برداشته شدند و هیچ برگشتی به آن‌ها نیست؛ secret نباشد ⇒ کار قرمز (android-native/KEYSTORE.md).
+      - name: امضای موقت برای آزمون ساخت
+        if: ${{ !(github.ref == 'refs/heads/main' && github.event_name != 'pull_request') }}
+        run: bash android-native/tools/ci-test-signing.sh
+
       - name: کلیدِ امضا
+        if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
         env:
           KEYSTORE_B64: ${{ secrets.TOHID_KEYSTORE_B64 }}
         run: |
@@ -85,17 +156,35 @@ jobs:
             exit 1
           fi
 
-      #  `:core:jvmTest` = آزمون‌های `core/src/commonTest` (مثلِ «تسویهٔ کامل» بی گردِ افغانی)
+      #  پوشِ گوشی (Firebase، O-01؛ docs/FIREBASE-SETUP-fa.md): `app/google-services.json` از secret ِ
+      #  GOOGLE_SERVICES_JSON. ⛔ نبودِ secret (یا فایلِ نادرست) ساخت را نمی‌شکند — همان برنامهٔ بی‌پوش، با یک هشدار.
+      - name: تنظیمِ Firebase (اختیاری)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: bash android-native/tools/google-services.sh "$APP_ID"
+
+      #  `:core:jvmTest` = همهٔ آزمون‌های core (`core/src/commonTest` و `core/src/jvmTest`: «تسویهٔ کامل»
+      #  بی گردِ افغانی، کشو، وضعیتِ چاپگر، برگهٔ دوروشی، هم‌خوانیِ CoreVectorsCommonTest با JSON…)؛
+      #  همان کارِ دستورِ محلیِ `gradle -p core jvmTest`. testReleaseUnitTest آن‌ها را نمی‌بیند (includeBuild)،
+      #  پس فقط همین‌جا و فقط یک بار اجرا می‌شوند؛ گامِ جدا برایشان نگذار (همین‌ها را دوباره می‌دواند).
       - name: سنجشِ حساب‌ها
         working-directory: android-native
         run: gradle --no-daemon testReleaseUnitTest :core:jvmTest
 
+      #  آزمون‌های commonTest ِ core (منطقِ خالص و بی اندروید: کشو، وضعیتِ چاپگر، برگهٔ دوروشی…)
+      #  همان دستورِ محلیِ `gradle -p core jvmTest`؛ testReleaseUnitTest آن‌ها را نمی‌بیند (includeBuild)
+      - name: آزمون‌های core
+        working-directory: core
+        run: gradle --no-daemon jvmTest
+
       - name: ساخت APK
         working-directory: android-native
         env:
-          TOHID_KEYSTORE_PASSWORD: ${{ secrets.TOHID_KEYSTORE_PASSWORD }}
-          TOHID_KEY_ALIAS: ${{ secrets.TOHID_KEY_ALIAS }}
-          TOHID_KEY_PASSWORD: ${{ secrets.TOHID_KEY_PASSWORD }}
+          TOHID_KEYSTORE_PASSWORD: ${{ (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') && secrets.TOHID_KEYSTORE_PASSWORD || env.CI_TEST_STORE_PASSWORD }}
+          #  F0-09 گامِ ۳: اثرِ انگشت‌های پذیرفتهٔ دیگر برای چرخشِ کلید (متغیرِ مخزن، نه secret — اثرِ انگشت راز نیست)
+          TOHID_SIGNING_SHA256_EXTRA: ${{ vars.TOHID_SIGNING_SHA256_EXTRA }}
+          TOHID_KEY_ALIAS: ${{ (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') && secrets.TOHID_KEY_ALIAS || env.CI_TEST_KEY_ALIAS }}
+          TOHID_KEY_PASSWORD: ${{ (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') && secrets.TOHID_KEY_PASSWORD || env.CI_TEST_STORE_PASSWORD }}
           #  دامنهٔ عمومیِ API.
           #
           #  `vars` است نه `secrets`: این نشانی راز نیست — هر کسی که
@@ -124,15 +213,24 @@ jobs:
           bash tools/apk-gates.sh app/build/outputs/apk/release/app-release.apk
           $((100 + ${{ github.run_number }})) app/build/test-results/testReleaseUnitTest
 
+      #  ⛔ §۱۴: امضای فهرست (`SHA256SUMS.txt.sig`) دیگر این‌جا نیست، در کارِ «انتشار» است — کلیدِ
+      #  خصوصیِ به‌روزرسانی به کارِ ساخت (و هر PR) نمی‌رسد. این‌جا فقط بودنش سنجیده می‌شود.
       - name: نام‌گذاری و جمع کنترلی
         working-directory: android-native
         env:
-          UPDATE_SIGNING_KEY: ${{ secrets.TOHID_UPDATE_SIGNING_KEY }}
+          HAS_UPDATE_SIGNING_KEY: ${{ secrets.SHOP_UPDATE_SIGNING_KEY != '' }}
           TOHID_UPDATE_PUBLIC_KEY: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
         run: |
           mkdir -p out
           version=$(gradle --no-daemon -q printVersionName -PbuildNumber=${{ github.run_number }} | tail -n1)
+          test "$version" = "$SHOP_VERSION"
+          version=$(cd .. && bash core/shop-version.sh --android-feed)
           apk=app/build/outputs/apk/release/app-release.apk
+          #  شناسهٔ نصبِ همین نصبی، از خودِ APK (`update/AppMove.kt`): برنامهٔ شناسهٔ دیگر آن را «به‌روزرسانی» نمی‌بیند
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
+          pkg=$("$bt/aapt" dump badging "$apk" | sed -n "1s/^package: name='\([^']*\)'.*/\1/p")
+          [ "$pkg" = "$APP_ID" ] || { echo "::error::شناسهٔ نصبِ APK «$pkg» است، نه $APP_ID"; exit 1; }
+          printf '%s\n' "$pkg" > out/app-id.txt
           if [ "$CHANNEL" = beta ]; then
             cp "$apk" "out/Tohid-Native-$version.apk.beta"
             printf '%s\n' "$version" > out/version.txt
@@ -156,16 +254,11 @@ jobs:
           echo "APK_NAME=Tohid-Native-$version.apk" >> "$GITHUB_ENV"
           fi
           cd out
-          #  امضای جدای فهرست — شرح سرِ `update/ReleaseSignature.kt`.
+          #  امضای جدای فهرست — شرح سرِ `update/ReleaseSignature.kt` (امضا در کارِ «انتشار»).
           #  کلیدِ عمومی که در برنامه سنجاق شود ولی امضایش نیاید، یعنی
           #  هیچ گوشی‌ای به‌روز نمی‌شود؛ پس این حالت ساخت را می‌شکند.
-          if [ -n "$UPDATE_SIGNING_KEY" ]; then
-            printf '%s\n' "$UPDATE_SIGNING_KEY" > "$RUNNER_TEMP/update.pem"
-            openssl dgst -sha256 -sign "$RUNNER_TEMP/update.pem" SHA256SUMS.txt | base64 -w0 > SHA256SUMS.txt.sig
-            rm -f "$RUNNER_TEMP/update.pem"
-            echo "فهرست امضا شد"
-          elif [ -n "$TOHID_UPDATE_PUBLIC_KEY" ]; then
-            echo "::error::کلیدِ عمومیِ به‌روزرسانی سنجاق شده ولی secretِ TOHID_UPDATE_SIGNING_KEY نیست"
+          if [ "$HAS_UPDATE_SIGNING_KEY" != true ] && [ -n "$TOHID_UPDATE_PUBLIC_KEY" ]; then
+            echo "::error::کلیدِ عمومیِ به‌روزرسانی سنجاق شده ولی secretِ SHOP_UPDATE_SIGNING_KEY نیست"
             exit 1
           fi
           echo "APK_MB=$(du -m "$(ls *.apk *.apk.beta 2>/dev/null | head -n1)" | cut -f1)" >> "$GITHUB_ENV"
@@ -177,9 +270,11 @@ jobs:
       - name: نسخهٔ کافه‌بازار
         working-directory: android-native
         env:
-          TOHID_KEYSTORE_PASSWORD: ${{ secrets.TOHID_KEYSTORE_PASSWORD }}
-          TOHID_KEY_ALIAS: ${{ secrets.TOHID_KEY_ALIAS }}
-          TOHID_KEY_PASSWORD: ${{ secrets.TOHID_KEY_PASSWORD }}
+          TOHID_KEYSTORE_PASSWORD: ${{ (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') && secrets.TOHID_KEYSTORE_PASSWORD || env.CI_TEST_STORE_PASSWORD }}
+          #  F0-09 گامِ ۳: اثرِ انگشت‌های پذیرفتهٔ دیگر برای چرخشِ کلید (متغیرِ مخزن، نه secret — اثرِ انگشت راز نیست)
+          TOHID_SIGNING_SHA256_EXTRA: ${{ vars.TOHID_SIGNING_SHA256_EXTRA }}
+          TOHID_KEY_ALIAS: ${{ (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') && secrets.TOHID_KEY_ALIAS || env.CI_TEST_KEY_ALIAS }}
+          TOHID_KEY_PASSWORD: ${{ (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') && secrets.TOHID_KEY_PASSWORD || env.CI_TEST_STORE_PASSWORD }}
           TOHID_API_BASE: ${{ vars.TOHID_API_BASE }}
           TOHID_UPDATE_PUBLIC_KEY: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
           TOHID_LICENSE_PUBLIC_KEY: ${{ vars.TOHID_LICENSE_PUBLIC_KEY }}
@@ -193,13 +288,247 @@ jobs:
               echo "::error::نسخهٔ بازار هنوز اجازهٔ نصبِ بسته دارد"; exit 1
             fi
           fi
+      #  SEC-ART-01/05: خودِ محتوای هر APK (نه نامِ فایل) — بی کلیدِ خصوصی، انبارِ کلید، .env، پشتیبان،
+      #  .git، سورسِ بک‌اند و رازِ شناخته؛ پیش از upload و انتشار. کلیدِ عمومیِ مجوز اگر در vars هست باید
+      #  واقعاً در APK باشد (خالی ⇒ فقط هشدار). شرح و آزمون: tools/security/، docs/security/artifacts-fa.md
+      - name: دروازهٔ محتوای APK
+        env:
+          TOHID_LICENSE_PUBLIC_KEY: ${{ vars.TOHID_LICENSE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          license_pin="${TOHID_LICENSE_PUBLIC_KEY:-$(sed -n 's/^tohid\.licenseKey=//p' android-native/gradle.properties | tr -d '\r')}"
+          apks=(android-native/out/*.apk android-native/out/*.apk.beta)
+          [ ${#apks[@]} -gt 0 ] || { echo "::error::هیچ APKی برای سنجش نیست"; exit 1; }
+          for f in "${apks[@]}"; do
+            node tools/security/artifact-gate.mjs --profile apk --license-pin "$license_pin" "$f"
+          done
 
-      - uses: actions/upload-artifact@v4
+      - name: Verify stable APK signing identities
+        if: ${{ env.CHANNEL == 'stable' }}
+        env:
+          EXPECTED_CERT: ${{ vars.TOHID_RELEASE_CERT_SHA256 }}
+          TOHID_UPDATE_PUBLIC_KEY: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
+          UPDATE_SIGNING_KEY: ${{ secrets.SHOP_UPDATE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          node tools/security/stable-update-key.mjs
+          expected=${EXPECTED_CERT,,}
+          if [[ ! "$expected" =~ ^[0-9a-f]{64}$ || "$expected" == "e6f4df44b118356e63064bb4029e5c81f6f6ce6a02b77889d60f8c2f5dc1fe5f" ]]; then
+            echo "::error::Configure an independent release signing certificate before publishing."
+            exit 1
+          fi
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          for apk in android-native/out/*.apk; do
+            report=$("$signer" verify --print-certs "$apk")
+            actual=$(sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' <<< "$report")
+            [[ "${actual,,}" == "$expected" ]] || { echo "::error::Unexpected stable APK signer"; exit 1; }
+          done
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Tohid-Native
           path: android-native/out/*
           if-no-files-found: error
           retention-days: 30
+
+      - name: خروجی‌ها برای کارِ انتشار
+        id: meta
+        run: |
+          {
+            echo "publish=${PUBLISH:-false}"
+            echo "channel=${CHANNEL:-}"
+            echo "tag=${TAG:-}"
+            echo "shop_version=$SHOP_VERSION"
+            echo "apk_name=${APK_NAME:-}"
+            echo "apk_mb=${APK_MB:-}"
+          } >> "$GITHUB_OUTPUT"
+
+  #  نسخهٔ Google Play (`-Pstore=play`، docs/GOOGLE-PLAY-fa.md): همان قاعدهٔ بازار (بی به‌روزرسانیِ داخلی، بی اجازهٔ
+  #  نصبِ بسته، بی خرید با واتساپ) و targetSdk 36 ِ لازمِ Play. کارِ جدا و هم‌زمان تا زمانِ کارِ «ساخت» بالا نرود.
+  #  فقط AAB را می‌سازد و می‌سنجد (targetSdk، اجازه‌ها، هم‌ترازیِ ۱۶KB ِ کتابخانه‌های بومی) و در artifact می‌گذارد —
+  #  کلید بارگذاری Play و گواهی امضای نصب از Google Play جداگانه تنظیم می‌شوند.
+  play:
+    name: نسخهٔ Google Play (AAB)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: شمارهٔ مشترک دیلی‌شاپ
+        shell: bash
+        run: |
+          version=$(bash core/shop-version.sh)
+          echo "SHOP_VERSION=$version" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+
+      - name: امضای موقت برای آزمون ساخت
+        if: ${{ !(github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.channel == 'stable') }}
+        run: bash android-native/tools/ci-test-signing.sh
+
+      - name: کلید بارگذاری Google Play
+        if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.channel == 'stable' }}
+        env:
+          KEYSTORE_B64: ${{ secrets.TOHID_PLAY_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.TOHID_PLAY_KEYSTORE_PASSWORD }}
+          PLAY_CERT: ${{ vars.TOHID_PLAY_APP_SIGNING_SHA256 }}
+          STABLE: ${{ github.event_name == 'workflow_dispatch' && inputs.channel == 'stable' }}
+        run: |
+          set -euo pipefail
+          if [[ "$STABLE" == true ]]; then
+            cert=${PLAY_CERT//:/}
+            cert=${cert,,}
+            if [[ -z "$KEYSTORE_B64" || ! "$cert" =~ ^[0-9a-f]{64}$ || "$cert" == e6f4df44b118356e63064bb4029e5c81f6f6ce6a02b77889d60f8c2f5dc1fe5f ]]; then
+              echo "::error::Configure the Play upload keystore and the Google Play app signing certificate"
+              exit 1
+            fi
+          fi
+          if [ -n "$KEYSTORE_B64" ]; then
+            [[ -n "$STORE_PASSWORD" ]] || { echo "::error::Missing Play upload keystore password"; exit 1; }
+            umask 077
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/play-upload.jks"
+            echo "TOHID_KEYSTORE=$RUNNER_TEMP/play-upload.jks" >> "$GITHUB_ENV"
+          fi
+
+      - name: تنظیمِ Firebase برای Play
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          app_id=com.vill3n.dailyshop
+          if [[ "$TOHID_LEGACY_APP_ID" == true ]]; then app_id=ir.vil3ntec.tohid; fi
+          bash android-native/tools/google-services.sh "$app_id"
+
+      - name: ساختِ AAB ِ Play
+        working-directory: android-native
+        env:
+          TOHID_KEYSTORE_PASSWORD: ${{ (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.channel == 'stable') && secrets.TOHID_PLAY_KEYSTORE_PASSWORD || env.CI_TEST_STORE_PASSWORD }}
+          TOHID_KEY_ALIAS: ${{ (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.channel == 'stable') && secrets.TOHID_PLAY_KEY_ALIAS || env.CI_TEST_KEY_ALIAS }}
+          TOHID_KEY_PASSWORD: ${{ (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.channel == 'stable') && secrets.TOHID_PLAY_KEY_PASSWORD || env.CI_TEST_STORE_PASSWORD }}
+          TOHID_PLAY_APP_SIGNING_SHA256: ${{ vars.TOHID_PLAY_APP_SIGNING_SHA256 }}
+          TOHID_API_BASE: ${{ vars.TOHID_API_BASE }}
+          TOHID_UPDATE_PUBLIC_KEY: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
+          TOHID_LICENSE_PUBLIC_KEY: ${{ vars.TOHID_LICENSE_PUBLIC_KEY }}
+        run: gradle --no-daemon bundleRelease -Pstore=play -PbuildNumber=${{ github.run_number }}
+
+      - name: Verify stable Play bundle upload identity
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.channel == 'stable' }}
+        working-directory: android-native
+        env:
+          EXPECTED_CERT: ${{ vars.TOHID_PLAY_UPLOAD_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          expected=${EXPECTED_CERT,,}
+          [[ "$expected" =~ ^[0-9a-f]{64}$ && "$expected" != "e6f4df44b118356e63064bb4029e5c81f6f6ce6a02b77889d60f8c2f5dc1fe5f" ]]
+          aab=app/build/outputs/bundle/release/app-release.aab
+          jarsigner -verify "$aab"
+          actual=$(keytool -printcert -jarfile "$aab" -rfc | openssl x509 -noout -sha256 -fingerprint | cut -d= -f2 | tr -d :)
+          [[ "${actual,,}" == "$expected" ]] || { echo "::error::Unexpected stable bundle upload signer"; exit 1; }
+
+      - name: دروازهٔ Play
+        working-directory: android-native
+        run: |
+          set -euo pipefail
+          aab=app/build/outputs/bundle/release/app-release.aab
+          manifest=$(find app/build/intermediates -path '*merged_manifest*' -path '*elease*' -name AndroidManifest.xml | head -n1)
+          test -s "$aab" && test -n "$manifest" || { echo "::error::AAB یا مانیفستِ ساخته‌شده نیست"; exit 1; }
+          python3 -I tools/play-check.py "$aab" "$manifest"
+          mkdir -p out-play && cp "$aab" out-play/MyShop-Play.aab
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: MyShop-Play
+          path: android-native/out-play/*
+          if-no-files-found: error
+          retention-days: 30
+
+  #  برنامهٔ خریدِ مشتری (O-04 «ب»، مرحلهٔ ۱؛ `customer-android/`، بستهٔ `ir.vil3ntec.tohid.customer` — جدا، دست‌نخورده): کارِ جدا و
+  #  **گزارشی** (`continue-on-error`) — نه `needs` ِ کارِ دیگری است و نه انتشار دارد، پس هرگز ساخت یا انتشارِ برنامهٔ
+  #  دکان را نمی‌شکند. فقط آزمون‌های واحد، APK ِ debug (بی امضای انتشار، بی انتشار) و کارخواهِ core روی سرورِ واقعی
+  #  (PGlite، `server/test/shopper-live.mjs` ⇐ `ShopperLiveTest`، و فاز ۲ ⇐ `ShopperStage2LiveTest`: نشانی، گفت‌وگو، نظر و
+  #  تخفیف). پس از چند دورِ سبز، سد شدنش تصمیمِ بعد است.
+  customer:
+    name: برنامهٔ خریدِ مشتری (گزارش)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+
+      - name: آزمون‌های واحد و APK ِ debug
+        working-directory: customer-android
+        run: gradle --no-daemon testDebugUnitTest assembleDebug
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+
+      - name: کارخواهِ برنامه روی سرورِ واقعی (PGlite)
+        working-directory: server
+        run: |
+          npm ci --no-audit --no-fund
+          TEST_DATABASE_URL=pglite:memory node test/shopper-live.mjs
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Customer-debug-apk
+          path: customer-android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: warn
+          retention-days: 14
+
+  #  ⛔ §۱۴: فقط این کار توکنِ نوشتنی و کلیدِ امضای فهرست را دارد و هیچ کدِ ساختی (Gradle، کدِ PR)
+  #  در آن اجرا نمی‌شود؛ فقط همان فایل‌های artifactِ کارِ «ساخت» را می‌فرستد.
+  publish:
+    name: انتشار
+    needs: build
+    if: ${{ needs.build.outputs.publish == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      PUBLISH: 'true'
+      CHANNEL: ${{ needs.build.outputs.channel }}
+      TAG: ${{ needs.build.outputs.tag }}
+      SHOP_VERSION: ${{ needs.build.outputs.shop_version }}
+      APK_NAME: ${{ needs.build.outputs.apk_name }}
+      APK_MB: ${{ needs.build.outputs.apk_mb }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: Tohid-Native
+          path: android-native/out
+
+      #  امضای جدای فهرست — شرح سرِ `update/ReleaseSignature.kt`. همان فهرستی که کارِ ساخت ساخت.
+      - name: امضای فهرست
+        working-directory: android-native/out
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.SHOP_UPDATE_SIGNING_KEY }}
+          TOHID_UPDATE_PUBLIC_KEY: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
+        run: |
+          test -s SHA256SUMS.txt && test -s "$APK_NAME" && test -s version.txt && test -s app-id.txt
+          if [ -n "$UPDATE_SIGNING_KEY" ]; then
+            printf '%s\n' "$UPDATE_SIGNING_KEY" > "$RUNNER_TEMP/update.pem"
+            openssl dgst -sha256 -sign "$RUNNER_TEMP/update.pem" SHA256SUMS.txt | base64 -w0 > SHA256SUMS.txt.sig
+            rm -f "$RUNNER_TEMP/update.pem"
+            echo "فهرست امضا شد"
+          elif [ -n "$TOHID_UPDATE_PUBLIC_KEY" ]; then
+            echo "::error::کلیدِ عمومیِ به‌روزرسانی سنجاق شده ولی secretِ SHOP_UPDATE_SIGNING_KEY نیست"
+            exit 1
+          fi
 
       # ⛔ فقط از main به گوشی‌ها می‌رسد. پیش‌تر هر push روی شاخه‌ی
       # `claude/**` برچسب را جابه‌جا و APK را جایگزین می‌کرد؛ یعنی کارِ
@@ -229,18 +558,18 @@ jobs:
       # فایلش هنوز نیامده. هر فایل تا سه بار تلاش می‌شود.
       - name: انتشار
         if: ${{ env.PUBLISH == 'true' && env.CHANNEL == 'stable' }}
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: tohid-native
-          name: توحید — نسخهٔ بومی اندروید
+          name: Daily Shop — نسخهٔ بومی اندروید
           prerelease: true
           target_commitish: ${{ github.sha }}
           body: |
-            ## توحید — نسخهٔ بومی اندروید
+            ## Daily Shop — نسخهٔ بومی اندروید
 
             بازنویسی کامل با Kotlin و Jetpack Compose. بدون HTML، بدون WebView.
 
-            **دانلود:** [MyShop-Android.apk](https://github.com/${{ github.repository }}/releases/download/tohid-native/MyShop-Android.apk) — نسخهٔ `${{ env.APK_NAME }}`، حدود ${{ env.APK_MB }} مگابایت
+            **دانلود:** [MyShop-Android.apk](https://github.com/${{ github.repository }}/releases/download/tohid-native/MyShop-Android.apk) — نسخهٔ `${{ env.SHOP_VERSION }}`، حدود ${{ env.APK_MB }} مگابایت
 
             > این لینک همیشه تازه‌ترین نسخه را می‌دهد و با ساختِ بعدی نمی‌میرد.
 
@@ -252,10 +581,10 @@ jobs:
 
       - name: انتشارِ آزمایشی
         if: ${{ env.PUBLISH == 'true' && env.CHANNEL == 'beta' }}
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: tohid-native-beta
-          name: توحید — نسخهٔ آزمایشی اندروید (beta)
+          name: Daily Shop — نسخهٔ آزمایشی اندروید (beta)
           prerelease: true
           target_commitish: ${{ github.sha }}
           body: |
@@ -270,7 +599,7 @@ jobs:
             > api.github.com می‌پرسند آن را برندارند.
 
             ---
-            <sub>نسخهٔ `${{ env.APK_NAME }}` — ساخته‌شده از `${{ github.sha }}`</sub>
+            <sub>نسخهٔ `${{ env.SHOP_VERSION }}` — ساخته‌شده از `${{ github.sha }}`</sub>
 
       - name: فرستادنِ فایل‌ها — یکی‌یکی، version.txt آخر
         if: ${{ env.PUBLISH == 'true' }}
@@ -293,30 +622,33 @@ jobs:
             #  آزمایشی: فقط نصبیِ نسخه‌دار، فهرست، امضا و شماره — هیچ `.apk`ی
             up SHA256SUMS.txt
             if [ -f SHA256SUMS.txt.sig ]; then up SHA256SUMS.txt.sig; fi
+            #  شناسهٔ نصب پیش از شماره: هیچ لحظه‌ای شمارهٔ تازه با شناسهٔ کهنه اعلام نمی‌شود
+            up app-id.txt
             up version.txt
             names=$(gh api "repos/${{ github.repository }}/releases/tags/$TAG" | jq -r '.assets[].name')
-            for f in "${{ env.APK_NAME }}" SHA256SUMS.txt version.txt; do
+            for f in "${{ env.APK_NAME }}" SHA256SUMS.txt app-id.txt version.txt; do
               echo "$names" | grep -qx "$f" || { echo "::error::$f روی انتشار نیست"; exit 1; }
             done
             echo "$names" | grep -qi '\.apk$' && { echo "::error::انتشارِ آزمایشی نباید فایلِ .apk داشته باشد"; exit 1; }
-            echo "هر سه فایل روی انتشارِ آزمایشی است"
+            echo "هر چهار فایل روی انتشارِ آزمایشی است"
             exit 0
           fi
           up Tohid-Native.apk
-          #  نامِ رو به کاربر «فروشگاه من» است؛ «Tohid-Native.apk» فقط برای به‌روزرسانیِ نسخه‌های نصب‌شده می‌ماند
+          #  نامِ رو به کاربر «Daily Shop» است؛ «Tohid-Native.apk» فقط برای به‌روزرسانیِ نسخه‌های نصب‌شده می‌ماند
           cp Tohid-Native.apk MyShop-Android.apk
           up MyShop-Android.apk
           #  نسخهٔ کافه‌بازار — برای بارگذاری در پنلِ بازار، نه برای به‌روزرسانیِ گوشی‌ها
           up MyShop-Bazaar.apk
           up SHA256SUMS.txt
           if [ -f SHA256SUMS.txt.sig ]; then up SHA256SUMS.txt.sig; fi
+          up app-id.txt
           up version.txt
-          #  و از خودِ گیت‌هاب بپرس که هر سه واقعاً روی انتشار نشسته‌اند
+          #  و از خودِ گیت‌هاب بپرس که همه واقعاً روی انتشار نشسته‌اند
           names=$(gh api "repos/${{ github.repository }}/releases/tags/$TAG" | jq -r '.assets[].name')
-          for f in "${{ env.APK_NAME }}" Tohid-Native.apk SHA256SUMS.txt version.txt; do
+          for f in "${{ env.APK_NAME }}" Tohid-Native.apk SHA256SUMS.txt app-id.txt version.txt; do
             echo "$names" | grep -qx "$f" || { echo "::error::$f روی انتشار نیست"; exit 1; }
           done
-          echo "هر چهار فایل روی انتشار است"
+          echo "هر پنج فایل روی انتشار است"
 
       - name: پاک کردن نسخه‌های قبلی
         if: ${{ env.PUBLISH == 'true' }}
@@ -329,7 +661,7 @@ jobs:
           gh api "repos/${{ github.repository }}/releases/tags/$TAG" \
             | jq -r '.assets[] | "\(.id) \(.name)"' | while read -r id name; do
               case "$name" in
-                "${{ env.APK_NAME }}"|Tohid-Native.apk|MyShop-Android.apk|MyShop-Bazaar.apk|SHA256SUMS.txt|SHA256SUMS.txt.sig|version.txt) ;;
+                "${{ env.APK_NAME }}"|Tohid-Native.apk|MyShop-Android.apk|MyShop-Bazaar.apk|SHA256SUMS.txt|SHA256SUMS.txt.sig|app-id.txt|version.txt) ;;
                 *) gh api -X DELETE "repos/${{ github.repository }}/releases/assets/$id" ;;
               esac
             done
