@@ -5,13 +5,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.items
+import ir.vil3ntec.tohid.ui.v3.PickerGrid
+import ir.vil3ntec.tohid.ui.v3.PickerTile
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -58,24 +61,20 @@ internal fun IdPickerSheet(
       Spacer(Modifier.height(10.dp))
     }
     header?.invoke()
-    if (addLabel != null && onAdd != null) {
-      V3ListRow(title = addLabel, icon = Icons.Outlined.Add, chevron = false, onClick = { closer.close(onAdd) })
-      Spacer(Modifier.height(10.dp))
-    }
-    if (shown.isEmpty()) {
+    if (shown.isEmpty() && onAdd == null) {
       V3EmptyState(Icons.Outlined.SearchOff, StrKit.nothingFound)
     } else {
-      LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp).clip(RoundedCornerShape(PhoneV3.tileRadius)).background(PhoneV3.colors.tile)) {
-        itemsIndexed(shown, key = { _, o -> o.id ?: "" }) { i, o ->
-          if (i > 0) V3Divider(start = 16.dp)
-          V3ListRow(
-            title = o.title,
-            subtitle = o.subtitle,
-            tile = false,
-            chevron = false,
-            selected = o.id == selected,
-            onClick = { onPick(o.id); closer.close() },
-          )
+      val counts = remember(options) { options.groupingBy { it.title }.eachCount() }
+      PickerGrid {
+        if (addLabel != null && onAdd != null) item(key = "add") {
+          PickerTile(addLabel, false) { closer.close(onAdd) }
+        }
+        items(shown, key = { "option:" + it.id.orEmpty() }) { option ->
+          val detail = option.subtitle?.takeIf { (counts[option.title] ?: 0) > 1 }
+          PickerTile(option.title, selected == option.id, detail) { onPick(option.id); closer.close() }
+        }
+        if (shown.isEmpty()) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+          V3EmptyState(Icons.Outlined.SearchOff, StrKit.nothingFound)
         }
       }
     }

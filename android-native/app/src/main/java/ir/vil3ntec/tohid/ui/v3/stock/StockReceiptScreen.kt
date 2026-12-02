@@ -4,12 +4,15 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,19 +20,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.core.i18n.StrKit
 import ir.vil3ntec.tohid.core.i18n.StrMoney
@@ -48,8 +55,10 @@ import ir.vil3ntec.tohid.ui.theme.V3Tone
 import ir.vil3ntec.tohid.ui.v3.V3Action
 import ir.vil3ntec.tohid.ui.v3.V3Button
 import ir.vil3ntec.tohid.ui.v3.V3Card
+import ir.vil3ntec.tohid.ui.v3.V3Collapse
 import ir.vil3ntec.tohid.ui.v3.V3DateField
 import ir.vil3ntec.tohid.ui.v3.V3Divider
+import ir.vil3ntec.tohid.ui.v3.V3FieldGrid
 import ir.vil3ntec.tohid.ui.v3.V3FieldKind
 import ir.vil3ntec.tohid.ui.v3.V3Form
 import ir.vil3ntec.tohid.ui.v3.V3IconButton
@@ -59,17 +68,14 @@ import ir.vil3ntec.tohid.ui.v3.V3PickerRow
 import ir.vil3ntec.tohid.ui.v3.V3Sheet
 import ir.vil3ntec.tohid.ui.v3.V3TextField
 import ir.vil3ntec.tohid.ui.v3.V3Type
-import ir.vil3ntec.tohid.ui.v3.rememberV3Stagger
-import ir.vil3ntec.tohid.ui.v3.v3Stagger
-import ir.vil3ntec.tohid.ui.v3.V3Collapse
-import ir.vil3ntec.tohid.ui.v3.v3Shake
 import ir.vil3ntec.tohid.ui.v3.products.ChoiceDropdown
 import ir.vil3ntec.tohid.ui.v3.products.NewValueSheet
+import ir.vil3ntec.tohid.ui.v3.rememberV3Stagger
 import ir.vil3ntec.tohid.ui.v3.v3Pressable
+import ir.vil3ntec.tohid.ui.v3.v3Shake
+import ir.vil3ntec.tohid.ui.v3.v3Stagger
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.foundation.layout.Column
 
 /** Stock receipt form. Start with one row and add as many as the delivery needs. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -162,9 +168,9 @@ fun StockReceiptScreen(
         row = row,
         data = data,
         visibleErrors = showErrors && (!row.untouched || state.rows.size == 1),
-        collapsed = state.rows.size > 1 && expanded != row.key,
+        collapsed = expanded != row.key,
         multiple = state.rows.size > 1,
-        onExpand = { expanded = row.key },
+        onExpand = { expanded = if (expanded == row.key) -1 else row.key },
         onChange = { next -> change(state.update(row.key) { next }) },
         onPick = { if (!saving) pickFor = row.key },
         onMenu = { if (!saving) menuFor = row.key },
@@ -238,16 +244,15 @@ private fun RowCard(
   val product = data.products.find { it.id == row.productId }
   var addCategory by remember { mutableStateOf(false) }
   V3Card(modifier.then(ring), radius = V3Space.cardRadius, padding = PaddingValues(14.dp)) {
-    if (multiple) {
-      val heading = listOf(StrStock.rowN(money(number.toDouble())), product?.name ?: row.newName)
+    val heading = listOf(StrStock.rowN(money(number.toDouble())), product?.name ?: row.newName)
         .filter { it.isNotBlank() }.joinToString(" · ")
-      Row(
-        Modifier.fillMaxWidth().then(if (collapsed) Modifier.v3Pressable(label = heading, onClick = onExpand) else Modifier),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(heading, style = V3Type.headline, color = c.ink, modifier = Modifier.weight(1f))
-        V3IconButton(Icons.Outlined.MoreHoriz, StrKit.more, size = 38.dp, iconSize = 20.dp, onClick = onMenu)
-      }
+    Row(
+      Modifier.fillMaxWidth().heightIn(min = 48.dp).v3Pressable(label = heading, onClick = onExpand),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Icon(Icons.Outlined.ExpandMore, null, Modifier.rotate(if (collapsed) 0f else 180f), tint = c.icon)
+      Text(heading, style = V3Type.headline, color = c.ink, modifier = Modifier.weight(1f))
+      if (multiple) V3IconButton(Icons.Outlined.MoreHoriz, StrKit.more, size = 44.dp, iconSize = 20.dp, onClick = onMenu)
     }
     V3Collapse(!collapsed) {
       Column {
@@ -264,23 +269,25 @@ private fun RowCard(
         V3Collapse(row.newProduct) {
           Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 10.dp)) {
             if (row.scanMiss) Text(StrStock.scanMiss, style = V3Type.footnote, color = c.inkMuted)
-            V3TextField(
-              row.newName, { onChange(row.copy(newName = it)) }, StrProducts.name, Modifier.fillMaxWidth(),
-              placeholder = StrProducts.namePlaceholder, required = true,
-              error = StrKit.required.takeIf { visibleErrors && row.newName.isBlank() },
-            )
-            V3TextField(
-              row.salePrice, { onChange(row.copy(salePrice = it)) }, StrProducts.salePrice, Modifier.fillMaxWidth(),
-              kind = V3FieldKind.MONEY, error = StrMoney.invalidNumber.takeIf { visibleErrors && !row.saleValid },
-            )
-            ChoiceDropdown(
-              StrProducts.category, row.newCategory, data.productCategories, { onChange(row.copy(newCategory = it)) }, Modifier.fillMaxWidth(),
-              addLabel = StrProducts.newCategory, onAdd = { addCategory = true },
-            )
-            V3TextField(
-              row.newBarcode, { onChange(row.copy(newBarcode = it)) }, StrStock.barcode, Modifier.fillMaxWidth(),
-              kind = V3FieldKind.BARCODE, onScan = onScanBarcode,
-            )
+            V3FieldGrid { cellWidth, textWidth ->
+              V3TextField(
+                row.newName, { onChange(row.copy(newName = it)) }, StrProducts.name, Modifier.width(textWidth),
+                placeholder = StrProducts.namePlaceholder, required = true,
+                error = StrKit.required.takeIf { visibleErrors && row.newName.isBlank() },
+              )
+              V3TextField(
+                row.salePrice, { onChange(row.copy(salePrice = it)) }, StrProducts.salePrice, Modifier.width(cellWidth),
+                kind = V3FieldKind.MONEY, error = StrMoney.invalidNumber.takeIf { visibleErrors && !row.saleValid },
+              )
+              ChoiceDropdown(
+                StrProducts.category, row.newCategory, data.productCategories, { onChange(row.copy(newCategory = it)) }, Modifier.width(cellWidth),
+                addLabel = StrProducts.newCategory, onAdd = { addCategory = true },
+              )
+              V3TextField(
+                row.newBarcode, { onChange(row.copy(newBarcode = it)) }, StrStock.barcode, Modifier.width(textWidth),
+                kind = V3FieldKind.BARCODE, onScan = onScanBarcode,
+              )
+            }
           }
         }
         StockReceiveFields(data, row.entryForm, { onChange(row.withEntry(it)) }, errors)

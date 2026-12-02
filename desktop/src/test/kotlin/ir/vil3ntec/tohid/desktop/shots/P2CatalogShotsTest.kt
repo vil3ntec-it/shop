@@ -128,7 +128,7 @@ class P2CatalogShotsTest {
         val store = remember { RouteUiHarness.memoryStore(data) }
         CompositionLocalProvider(LocalV3Toasts provides toasts) {
           androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(PhoneV3.colors.bg)) {
-            NewProductsScreen(store, data, toasts, null, ProductFormNav(back = {}, scan = {}), seed = listOf(seed), startMore = true) {}
+            NewProductsScreen(store, data, toasts, null, ProductFormNav(back = {}, scan = {}), seed = listOf(seed)) {}
           }
         }
       }

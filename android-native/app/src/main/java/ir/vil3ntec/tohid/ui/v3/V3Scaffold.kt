@@ -145,6 +145,8 @@ fun rememberV3HeaderState(): V3HeaderState = remember { V3HeaderState() }
  */
 val LocalDeskPageTitle = androidx.compose.runtime.compositionLocalOf<String?> { null }
 
+internal val LocalHeaderDivider = androidx.compose.runtime.staticCompositionLocalOf { true }
+
 @Composable
 fun V3Scaffold(
   title: String,
@@ -170,6 +172,7 @@ fun V3Scaffold(
   content: @Composable (PaddingValues) -> Unit,
 ) {
   //  گوشی و تبلت: جست‌وجوی بخش با دکمهٔ نوار (یا ذره‌بینِ سربرگ)؛ کامپیوتر: کادرِ همیشگیِ زیرِ عنوان
+  val headerDivider = LocalHeaderDivider.current
   val thumb = !ir.vil3ntec.tohid.ui.v3.nav.LocalDeskLayout.current
   val finder = rememberV3SearchToggle(search, enabled = thumb)
   val searching = thumb && search != null && finder.shown
@@ -236,7 +239,7 @@ fun V3Scaffold(
   Box((if (backdrop != null) modifier.fillMaxSize().then(backdrop) else modifier.fillMaxSize().background(c.bg)).v3ClearFocusOnTap().testTag(V3Anatomy.PAGE)) {
     Column(Modifier.fillMaxSize().nestedScroll(connection)) {
       if (searching && search != null) V3SearchBar(search, finder.close, transparent = backdrop != null)
-      else V3HeaderBar(title, onBack, headerActions, showTitle = showTitle, divider = { if (large) state.fraction else 1f }, transparent = backdrop != null, heading = !large)
+      else V3HeaderBar(title, onBack, headerActions, showTitle = showTitle, divider = { if (!headerDivider) 0f else if (large) state.fraction else 1f }, transparent = backdrop != null, heading = !large)
       //  عنوانِ درشت، پیام‌ها، جست‌وجو (کامپیوتر) و تراشه‌ها با هم جمع می‌شوند تا فهرست جا بگیرد (S3);
       //  بلندی با درشتیِ نوشته اندازه گرفته می‌شود، نه عددِ ثابت (S4)
       V3Collapsing(state, transparent = backdrop != null) {

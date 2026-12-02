@@ -17,7 +17,6 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performSemanticsAction
@@ -43,7 +42,6 @@ import ir.vil3ntec.tohid.ui.theme.TohidTheme
 import ir.vil3ntec.tohid.ui.v3.LocalV3Toasts
 import ir.vil3ntec.tohid.ui.v3.products.NewProductsScreen
 import ir.vil3ntec.tohid.ui.v3.products.ProductFormNav
-import ir.vil3ntec.tohid.ui.v3.products.QuickProductSpec
 import ir.vil3ntec.tohid.ui.v3.rememberV3Toasts
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -118,11 +116,6 @@ class NewProductFormUiTest {
     rule.waitForIdle()
   }
 
-  private fun openMore() {
-    rule.onNode(hasTestTag(QuickProductSpec.MORE_TAG)).performSemanticsAction(SemanticsActions.OnClick)
-    rule.waitForIdle()
-  }
-
   private val dropdown = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList)
 
   private fun open(label: String) {
@@ -137,7 +130,6 @@ class NewProductFormUiTest {
 
   private fun fill(name: String, buy: String = "2400", sell: String = "2650", category: String = "روغن", unit: String = "کارتن") {
     type(StrProducts.name, name)
-    openMore()
     open(StrProducts.category); click(category)
     open(StrProducts.unit); click(unit)
     type(StrProducts.purchasePrice, buy)
@@ -152,7 +144,6 @@ class NewProductFormUiTest {
     assertEquals(0, count(StrProducts.minStock))
     assertEquals(0, count(StrPriceCheck.wholesale))
     assertEquals(0, count(StrProducts.wholesaleHelper))
-    openMore()
     //  نام، دو قیمت، کد/بارکد، موجودی و دو تاریخ
     for (label in listOf(StrProducts.name, StrProducts.purchasePrice, StrProducts.salePrice, StrNewProduct.code, StrNewProduct.stock, StrStock.made, StrStock.expiry)) {
       assertEquals(label, 1, rule.onAllNodes(hasSetTextAction() and hasContentDescription(label)).fetchSemanticsNodes().size)
@@ -161,7 +152,6 @@ class NewProductFormUiTest {
 
   @Test fun categoryAndUnitAreDropdownsAndAddNewWorksFromInsideTheList() {
     show()
-    openMore()
     shows(StrProducts.category, StrNewProduct.choose)
     open(StrProducts.category)
     //  فهرست: دسته‌های دکان و «+ دستهٔ تازه» تهِ همان

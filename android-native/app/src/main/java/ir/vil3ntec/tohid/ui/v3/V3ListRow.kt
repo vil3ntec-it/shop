@@ -72,7 +72,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.ui.screens.MotionSpec
 import ir.vil3ntec.tohid.ui.screens.MotionTokens
-import ir.vil3ntec.tohid.ui.screens.iconTile
 import ir.vil3ntec.tohid.ui.screens.pressed
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
 import ir.vil3ntec.tohid.ui.theme.PhoneV3Palette
@@ -99,10 +98,10 @@ fun V3IconTile(icon: ImageVector, hue: V3Hue? = null, danger: Boolean = false, s
   val tint = when {
     danger -> c.negative
     hue != null -> PhoneV3Palette.glyph(c, hue)
-    else -> c.icon
+    else -> c.ink
   }
   //  THEME-V2: آیکنِ رنگی روی پس‌زمینهٔ نرمِ همان رنگ
-  val bg = if (hue != null && !danger) PhoneV3Palette.soft(c, hue) else c.iconTile
+  val bg = if (hue != null && !danger) PhoneV3Palette.soft(c, hue) else androidx.compose.ui.graphics.lerp(c.card, c.icon, 0.14f)
   Box(modifier.size(size).clip(RoundedCornerShape(12.dp)).background(bg), contentAlignment = Alignment.Center) {
     Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.53f))
   }

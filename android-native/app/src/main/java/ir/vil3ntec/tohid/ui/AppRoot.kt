@@ -51,6 +51,7 @@ import ir.vil3ntec.tohid.data.ShopStore
 import ir.vil3ntec.tohid.ui.components.common.NavCatalog
 import ir.vil3ntec.tohid.ui.components.common.NavLayouts
 import ir.vil3ntec.tohid.ui.components.common.PhoneNav
+import androidx.compose.ui.draw.drawBehind
 import ir.vil3ntec.tohid.ui.components.common.PhoneNavBar
 import ir.vil3ntec.tohid.ui.screens.AppLockScreen
 import ir.vil3ntec.tohid.ui.screens.CommandPalette
@@ -87,8 +88,6 @@ import ir.vil3ntec.tohid.ui.v3.rememberV3Toasts
 import ir.vil3ntec.tohid.ui.v3.stock.StockPaths
 import kotlinx.coroutines.launch
 import ir.vil3ntec.tohid.core.i18n.Str
-import ir.vil3ntec.tohid.core.i18n.StrSettings
-import ir.vil3ntec.tohid.core.i18n.StrShell
 
 /**
  *  ریشهٔ برنامهٔ دکان (حالتِ «دکان») — پوسته، نه صفحه.
@@ -446,7 +445,9 @@ private fun AppRootActive(
   )
   val navVisible = ShellFrame.navVisible(bar)
   val saleNavigation = !Platform.DESKTOP && availability.enabled(current) && page == ir.vil3ntec.tohid.ui.v3.sales.SalesPaths.SALE && nav.gate == null
-  Platform.SaleNavigationBar(saleNavigation, PhoneV3.colors.source.isDark)
+  val cartProgress = ir.vil3ntec.tohid.ui.components.pos.PhoneCartUi.sheetProgress.value
+  val darkCartEdge by remember(cartProgress) { androidx.compose.runtime.derivedStateOf { cartProgress() > 0.5f } }
+  Platform.SaleNavigationBar(saleNavigation && darkCartEdge, PhoneV3.colors.source.isDark)
   val saleNavigationColor = remember { ir.vil3ntec.tohid.ui.v3.sales.cart.tillCartColors().backgroundSubtle }
   //  ۶۳w: دکمهٔ جست‌وجوی نوار روی این بخش ⇒ جست‌وجوی همین بخش؛ نه ⇒ ذره‌بینِ سربرگ (`LocalV3NavSearch`)
   val navSearch = ShellFrame.navSearch(phoneNav, page, navRoutes, V3Modules.sections, nav.gate != null, NavCatalog.SEARCH in navLayout.ids)
@@ -691,7 +692,10 @@ private fun AppRootActive(
         }
       }
       if (saleNavigation && navInset > 0.dp) {
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(navInset).background(saleNavigationColor))
+        val pageColor = PhoneV3.colors.bg
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(navInset).drawBehind {
+          drawRect(androidx.compose.ui.graphics.lerp(pageColor, saleNavigationColor, cartProgress()))
+        })
       }
       //  نوارِ شناورِ r10 — دایرهٔ شروع، قرص، دایرهٔ پایان؛ نگه‌داشتن = ویرایشگر
       if (navVisible) PhoneNavBar(

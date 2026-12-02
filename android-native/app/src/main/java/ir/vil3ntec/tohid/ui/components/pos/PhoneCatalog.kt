@@ -37,14 +37,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -87,6 +86,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -99,7 +100,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import ir.vil3ntec.tohid.money
 import ir.vil3ntec.tohid.qty
 import ir.vil3ntec.tohid.ui.screens.Motion
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
@@ -171,7 +171,7 @@ fun PhoneCatalog(
   //  زیرِ نوارِ وضعیت؛ کمینهٔ ۲۴ (بلندیِ نوارِ وضعیتِ گوشی) تا در پنجرهٔ بی‌نوار هم همان‌جا بنشیند
   val top = maxOf(WindowInsets.statusBars.asPaddingValues().calculateTopPadding(), 24.dp)
   val grid = rememberLazyGridState()
-  val list = rememberLazyListState()
+  val list = rememberLazyGridState()
   LaunchedEffect(scanning) {
     if (scanning) runCatching { if (listMode) list.scrollToItem(0) else grid.scrollToItem(0) }
   }
@@ -247,7 +247,7 @@ internal fun CatalogItems(
   scanPanel: @Composable () -> Unit,
   emptyText: String,
   pad: PaddingValues,
-  list: androidx.compose.foundation.lazy.LazyListState,
+  list: androidx.compose.foundation.lazy.grid.LazyGridState,
   grid: androidx.compose.foundation.lazy.grid.LazyGridState,
   onTap: (PhoneCatalogItem) -> Unit,
   onHold: (PhoneCatalogItem) -> Unit,
@@ -256,28 +256,35 @@ internal fun CatalogItems(
   /** صندوقِ نسخهٔ ۳: ردیفِ آرامِ فهرست (`TillListRow`، −/+ فقط برای کالای درونِ سبد) */
   till: Boolean = false,
 ) {
-  Box(modifier.fillMaxWidth()) {
-    if (listMode) {
-      LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = pad) {
-        if (scanning) item(key = "scan") { Box(Modifier.padding(bottom = 8.dp)) { scanPanel() } }
-        if (items.isEmpty()) item(key = "empty") { EmptyText(emptyText) }
-        itemsIndexed(items, key = { _, it -> it.id }) { i, it ->
-          if (till) TillListRow(it, first = i == 0, last = i == items.lastIndex, onTap = onTap, onHold = onHold, onMinus = onMinus)
-          else PhoneListRow(it, first = i == 0, last = i == items.lastIndex, onTap = onTap, onHold = onHold, onMinus = onMinus)
-        }
-      }
+  BoxWithConstraints(modifier.fillMaxWidth()) {
+    val available = maxWidth - pad.calculateLeftPadding(LayoutDirection.Ltr) - pad.calculateRightPadding(LayoutDirection.Ltr)
+    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val columns = if (listMode) {
+      val minCell = if (till) 158.dp else 192.dp
+      if (available >= minCell * (2f * fontScale) + 8.dp) 2 else 1
     } else {
-      LazyVerticalGrid(
-        columns = GridCells.Fixed(3),
-        state = grid,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = pad,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        if (scanning) item(key = "scan", span = { GridItemSpan(maxLineSpan) }) { scanPanel() }
-        if (items.isEmpty()) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) { EmptyText(emptyText) }
-        items(items, key = { it.id }) { PhoneTile(it, onTap, onHold, onMinus) }
+      val compactColumns = ((available + 8.dp) / (104.dp * fontScale + 8.dp)).toInt().coerceIn(1, 4)
+      maxOf(compactColumns, kotlin.math.ceil(available / (162.dp * fontScale)).toInt())
+    }
+    val paired = listMode && columns == 2
+    LazyVerticalGrid(
+      columns = GridCells.Fixed(columns),
+      state = if (listMode) list else grid,
+      modifier = Modifier.fillMaxSize(),
+      contentPadding = pad,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalArrangement = Arrangement.spacedBy(if (listMode && !paired && !till) 0.dp else 8.dp),
+    ) {
+      if (scanning) item(key = "scan", span = { GridItemSpan(maxLineSpan) }) { scanPanel() }
+      if (items.isEmpty()) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) { EmptyText(emptyText) }
+      itemsIndexed(items, key = { _, item -> item.id }) { i, item ->
+        val first = paired || i == 0
+        val last = paired || i == items.lastIndex
+        when {
+          !listMode -> PhoneTile(item, onTap, onHold, onMinus)
+          till -> TillListRow(item, onTap, onHold, onMinus)
+          else -> PhoneListRow(item, first, last, onTap, onHold, onMinus)
+        }
       }
     }
   }
@@ -402,7 +409,7 @@ private fun Chip(text: String, selected: Boolean, onClick: () -> Unit, onHold: (
     Modifier
       //  جای لمسِ ۴۸dp (کارِ یک‌دستی)؛ نمای ۳۲dp همان
       .minimumInteractiveComponentSize()
-      .height(32.dp)
+      .heightIn(min = 32.dp)
       .clip(RoundedCornerShape(percent = 50))
       //  انتخاب ⇐ رنگِ برند (نشانِ روشنِ فعال)؛ بقیه کارت با مرز
       .background(if (selected) v.accent else v.card)
@@ -419,7 +426,10 @@ private fun Chip(text: String, selected: Boolean, onClick: () -> Unit, onHold: (
     Text(
       text,
       color = if (selected) v.onAccent else v.ink,
-      fontSize = 13.sp,
+      fontSize = 12.sp,
+      lineHeight = 16.sp,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.widthIn(max = 152.dp),
       fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
       maxLines = 1,
     )
@@ -445,7 +455,7 @@ internal fun BestsellerRow(items: List<PhoneCatalogItem>, onTap: (PhoneCatalogIt
       Row(
         Modifier
           .minimumInteractiveComponentSize()
-          .height(32.dp)
+          .heightIn(min = 32.dp)
           .graphicsLayer { scaleX = pop.value; scaleY = pop.value }
           .alpha(if (b.soldOut) SOLD_OUT_ALPHA else 1f)
           .clip(RoundedCornerShape(percent = 50))
@@ -491,18 +501,18 @@ internal fun rememberAddPop(inCart: Double): Animatable<Float, AnimationVector1D
  *  عکس‌دار و در سبد ⇐ نشانِ کوچکِ رنگِ سبد روی گوشهٔ عکس.
  */
 @Composable
-private fun ItemThumb(item: PhoneCatalogItem) {
+private fun ItemThumb(item: PhoneCatalogItem, size: Dp = 32.dp) {
   val v = PhoneV3.colors
   val image = rememberProductImage(item.id, item.hasPhoto)
   val inCart = item.inCart > 0
   val qtyText = qty(item.inCart)
-  Box(Modifier.size(32.dp)) {
+  Box(Modifier.size(size)) {
     Box(
-      Modifier.size(32.dp).clip(CircleShape).background(if (inCart && image == null) v.cart else v.bg),
+      Modifier.size(size).clip(CircleShape).background(if (inCart && image == null) v.cart else androidx.compose.ui.graphics.lerp(v.card, v.accentDeep, 0.12f)),
       contentAlignment = Alignment.Center,
     ) {
       when {
-        image != null -> Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(32.dp))
+        image != null -> Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size))
         inCart -> Text(qtyText, color = v.onCart, fontSize = if (qtyText.length <= 3) 12.sp else 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         else -> Text(CartSummary.initials(item.name), color = v.inkMuted, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
       }
@@ -526,11 +536,7 @@ private fun MinusButton(item: PhoneCatalogItem, size: Dp, onMinus: (PhoneCatalog
   }
 }
 
-/**
- *  کاشیِ کوچکِ کالا (~۱۰۰dp): دایرهٔ ۳۲ و نامِ دوخطیِ ۱۳sp، قیمتِ پررنگِ ۱۴sp، موجودیِ
- *  کوچکِ خاکستری (سرخ «تمام شد»). فشردن ⇐ ۰٫۹۶؛ زدن ⇐ +۱ با لرزش و پرش (وزنی ⇐
- *  صفحه‌کلید)؛ نگه داشتن ⇐ صفحه‌کلید. در سبد ⇐ مقدارِ رنگیِ سبد و «−».
- */
+/** Compact text tile. Stock and cart quantities remain available to screen readers. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PhoneTile(
@@ -556,7 +562,7 @@ fun PhoneTile(
   Column(
     Modifier
       .fillMaxWidth()
-      .heightIn(min = 100.dp)
+      .heightIn(min = 62.dp)
       .graphicsLayer { val s = press * pop.value; scaleX = s; scaleY = s }
       .clip(RoundedCornerShape(PhoneV3.tileRadius))
       .background(v.card)
@@ -574,47 +580,33 @@ fun PhoneTile(
         },
       )
       .semantics(mergeDescendants = true) {
+        if (item.inCart > 0) customActions = listOf(CustomAccessibilityAction(StrSale.oneLess(item.name)) { onMinus(item); true })
         contentDescription = "${item.name}، $priceText، $stockText" +
           if (item.inCart > 0) "، ${StrSale.inCartQty(qty(item.inCart))}" else ""
       }
       .padding(8.dp),
   ) {
     Column(Modifier.alpha(if (out) SOLD_OUT_ALPHA else 1f)) {
-      Row(verticalAlignment = Alignment.Top) {
-        ItemThumb(item)
-        Spacer(Modifier.width(6.dp))
-        Text(
-          item.name,
-          color = v.ink,
-          fontSize = 13.sp,
-          lineHeight = 18.sp,
-          fontWeight = FontWeight.SemiBold,
-          minLines = 2,
-          maxLines = 2,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.weight(1f),
-        )
-      }
-      Spacer(Modifier.height(6.dp))
-      Row(Modifier.fillMaxWidth().heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-          priceText,
-          color = v.ink,
-          fontSize = PhoneSaleText.priceSp(priceText).sp,
-          fontWeight = FontWeight.Bold,
-          maxLines = 1,
-          softWrap = false,
-          modifier = Modifier.weight(1f),
-        )
-        if (item.inCart > 0) MinusButton(item, 24.dp, onMinus)
-      }
       Text(
-        stockText,
-        color = if (out) v.negative else v.inkMuted,
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
+        item.name,
+        color = v.ink,
+        fontSize = 15.sp,
+        lineHeight = 19.sp,
+        fontWeight = FontWeight.SemiBold,
+        minLines = 2,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.fillMaxWidth(),
+      )
+      Spacer(Modifier.height(4.dp))
+      Text(
+        priceText,
+        color = v.ink,
+        fontSize = 15.sp,
+        lineHeight = 19.sp,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
+        fontWeight = FontWeight.Bold,
       )
     }
   }

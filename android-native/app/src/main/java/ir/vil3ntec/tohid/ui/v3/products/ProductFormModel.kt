@@ -188,13 +188,6 @@ object ProductFormModel {
   fun quickRow(r: ProductRowDraft, defaultUnit: String): OpeningStock.Row =
     OpeningStock.Row(draftQuick(r, defaultUnit), NewProductStock.stockOf(r))
 
-  /** کادرِ اختیاری‌ای («بیشتر») پر شده؟ — فرمِ ساده با بارکدِ اسکن‌شده یا پیش‌نویسِ پر، «بیشتر» را باز نشان می‌دهد */
-  fun quickHasMore(r: ProductRowDraft): Boolean =
-    r.purchase.isNotBlank() || r.barcode.isNotBlank() || r.category.isNotBlank() || r.stock.isNotBlank() || r.made.isNotBlank() || r.expiry.isNotBlank()
-
-  /** کادرهای «بیشتر» ِ فرمِ ساده — خطای یکی از این‌ها ⇒ «بیشتر» باز می‌شود تا کادر دیده شود */
-  val QUICK_MORE: Set<Field> = setOf(Field.CATEGORY, Field.UNIT, Field.PURCHASE, Field.STOCK, Field.MADE, Field.EXPIRY)
-
   /** ترتیبِ کادرهای فرمِ ساده از بالا: دو کادرِ لازم، سپس «بیشتر» */
   private val QUICK_ORDER = listOf(Field.NAME, Field.SALE, Field.PURCHASE, Field.CATEGORY, Field.UNIT, Field.STOCK, Field.MADE, Field.EXPIRY)
 

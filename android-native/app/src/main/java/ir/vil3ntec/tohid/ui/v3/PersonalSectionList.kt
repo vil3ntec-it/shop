@@ -32,6 +32,7 @@ internal fun <T> PersonalSectionList(
   title: (T) -> String,
   modifier: Modifier = Modifier,
   scrollToEnd: Boolean = false,
+  showOrderMenu: Boolean = true,
   content: @Composable (T) -> Unit,
 ) {
   val context = LocalContext.current
@@ -59,7 +60,7 @@ internal fun <T> PersonalSectionList(
   }
   Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     Column(Modifier.widthIn(max = 560.dp).fillMaxSize().padding(horizontal = 16.dp)) {
-      Box(Modifier.align(Alignment.End).height(48.dp), contentAlignment = Alignment.Center) {
+      if (editing || showOrderMenu) Box(Modifier.align(Alignment.End).height(48.dp), contentAlignment = Alignment.Center) {
         var menu by remember { mutableStateOf(false) }
         if (editing) TextButton(onClick = { editing = false }) { Text(StrKit.done, color = PhoneV3.colors.accentDeep) }
         else {

@@ -48,7 +48,6 @@ import ir.vil3ntec.tohid.ui.components.common.NavCatalog
 import ir.vil3ntec.tohid.ui.v3.modes.ModeState
 import ir.vil3ntec.tohid.ui.components.pos.PhoneSaleText
 import ir.vil3ntec.tohid.ui.v3.V3DataRowSpec
-import ir.vil3ntec.tohid.ui.v3.products.QuickProductSpec
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -213,7 +212,6 @@ class CoreFlowsE2EIosTest {
         e.type(StrProducts.salePrice, "85")
         //  e-phone-p2 (دستهٔ ۷۰): فرمِ سادهٔ یک‌کالایی — نام و قیمتِ فروش بیرون، قیمتِ خرید، دسته و واحد زیرِ «بیشتر» ِ تاشو
         //  (نشانِ آزمون، نه نوشته: «بیشتر» هم‌نامِ زبانهٔ «بیشتر» ِ نوارِ پایین است)
-        e.tap(hasTestTag(QuickProductSpec.MORE_TAG), StrProducts.groupMore)
         //  ۶۳k: دسته و واحد کادرِ کشویی‌اند؛ «+ دستهٔ تازه» آخرین گزینهٔ همان فهرست ⇐ برگهٔ کوچکِ نام ⇐ «افزودن» ⇐ همان دسته
         //  برگزیده می‌شود. تا برگه کامل نرفته چیزی زده نمی‌شود (زدن روی پردهٔ برگهٔ در حالِ رفتن فرمِ زیرش را هم می‌بندد)
         e.tap(Find.dropdown(StrProducts.category), StrProducts.category)

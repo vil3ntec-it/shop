@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.items
+import ir.vil3ntec.tohid.ui.v3.PickerGrid
+import ir.vil3ntec.tohid.ui.v3.PickerTile
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -45,25 +47,19 @@ internal fun ReceivePickerSheet(d: ShopData, onPick: (String) -> Unit, onClose: 
   val rows = remember(d, term) {
     DebtorListModel.rows(d, term, DebtorListModel.Sort.MOST, System.currentTimeMillis()).filter { it.owes }.filterNot { it.debtor.id in MoneyUndo.hiddenDebtors }
   }
-  val c = PhoneV3.colors
+  val counts = remember(rows) { rows.groupingBy { it.debtor.name }.eachCount() }
   V3Sheet(onDismiss = onClose, title = StrMoney.receiveTitlePick) {
     V3SearchField(query, { query = it }, StrMoney.receivePickHint)
     Spacer(Modifier.height(10.dp))
     if (rows.isEmpty()) {
       V3EmptyState(Icons.Outlined.PeopleOutline, if (term.isEmpty()) StrMoney.noOneOwes else StrMoney.noDebtorMatchTitle)
     } else {
-      LazyColumn(
-        Modifier.fillMaxWidth().heightIn(max = 420.dp).clip(RoundedCornerShape(PhoneV3.tileRadius)).background(c.tile),
-      ) {
-        itemsIndexed(rows, key = { _, r -> r.debtor.id }) { i, r ->
-          if (i > 0) V3Divider(start = 16.dp)
-          V3ListRow(
-            title = r.debtor.name,
-            subtitle = r.debtor.phone.takeIf { it.isNotBlank() }?.let { ir.vil3ntec.tohid.ui.components.customerPhone(it, contacts) }, // CRM-15
-            tile = false,
-            trailing = { Text(MoneyText.afn(r.balance), style = v3Text(14, FontWeight.SemiBold, 20), color = LedgerTone.OWE.ink()) },
-            onClick = { onPick(r.debtor.id) },
-          )
+      PickerGrid {
+        items(rows, key = { it.debtor.id }) { r ->
+          val detail = if ((counts[r.debtor.name] ?: 0) > 1 && r.debtor.phone.isNotBlank()) {
+            ir.vil3ntec.tohid.ui.components.customerPhone(r.debtor.phone, contacts)
+          } else null
+          PickerTile(r.debtor.name, false, detail) { onPick(r.debtor.id) }
         }
       }
     }
