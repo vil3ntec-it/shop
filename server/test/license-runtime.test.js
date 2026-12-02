@@ -41,7 +41,12 @@ test('هیچ امضا یا سنجشی با درهمسازِ «پیش‌فرض» 
   }
 });
 
-test(`مجوزِ پمپ روی همین Node امضا می‌شود و با ES256 سنجیده می‌شود (${process.versions.electron ? 'Electron ' + process.versions.electron : 'Node ' + process.versions.node})`, async () => {
+test(`مجوزِ پمپ روی همین Node امضا می‌شود و با ES256 سنجیده می‌شود (${process.versions.electron ? 'Electron ' + process.versions.electron : 'Node ' + process.versions.node})`, async (t) => {
+  const publicSpki = crypto.createPublicKey(pair.publicKey).export({ type: 'spki', format: 'der' }).toString('base64');
+  t.mock.method(require('../src/lib/plans'), 'getConfig', async (name) => {
+    assert.equal(name, 'license_public_key');
+    return publicSpki;
+  });
   const issued = await license.issue({
     deviceUid: 'dev-1', accountId: 'stn_1', features: ['kar'], core: ['ledger'],
     subscriptionEndsAt: Date.now() + 365 * 86400000, activeUntil: Date.now() + 365 * 86400000,
