@@ -31,6 +31,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -164,21 +167,25 @@ fun TillFrame(
   )
   val lastCart = remember { androidx.compose.runtime.mutableStateOf(model) }
   if (model.visible) androidx.compose.runtime.SideEffect { lastCart.value = model }
-  BoxWithConstraints(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.lerp(c.bg, cartColors.backgroundSubtle, progress.value))) {
+  BoxWithConstraints(Modifier.fillMaxSize().background(if (model.visible || barSpace > 0.dp) cartColors.backgroundSubtle else c.bg)) {
     val bottomGap = TillSpec.BAR_SPACE + navBottom
     val reserved = barSpace + navBottom
     val sheetHeight = (maxHeight - TillSpec.SHEET_TOP_GAP).coerceAtLeast(0.dp)
-    val travel = with(density) { (sheetHeight - bottomGap).toPx() }.coerceAtLeast(1f)
-    val catalogPeek = with(density) { 72.dp.toPx() }.coerceAtMost(travel * 0.22f)
+    val measuredHeight = remember(maxWidth, maxHeight) { mutableIntStateOf(0) }
+    val maxTravel = with(density) { (sheetHeight - bottomGap).toPx() }.coerceAtLeast(1f)
+    val travel = if (measuredHeight.intValue == 0) maxTravel else
+      (measuredHeight.intValue - with(density) { bottomGap.toPx() }).coerceIn(1f, maxTravel)
     val openCart by rememberUpdatedState(onOpen)
     val closeCart by rememberUpdatedState(onClose)
-    val swipe = Modifier.pointerInput(model.visible, showing, travel, motion) {
+    val currentTravel by rememberUpdatedState(travel)
+    val swipe = Modifier.pointerInput(model.visible, showing, maxTravel, motion) {
       if (!model.visible) return@pointerInput
       awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         val tracker = VelocityTracker()
         tracker.addPosition(down.uptimeMillis, down.position)
         val initial = progress.value
+        val dragTravel = currentTravel
         var claimed = false
         try {
           while (true) {
@@ -194,7 +201,7 @@ fun TillFrame(
               claimed = true
             }
             change.consume()
-            val fraction = (initial - distance.y / travel).coerceIn(0f, 1f)
+            val fraction = (initial - distance.y / dragTravel).coerceIn(0f, 1f)
             scope.launch(start = CoroutineStart.UNDISPATCHED) { progress.snapTo(fraction) }
             if (!change.pressed) {
               val velocity = tracker.calculateVelocity().y / density.density
@@ -225,10 +232,10 @@ fun TillFrame(
           .testTag(TillSpec.CATALOG_TAG),
       ) {
         //  چند ردیف پایینِ فهرست از پشتِ لبهٔ بالاییِ سبد پیدا می‌مانند.
-        Box(Modifier.fillMaxSize().graphicsLayer { translationY = p * catalogPeek }) { catalog(8.dp) }
+        Box(Modifier.fillMaxSize().graphicsLayer { translationY = p * travel }) { catalog(8.dp) }
       }
-      if (model.visible || barSpace > 0.dp) {
-        TillBar(
+      CompositionLocalProvider(LocalShopColors provides cartColors) {
+        if (model.visible || barSpace > 0.dp) TillBar(
           if (model.visible) model else lastCart.value, pulse,
           { if (model.visible) onOpen() }, { if (model.visible) onPay() }, onScan, navBottom,
           Modifier.align(Alignment.BottomCenter).graphicsLayer {
@@ -236,8 +243,6 @@ fun TillFrame(
             alpha = (1f - 4f * p).coerceIn(0f, 1f)
           },
         )
-      }
-      CompositionLocalProvider(LocalShopColors provides cartColors) {
         if (p > 0.001f && sheetHeight > 0.dp) {
           //  با ضربه روی بخش باقی‌ماندهٔ صفحه، سبد بسته می‌شود.
           Box(
@@ -248,9 +253,9 @@ fun TillFrame(
           Column(
             Modifier
               .align(Alignment.BottomCenter)
-              .widthIn(max = 640.dp)
               .fillMaxWidth()
-              .height(sheetHeight)
+              .heightIn(max = sheetHeight)
+              .onSizeChanged { measuredHeight.intValue = it.height }
               .graphicsLayer {
                 translationY = (1f - p) * travel
                 alpha = (4f * p).coerceIn(0f, 1f)

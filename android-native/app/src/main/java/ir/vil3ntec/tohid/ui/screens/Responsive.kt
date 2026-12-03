@@ -65,9 +65,10 @@ fun contentMaxWidth(): Dp = when (screenSize()) {
 @Composable
 fun PageWidth(
   modifier: Modifier = Modifier,
+  fullWidth: Boolean = false,
   content: @Composable () -> Unit,
 ) {
-  val max = contentMaxWidth()
+  val max = if (fullWidth) Dp.Unspecified else contentMaxWidth()
   if (max == Dp.Unspecified) {
     Box(modifier.fillMaxSize()) { content() }
     return

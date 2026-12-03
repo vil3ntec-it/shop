@@ -684,7 +684,7 @@ private fun AppRootActive(
         } else {
           //  گوشی (e-phone-p2): نوارِ «نسخهٔ پیش‌نمایش» روی هیچ صفحه‌ای نیست؛ فقط هشدارِ یک‌باره، یک بار در پوسته
           PreviewBanner(strip = false)
-          PageWidth(Modifier.padding(start = railPad, bottom = pageBottom)) {
+          PageWidth(Modifier.padding(start = railPad, bottom = pageBottom), fullWidth = saleNavigation) {
             V3RouteHost(nav, shell, Modifier.fillMaxSize())
           }
         }

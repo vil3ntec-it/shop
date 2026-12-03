@@ -67,7 +67,7 @@ internal fun ProductPickerList(
         V3Chip(name.ifBlank { StrSale.uncategorized }, activeCategory == name, { category = name })
       }
     }
-    PickerGrid {
+    PickerGrid(shown.size + (if (onNew != null) 1 else 0)) {
       if (onNew != null) item(key = "action:new") { PickerTile(StrStock.newProduct, false, onPick = onNew) }
       items(shown, key = { "product:" + it.id }) { product ->
         PickerTile(product.name, selectedId == product.id) { onPick(product) }

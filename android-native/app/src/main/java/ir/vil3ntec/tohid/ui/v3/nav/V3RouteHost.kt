@@ -92,7 +92,7 @@ fun V3RouteHost(nav: V3Nav, shell: ShellContext, modifier: Modifier = Modifier) 
     V3CurrentPane(
       target = base,
       //  صفحهٔ زیرِ برگه تا ۰٫۹۶ کوچک می‌شود (`V3Sheet` خودش را می‌شمارد)
-      modifier = modifier.v3BehindSheet()
+      modifier = (if (base.substringBefore('?') == SalesPaths.SALE) modifier else modifier.v3BehindSheet())
         .edgeSwipeBack(edgeOn, edgeScope, onProgress = { if (Motion.enabled) edgeProgress = it }) { nav.back() }
         .graphicsLayer {
           val p = backProgress
