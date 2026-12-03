@@ -49,20 +49,32 @@ test('one owner safely creates five businesses, selects one on one device and ke
     const branch = await post('/api/shop/branches', { name: 'Main outlet' }, { 'X-Workspace-Id': id });
     assert.equal(branch.status, 201, JSON.stringify(branch.body));
     branches.set(id, branch.body.branch.id);
+    await require('../src/lib/live-config').set(id, 'shop.settings_sync', true);
+    const preferences = await h.api('PUT', '/api/shop/settings-sync', {
+      token, headers: { 'X-Workspace-Id': id },
+      body: { entries: [{ store: 'tohid-policy', key: 'return_window_days', t: 'i', v: 7 + index }] }
+    });
+    assert.equal(preferences.status, 200, JSON.stringify(preferences.body));
     const pushed=await sync(id,'item-'+index);
     assert.equal(pushed.body.results?.[0]?.status,'applied',JSON.stringify(pushed.body));
   }
-  for (const [index, id] of ids.entries()) {
-    assert.equal((await post('/api/shop/active', { shopId: id })).status, 200);
+  const reader = second.body.accessToken;
+  assert.equal((await h.get('/api/shop/me', {token: reader})).body.shop.id, retail.id);
+  for (const [index, id] of Array.from(ids.entries()).reverse()) {
+    assert.equal((await h.post('/api/shop/active', { shopId: id }, { token: reader })).status, 200);
     const headers = { 'X-App': 'shop', 'X-Workspace-Id': id };
-    const list = await h.api('GET', '/api/shop/branches', { token, headers });
+    const settings = await h.api('GET', '/api/shop/settings-sync?since=0', { token: reader, headers });
+    assert.equal(settings.status, 200);
+    assert.deepEqual(settings.body.rows.filter(row => row.key === 'return_window_days').map(row => row.v), [7 + index]);
+    const list = await h.api('GET', '/api/shop/branches', { token: reader, headers });
     assert.equal(list.status, 200);
     assert.deepEqual(list.body.branches.filter(b => b.name === 'Main outlet').map(b => b.id), [branches.get(id)]);
-    const pull = await h.api('GET', '/api/sync/v1/pull?since=0&device_id=desk-reader', { token, headers });
+    const pull = await h.api('GET', '/api/sync/v1/pull?since=0&device_id=desk-reader', { token: reader, headers });
     assert.equal(pull.status, 200, JSON.stringify(pull.body));
     assert.deepEqual(pull.body.ops.filter(op => op.row_id === 'shared-product-id').map(op => op.op_id), ['test-op-item-' + index]);
   }
-  assert.equal((await h.get('/api/shop/me',{token:second.body.accessToken})).body.shop.id,retail.id);
+  const lastShop = ids.at(-1);
+  assert.equal((await h.api('GET', '/api/shop/me', { token, headers: { 'X-Workspace-Id': lastShop } })).body.shop.id, lastShop);
   const rows=(await h.query("SELECT account_id,data FROM sync_rows WHERE row_id='shared-product-id'")).rows;
   assert.equal(rows.length,5);
   for (const [index,id] of ids.entries()) assert.equal(rows.find(r=>r.account_id===id).data.name,'item-'+index);
