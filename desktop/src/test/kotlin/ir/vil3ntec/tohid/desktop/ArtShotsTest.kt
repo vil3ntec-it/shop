@@ -184,7 +184,7 @@ class ArtShotsTest {
     motion(on = true)
     for (kind in V3ArtKind.entries) for (dark in listOf(false, true)) {
       //  بلندیِ ۱۸۰ ⇒ صحنهٔ پهنِ ۳۶۰×۱۸۰
-      val (a, b) = frames(380, 200, dark, listOf(1_000L, 2_300L)) { V3Illustration(kind, size = 180.dp) }
+      val (a, b) = frames(380, 200, dark, listOf(64L, 2_300L)) { V3Illustration(kind, size = 180.dp) }
       assertTrue("$kind چیزی نکشید", colors(a) > 12)
       assertTrue("$kind با حرکتِ روشن ایستاده ماند", diff(a, b) > 0.005)
       save("art-${kind.name.lowercase()}-${if (dark) "dark" else "light"}", a)
