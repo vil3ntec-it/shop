@@ -73,33 +73,35 @@ const sent = [];
 P.useTransport(async (req) => { sent.push(req); return { status: 201 }; });
 
 //  ── دو دکانِ آزمایشی (دادهٔ ساختگی): «روشن» با پیگیریِ بازپرداخت، «بی پیگیری» بی آن ──
-async function owner(email) {
+async function owner(email, deviceId) {
   const password = 'Passw0rd!test';
   const s1 = await call('POST', '/api/auth/register/start', { name: 'صاحب', email, password });
   const v1 = await call('POST', '/api/auth/register/verify', { email, code: s1.body.devCode });
   const d1 = await call('POST', '/api/auth/register/complete', { ticket: v1.body.ticket, name: 'صاحب', password,
-    device: { deviceId: 'dev-owner', name: 'تست', platform: 'test' }, app: 'shop', terms: { accepted: true } });
+    device: { deviceId, name: 'تست', platform: 'test' }, app: 'shop', terms: { accepted: true } });
   return d1.body.accessToken;
 }
 const A = (await call('POST', '/api/admin/login', { username: 'admin', password: 'Admin!12345' })).body.token;
 
-async function shop(name, slug, flags, T) {
+async function shop(name, slug, flags) {
+  const deviceId = `dev-${slug}`;
+  const T = await owner(`owner@${slug}.local`, deviceId);
   const shopId = (await call('POST', '/api/shop', { name }, T)).body.shop.id;
   //  پیش‌فرض‌روشن‌ها (`lib/flag-defaults.js`، ۱۴۰۵/۰۸/۲۲) `false` ِ صریح ⇒ همان ویترینِ پیشین؛ سپس کلیدهای همین آزمون
   for (const key of require('../src/lib/flag-defaults').DEFAULT_ON) await call('PUT', '/api/admin/pump/live-config', { scope: shopId, key, value: false }, A);
   for (const key of flags) await call('PUT', '/api/admin/pump/live-config', { scope: shopId, key, value: true }, A);
   const put = await call('PUT', '/api/shop/storefront', { slug, enabled: true, title: name, contactPhone: '0700000001', acceptPickup: true, minOrderMinor: 0 }, T);
   ok(put.status === 200, `ویترینِ «${name}»`, JSON.stringify(put.body).slice(0, 120));
-  await call('POST', '/api/sync/v1/push', { device_id: 'dev-owner', schema_version: 2, ops: [{
+  await call('POST', '/api/sync/v1/push', { device_id: deviceId, schema_version: 2, ops: [{
     op_id: `op-rice-${slug}-${Date.now()}`, ts: Date.now(), table: 'products', row_id: 'rice', type: 'insert',
     fields: { name: 'برنج', unit: 'دانه', salePrice: 300, category: 'خوراکی', active: true },
-  }] }, T, { 'X-App': 'shop', 'X-Device': 'dev-owner' });
+  }] }, T, { 'X-App': 'shop', 'X-Device': deviceId });
   await call('PUT', '/api/shop/storefront/products/rice', { published: true }, T);
   return { shopId, slug, name, T };
 }
 const FLAGS = ['shop.orders', 'shop.storefront', 'shop.customer_notify', 'shop.storefront.web_push', 'shop.orders.refunds'];
-const S = await shop('ویترینِ بازپرداخت', 'refund-push', [...FLAGS, 'shop.orders.refund_tracking'], await owner('owner@refund-push.local'));
-const Q = await shop('ویترینِ بی پیگیری', 'refund-quiet', FLAGS, await owner('owner@refund-quiet.local'));
+const S = await shop('ویترینِ بازپرداخت', 'refund-push', [...FLAGS, 'shop.orders.refund_tracking']);
+const Q = await shop('ویترینِ بی پیگیری', 'refund-quiet', FLAGS);
 
 const phone = '0791112277';
 const ticket = async (slug) => {
