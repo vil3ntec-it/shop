@@ -11,6 +11,7 @@ const { hashToken } = require('../lib/tokens');
 const config = require('../config');
 const v = require('../lib/validate');
 const shops = require('../lib/shops');
+const catalog = require('../lib/business-catalog');
 const staffCodes = require('../lib/staff-codes');
 const audit = require('../lib/audit');
 const { requireRecentAuth, assertFresh } = require('../lib/reauth');
@@ -64,7 +65,10 @@ router.get(['/', '/me'], optionalShop, async (req, res) => {
 // Additional businesses are opt-in. Creating one does not change a device's session.
 router.get('/workspaces', async (req, res) => {
   const rows = await shops.membershipsOf(req.user.id);
-  res.json({ enabled: config.businessWorkspaces, workspaces: rows.map(m => ({ id: m.shop_id, name: m.shop_name, role: m.role, businessType: m.business_type })) });
+  const visibleTypes = await catalog.list(await catalog.audienceOf(req, rows));
+  const visible = rows.filter(m => visibleTypes.includes(m.business_type));
+  res.set('Cache-Control', 'private, no-store');
+  res.json({ enabled: config.businessWorkspaces, visibleTypes, canCreate: rows.some(m => m.role === 'owner'), unavailableIds: rows.filter(m => !visibleTypes.includes(m.business_type)).map(m => m.shop_id), workspaces: visible.map(m => ({ id: m.shop_id, name: m.shop_name, role: m.role, businessType: m.business_type })) });
 });
 
 router.post('/workspaces', requireShop, joinLimit, async (req, res) => {
@@ -73,9 +77,9 @@ router.post('/workspaces', requireShop, joinLimit, async (req, res) => {
   const body = req.body || {};
   const name = v.text(body.name, { required: true, max: 80, field: 'نام کسب‌وکار' });
   const type = body.businessType;
-  if (!['retail', 'wholesale', 'mobile', 'auto_parts'].includes(type)) throw badRequest('نوع کسب‌وکار معتبر نیست', 'invalid_business_type');
+  const audience = await catalog.audienceOf(req, await shops.membershipsOf(req.user.id));
   const requestId = v.id(body.requestId, { field: 'شناسهٔ درخواست' });
-  const workspace = await shops.createShop(req.user.id, name, null, { fromShopId: req.shopId, type, requestId });
+  const workspace = await shops.createShop(req.user.id, name, null, { fromShopId: req.shopId, type, requestId, audience });
   res.status(201).json({ workspace: { id: workspace.id, name: workspace.name, role: 'owner', businessType: workspace.business_type } });
 });
 
@@ -109,6 +113,8 @@ router.post('/active', async (req, res, next) => {
    *  برنامه در بدنه فرستاده (برای نشستِ بی شناسهٔ دستگاه). نشستِ دستگاه‌های
    *  دیگرِ همین آدم دست نمی‌خورد.
    */
+  const visibleTypes = await catalog.list(await catalog.audienceOf(req, await shops.membershipsOf(req.user.id)));
+  if (!visibleTypes.includes(member.business_type)) throw forbidden('این صنف فعلاً در دسترس نیست', 'business_unavailable');
   const t = req.tokenRow;
   const refresh = String(req.body?.refreshToken || req.body?.refresh_token || '');
   const r = await query(

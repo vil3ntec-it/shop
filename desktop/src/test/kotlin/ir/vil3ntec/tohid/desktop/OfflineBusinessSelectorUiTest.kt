@@ -45,15 +45,7 @@ class OfflineBusinessSelectorUiTest {
         rule.onNodeWithText(StrBusiness.choose).assertExists()
         rule.waitUntil(5000) { rule.onAllNodesWithText(StrBusiness.offlineDesks).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText(StrBusiness.newDesk).assertDoesNotExist()
-        rule.onNodeWithText(StrBusiness.types).performClick()
-        listOf(StrBusiness.retail, StrBusiness.wholesale, StrBusiness.mobile, StrBusiness.autoParts).forEach {
-          rule.onNodeWithText(it).assertExists()
-        }
-        System.getenv("TOHID_RENDER_OUT")?.let { dir ->
-          java.io.File(dir).mkdirs()
-          javax.imageio.ImageIO.write(rule.onRoot().captureToImage().toAwtImage(), "png", java.io.File(dir, "business-guide.png"))
-        }
-        rule.onNodeWithContentDescription(ir.vil3ntec.tohid.core.i18n.StrKit.back).performClick()
+        rule.onNodeWithText(StrBusiness.types).assertDoesNotExist()
         rule.onNodeWithText(StrBusiness.refresh).performClick()
         rule.onNodeWithContentDescription(ir.vil3ntec.tohid.core.i18n.StrKit.back).performClick()
         rule.onNodeWithText(StrBusiness.mine).assertExists()

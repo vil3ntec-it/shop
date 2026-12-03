@@ -150,6 +150,8 @@ val generateConfig by tasks.registering {
   inputs.property("buildNumber", buildNumber)
   inputs.property("licenseKey", licenseKey)
   inputs.property("updateKey", updateKey)
+  val workspaceBeta = providers.environmentVariable("SHOP_WORKSPACE_CHANNEL").orNull == "beta"
+  inputs.property("workspaceBeta", workspaceBeta)
   inputs.property("dev", dev)
   outputs.dir(out)
   doLast {
@@ -172,6 +174,7 @@ val generateConfig by tasks.registering {
       |  const val UPDATE_PUBLIC_KEY: String = ${q(if (dev) "" else updateKey)}
       |  const val SIGNING_SHA256: String = ""
       |  /** نسخهٔ پیش‌نمایش فقط اندروید است (buildTypeِ `preview`) */
+      |  const val WORKSPACE_BETA: Boolean = $workspaceBeta
       |  const val PREVIEW: Boolean = false
       |  /** این نسخه روی کامپیوتر است — برای جاهایی که باید بدانند. */
       |  const val DESKTOP: Boolean = true

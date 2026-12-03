@@ -97,6 +97,7 @@ async function createShop(userId, name, installUid, workspace = null) {
         [workspace.fromShopId, userId]
       )).rows[0];
       if (!owner) throw forbidden('ساخت محیط تازه فقط برای صاحب دکان است', 'owner_required');
+      await require('./business-catalog').requireType(c, workspace.type, workspace.audience);
       const prior = (await c.query('SELECT * FROM shops WHERE owner_user_id=$1 AND workspace_request_id=$2', [userId, workspace.requestId])).rows[0];
       if (prior) {
         if (prior.business_type !== workspace.type || prior.status !== 'active') throw conflict('درخواست ساخت قبلاً استفاده شده است', 'workspace_request_conflict');

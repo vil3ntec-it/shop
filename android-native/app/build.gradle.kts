@@ -173,6 +173,7 @@ android {
     versionName = appVersion
     buildConfigField("String", "STORE", "\"$store\"")
     //  نسخهٔ پیش‌نمایش (buildTypeِ `preview` در پایین) — در debug و release همیشه false
+    buildConfigField("boolean", "WORKSPACE_BETA", (System.getenv("SHOP_WORKSPACE_CHANNEL") == "beta").toString())
     buildConfigField("boolean", "PREVIEW", "false")
     //  O-01: این ساخت کلیدِ Firebase دارد؟ (بالا: `google-services.json`)
     buildConfigField("boolean", "FCM_BUNDLED", "$googleServices")

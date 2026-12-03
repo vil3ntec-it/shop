@@ -117,7 +117,16 @@ fun AppRoot(
   val workspaceUser = ir.vil3ntec.tohid.data.LedgerOwner.currentUser(workspaceContext)
   val workspaceId = ir.vil3ntec.tohid.data.LedgerOwner.currentShop(workspaceContext)
   androidx.compose.runtime.LaunchedEffect(inTraining, workspaceUser, workspaceId) {
-    if (inTraining == null) ir.vil3ntec.tohid.data.BusinessDesks.loadMissingProfile(workspaceContext, workspaceId)
+    if (inTraining == null && workspaceUser.isNotBlank() && workspaceId.isNotBlank()) {
+      while (true) {
+        if (ir.vil3ntec.tohid.data.repo.Backend.isReady(workspaceContext) && ir.vil3ntec.tohid.data.repo.Backend.isOnline(workspaceContext)) {
+          try { ir.vil3ntec.tohid.data.BusinessDesks.refresh(workspaceContext) }
+          catch (e: kotlinx.coroutines.CancellationException) { throw e }
+          catch (_: Exception) { /* Keep the last catalog while offline. */ }
+        }
+        kotlinx.coroutines.delay(300_000L)
+      }
+    }
   }
   if (inTraining == null) androidx.compose.runtime.key(businessRevision) { AppRootActive(store, theme, onTheme) }
   else ir.vil3ntec.tohid.ui.screens.TrainingFrame { AppRootActive(inTraining, theme, onTheme) }
@@ -369,6 +378,13 @@ private fun AppRootActive(
   }
 
   //  کامپیوتر همیشه چیدمانِ کامپیوتری دارد (منوی کناری، نوارِ وضعیت) — حتی پنجرهٔ باریک
+  val catalogRevision by ir.vil3ntec.tohid.data.BusinessDesks.catalogRevision.collectAsState()
+  val currentShop = ir.vil3ntec.tohid.data.LedgerOwner.currentShop(context)
+  val book = remember(catalogRevision, currentShop) { ir.vil3ntec.tohid.data.BusinessDesks.cached(context) }
+  if (!store.training && currentShop in book.unavailableIds) {
+    ir.vil3ntec.tohid.ui.v3.account.profile.BusinessPage(store, maintenance = true) {}
+    return
+  }
   val wide = Platform.DESKTOP || screenSize() == Screen.WIDE
   val uiPrefs = remember { context.getSharedPreferences("tohid-ui", 0) }
   var railMode by remember { mutableStateOf(uiPrefs.getString("desk_rail", RailMode.FULL) ?: RailMode.FULL) }
