@@ -1,0 +1,46 @@
+package ir.vil3ntec.tohid.desktop
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import ir.vil3ntec.tohid.core.i18n.StrBusiness
+import ir.vil3ntec.tohid.data.LedgerOwner
+import ir.vil3ntec.tohid.data.ShopStore
+import ir.vil3ntec.tohid.ui.theme.ThemeChoice
+import ir.vil3ntec.tohid.ui.theme.TohidTheme
+import ir.vil3ntec.tohid.ui.v3.account.profile.BusinessSelector
+import org.junit.Rule
+import org.junit.Test
+
+class OfflineBusinessSelectorUiTest {
+  @get:Rule val rule = createComposeRule()
+
+  @Test fun firstOfflineVisitCanOpenTheBusinessSelectorWithoutACatalog() {
+    val ctx = DesktopContext
+    val previousUser = LedgerOwner.currentUser(ctx)
+    val previousShop = LedgerOwner.currentShop(ctx)
+    val store = ShopStore(ctx)
+    TestBackend().use { backend ->
+      backend.online = false
+      try {
+        LedgerOwner.remember(ctx, "offline-selector-owner", "offline-selector-shop")
+        rule.setContent {
+          CompositionLocalProvider(LocalContext provides ctx) {
+            TohidTheme(ThemeChoice.LIGHT) { BusinessSelector(store) }
+          }
+        }
+        rule.onNodeWithText(StrBusiness.mine).performClick()
+        rule.onNodeWithText(StrBusiness.choose).assertExists()
+        rule.onNodeWithText(StrBusiness.offlineDesks).assertExists()
+        rule.onNodeWithText(StrBusiness.newDesk).assertDoesNotExist()
+        rule.onNodeWithText(StrBusiness.refresh).performClick()
+        rule.onNodeWithText(StrBusiness.back).performClick()
+        rule.onNodeWithText(StrBusiness.mine).assertExists()
+      } finally {
+        LedgerOwner.remember(ctx, previousUser, previousShop)
+      }
+    }
+  }
+}
