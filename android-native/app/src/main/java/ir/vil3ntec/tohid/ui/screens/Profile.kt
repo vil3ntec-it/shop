@@ -356,7 +356,7 @@ fun ProfileScreen(
       runCatching { Backend.auth(context).signOut() }
       state.signOut()
       //  S1: تخفیف‌ها و کدهای این حساب در حافظه نمی‌مانند
-      ir.vil3ntec.tohid.ui.PromoLive.reset(context)
+      ir.vil3ntec.tohid.ui.PromoLive.reset(context, signingOut = true)
       busy = false
       page = ROOT
       toast(ir.vil3ntec.tohid.core.i18n.StrAccount.signedOut)

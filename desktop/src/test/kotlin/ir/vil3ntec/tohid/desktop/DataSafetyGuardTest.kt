@@ -351,7 +351,7 @@ class DataSafetyGuardTest {
       //  صف، نسخه‌ها و cursor ِ پشتیبانِ فاکتورهای نگه‌داشته (`HeldSync`، پرچمِ `shop.held_sync`) — خودِ نگه‌داشته‌ها روی سرورند
       "tohid-held-sync",
       //  «اصلاح و ثبت» ِ صندوقِ سندهای ردشده: کلیدِ سبدِ همین صندوق ⇒ ردیفِ صندوقِ سرور (`ConflictFix`)؛ خودِ ردیف روی سرور است
-      "tohid-conflict-fix",
+      "tohid-conflict-fix", "daily-shop-desk-handoff", "daily-shop-business-desks",
       //  OPS-02: پرچمِ «پشتیبانِ دستی و پوشه هم رمزدار» و شکستِ پشتیبانِ پوشه (`BackupDevice`)؛ کلیدِ عبارت مالِ همین دستگاه است
       "tohid-backup-device",
       //  S29/SYN-09: cursor ِ هاب، `epoch` و حلقهٔ «دیده از سرور» (`HubLinkV1Android`)، و کلیدِ جفت‌شدن اگر Keystore ِ گوشی خراب است

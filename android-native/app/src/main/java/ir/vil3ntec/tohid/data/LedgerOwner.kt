@@ -130,7 +130,7 @@ object LedgerOwner {
   internal fun promoReset(r: Result): Boolean = r == Result.SWITCHED || r == Result.ADOPTED
 
   private fun afterAlign(context: Context, r: Result) {
-    if (promoReset(r)) runCatching { ir.vil3ntec.tohid.ui.PromoLive.reset(context, switchingDesk = true) }
+    if (promoReset(r)) runCatching { ir.vil3ntec.tohid.ui.PromoLive.reset(context) }
     //  پرچمِ `shop.stock_v2` مالِ دکان است ⇒ با هر هم‌ترازی همان دکانِ تازه خوانده شود
     runCatching { StockFlag.load(context) }
   }

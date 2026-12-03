@@ -1,6 +1,6 @@
 package ir.vil3ntec.tohid.ui.v3.products
 
-import ir.vil3ntec.tohid.core.i18n.StrBusiness
+import ir.vil3ntec.tohid.core.i18n.BusinessFieldLabels
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -23,7 +23,7 @@ internal fun BusinessProductFields(type: String, values: Map<String, String>, on
         "perCarton", "imei", "year" -> V3FieldKind.NUMBER
         else -> V3FieldKind.TEXT
       }
-      V3TextField(values[key].orEmpty(), { onChange(key, it.take(100)) }, StrBusiness.field(label),
+      V3TextField(values[key].orEmpty(), { onChange(key, it.take(100)) }, BusinessFieldLabels.of(label),
         modifier = Modifier.width(width), kind = kind, onImeAction = { focus.moveFocus(FocusDirection.Next) })
     }
   }

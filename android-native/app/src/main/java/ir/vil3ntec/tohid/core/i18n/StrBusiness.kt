@@ -1,7 +1,6 @@
 package ir.vil3ntec.tohid.core.i18n
 
 object StrBusiness {
-  val phoneModel: String get() = field("مدل گوشی")
   val saveFailed: String get() = t("ثبت نشد. دوباره تلاش کنید.", "Could not save. Please retry.", "ثبت نه شو. بیا هڅه وکړئ.")
   val tradeIn: String get() = t("معاوضهٔ گوشی", "Phone trade-in", "د موبایل تبادله")
   val used: String get() = t("دست‌دوم", "Used", "کارول شوی")
@@ -13,7 +12,7 @@ object StrBusiness {
   val record: String get() = t("ثبت معاوضه", "Record trade-in", "تبادله ثبت کړئ")
   val retail: String get() = t("دکان معمولی", "Retail shop", "پرچون دوکان")
   val wholesale: String get() = t("عمده‌فروشی", "Wholesale", "عمده پلور")
-  val mobile: String get() = t("موبایل‌فروشی", "Phone shop", "د موبایل دوکان")
+  val mobile: String get() = t("فروشگاه موبایل", "Phone shop", "د موبایل دوکان")
   val autoParts: String get() = t("قطعات موتر", "Auto parts", "د موټر پرزې")
   val switchFailed: String get() = t("تغییر محیط کامل نشد. دکان فعال را بررسی کنید.", "Switching did not finish. Check the active shop.", "بدلون بشپړ نه شو. فعال دوکان وګورئ.")
   val mine: String get() = t("کسب‌وکارهای من", "My businesses", "زما کاروبارونه")
@@ -29,23 +28,40 @@ object StrBusiness {
   val badPrice: String get() = t("قیمت عمده معتبر نیست.", "Enter a valid wholesale price.", "سمه عمده بیه ولیکئ.")
   val badCarton: String get() = t("تعداد در کارتن باید یک عدد صحیح مثبت باشد.", "Units per carton must be a positive whole number.", "په کارتن کې شمېر باید مثبت بشپړ عدد وي.")
 
-  /** Existing catalog metadata uses stable keys across language changes. */
-  fun field(key: String): String = when (key) {
-    "برند" -> t("برند", "Brand", "برانډ")
-    "مدل گوشی" -> t("مدل گوشی", "Phone model", "د موبایل ماډل")
-    "IMEI" -> t("IMEI", "IMEI", "IMEI")
-    "شماره سریال" -> t("شماره سریال", "Serial number", "سریال شمېره")
-    "مشخصات گوشی" -> t("مشخصات گوشی", "Specifications", "د موبایل ځانګړنې")
-    "گارانتی" -> t("گارانتی", "Warranty", "تضمین")
-    "وضعیت نو یا دست‌دوم" -> t("وضعیت نو یا دست‌دوم", "New or used", "نوی یا کارول شوی")
-    "شماره فنی قطعه" -> t("شماره فنی قطعه", "Part number", "د پرزې شمېره")
-    "برند قطعه" -> t("برند قطعه", "Part brand", "د پرزې برانډ")
-    "مدل موتر" -> t("مدل موتر", "Vehicle model", "د موټر ماډل")
-    "سال ساخت موتر" -> t("سال ساخت موتر", "Vehicle year", "د موټر د جوړېدو کال")
-    "مدل‌های سازگار" -> t("مدل‌های سازگار", "Compatible models", "برابر ماډلونه")
-    "موقعیت انبار" -> t("موقعیت انبار", "Stock location", "د ګودام ځای")
-    "قیمت عمده" -> t("قیمت عمده", "Wholesale price", "عمده بیه")
-    "تعداد در کارتن" -> t("تعداد در کارتن", "Units per carton", "په کارتن کې شمېر")
+  val brand: String get() = t("برند", "Brand", "برانډ")
+  val phoneModel: String get() = t("مدل گوشی", "Phone model", "د موبایل ماډل")
+  val imei: String get() = t("IMEI", "IMEI", "IMEI")
+  val serial: String get() = t("شماره سریال", "Serial number", "سریال شمېره")
+  val specs: String get() = t("مشخصات گوشی", "Specifications", "د موبایل ځانګړنې")
+  val warranty: String get() = t("گارانتی", "Warranty", "تضمین")
+  val condition: String get() = t("وضعیت نو یا دست‌دوم", "New or used", "نوی یا کارول شوی")
+  val part: String get() = t("شماره فنی قطعه", "Part number", "د پرزې شمېره")
+  val partBrand: String get() = t("برند قطعه", "Part brand", "د پرزې برانډ")
+  val carModel: String get() = t("مدل موتر", "Vehicle model", "د موټر ماډل")
+  val year: String get() = t("سال ساخت موتر", "Vehicle year", "د موټر د جوړېدو کال")
+  val fit: String get() = t("مدل‌های سازگار", "Compatible models", "برابر ماډلونه")
+  val shelf: String get() = t("موقعیت انبار", "Stock location", "د ګودام ځای")
+  val price: String get() = t("قیمت عمده", "Wholesale price", "عمده بیه")
+  val perCarton: String get() = t("تعداد در کارتن", "Units per carton", "په کارتن کې شمېر")
+}
+
+internal object BusinessFieldLabels {
+  fun of(key: String): String = when (key) {
+    "برند" -> StrBusiness.brand
+    "مدل گوشی" -> StrBusiness.phoneModel
+    "IMEI" -> StrBusiness.imei
+    "شماره سریال" -> StrBusiness.serial
+    "مشخصات گوشی" -> StrBusiness.specs
+    "گارانتی" -> StrBusiness.warranty
+    "وضعیت نو یا دست‌دوم" -> StrBusiness.condition
+    "شماره فنی قطعه" -> StrBusiness.part
+    "برند قطعه" -> StrBusiness.partBrand
+    "مدل موتر" -> StrBusiness.carModel
+    "سال ساخت موتر" -> StrBusiness.year
+    "مدل‌های سازگار" -> StrBusiness.fit
+    "موقعیت انبار" -> StrBusiness.shelf
+    "قیمت عمده" -> StrBusiness.price
+    "تعداد در کارتن" -> StrBusiness.perCarton
     else -> key
   }
 }
