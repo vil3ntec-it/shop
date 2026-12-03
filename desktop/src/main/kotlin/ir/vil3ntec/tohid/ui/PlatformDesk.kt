@@ -1,7 +1,14 @@
 package ir.vil3ntec.tohid.ui
 
+import androidx.compose.ui.graphics.toComposeImageBitmap
+
 /** برنامهٔ کامپیوتر — شرح در ‎android-native/.../ui/Platform.kt‎ */
 object Platform {
+  internal fun characterImage(context: android.content.Context, asset: String): androidx.compose.ui.graphics.ImageBitmap =
+    requireNotNull(Platform::class.java.getResourceAsStream("/tohid/characters/$asset.webp")).use { input ->
+      org.jetbrains.skia.Image.makeFromEncoded(input.readBytes()).toComposeImageBitmap()
+    }
+
   const val DESKTOP: Boolean = true
 
   /** «اسناد ⇐ فروشگاه من ⇐ پشتیبان» — جایی که کاربر خودش پیدا می‌کند و با فلش کپی می‌کند */

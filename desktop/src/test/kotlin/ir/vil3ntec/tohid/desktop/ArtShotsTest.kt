@@ -39,6 +39,7 @@ import ir.vil3ntec.tohid.ui.v3.V3ErrorState
 import ir.vil3ntec.tohid.ui.v3.V3Message
 import ir.vil3ntec.tohid.ui.v3.V3SnackbarHost
 import ir.vil3ntec.tohid.ui.v3.V3SuccessCheck
+import ir.vil3ntec.tohid.ui.v3.art.CharacterScene
 import ir.vil3ntec.tohid.ui.v3.art.V3ArtKind
 import ir.vil3ntec.tohid.ui.v3.art.V3Illustration
 import ir.vil3ntec.tohid.ui.v3.art.LocalArtLayer
@@ -54,6 +55,7 @@ import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.Surface
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume
@@ -112,7 +114,7 @@ class ArtShotsTest {
     val surface = Surface.makeRasterN32Premul(w, h)
     try {
       scene.setContent {
-        CompositionLocalProvider(LocalContext provides DesktopContext) {
+        CompositionLocalProvider(LocalContext provides DesktopContext, ir.vil3ntec.tohid.ui.v3.art.LocalCharacterDecoder provides Dispatchers.Unconfined) {
           TohidTheme(if (dark) ThemeChoice.DARK else ThemeChoice.LIGHT) {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
               Box(Modifier.fillMaxSize().background(Shop.colors.bg), contentAlignment = Alignment.Center) { content() }
@@ -163,22 +165,37 @@ class ArtShotsTest {
 
   private fun save(name: String, png: ByteArray) { out?.let { File(it, "$name.png").writeBytes(png) } }
 
+  @Test fun characterAssetsMatchTheirTimelinesAndRoutes() {
+    for (scene in CharacterScene.entries) {
+      val frames = ir.vil3ntec.tohid.ui.Platform.characterImage(DesktopContext, scene.asset)
+      val still = ir.vil3ntec.tohid.ui.Platform.characterImage(DesktopContext, scene.asset + "-still")
+      assertEquals(1408, frames.width)
+      assertEquals(((scene.introFrames + 32 + 7) / 8) * 112, frames.height)
+      assertEquals(448, still.width)
+      assertEquals(288, still.height)
+    }
+    assertEquals(CharacterScene.SUPPLIERS, CharacterScene.forState(V3ArtKind.PEOPLE, "purchasing/suppliers/42"))
+    assertEquals(CharacterScene.MEDIA, CharacterScene.forState(V3ArtKind.PRODUCTS, "products/42/photo/gallery"))
+    assertEquals(CharacterScene.SEARCH, CharacterScene.forState(V3ArtKind.SEARCH, "products"))
+    assertEquals(CharacterScene.OFFLINE, CharacterScene.forState(V3ArtKind.ERROR_CABLE, "sales"))
+  }
+
   @Test fun everyIllustrationDrawsAndMovesWithMotion() {
     motion(on = true)
     for (kind in V3ArtKind.entries) for (dark in listOf(false, true)) {
       //  بلندیِ ۱۸۰ ⇒ صحنهٔ پهنِ ۳۶۰×۱۸۰
-      val (a, b) = frames(380, 200, dark, listOf(1_000L, 2_300L)) { V3Illustration(kind, size = 180.dp) }
+      val (a, b) = frames(380, 200, dark, listOf(64L, 2_300L)) { V3Illustration(kind, size = 180.dp) }
       assertTrue("$kind چیزی نکشید", colors(a) > 12)
       assertTrue("$kind با حرکتِ روشن ایستاده ماند", diff(a, b) > 0.005)
       save("art-${kind.name.lowercase()}-${if (dark) "dark" else "light"}", a)
     }
   }
 
-  @Test fun everyCharacterLoopIsSeamlessAndTheSmallBadgeStillDraws() {
+  @Test fun idleRepeatsAfterTheIntroAndTheSmallBadgeStillDraws() {
     motion(on = true)
     for (kind in V3ArtKind.entries) {
-      //  ساعتِ ۲۴ ثانیه‌ای (چرخهٔ هر صحنه ۳/۴/۶ ثانیه): قابِ ۱ ثانیه و ۲۵ ثانیه یکی‌اند — پایانِ چرخه بی پرش به آغازش می‌چسبد
-      val (a, b) = frames(380, 200, false, listOf(1_000L, 25_000L)) { V3Illustration(kind, size = 180.dp) }
+      // After the entry sequence, only the 5.4-second idle cycle repeats.
+      val (a, b) = frames(380, 200, false, listOf(7_050L, 12_450L)) { V3Illustration(kind, size = 180.dp) }
       assertTrue("$kind: چرخه درز دارد (${diff(a, b)})", diff(a, b) < 0.002)
       //  نشانِ کوچک (کمتر از CHARACTER_MIN): چهره و چیزِ داستانِ همان صحنه، می‌کشد و می‌جنبد
       val (c, d) = frames(60, 60, false, listOf(1_000L, 2_300L)) { V3Illustration(kind, size = 48.dp) }

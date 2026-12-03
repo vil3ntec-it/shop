@@ -24,7 +24,10 @@ internal const val ART_LOOP = 24f
  *  نخستین قاب پس از ادامه فقط زمانش را برمی‌دارد (فاصلهٔ ایستادن به حساب نمی‌آید).
  */
 @Composable
-internal fun rememberArtElapsed(running: Boolean): MutableFloatState {
+internal fun rememberArtElapsed(running: Boolean): MutableFloatState = rememberArtElapsed(running, 0f, ART_LOOP)
+
+@Composable
+internal fun rememberArtElapsed(running: Boolean, loopStart: Float, loopLength: Float): MutableFloatState {
   val elapsed = remember { mutableFloatStateOf(0f) }
   LaunchedEffect(running) {
     if (!running) return@LaunchedEffect
@@ -35,7 +38,7 @@ internal fun rememberArtElapsed(running: Boolean): MutableFloatState {
         val dt = (now - last) / 1_000_000_000f
         last = now
         val next = elapsed.floatValue + dt
-        elapsed.floatValue = if (next >= ART_LOOP) next - ART_LOOP * kotlin.math.floor(next / ART_LOOP) else next
+        elapsed.floatValue = if (next >= loopStart + loopLength) loopStart + (next - loopStart) % loopLength else next
       }
     }
   }

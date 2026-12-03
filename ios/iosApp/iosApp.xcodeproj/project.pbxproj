@@ -16,6 +16,7 @@
 		7A1E0C520000000000000101 /* logo_mark.png in Resources */ = {isa = PBXBuildFile; fileRef = 7A1E0C520000000000000102 /* logo_mark.png */; };
 		7A1E0C520000000000000103 /* scan_beep.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 7A1E0C520000000000000104 /* scan_beep.mp3 */; };
 		7A1E0C520000000000000105 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 7A1E0C520000000000000106 /* Assets.xcassets */; };
+		7A1E0C520000000000000107 /* characters in Resources */ = {isa = PBXBuildFile; fileRef = 7A1E0C520000000000000108 /* characters */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -31,6 +32,7 @@
 		7A1E0C520000000000000102 /* logo_mark.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = logo_mark.png; path = "../../android-native/app/src/main/res/drawable-xxxhdpi/logo_mark.png"; sourceTree = SOURCE_ROOT; };
 		7A1E0C520000000000000104 /* scan_beep.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; name = scan_beep.mp3; path = "../../android-native/app/src/main/res/raw/scan_beep.mp3"; sourceTree = SOURCE_ROOT; };
 		7A1E0C520000000000000106 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		7A1E0C520000000000000108 /* characters */ = {isa = PBXFileReference; lastKnownFileType = folder; name = characters; path = "../../android-native/app/src/main/assets/characters"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -60,6 +62,7 @@
 				7A1E0C52000000000000000B /* iOSApp.swift */,
 				7A1E0C52000000000000000C /* ContentView.swift */,
 				7A1E0C520000000000000106 /* Assets.xcassets */,
+				7A1E0C520000000000000108 /* characters */,
 				7A1E0C520000000000000011 /* Info.plist */,
 			);
 			path = iosApp;
@@ -160,6 +163,7 @@
 				7A1E0C520000000000000006 /* vazirmatn_bold.ttf in Resources */,
 				7A1E0C520000000000000101 /* logo_mark.png in Resources */,
 				7A1E0C520000000000000105 /* Assets.xcassets in Resources */,
+				7A1E0C520000000000000107 /* characters in Resources */,
 				7A1E0C520000000000000103 /* scan_beep.mp3 in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

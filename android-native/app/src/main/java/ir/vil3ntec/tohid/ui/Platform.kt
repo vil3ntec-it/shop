@@ -1,5 +1,7 @@
 package ir.vil3ntec.tohid.ui
 
+import androidx.compose.ui.graphics.asImageBitmap
+
 /**
  *  کدام برنامه است؟ — گوشی/تبلتِ اندروید.
  *
@@ -10,6 +12,11 @@ package ir.vil3ntec.tohid.ui
  *  صفحه‌کلید دارد و اندازه‌ها و پنجره‌های خودش را.
  */
 object Platform {
+  internal fun characterImage(context: android.content.Context, asset: String): androidx.compose.ui.graphics.ImageBitmap =
+    context.assets.open("characters/$asset.webp").use { input ->
+      requireNotNull(android.graphics.BitmapFactory.decodeStream(input)).asImageBitmap()
+    }
+
   const val DESKTOP: Boolean = false
 
   /** پوشهٔ پیش‌فرضِ پشتیبانِ کامل — اندروید: ‎Android/data/…/files/Backups‎ (با مدیرِ فایل دیده می‌شود) */
