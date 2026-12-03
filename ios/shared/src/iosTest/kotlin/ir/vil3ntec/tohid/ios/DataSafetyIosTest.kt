@@ -39,6 +39,34 @@ import kotlin.test.assertTrue
 class DataSafetyIosTest {
   private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
+  @Test fun repeatedProductIdsInTwoShopsUseIndependentDeviceFiles() {
+    val owner = ir.vil3ntec.tohid.data.LedgerOwner
+    val user = owner.currentUser(IosContext)
+    val shop = owner.currentShop(IosContext)
+    val root = File(IosContext.cacheDir, "workspace-roundtrip-ios-test")
+    val newUser = "usr_ios_workspaces"
+    val primary = "shp_ios_primary"
+    val prefix = "shp_w_" + "x".repeat(60)
+    fun directory(id: String) : File {
+      owner.remember(IosContext, newUser, id)
+      return ir.vil3ntec.tohid.data.BusinessDesks.files(IosContext, root, "product-identical-id")
+    }
+    try {
+      val regular = directory(primary)
+      assertEquals(File(root, "product-identical-id").absolutePath, regular.absolutePath)
+      for ((i, id) in listOf(primary, prefix + "1", prefix + "2").withIndex()) {
+        val file = directory(id)
+        file.parentFile?.mkdirs()
+        file.writeText("image-" + i)
+      }
+      for ((i, id) in listOf(primary, prefix + "1", prefix + "2").withIndex())
+        assertEquals("image-" + i, directory(id).readText())
+    } finally {
+      owner.remember(IosContext, user, shop)
+      root.deleteRecursively()
+    }
+  }
+
   @Test
   fun prefsAllKeepsAndroidTypes() {
     val name = "ios-test-pref-types"
