@@ -79,6 +79,8 @@ fun main() {
   val context = DesktopContext
   // Initialize shared Compose state before any UI snapshot or worker reads it.
   ir.vil3ntec.tohid.data.TillUser.load(context)
+  // The tray worker and the first composition both read the online-order state.
+  ir.vil3ntec.tohid.ui.OrdersLive.enabled
   //  OPS-03: خطای گرفته‌نشده ⇒ گزارشِ بی دادهٔ شخصی با کد؛ صفِ اجرای پیش فرستاده می‌شود
   ir.vil3ntec.tohid.data.platform.CrashReporter.install(context)
   //  «سرورِ بعدی» (پرچمِ `app.multi_server`) فقط این‌جا، پیش از هر دفتر و درخواستی
