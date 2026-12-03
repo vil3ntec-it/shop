@@ -100,7 +100,7 @@ async function createShop(userId, name, installUid, workspace = null) {
     )).rows[0];
     if (taken && !workspace) throw conflict('این حساب از قبل عضو یک دکان است', 'already_member');
     const t = now();
-    const shopId = newId('shp');
+    const shopId = newId(workspace ? 'shp_w' : 'shp');
     await c.query(
       `INSERT INTO shops (id, owner_user_id, name, status, created_at, updated_at, business_type, workspace_request_id)
        VALUES ($1,$2,$3,'active',$4,$4,$5,$6)`,

@@ -52,3 +52,33 @@ test('one owner safely creates four businesses, selects one on one device and ke
   assert.equal(rows.length,4);
   for (const [index,id] of ids.entries()) assert.equal(rows.find(r=>r.account_id===id).data.name,'item-'+index);
 });
+
+test('two retail workspaces belonging to one owner keep independent backups across device switches', async () => {
+  const { accessToken: token } = await h.newUser();
+  const original = (await h.post('/api/shop', { name: 'A' }, { token })).body.shop.id;
+  const created = await h.post('/api/shop/workspaces', { name: 'B', businessType: 'retail', requestId: 'second-retail' }, { token });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const second = created.body.workspace.id;
+  assert.match(second, /^shp_w_/);
+  const catalog = await h.get('/api/shop/workspaces', { token });
+  assert.equal(catalog.body.enabled, true);
+  assert.deepEqual(catalog.body.workspaces.map(w => w.businessType), ['retail', 'retail']);
+  const proofs = new Map();
+  for (const id of [original, second]) {
+    assert.equal((await h.post('/api/shop/active', { shopId: id }, { token })).status, 200);
+    const auth = { token, headers: { 'X-Workspace-Id': id } };
+    const saved = await h.raw('POST', '/api/me/backups?ext=json&kind=manual', Buffer.from(JSON.stringify({ products: [id] })), auth);
+    assert.equal(saved.status, 201, JSON.stringify(saved.body));
+    proofs.set(id, saved.body.backup.id);
+  }
+  for (const [id, other] of [[original, second], [second, original]]) {
+    assert.equal((await h.post('/api/shop/active', { shopId: id }, { token })).status, 200);
+    const auth = { token, headers: { 'X-Workspace-Id': id } };
+    const list = await h.api('GET', '/api/me/backups', auth);
+    assert.deepEqual(list.body.backups.map(b => b.id), [proofs.get(id)]);
+    const copy = await h.download('/api/me/backups/' + proofs.get(id), auth);
+    assert.deepEqual(JSON.parse(copy.buffer.toString()), { products: [id] });
+    const absent = await h.download('/api/me/backups/' + proofs.get(other), auth);
+    assert.equal(absent.status, 404);
+  }
+});

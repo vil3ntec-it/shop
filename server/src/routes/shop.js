@@ -64,7 +64,7 @@ router.get(['/', '/me'], optionalShop, async (req, res) => {
 // Additional businesses are opt-in. Creating one does not change a device's session.
 router.get('/workspaces', async (req, res) => {
   const rows = await shops.membershipsOf(req.user.id);
-  res.json({ workspaces: rows.map(m => ({ id: m.shop_id, name: m.shop_name, role: m.role, businessType: m.business_type })) });
+  res.json({ enabled: config.businessWorkspaces, workspaces: rows.map(m => ({ id: m.shop_id, name: m.shop_name, role: m.role, businessType: m.business_type })) });
 });
 
 router.post('/workspaces', requireShop, joinLimit, async (req, res) => {
