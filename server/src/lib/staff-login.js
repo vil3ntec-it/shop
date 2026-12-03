@@ -49,7 +49,7 @@ async function trailLog(action, trail, ip, detail) {
 }
 
 /**
- * @param {object} deps `issueSession(user, device, ip, app)` و `loginPayload(user, session)` ِ `routes/auth.js`
+ * @param {object} deps `issueSession(user, device, ip, app, appVersion, shopId)` و `loginPayload(user, session, shopId)` ِ `routes/auth.js`
  * @returns بدنهٔ پاسخِ ۲۰۱ (همان `loginPayload`، و `deviceKey` فقط وقتی رازِ تازه داده شد)
  */
 async function login(req, { issueSession, loginPayload }) {
@@ -136,9 +136,9 @@ async function login(req, { issueSession, loginPayload }) {
      *  کدی که «یک بار مصرف» ساخته شده، دفعه‌ی دوم کار نمی‌کرد.
      *  ⛔ ولی خودِ کد باید هنوز برای همین عضو معتبر باشد (باطل، تمام‌شده، مالِ کسِ دیگر ⇒ رد).
      */
-    const member = await membershipOf(user.id);
+    const member = await membershipOf(user.id, { shopId });
     let mode = 'relogin';
-    if (!member || member.shop_id !== shopId) {
+    if (!member) {
       await staffCodes.redeem(rawCode, user.id, ip, { freshAt: fresh ? t : 0 });  // ناموفق ⇒ حسابِ ساخته‌شده در همین لحظه پاک
       mode = fresh ? 'join' : 'rejoin';
     } else if (guard) {
@@ -153,7 +153,7 @@ async function login(req, { issueSession, loginPayload }) {
     }
 
     //  کدِ شاگرد مالِ دفترِ دکان است، پس نشستش هم همان بخش است. بخشِ پمپ راهِ پیوستنِ خودش را دارد.
-    const session = await issueSession(user, { uid: deviceUid, name: device.name, platform: device.platform }, ip, tenancy.SHOP.app);
+    const session = await issueSession(user, { uid: deviceUid, name: device.name, platform: device.platform }, ip, tenancy.SHOP.app, '', shopId);
     /*
      *  ⛔ هم‌زمانی: «سنجشِ راز ⇐ نشست» دو گامِ جداست. «باطل کردنِ این دستگاه» یا «خروج از همه» ِ صاحب که میانِ آن دو
      *  کامیت شد، نشستِ تازه را نمی‌دید (هنوز نبود) و گوشیِ گم‌شده با نشستِ زنده می‌ماند. پس پس از نوشتنِ نشست راز
@@ -167,7 +167,7 @@ async function login(req, { issueSession, loginPayload }) {
       await tokens.revoke(session.refreshToken, 'refresh');
       throw forbidden(UNVERIFIED_MESSAGE, 'staff_device_unverified');
     }
-    const payload = await loginPayload(user, session);
+    const payload = await loginPayload(user, session, shopId);
     if (deviceKey) payload.deviceKey = deviceKey;
     await trailLog('staff_login.ok', trail, ip, { mode, proof, guard, keyIssued: Boolean(deviceKey) });
     return payload;
@@ -189,7 +189,7 @@ async function enrollDevice(req) {
   if (req.appSection !== tenancy.SHOP.app || req.user.kind !== 'staff') return none('not_staff_account');
   const deviceUid = req.device?.device_uid || '';
   if (!deviceUid) return none('no_device');
-  const member = await membershipOf(req.user.id);
+  const member = await membershipOf(req.user.id, { shopId: req.tokenRow?.shop_id || null });
   if (!member || member.role === 'owner') return none('not_member');
   const deviceKey = await deviceKeys.issue({ shopId: member.shop_id, userId: req.user.id, deviceUid, onlyIfNone: true });
   //  ⛔ رازِ باطل‌شده (خروج از همه، کدِ باطل، «باطل کردنِ این دستگاه»…) از نشستِ باز برنمی‌گردد: فقط کدِ تازهٔ صاحب

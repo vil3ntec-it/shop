@@ -258,18 +258,18 @@ function sessionDevice(req) {
 }
 
 /** ساخت نشست تازه (توکن دسترسی + توکن تازه‌سازی). */
-async function issueSession(user, device, ip, app = 'shop', appVersion = '') {
+async function issueSession(user, device, ip, app = 'shop', appVersion = '', shopId = null) {
   //  پیش از ثبتِ دستگاه: آیا این دستگاه/شبکه برای این حساب تازه است؟ (بندِ ۲۱.۱)
   const seen = await loginAlerts.before(user, device?.deviceId || device?.uid, ip, app);
   const dev = await upsertDevice(user.id, device, ip);
   await loginAlerts.after(seen, { user, device: dev, ip, app });
   const access = await tokens.issue({
     kind: 'access', subjectId: user.id, deviceId: dev?.id || null,
-    ttlMs: config.tokens.accessTtlMs, app, appVersion,
+    ttlMs: config.tokens.accessTtlMs, app, appVersion, shopId,
   });
   const refresh = await tokens.issue({
     kind: 'refresh', subjectId: user.id, deviceId: dev?.id || null,
-    ttlMs: config.tokens.refreshTtlMs, app, appVersion,
+    ttlMs: config.tokens.refreshTtlMs, app, appVersion, shopId,
   });
   await query('UPDATE users SET last_login_at=$2 WHERE id=$1', [user.id, now()]);
   //  ورود خودش احراز است: تا چند دقیقه کارهای حساس بی پرسشِ دوباره (`lib/reauth`)
@@ -291,11 +291,11 @@ function publicUser(u) {
 }
 
 /** پاسخ استاندارد ورود — همراه دکان و نقش، تا برنامه بداند کجاست. */
-async function loginPayload(user, session) {
-  const member = await membershipOf(user.id);
+async function loginPayload(user, session, shopId = null) {
+  const member = await membershipOf(user.id, { shopId });
   //  کاربرِ چنددکانی: فهرست هم می‌آید تا برنامه بپرسد «کدام دکان؟» و با
   //  `POST /api/shop/active` نشست را به آن ببندد (بندِ ۲۹.۲ قاعدهٔ ۱)
-  const all = member ? await require('../lib/shops').membershipsOf(user.id) : [];
+  const all = await require('../lib/shops').membershipsOf(user.id);
   return {
     user: publicUser(user),
     shop: member ? {
