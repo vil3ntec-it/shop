@@ -77,16 +77,23 @@ internal fun HomeHeader(view: HomeView, onOpen: (String) -> Unit, modifier: Modi
   val p = PhoneV3.colors
   //  بلندی کمینه است: با درشتیِ نوشتهٔ ×۲ نامِ دکان بریده نمی‌شود
   Row(modifier.fillMaxWidth().padding(horizontal = 12.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-    Row(
-      Modifier.weight(1f, fill = false).clip(RoundedCornerShape(12.dp)).v3Pressable(label = view.shopName) { onOpen(ShellTargets.PROFILE) }
-        .padding(horizontal = 6.dp, vertical = 6.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Text(view.shopName, color = p.ink, style = v3Text(20, FontWeight.Bold, 28), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-      Spacer(Modifier.width(2.dp))
-      Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = p.inkMuted, modifier = Modifier.size(22.dp))
+    val menu = LocalBusinessMenu.current
+    val title = menu?.title ?: view.shopName
+    var expanded by remember(title) { mutableStateOf(false) }
+    Box(Modifier.weight(1f)) {
+      Row(
+        Modifier.clip(RoundedCornerShape(12.dp)).v3Pressable(label = title) {
+            if (menu == null) onOpen(ShellTargets.PROFILE) else expanded = true
+          }
+          .padding(horizontal = 6.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(title, color = p.ink, style = v3Text(20, FontWeight.Bold, 28), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Spacer(Modifier.width(2.dp))
+        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = p.inkMuted, modifier = Modifier.size(22.dp))
+      }
+      if (menu != null) BusinessDropdown(menu, expanded, { expanded = false }, onOpen)
     }
-    Spacer(Modifier.weight(1f))
     val support = ir.vil3ntec.tohid.ui.v3.account.AccountPaths.SUPPORT
     if (ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability.current.visible(support)) {
       ir.vil3ntec.tohid.ui.v3.V3IconButton(Icons.Outlined.SupportAgent, ir.vil3ntec.tohid.core.i18n.Str.support, size = 42.dp) { onOpen(support) }
