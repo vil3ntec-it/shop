@@ -339,4 +339,35 @@ class SignOutNoLossDesktopTest {
     assertEquals(emptyList<SyncOp>(), deletes(engine.queuedOps()))
     assertEquals(0L, SyncStateV1(ctx, engine.currentKey()).reconciledAt)
   }
+
+  @Test fun sameOwnerCanRoundTripThroughTwoAdditionalShopsOffline() = runBlocking {
+    val store = ownerWithData()
+    val originalProducts = store.data.value.products
+    val originalOps = engine.queuedOps().map { it.opId }
+    val a = "shp_w_aaaa" + n
+    val b = "shp_w_bbbb" + n
+    val record = "same-id-" + n
+    val queues = mutableMapOf<String, String>()
+    for (id in listOf(a, b)) {
+      assertEquals(LedgerOwner.Result.SWITCHED, LedgerOwner.shopChanged(ctx, store, id))
+      assertTrue(store.deskEmpty())
+      assertTrue(engine.queuedOps().isEmpty())
+      queues[id] = engine.currentKey()
+      val local = store.data.value
+      assertTrue(store.save(local, local.copy(products = listOf(Product(id = record, name = id, salePrice = 20.0)))))
+      assertEquals(id, open().data.value.products.single().name)
+    }
+    assertFalse(queues.getValue(a) == queues.getValue(b))
+    for (id in listOf(a, b, shop)) {
+      LedgerOwner.shopChanged(ctx, store, id)
+      if (id == shop) {
+        assertEquals(originalProducts, store.data.value.products)
+        assertEquals(originalOps, engine.queuedOps().map { it.opId })
+      } else {
+        assertEquals(id, store.data.value.products.single().name)
+        assertEquals(queues[id], engine.currentKey())
+      }
+    }
+    Unit
+  }
 }

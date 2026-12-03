@@ -1,0 +1,105 @@
+package ir.vil3ntec.tohid.data
+
+import android.content.Context
+import ir.vil3ntec.tohid.core.net.ApiJson
+import ir.vil3ntec.tohid.core.server.DataPartition
+import ir.vil3ntec.tohid.data.repo.Backend
+import ir.vil3ntec.tohid.platform.ServerSwitchAndroid
+import ir.vil3ntec.tohid.sync.v1.SyncV1Engine
+import ir.vil3ntec.tohid.sync.v3.SyncV3Runner
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+@Serializable
+data class BusinessDesk(val id: String, val name: String, val role: String, val businessType: String)
+
+@Serializable
+data class BusinessBook(val enabled: Boolean = false, val workspaces: List<BusinessDesk> = emptyList())
+
+object BusinessDesks {
+  private val changes = Mutex()
+  private val codec = Json { ignoreUnknownKeys = true }
+  private fun prefs(c: Context) = c.getSharedPreferences("daily-shop-business-desks", Context.MODE_PRIVATE)
+  private fun owner(c: Context): String {
+    val user = LedgerOwner.currentUser(c)
+    return if (user.isBlank()) "" else DataPartition.keyIn(ServerSwitchAndroid.scope(c), user, "")
+  }
+
+  fun files(c: Context, root: java.io.File, name: String): java.io.File {
+    val id = LedgerOwner.currentShop(c)
+    if (!DataPartition.isAdditionalBusiness(id)) return java.io.File(root, name)
+    val key = DataPartition.keyIn(ServerSwitchAndroid.scope(c), LedgerOwner.currentUser(c), id)
+    return java.io.File(java.io.File(root, "business-" + key), name)
+  }
+
+  fun cached(c: Context): BusinessBook {
+    val raw = prefs(c).getString("book:" + owner(c), null) ?: return BusinessBook()
+    return runCatching { codec.decodeFromString(BusinessBook.serializer(), raw) }.getOrDefault(BusinessBook())
+  }
+
+  suspend fun refresh(c: Context): BusinessBook {
+    val key = owner(c)
+    if (key.isEmpty()) return BusinessBook()
+    val book = codec.decodeFromJsonElement(BusinessBook.serializer(), Backend.api(c).get("/shop/workspaces"))
+    if (key == owner(c)) check(prefs(c).edit().putString("book:" + key, codec.encodeToString(book)).commit())
+    return book
+  }
+
+  fun headers(c: Context): Map<String, String> {
+    val id = LedgerOwner.currentShop(c)
+    if (id.isEmpty()) return emptyMap()
+    if (!DataPartition.isAdditionalBusiness(id) && !prefs(c).contains("selected:" + owner(c))) return emptyMap()
+    return mapOf("X-Workspace-Id" to id)
+  }
+
+  suspend fun create(c: Context, name: String, type: String, requestId: String): BusinessDesk {
+    val reply = Backend.api(c).post("/shop/workspaces", buildJsonObject {
+      put("name", name); put("businessType", type); put("requestId", requestId)
+    })
+    val desk = codec.decodeFromJsonElement(BusinessDesk.serializer(), reply.getValue("workspace"))
+    refresh(c)
+    return desk
+  }
+
+  private suspend fun selectOnServer(c: Context, id: String) {
+    val body = Backend.api(c).post("/shop/active", buildJsonObject { put("shopId", id) })
+    check(ApiJson.text(body, "activeShopId") == id)
+  }
+
+  suspend fun open(c: Context, store: ShopStore, id: String) = changes.withLock {
+    val key = owner(c)
+    check(key.isNotEmpty() && !store.training && !TrainingMode.on)
+    check(cached(c).workspaces.any { it.id == id && it.role != "courier" })
+    val settings = prefs(c)
+    SyncV3Runner.of(c).exclusive {
+      SyncV1Engine.of(c).exclusiveWorkspace {
+        // Persist the selection intent before changing any server or ledger state.
+        check(settings.edit().putString("selected:" + key, id).putBoolean("pending:" + key, true).commit())
+        LedgerOwner.shopChanged(c, store, id)
+        SyncV1Engine.of(c).restoreSealedFor(LedgerOwner.currentUser(c))
+      }
+    }
+    if (Backend.isOnline(c)) reconcileLocked(c)
+  }
+
+  private suspend fun reconcileLocked(c: Context) {
+    val key = owner(c)
+    val settings = prefs(c)
+    if (key.isEmpty() || !settings.getBoolean("pending:" + key, false)) return
+    // On restart the actual ledger wins over an interrupted selection.
+    val current = LedgerOwner.currentShop(c)
+    check(current.isNotEmpty())
+    selectOnServer(c, current)
+    check(settings.edit().putString("selected:" + key, current).remove("pending:" + key).commit())
+  }
+
+  suspend fun reconcile(c: Context) {
+    if (!prefs(c).getBoolean("pending:" + owner(c), false)) return
+    changes.withLock { reconcileLocked(c) }
+  }
+}

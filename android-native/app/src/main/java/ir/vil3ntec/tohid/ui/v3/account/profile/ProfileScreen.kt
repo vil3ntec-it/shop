@@ -210,7 +210,10 @@ internal fun RouteScope.ProfileRoute() {
     alerts = alerts,
   )
   //  پوسته جای نوارِ پایین را خودش نگه می‌دارد (`ShellFrame`) — دوباره‌شمردنش ۸۰dp ِ خالی می‌گذاشت
-  ProfileContent(ui, if (ir.vil3ntec.tohid.ui.Platform.DESKTOP) 0.dp else bottomReserve, onOpen = { nav.open(it) }, modes = if (LocalDeskLayout.current) null else ({ ModeSwitcher() }))
+  ProfileContent(ui, if (ir.vil3ntec.tohid.ui.Platform.DESKTOP) 0.dp else bottomReserve, onOpen = { nav.open(it) }, modes = {
+    if (signedIn) BusinessSelector(store)
+    if (!LocalDeskLayout.current) ModeSwitcher()
+  })
 }
 
 /** وضعیتِ اشتراکِ همین حساب — مجوزِ امضاشدهٔ گوشی، وگرنه حرفِ سرور (`SubscriptionPulse`) */

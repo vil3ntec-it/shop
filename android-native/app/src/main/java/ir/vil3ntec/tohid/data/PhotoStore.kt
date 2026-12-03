@@ -36,7 +36,7 @@ object PhotoStore {
   private const val LOAD_SIDE = 1600
 
   private fun dir(context: Context): File =
-    File(context.filesDir, "product-photos").apply { if (!exists()) mkdirs() }
+    BusinessDesks.files(context, context.filesDir, "product-photos").apply { if (!exists()) mkdirs() }
 
   fun file(context: Context, productId: String): File =
     File(dir(context), "$productId.jpg")
@@ -168,7 +168,7 @@ object PhotoStore {
 
   fun stashTo(context: Context, key: String) {
     runCatching {
-      val live = dir(context)
+      val live = File(context.filesDir, "product-photos")
       val saved = vault(context, key)
       saved.deleteRecursively()
       live.renameTo(saved)

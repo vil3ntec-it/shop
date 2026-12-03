@@ -83,6 +83,7 @@ class SyncV1Engine private constructor(context: Context) {
     }
 
   private val gate = Mutex()
+  suspend fun <T> exclusiveWorkspace(block: suspend () -> T): T = gate.withLock { block() }
   @Volatile private var streak: SyncOutage.Streak? = null  // SYN-12: رشتهٔ شکستِ جاری در حافظه (`SyncFailure.note`)؛ پیش از `_status` که آن را می‌خواند
   private val _status = MutableStateFlow(snapshotStatus())
   val status: StateFlow<SyncStatus> = _status.asStateFlow()
@@ -99,7 +100,7 @@ class SyncV1Engine private constructor(context: Context) {
    *  کلیدِ حساب — شناسهٔ کاربر اگر معلوم باشد، وگرنه نامِ حساب، وگرنه
    *  خودِ دستگاه. هر سه پایدارند و هیچ‌کدام بینِ دو حساب مشترک نیست.
    */
-  private fun keyOf(): String = ir.vil3ntec.tohid.platform.ServerSwitchAndroid.scopedKey(
+  private fun keyOf(): String = SyncV1Keys.active(
     app,
     V1Replica.account(app, store)
       .ifBlank { store.accountName }
@@ -293,10 +294,11 @@ class SyncV1Engine private constructor(context: Context) {
   @Synchronized
   fun restoreSealedFor(userId: String): Int {
     if (SyncChoice.isV3(app)) return 0
-    val ops = SignOutVault.open(app, userId) ?: return 0
+    val shop = ir.vil3ntec.tohid.data.LedgerOwner.currentShop(app)
+    val ops = SignOutVault.open(app, userId, shop) ?: return 0
     val added = queue.pushFront(ops)
     val have = queue.all().mapTo(HashSet()) { it.opId }
-    if (ops.all { it.opId in have }) SignOutVault.drop(app, userId)
+    if (ops.all { it.opId in have }) SignOutVault.drop(app, userId, shop)
     publish()
     return added
   }

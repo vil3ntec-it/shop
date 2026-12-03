@@ -163,7 +163,10 @@ class SyncV3Runner private constructor(context: Context) {
 
   private fun accountKey(): String {
     val store = SyncStore(app)
-    return SyncStateV1.currentAccount(app).ifBlank { store.accountName }.ifBlank { store.deviceUid }
+    val user = SyncStateV1.currentAccount(app).ifBlank { store.accountName }.ifBlank { store.deviceUid }
+    val shop = ir.vil3ntec.tohid.data.LedgerOwner.currentShop(app)
+    if (!ir.vil3ntec.tohid.core.server.DataPartition.isAdditionalBusiness(shop)) return user
+    return ir.vil3ntec.tohid.core.server.DataPartition.keyIn(ir.vil3ntec.tohid.platform.ServerSwitchAndroid.scope(app), user, shop)
   }
 
   /** شعبهٔ دفترِ روی میز (`data/BranchDesk`)؛ اصلی ⇒ همان کلید و همان پوشه‌های امروز */

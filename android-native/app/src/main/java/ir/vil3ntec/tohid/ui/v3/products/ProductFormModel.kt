@@ -35,6 +35,8 @@ data class ProductRowDraft(
   val stock: String = "",
   val made: String = "",
   val expiry: String = "",
+  val businessType: String = "retail",
+  val businessFields: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -149,7 +151,7 @@ object ProductFormModel {
 
   /** A unit prefilled by the shop is not an edit. A user-selected category or unit is. */
   fun quickUntouched(r: ProductRowDraft, defaultUnit: String): Boolean =
-    untouched(r) && r.category.isBlank() && (r.unit.isBlank() || r.unit == defaultUnit)
+    r.businessFields.values.none { it.isNotBlank() } && untouched(r) && r.category.isBlank() && (r.unit.isBlank() || r.unit == defaultUnit)
 
   /** One validation rule for every row in the shared catalog form. */
   fun checkQuick(rows: List<ProductRowDraft>, defaultUnit: String): Check {
@@ -164,7 +166,7 @@ object ProductFormModel {
    *  پیش‌نویسِ کالای تازه — همان `ProductRow.draft()`. «حداقلِ موجودی» و «قیمتِ عمده» در فرمِ تازه نیستند ⇒ ۰ و null
    *  (همان کالای تازهٔ پیشین با کادرِ خالی)؛ هر دو در «ویرایش کالا» سرِ جایشان‌اند.
    */
-  fun draftNew(r: ProductRowDraft) = WarehouseEngine.ProductDraft(
+  fun draftNew(r: ProductRowDraft) = ir.vil3ntec.tohid.data.BusinessProducts.apply(WarehouseEngine.ProductDraft(
     name = r.name,
     category = r.category,
     unit = r.unit,
@@ -173,7 +175,7 @@ object ProductFormModel {
     minStock = 0.0,
     barcode = r.barcode,
     wholesalePrice = null,
-  )
+  ), r.businessType, r.businessFields)
 
   /** فرمِ سادهٔ «کالای تازه» آمادهٔ ثبت است؟ — فقط نام و قیمتِ فروش لازم، و هر کادرِ اختیاریِ نوشته‌شده درست ([errors] با `QUICK`) */
   fun quickReady(r: ProductRowDraft): Boolean = errors(r, Mode.QUICK).isEmpty()

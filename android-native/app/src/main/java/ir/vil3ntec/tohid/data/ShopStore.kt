@@ -950,8 +950,8 @@ class ShopStore(
       runCatching {
         synchronized(AtRest.lock) {
           if (file.exists()) DiskWrite.copy(file, vault(key))
-          runCatching { bound(key).writeText("1") }
-          file.delete()
+          bound(key).writeText("1")
+          if (file.exists() && !file.delete()) throw java.io.IOException("Could not archive ledger")
         }
       }.isSuccess.also { ok ->
         //  همتاهای پیشین (کارگرِ نیمه‌راه) دیگر روی این فایل نمی‌نویسند — `LedgerFollow.movedLocked`
@@ -963,14 +963,16 @@ class ShopStore(
   }
 
   /** باز کردنِ دفترِ یک حساب — اگر بایگانی نداشت، دفترِ خالی */
-  suspend fun openFrom(key: String) {
+  suspend fun openFrom(key: String, beforeLoad: () -> Unit = {}) {
     if (TrainingMode.on) return
     withContext(Dispatchers.IO) {
       val saved = vault(key)
       synchronized(SyncV1Engine.of(context)) {
-        runCatching {
-          synchronized(AtRest.lock) { if (saved.exists()) DiskWrite.copy(saved, file) else file.delete() }
+        synchronized(AtRest.lock) {
+          if (saved.exists()) DiskWrite.copy(saved, file)
+          else if (file.exists() && !file.delete()) throw java.io.IOException("Could not clear previous ledger")
         }
+        beforeLoad()
         follow.movedLocked(stop = true, next = ShopData())
       }
     }

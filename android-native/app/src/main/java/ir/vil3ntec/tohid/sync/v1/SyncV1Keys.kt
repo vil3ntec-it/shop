@@ -26,6 +26,13 @@ object SyncV1Keys {
   /** کلیدِ دامنه‌دارِ یک نامِ خام — همان `SyncV1Engine.keyOf` */
   fun scoped(context: Context, raw: String): String = ServerSwitchAndroid.scopedKey(context.applicationContext, raw)
 
+  fun active(context: Context, raw: String): String {
+    val shop = ir.vil3ntec.tohid.data.LedgerOwner.currentShop(context)
+    return if (ir.vil3ntec.tohid.core.server.DataPartition.isAdditionalBusiness(shop))
+      ir.vil3ntec.tohid.core.server.DataPartition.keyIn(ServerSwitchAndroid.scope(context), raw, shop)
+    else scoped(context, raw)
+  }
+
   /** آیا این کلید هیچ ردی از همگام‌سازی دارد (cursor، سایه، هم‌ترازی، صف) */
   fun hasState(context: Context, key: String): Boolean {
     //  بی خواندنِ فایلِ سایه (`ShadowStore.present`): نشانِ فایل خودش رد است
@@ -46,7 +53,12 @@ object SyncV1Keys {
     val user = userId.trim()
     if (user.isBlank()) return SyncV1Engine.of(app).currentKey()
     val engine = SyncV1Engine.of(app)
-    val target = scoped(app, user)
+    val target = active(app, user)
+    if (target != scoped(app, user)) {
+      SyncStateV1.setCurrentAccount(app, user)
+      engine.rebind()
+      return target
+    }
     synchronized(engine) {
       val previous = SyncStateV1.currentAccount(app)
       val deviceKey = scoped(app, SyncStore(app).deviceUid)
@@ -78,9 +90,10 @@ object SyncV1Keys {
     val engine = SyncV1Engine.of(app)
     //  کلیدی که همین دفتر با آن کار می‌کرد (شناسهٔ حساب، یا نامِ نمایشیِ ساخت‌های پیشین)
     val live = engine.currentKey()
+    fun archived(shop: String): String = ir.vil3ntec.tohid.core.server.DataPartition.keyIn(ServerSwitchAndroid.scope(app), userId, shop)
     synchronized(engine) {
-      if (hasState(app, live)) move(app, live, scoped(app, "$userId@$fromShop"))
-      val back = scoped(app, "$userId@$toShop")
+      if (hasState(app, live)) move(app, live, archived(fromShop))
+      val back = archived(toShop)
       if (toShop.isNotBlank() && hasState(app, back)) move(app, back, live)
     }
     engine.rebind(force = true)

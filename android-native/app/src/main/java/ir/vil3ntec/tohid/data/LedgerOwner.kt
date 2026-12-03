@@ -212,9 +212,17 @@ object LedgerOwner {
     BranchDesk.reset(context)
     state.forgetAccountState()
     //  همان حساب، دکانِ دیگر ⇒ صف/سایه/cursor ِ دکانِ پیشین هم کنارِ دفترش (کلیدِ v1 شناسهٔ حساب است، نه دکان)
-    if (previousUser == user) runCatching { ir.vil3ntec.tohid.sync.v1.SyncV1Keys.switchShop(context, user, previousShop, shop) }
+    val separateQueues = ir.vil3ntec.tohid.core.server.DataPartition.isAdditionalBusiness(previousShop) ||
+      ir.vil3ntec.tohid.core.server.DataPartition.isAdditionalBusiness(shop)
+    if (!separateQueues && previousUser == user) runCatching { ir.vil3ntec.tohid.sync.v1.SyncV1Keys.switchShop(context, user, previousShop, shop) }
     markRecovery(context, store, user, to)
-    store.openFrom(to)
+    store.openFrom(to) {
+      if (separateQueues) {
+        remember(context, user, shop)
+        ir.vil3ntec.tohid.sync.v1.SyncStateV1.setCurrentAccount(context, user)
+        ir.vil3ntec.tohid.sync.v1.SyncV1Engine.of(context).rebind(force = true)
+      }
+    }
 
     /*
      *  چیزهای دیگری هم به حسابِ قبلی بسته بودند و روی گوشی می‌ماندند:
@@ -235,8 +243,9 @@ object LedgerOwner {
      *  دقیقاً همان‌طور که گذاشته بود برمی‌گردد.
      */
     runCatching { AccountVault.switch(context, from, to) }
-    runCatching { PhotoStore.stashTo(context, from) }
-    runCatching { PhotoStore.openFrom(context, to) }
+    if (!ir.vil3ntec.tohid.core.server.DataPartition.isAdditionalBusiness(previousShop)) runCatching { PhotoStore.stashTo(context, from) }
+    if (!ir.vil3ntec.tohid.core.server.DataPartition.isAdditionalBusiness(shop)) runCatching { PhotoStore.openFrom(context, to) }
+    else ir.vil3ntec.tohid.sync.PhotoSync.forget(context)
     runCatching { ShopRole.forget(context) }
     runCatching { CartStore(context).clear() }
 

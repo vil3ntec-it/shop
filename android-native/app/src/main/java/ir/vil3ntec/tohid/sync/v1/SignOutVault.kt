@@ -27,17 +27,21 @@ object SignOutVault {
 
   private fun dir(context: Context) = File(context.applicationContext.filesDir, "signout-vault")
 
-  internal fun file(context: Context, userId: String): File =
-    File(dir(context), "v-" + OpHash.sha256Hex("vault|${userId.trim()}").take(32) + ".atr")
+  internal fun file(context: Context, userId: String, shopId: String = ""): File {
+    val owner = if (ir.vil3ntec.tohid.core.server.DataPartition.isAdditionalBusiness(shopId))
+      ir.vil3ntec.tohid.core.server.DataPartition.keyIn(ir.vil3ntec.tohid.platform.ServerSwitchAndroid.scope(context), userId, shopId)
+    else userId.trim()
+    return File(dir(context), "v-" + OpHash.sha256Hex("vault|$owner").take(32) + ".atr")
+  }
 
   /** آیا این حساب تغییرِ نرفتهٔ رمزدار روی این دستگاه دارد */
   fun has(context: Context, userId: String): Boolean = userId.isNotBlank() && file(context, userId).exists()
 
   fun seal(context: Context, userId: String, shopId: String, ops: List<SyncOp>): Boolean {
     if (userId.isBlank()) return false
-    val f = file(context, userId)
+    val f = file(context, userId, shopId)
     //  گاوصندوقِ پیشینِ همین حساب (خروجِ اجباریِ قبلی که هنوز برنگشته) با همین‌ها یکی می‌شود — هیچ‌کدام گم نمی‌شود
-    val earlier = open(context, userId).orEmpty()
+    val earlier = if (f.exists()) open(context, userId, shopId) ?: return false else emptyList()
     val ids = ops.mapTo(HashSet()) { it.opId }
     val all = earlier.filter { it.opId !in ids } + ops
     val body = buildJsonObject {
@@ -52,7 +56,7 @@ object SignOutVault {
       f.parentFile?.mkdirs()
       DiskWrite.bytes(f, sealed)
       //  دوباره از روی دیسک: فقط پاکتی که باز شد و همهٔ opها را داشت پذیرفته است
-      val back = open(context, userId)
+      val back = open(context, userId, shopId)
       back != null && back.map { it.opId }.toSet().containsAll(ids)
     } catch (e: Exception) {
       false
@@ -60,18 +64,19 @@ object SignOutVault {
   }
 
   /** opهای رمزدارِ این حساب؛ نبود یا باز نشد ⇒ `null` (هرگز فهرستِ خالیِ ساختگی) */
-  fun open(context: Context, userId: String): List<SyncOp>? {
-    val f = file(context, userId)
+  fun open(context: Context, userId: String, shopId: String = ""): List<SyncOp>? {
+    val f = file(context, userId, shopId)
     if (!f.exists()) return null
     return runCatching {
       val plain = AtRest.codec(context).open(f.readBytes())
       val tree = json.parseToJsonElement(String(plain, Charsets.UTF_8)) as JsonObject
       if ((tree["user"] as? JsonPrimitive)?.content != userId) return null
+      if (shopId.isNotBlank() && (tree["shop"] as? JsonPrimitive)?.content != shopId) return null
       (tree["ops"] as JsonArray).mapNotNull { SyncOp.fromJson(it as JsonObject) }
     }.getOrNull()
   }
 
-  fun drop(context: Context, userId: String) {
-    runCatching { file(context, userId).delete() }
+  fun drop(context: Context, userId: String, shopId: String = "") {
+    runCatching { file(context, userId, shopId).delete() }
   }
 }

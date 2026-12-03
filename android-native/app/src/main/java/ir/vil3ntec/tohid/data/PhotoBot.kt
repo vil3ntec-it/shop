@@ -40,7 +40,7 @@ object PhotoBot {
   private val lock = Mutex()
 
   private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("tohid-photobot", 0)
-  private fun originals(context: Context) = File(context.filesDir, "product-photos-original").apply { mkdirs() }
+  private fun originals(context: Context) = BusinessDesks.files(context, context.filesDir, "product-photos-original").apply { mkdirs() }
 
   fun autoEnabled(context: Context): Boolean = prefs(context).getBoolean("auto", false)
   fun setAuto(context: Context, on: Boolean) {
