@@ -57,8 +57,8 @@ internal fun StockReceiveFields(
     salePriceField?.invoke(cell)
     if (profile.datedStock) {
       DateText(form.made, { onForm(form.copy(made = it)) }, StrStock.made, errors[EntryField.MADE], cell)
-    DateText(form.expiry, { onForm(form.copy(expiry = it)) }, StrStock.expiry, errors[EntryField.EXPIRY], cell)
-    V3TextField(form.batch, { onForm(form.copy(batch = it)) }, StrStock.batch, cell)
+      DateText(form.expiry, { onForm(form.copy(expiry = it)) }, StrStock.expiry, errors[EntryField.EXPIRY], cell)
+      V3TextField(form.batch, { onForm(form.copy(batch = it)) }, StrStock.batch, cell)
     }
     V3TextField(form.notes, { onForm(form.copy(notes = it)) }, StrStock.notes, cell, imeAction = ImeAction.Done, singleLine = false)
   }

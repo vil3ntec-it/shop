@@ -101,6 +101,17 @@ internal fun ProductDetailScreen(
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = pad.calculateBottomPadding())) {
       //  ورودِ پلکانیِ بخش‌ها (بارِ اول)؛ عددها با شمارنده
       Box(Modifier.v3Stagger(stagger, "hero", 0)) { ProductHero(product, figures.status, onPhoto = nav.photo) }
+      val type = ir.vil3ntec.tohid.data.BusinessDesks.type(context)
+      if (type != "retail") {
+        val details = remember(type, product) { ir.vil3ntec.tohid.data.BusinessProducts.existing(product, type).filterValues { it.isNotBlank() } }
+        if (details.isNotEmpty()) ir.vil3ntec.tohid.ui.v3.V3Section(null) {
+          details.forEach { (key, value) ->
+            val label = ir.vil3ntec.tohid.data.BusinessProducts.fields(type).getValue(key)
+            ir.vil3ntec.tohid.ui.v3.V3ListRow(ir.vil3ntec.tohid.core.i18n.BusinessFieldLabels.of(label),
+              subtitle = value, subtitleLines = 3, tile = false, chevron = false)
+          }
+        }
+      }
       photoExtra()
       Spacer(Modifier.height(8.dp))
       Box(Modifier.v3Stagger(stagger, "figures", 1)) { FiguresCard(product, figures, onStock = nav.stock) }

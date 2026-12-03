@@ -113,6 +113,12 @@ fun AppRoot(
   val training by ir.vil3ntec.tohid.data.TrainingLedger.store.collectAsState()
   val inTraining = training
   val businessRevision by ir.vil3ntec.tohid.data.BusinessDesks.revision.collectAsState()
+  val workspaceContext = androidx.compose.ui.platform.LocalContext.current
+  val workspaceUser = ir.vil3ntec.tohid.data.LedgerOwner.currentUser(workspaceContext)
+  val workspaceId = ir.vil3ntec.tohid.data.LedgerOwner.currentShop(workspaceContext)
+  androidx.compose.runtime.LaunchedEffect(inTraining, workspaceUser, workspaceId) {
+    if (inTraining == null) ir.vil3ntec.tohid.data.BusinessDesks.loadMissingProfile(workspaceContext, workspaceId)
+  }
   if (inTraining == null) androidx.compose.runtime.key(businessRevision) { AppRootActive(store, theme, onTheme) }
   else ir.vil3ntec.tohid.ui.screens.TrainingFrame { AppRootActive(inTraining, theme, onTheme) }
 }

@@ -154,15 +154,15 @@ internal fun EditProductScreen(
       if (specializedForm) {
         SpecialtyProductFields(type, row, visible, hooks, openingStock = false)
       } else {
-      Column(Modifier.v3Shake(shake.takeIf { it > 0 }).v3Stagger(stagger, "fields", 0)) {
-        ProductFieldGroups(row, visible, data.productCategories, data.productUnits, hooks, PageSection, Mode.EDIT, suggest = suggest, wholesale = wholesaleOn && type != "wholesale")
-      }
-      Column(Modifier.fillMaxWidth().padding(top = 8.dp).v3Stagger(stagger, "more", 1)) {
-        CollapsibleHeader(StrProducts.groupMore, more) { more = !more }
-        V3Collapse(more) {
-          V3Section(null, padding = PaddingValues(16.dp)) { MoreFields(row, visible, data.suppliers, hooks) }
+        Column(Modifier.v3Shake(shake.takeIf { it > 0 }).v3Stagger(stagger, "fields", 0)) {
+          ProductFieldGroups(row, visible, data.productCategories, data.productUnits, hooks, PageSection, Mode.EDIT, suggest = suggest, wholesale = wholesaleOn && type != "wholesale")
         }
-      }
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp).v3Stagger(stagger, "more", 1)) {
+          CollapsibleHeader(StrProducts.groupMore, more) { more = !more }
+          V3Collapse(more) {
+            V3Section(null, padding = PaddingValues(16.dp)) { MoreFields(row, visible, data.suppliers, hooks) }
+          }
+        }
       }
       if (toolsOn && (!specializedForm || type == "wholesale")) {
         Column(Modifier.fillMaxWidth().padding(top = 8.dp).v3Stagger(stagger, "units", 2)) {

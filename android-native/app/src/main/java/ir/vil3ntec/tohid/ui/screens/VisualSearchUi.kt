@@ -127,9 +127,10 @@ fun rememberVisualSearch(api: ApiClient?, products: List<Product>, place: Visual
   if (api == null) return null
   val src = remember(api) { VisualSearchRepository(api) }
   LaunchedEffect(src) { VisualSearchLive.load(src) }
+  if (!VisualSearchLive.visible) return null
   val byId = rememberUpdatedState(remember(products) { products.associateBy { it.id } })
   val handle = remember(src, place) { VisualSearchHandle(VisualSearchController(src, place) { id -> visualLocal(byId.value[id]) }) }
-  return if (VisualSearchLive.visible) handle else null
+  return handle
 }
 
 /** برگهٔ عکس و برگهٔ «مشابه» ِ [handle]؛ [onTap] همان کارِ نتیجهٔ جست‌وجوی معمولیِ همان صفحه (هرگز سبد) */

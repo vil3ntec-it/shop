@@ -60,7 +60,8 @@ internal fun BusinessPage(store: ShopStore, back: () -> Unit) {
     catch (_: Exception) { /* Keep using the cached list. */ }
     checking = false
   }
-  var creating by remember { mutableStateOf(false) }
+  var guide by rememberSaveable(user) { mutableStateOf(false) }
+  var creating by rememberSaveable(user) { mutableStateOf(false) }
   var name by rememberSaveable { mutableStateOf("") }
   var type by rememberSaveable { mutableStateOf("retail") }
   val requestId = rememberSaveable(name, type) { UUID.randomUUID().toString() }
@@ -81,8 +82,12 @@ internal fun BusinessPage(store: ShopStore, back: () -> Unit) {
       finally { busy = false }
     }
   }
-  V3PageFrame(if (creating) StrBusiness.newDesk else StrBusiness.choose, { if (!busy) { if (creating) creating = false else back() } }) {
+  V3PageFrame(if (creating) StrBusiness.newDesk else if (guide) StrBusiness.types else StrBusiness.choose, { if (!busy) { if (creating) creating = false else if (guide) guide = false else back() } }) {
     Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().align(Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (guide && !creating) {
+          labels.forEach { (key, label) -> BusinessTypeCard(key, label, false, null) }
+          return@Column
+        }
         if (creating) {
           OutlinedTextField(name, { name = it.take(80) }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true, label = { Text(StrBusiness.name) })
           labels.forEach { (key, label) ->
@@ -109,6 +114,7 @@ internal fun BusinessPage(store: ShopStore, back: () -> Unit) {
         } else if (!creating && reachable && !book.enabled) {
           Text(StrBusiness.creationUnavailable)
         }
+        if (!creating) TextButton(onClick = { guide = true }, enabled = !busy) { Text(StrBusiness.types) }
         if (error.isNotEmpty()) Text(error)
 
       if (creating) TextButton(enabled = !busy && name.isNotBlank(), onClick = {
@@ -132,13 +138,13 @@ internal fun BusinessPage(store: ShopStore, back: () -> Unit) {
 }
 
 @Composable
-private fun BusinessTypeCard(type: String, label: String, selected: Boolean, choose: () -> Unit) {
+private fun BusinessTypeCard(type: String, label: String, selected: Boolean, choose: (() -> Unit)?) {
   val context = LocalContext.current
   val asset = ir.vil3ntec.tohid.data.BusinessProfile.of(type).scene
   val picture by produceState<ImageBitmap?>(null, asset) {
     value = withContext(Dispatchers.Default) { Platform.characterImage(context, asset + "-still") }
   }
-  V3Card(modifier = Modifier.fillMaxWidth().clickable(onClick = choose), padding = PaddingValues(12.dp)) {
+  V3Card(modifier = Modifier.fillMaxWidth().then(if (choose == null) Modifier else Modifier.clickable(onClick = choose)), padding = PaddingValues(12.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Box(Modifier.size(72.dp, 54.dp)) { picture?.let { Image(it, null, Modifier.fillMaxSize()) } }
       Spacer(Modifier.width(12.dp))

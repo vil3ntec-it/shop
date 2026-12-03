@@ -24,6 +24,7 @@ data class BusinessBook(val enabled: Boolean = false, val workspaces: List<Busin
 
 object BusinessDesks {
   private val changes = Mutex()
+  private val profileLookup = Mutex()
   private val currentRevision = kotlinx.coroutines.flow.MutableStateFlow(0L)
   val revision: kotlinx.coroutines.flow.StateFlow<Long> get() = currentRevision
   private val codec = Json { ignoreUnknownKeys = true }
@@ -70,6 +71,18 @@ object BusinessDesks {
     check(key == owner(c))
     check(prefs(c).edit().putString("book:" + key, codec.encodeToString(book)).commit())
     return book
+  }
+
+  /** A first sign-in as staff may have a desk ID before its local catalog has arrived. */
+  suspend fun loadMissingProfile(c: Context, id: String) {
+    if (!DataPartition.isAdditionalBusiness(id) || cached(c).workspaces.any { it.id == id }) return
+    if (!Backend.isReady(c) || !Backend.isOnline(c)) return
+    profileLookup.withLock {
+      if (LedgerOwner.currentShop(c) != id || cached(c).workspaces.any { it.id == id }) return
+      val book = try { refresh(c) } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { return }
+      if (LedgerOwner.currentShop(c) == id && book.workspaces.any { it.id == id }) currentRevision.value++
+    }
   }
 
   fun headers(c: Context): Map<String, String> {
@@ -139,7 +152,10 @@ object BusinessDesks {
   }
 
   suspend fun reconcile(c: Context) {
-    if (!prefs(c).getBoolean("pending:" + owner(c), false)) return
+    if (!prefs(c).getBoolean("pending:" + owner(c), false)) {
+      loadMissingProfile(c, LedgerOwner.currentShop(c))
+      return
+    }
     changes.withLock { reconcileLocked(c) }
   }
 }

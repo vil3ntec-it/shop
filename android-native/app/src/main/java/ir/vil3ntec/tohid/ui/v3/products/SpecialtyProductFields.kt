@@ -32,22 +32,24 @@ internal fun SpecialtyProductFields(type: String, row: ProductRowDraft, errors: 
         if (phone) draft.copy(name = value, businessFields = draft.businessFields + ("model" to value))
         else draft.copy(name = value)
       } }, label, cell.field(Field.NAME, hooks), required = true, error = errors[Field.NAME]?.let(::problemText), onImeAction = next)
-    for ((key, fieldLabel) in fields) {
-      if (phone && key == "model") continue
-      val kind = when (key) {
-        "price" -> V3FieldKind.MONEY
-        "perCarton", "imei", "year" -> V3FieldKind.NUMBER
-        else -> V3FieldKind.TEXT
-      }
-      V3TextField(row.businessFields[key].orEmpty(), { value ->
-        hooks.onChange { it.copy(businessFields = it.businessFields + (key to value.take(100))) }
-      }, BusinessFieldLabels.of(fieldLabel), cell, kind = kind, onImeAction = next)
+    val keys = when (type) {
+      "auto_parts" -> listOf("part", "brand", "shelf", "model", "year", "fit")
+      else -> fields.keys
     }
+    for (key in keys) {
+      if (phone && key == "model") continue
+      BusinessProductField(key, fields.getValue(key), row.businessFields[key].orEmpty(), cell, next) { value ->
+        hooks.onChange { it.copy(businessFields = it.businessFields + (key to value.take(100))) }
+      }
+    }
+    if (openingStock) V3TextField(row.stock, { v -> hooks.onChange { it.copy(stock = v) } }, StrNewProduct.stock,
+      cell.field(Field.STOCK, hooks), kind = V3FieldKind.NUMBER, error = errors[Field.STOCK]?.let(::problemText), onImeAction = next)
+  }
+  V3FieldGrid { width, _ ->
+    val cell = Modifier.width(width)
     V3TextField(row.purchase, { v -> hooks.onChange { it.copy(purchase = v) } }, StrProducts.purchasePrice,
       cell.field(Field.PURCHASE, hooks), kind = V3FieldKind.MONEY, error = errors[Field.PURCHASE]?.let(::problemText), onImeAction = next)
     V3TextField(row.sale, { v -> hooks.onChange { it.copy(sale = v) } }, StrProducts.salePrice,
       cell.field(Field.SALE, hooks), kind = V3FieldKind.MONEY, required = true, error = errors[Field.SALE]?.let(::problemText), onImeAction = next)
-    if (openingStock) V3TextField(row.stock, { v -> hooks.onChange { it.copy(stock = v) } }, StrNewProduct.stock,
-      cell.field(Field.STOCK, hooks), kind = V3FieldKind.NUMBER, error = errors[Field.STOCK]?.let(::problemText), onImeAction = next)
   }
 }

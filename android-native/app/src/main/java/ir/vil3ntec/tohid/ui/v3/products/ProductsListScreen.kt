@@ -114,12 +114,27 @@ internal fun ProductsListScreen(
   var confirmDelete by remember { mutableStateOf<Product?>(null) }
   var confirmBulkDelete by remember { mutableStateOf(false) }
 
-  val stock = remember(data) { ShopStore.index(data) }
+  val largeCatalog = data.products.size >= 1000
+  val stock = if (largeCatalog) androidx.compose.runtime.key(data) {
+    ir.vil3ntec.tohid.ui.screens.rememberOffMain(data) { ShopStore.index(data) }
+  } else remember(data) { ShopStore.index(data) }
   val flash = RecentlyAdded.fresh()
-  val stockOf: (String) -> Double = remember(stock) { { id -> stock.stock(id) } }
-  val rows = remember(data, query, profile) { ProductsListModel.rows(data.products, stockOf, query, specialty = profile != ir.vil3ntec.tohid.data.BusinessProfile.RETAIL) }
-  val stats = remember(data) { ProductsListModel.stats(data.products, stockOf) }
-  val counts = remember(data) { ProductsListModel.counts(data.products, stockOf) }
+  val stockOf: (String) -> Double = remember(stock) { { id -> stock?.stock(id) ?: 0.0 } }
+  val specialized = profile != ir.vil3ntec.tohid.data.BusinessProfile.RETAIL
+  val matches = if (largeCatalog) androidx.compose.runtime.key(data, query, profile) {
+    if (stock == null) null else ir.vil3ntec.tohid.ui.screens.rememberOffMain(data, query, profile) { step ->
+      ProductsListModel.rows(data.products, stockOf, query, specialized, step)
+    }
+  } else remember(data, query, profile) { ProductsListModel.rows(data.products, stockOf, query, specialized) }
+  val rows = matches.orEmpty()
+  val totals = if (largeCatalog) androidx.compose.runtime.key(data) {
+    if (stock == null) null else ir.vil3ntec.tohid.ui.screens.rememberOffMain(data) { step ->
+      val stats = ProductsListModel.stats(data.products, stockOf)
+      step()
+      stats to ProductsListModel.counts(data.products, stockOf)
+    }
+  } else remember(data) { ProductsListModel.stats(data.products, stockOf) to ProductsListModel.counts(data.products, stockOf) }
+  val counts = totals?.second.orEmpty()
   val empty = ProductsListModel.empty(data.products.size, rows.size)
   //  کالایی که در این میان رفته (حذف، همگام‌سازی) از انتخاب بیرون می‌رود
   val picked = remember(selection, data) { if (selection.isEmpty()) emptySet() else Selection.prune(selection, data.products.mapTo(HashSet()) { it.id }) }
@@ -175,7 +190,7 @@ internal fun ProductsListScreen(
       horizontalArrangement = Arrangement.spacedBy(8.dp),
       verticalArrangement = Arrangement.spacedBy(if (layout == Layout.GRID) 8.dp else 0.dp),
     ) {
-      if (!loaded) {
+      if (!loaded || matches == null) {
         item(key = "skeleton", span = full) { V3Skeleton(rows = 6) }
         return@LazyVerticalGrid
       }
@@ -191,7 +206,7 @@ internal fun ProductsListScreen(
           )
         }
         ProductsListModel.Empty.NONE -> itemsIndexed(rows, key = { _, p -> p.id }) { i, p ->
-          val s = stock.stock(p.id)
+          val s = stockOf(p.id)
           val badge = ProductsListModel.badge(p, s)
           val sel = if (selecting) p.id in picked else null
           val click = { if (selecting) toggle(p.id) else nav.open(p.id) }
@@ -215,7 +230,7 @@ internal fun ProductsListScreen(
         }
       }
       //  جای کارتِ آمارِ پیشین: همان دو عدد، یک خطِ کم‌رنگ پس از آخرین ردیف (فهرستِ تنگ‌شده هم همهٔ کالاها را می‌شمارد)
-      if (empty == ProductsListModel.Empty.NONE) item(key = "footer", span = full) { ProductsListFooter(stats) }
+      if (empty == ProductsListModel.Empty.NONE && totals != null) item(key = "footer", span = full) { ProductsListFooter(totals.first) }
     }
   }
 

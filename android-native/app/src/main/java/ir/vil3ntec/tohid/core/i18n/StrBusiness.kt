@@ -17,6 +17,7 @@ object StrBusiness {
   }
   val saveFailed: String get() = t("ثبت نشد. دوباره تلاش کنید.", "Could not save. Please retry.", "ثبت نه شو. بیا هڅه وکړئ.")
   val tradeIn: String get() = t("معاوضهٔ گوشی", "Phone trade-in", "د موبایل تبادله")
+  val newHandset get() = t("نو", "New", "نوی")
   val used: String get() = t("دست‌دوم", "Used", "کارول شوی")
   val tradeValue: String get() = t("اعتبار در برابر گوشی", "Trade-in credit", "د موبایل په بدل کې اعتبار")
   val resale: String get() = t("قیمت فروش مجدد", "Resale price", "د بیا پلور بیه")
@@ -36,6 +37,7 @@ object StrBusiness {
   val mine: String get() = t("کسب‌وکارهای من", "My businesses", "زما کاروبارونه")
   val newDesk: String get() = t("کسب‌وکار تازه", "New business", "نوی کاروبار")
   val choose: String get() = t("انتخاب کسب‌وکار", "Choose a business", "کاروبار وټاکئ")
+  val types get() = t("آشنایی با صنف‌ها", "Business types", "د کاروبار ډولونه")
   val name: String get() = t("نام کسب‌وکار", "Business name", "د کاروبار نوم")
   val subscription: String get() = t("اشتراک این دکان جداگانه است.", "This shop has its own subscription.", "دا دوکان خپل ګډون لري.")
   val createFailed: String get() = t("ساخت کسب‌وکار تأیید نشد. پس از اتصال دوباره تلاش کنید.", "Business creation could not be confirmed. Reconnect and try again.", "د کاروبار جوړېدل تایید نه شول. تر نښلېدو وروسته بیا هڅه وکړئ.")

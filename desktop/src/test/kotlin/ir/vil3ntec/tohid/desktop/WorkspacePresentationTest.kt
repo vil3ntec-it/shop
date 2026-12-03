@@ -22,6 +22,21 @@ class WorkspacePresentationTest {
     }
   }
 
+  @Test fun millionPartNumbersInOneLocalCatalog() {
+    org.junit.Assume.assumeTrue(System.getenv("TOHID_WORKSPACE_BENCH") == "1")
+    val products = List(1_000_000) { i -> Product(id = i.toString(), name = "Filter " + i, sku = "AX-" + i) }
+    val timings = ArrayList<Long>()
+    repeat(12) { trial ->
+      val id = (999_999 - trial).toString()
+      val start = System.nanoTime()
+      val result = ProductsListModel.rows(products, { error("No stock lookup for a text search") },
+        ProductsListModel.Query(text = "AX-" + id), specialty = true)
+      timings += (System.nanoTime() - start) / 1_000_000
+      assertEquals(id, result.single().id)
+    }
+    println("million_distinct_skus_local_search_ms=" + timings)
+  }
+
   @Test fun formsAreSpecificAcrossWindowSizes() {
     val ctx = DesktopContext
     val user = "presentation-owner"
