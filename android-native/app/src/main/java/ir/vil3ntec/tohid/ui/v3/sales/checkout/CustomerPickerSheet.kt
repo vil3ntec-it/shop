@@ -65,7 +65,7 @@ fun CustomerPickerSheet(
       item { V3Chip(StrReceipt.settled, filter == BalanceTone.SETTLED, { filter = BalanceTone.SETTLED }) }
     }
     Spacer(Modifier.height(8.dp))
-    PickerGrid {
+    PickerGrid(shown.size + 2) {
       item(key = "action:none") {
         PickerTile(StrSale.noDebtor, selected.isNullOrEmpty()) { choose({ onPick(CustomerPickerModel.NONE) }, closer) }
       }

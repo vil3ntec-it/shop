@@ -54,7 +54,7 @@ internal fun ReceivePickerSheet(d: ShopData, onPick: (String) -> Unit, onClose: 
     if (rows.isEmpty()) {
       V3EmptyState(Icons.Outlined.PeopleOutline, if (term.isEmpty()) StrMoney.noOneOwes else StrMoney.noDebtorMatchTitle)
     } else {
-      PickerGrid {
+      PickerGrid(rows.size) {
         items(rows, key = { it.debtor.id }) { r ->
           val detail = if ((counts[r.debtor.name] ?: 0) > 1 && r.debtor.phone.isNotBlank()) {
             ir.vil3ntec.tohid.ui.components.customerPhone(r.debtor.phone, contacts)

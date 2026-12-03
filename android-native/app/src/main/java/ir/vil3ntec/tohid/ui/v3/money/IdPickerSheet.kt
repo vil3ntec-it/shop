@@ -65,7 +65,7 @@ internal fun IdPickerSheet(
       V3EmptyState(Icons.Outlined.SearchOff, StrKit.nothingFound)
     } else {
       val counts = remember(options) { options.groupingBy { it.title }.eachCount() }
-      PickerGrid {
+      PickerGrid(shown.size + (if (addLabel != null && onAdd != null) 1 else 0)) {
         if (addLabel != null && onAdd != null) item(key = "add") {
           PickerTile(addLabel, false) { closer.close(onAdd) }
         }

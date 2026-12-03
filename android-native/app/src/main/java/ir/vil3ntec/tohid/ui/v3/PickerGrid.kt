@@ -19,14 +19,16 @@ import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
 
 @Composable
-internal fun PickerGrid(content: LazyGridScope.() -> Unit) {
+internal fun PickerGrid(itemCount: Int, content: LazyGridScope.() -> Unit) {
   val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
   BoxWithConstraints(Modifier.fillMaxWidth()) {
     val cellWidth = if (maxWidth >= 460.dp) 66.dp else 78.dp
+    val gap = 4.dp
+    val capacity = ((maxWidth + gap) / (cellWidth * fontScale + gap)).toInt().coerceAtLeast(1)
     LazyVerticalGrid(
-      columns = GridCells.Adaptive(cellWidth * fontScale),
+      columns = GridCells.Fixed(minOf(capacity, itemCount.coerceAtLeast(1))),
       modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp),
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
+      horizontalArrangement = Arrangement.spacedBy(gap),
       verticalArrangement = Arrangement.spacedBy(4.dp),
       content = content,
     )
