@@ -25,8 +25,8 @@ class SafePanelWiringTest {
     assertEquals(1, count(s, "val safeBook = remember { ir.vil3ntec.tohid.data.SafeBookPref.on(roleContext) }"))
     assertEquals(1, count(s, "if (safeBook) item { SafePanel(d = d, store = store, me = me, toast = ::toast) }"))
     assertEquals(1, count(s, "SafePanel("))
-    //  پیش‌فرضِ تنظیم خاموش است
-    assertTrue(src("ir/vil3ntec/tohid/data/SafeBookAndroid.kt").contains("getBoolean(KEY, false)"))
+    //  در دکان تازه دفتر گاوصندوق در دسترس است.
+    assertTrue(src("ir/vil3ntec/tohid/data/SafeBookAndroid.kt").contains("getBoolean(KEY, true)"))
   }
 
   @Test fun `هر نوشتن فقط از SafeBookPref record و روی دفترِ دیسک`() {
