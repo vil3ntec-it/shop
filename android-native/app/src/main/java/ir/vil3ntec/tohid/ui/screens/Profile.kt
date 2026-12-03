@@ -524,6 +524,12 @@ private fun ProfileRoot(
   onBanner: (ProfileModel.Action) -> Unit,
   onMenu: (ProfileModel.MenuItem) -> Unit,
 ) {
+  var businesses by rememberSaveable { mutableStateOf(false) }
+  if (businesses && account.signedIn && !store.training) {
+    androidx.activity.compose.BackHandler { businesses = false }
+    ir.vil3ntec.tohid.ui.v3.account.profile.BusinessPage(store) { businesses = false }
+    return
+  }
   val c = PhoneV3.colors
   //  کامپیوتر سربرگِ خودش را دارد؛ عنوانِ درشت و زنگ فقط در عرضِ گوشی
   val ownHeader = !ir.vil3ntec.tohid.ui.Platform.DESKTOP || screenSize() == Screen.PHONE
@@ -575,7 +581,7 @@ private fun ProfileRoot(
       }
       Spacer(Modifier.height(if (ownHeader) 0.dp else 12.dp))
       ProfileMenu(menu, onMenu)
-      if (account.signedIn) ir.vil3ntec.tohid.ui.v3.account.profile.BusinessSelector(store)
+      if (account.signedIn && !store.training) ir.vil3ntec.tohid.ui.v3.account.profile.BusinessSelectorRow { businesses = true }
       //  حالتِ برنامه (دکان / پیک / خرید) — فقط حالت‌هایی که این کاربر دارد
       if (!ir.vil3ntec.tohid.ui.Platform.DESKTOP) ir.vil3ntec.tohid.ui.v3.modes.ModeSwitcher()
       Spacer(Modifier.height(24.dp + bottomReserve))

@@ -353,6 +353,9 @@ kotlin {
         linkTaskProvider.configure {
           inputs.file(testInfoPlist)
           inputs.file(testEntitlements)
+          val characters = android.resolve("app/src/main/assets/characters")
+          inputs.dir(characters)
+          doLast { characters.copyRecursively(outputDirectory.resolve("characters"), overwrite = true) }
           inputs.files(testBundleFiles)
           doLast { testBundleFiles.forEach { f -> f.copyTo(outputDirectory.resolve(f.name), overwrite = true) } }
         }

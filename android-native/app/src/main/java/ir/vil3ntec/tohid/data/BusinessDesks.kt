@@ -52,16 +52,23 @@ object BusinessDesks {
     return cached(c).workspaces.firstOrNull { it.id == id }?.businessType ?: "retail"
   }
 
+  private data class CachedBook(val owner: String, val raw: String, val book: BusinessBook)
+  @Volatile private var lastBook: CachedBook? = null
+
   fun cached(c: Context): BusinessBook {
-    val raw = prefs(c).getString("book:" + owner(c), null) ?: return BusinessBook()
-    return runCatching { codec.decodeFromString(BusinessBook.serializer(), raw) }.getOrDefault(BusinessBook())
+    val key = owner(c)
+    if (key.isEmpty()) return BusinessBook()
+    val raw = prefs(c).getString("book:" + key, null) ?: return BusinessBook()
+    lastBook?.let { if (it.owner == key && it.raw == raw) return it.book }
+    return runCatching { codec.decodeFromString(BusinessBook.serializer(), raw) }.getOrDefault(BusinessBook()).also { lastBook = CachedBook(key, raw, it) }
   }
 
   suspend fun refresh(c: Context): BusinessBook {
     val key = owner(c)
     if (key.isEmpty()) return BusinessBook()
     val book = codec.decodeFromJsonElement(BusinessBook.serializer(), Backend.api(c).get("/shop/workspaces"))
-    if (key == owner(c)) check(prefs(c).edit().putString("book:" + key, codec.encodeToString(book)).commit())
+    check(key == owner(c))
+    check(prefs(c).edit().putString("book:" + key, codec.encodeToString(book)).commit())
     return book
   }
 

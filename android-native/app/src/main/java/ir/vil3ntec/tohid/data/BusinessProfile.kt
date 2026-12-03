@@ -1,0 +1,27 @@
+package ir.vil3ntec.tohid.data
+
+import ir.vil3ntec.tohid.core.i18n.StrBusiness
+import ir.vil3ntec.tohid.core.i18n.StrProducts
+
+/** Presentation and stock capabilities only. Shop IDs, including two of the same type, own all data. */
+enum class BusinessProfile(val key: String, val datedStock: Boolean, val cartons: Boolean, val scene: String) {
+  RETAIL("retail", true, true, "storefront"),
+  WHOLESALE("wholesale", true, true, "delivery"),
+  MOBILE("mobile", false, false, "devices"),
+  AUTO_PARTS("auto_parts", false, true, "inventory");
+
+  val catalogTitle: String get() = when (this) {
+    MOBILE -> StrBusiness.handsets
+    AUTO_PARTS -> StrBusiness.parts
+    else -> StrProducts.listTitle
+  }
+  val newItem: String get() = when (this) {
+    MOBILE -> StrBusiness.newPhone
+    AUTO_PARTS -> StrBusiness.newPart
+    WHOLESALE -> StrBusiness.newWholesale
+    RETAIL -> StrProducts.newProduct
+  }
+  companion object {
+    fun of(key: String) = entries.find { it.key == key } ?: RETAIL
+  }
+}

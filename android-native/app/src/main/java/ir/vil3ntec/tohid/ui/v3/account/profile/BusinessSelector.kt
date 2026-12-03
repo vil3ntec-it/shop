@@ -1,14 +1,21 @@
 package ir.vil3ntec.tohid.ui.v3.account.profile
 
 import ir.vil3ntec.tohid.core.i18n.StrBusiness
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.ImageBitmap
+import ir.vil3ntec.tohid.ui.Platform
+import ir.vil3ntec.tohid.ui.v3.*
+import ir.vil3ntec.tohid.ui.v3.nav.V3PageFrame
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Store
 import ir.vil3ntec.tohid.ui.v3.V3NavRow
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,22 +33,32 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 @Composable
-internal fun BusinessSelector(store: ShopStore) {
+internal fun BusinessSelectorRow(onOpen: () -> Unit) {
+  Spacer(Modifier.height(8.dp))
+  V3Card(padding = PaddingValues(vertical = 4.dp)) {
+    V3NavRow(StrBusiness.mine, Icons.Outlined.Store, hue = null, onClick = onOpen)
+  }
+}
+
+@Composable
+internal fun BusinessPage(store: ShopStore, back: () -> Unit) {
   val context = LocalContext.current
   val user = LedgerOwner.currentUser(context)
   if (store.training) return
   var book by remember(user) { mutableStateOf(BusinessDesks.cached(context)) }
-  var opened by remember(user) { mutableStateOf(false) }
   var refreshAttempt by remember(user) { mutableStateOf(0) }
   var reachable by remember(user) { mutableStateOf(false) }
+  var checking by remember(user) { mutableStateOf(user.isNotBlank()) }
   LaunchedEffect(user, refreshAttempt) {
     if (user.isBlank()) return@LaunchedEffect
+    checking = true
     reachable = false
     if (Backend.isOnline(context)) try {
       book = BusinessDesks.refresh(context)
       reachable = true
     } catch (e: CancellationException) { throw e }
-    catch (_: Exception) { /* The local catalog stays available. */ }
+    catch (_: Exception) { /* Keep using the cached list. */ }
+    checking = false
   }
   var creating by remember { mutableStateOf(false) }
   var name by rememberSaveable { mutableStateOf("") }
@@ -57,26 +74,20 @@ internal fun BusinessSelector(store: ShopStore) {
     scope.launch {
       try {
         BusinessDesks.open(context, store, id)
-        opened = false
+        back()
         AccountSession.changed()
       } catch (e: CancellationException) { throw e }
       catch (_: Exception) { error = StrBusiness.switchFailed }
       finally { busy = false }
     }
   }
-  V3NavRow(
-    title = StrBusiness.mine, icon = Icons.Outlined.Store, hue = null,
-    onClick = { creating = false; reachable = false; error = ""; refreshAttempt++; opened = true },
-  )
-  if (!opened) return
-  AlertDialog(
-    onDismissRequest = { if (!busy) opened = false },
-    title = { Text(if (creating) StrBusiness.newDesk else StrBusiness.choose) },
-    text = {
-      Column(Modifier.verticalScroll(rememberScrollState())) {
+  V3PageFrame(if (creating) StrBusiness.newDesk else StrBusiness.choose, { if (!busy) { if (creating) creating = false else back() } }) {
+    Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().align(Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (creating) {
           OutlinedTextField(name, { name = it.take(80) }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true, label = { Text(StrBusiness.name) })
-          labels.forEach { (key,label) -> TextButton(onClick = { type = key }, enabled = !busy) { Text(if (type == key) "✓  "+label else label) } }
+          labels.forEach { (key, label) ->
+            BusinessTypeCard(key, label, key == type) { if (!busy) type = key }
+          }
           Text(StrBusiness.subscription)
         } else {
           if (book.workspaces.none { it.id == selected && it.role == "owner" }) {
@@ -85,21 +96,21 @@ internal fun BusinessSelector(store: ShopStore) {
             Text("✓  " + name)
           }
           book.workspaces.filter { it.role == "owner" }.forEach { desk ->
-            TextButton(onClick = { open(desk.id) }, enabled = !busy && desk.id != selected) {
-              Text((if (desk.id == selected) "✓  " else "") + desk.name + " · " + (labels[desk.businessType] ?: desk.businessType))
+            V3Card(padding = PaddingValues(vertical = 4.dp)) {
+              V3NavRow(desk.name, Icons.Outlined.Store, hue = null, help = labels[desk.businessType],
+                selected = desk.id == selected, chevron = desk.id != selected,
+                onClick = if (busy || desk.id == selected) null else ({ open(desk.id) }))
             }
           }
         }
-        if (!creating && !reachable) {
+        if (!creating && !reachable && !checking) {
           Text(StrBusiness.offlineDesks)
           TextButton(onClick = { refreshAttempt++ }, enabled = !busy) { Text(StrBusiness.refresh) }
-        } else if (!creating && !book.enabled) {
+        } else if (!creating && reachable && !book.enabled) {
           Text(StrBusiness.creationUnavailable)
         }
         if (error.isNotEmpty()) Text(error)
-      }
-    },
-    confirmButton = {
+
       if (creating) TextButton(enabled = !busy && name.isNotBlank(), onClick = {
         busy = true
         scope.launch {
@@ -116,7 +127,25 @@ internal fun BusinessSelector(store: ShopStore) {
       }) { Text(StrBusiness.create) }
       else if (reachable && book.enabled && book.workspaces.any { it.id == selected && it.role == "owner" })
         TextButton(onClick = { error = ""; creating = true }, enabled = !busy) { Text(StrBusiness.newDesk) }
-    },
-    dismissButton = { TextButton(enabled = !busy, onClick = { if (creating) creating = false else opened = false }) { Text(StrBusiness.back) } },
-  )
+    }
+  }
+}
+
+@Composable
+private fun BusinessTypeCard(type: String, label: String, selected: Boolean, choose: () -> Unit) {
+  val context = LocalContext.current
+  val asset = ir.vil3ntec.tohid.data.BusinessProfile.of(type).scene
+  val picture by produceState<ImageBitmap?>(null, asset) {
+    value = withContext(Dispatchers.Default) { Platform.characterImage(context, asset + "-still") }
+  }
+  V3Card(modifier = Modifier.fillMaxWidth().clickable(onClick = choose), padding = PaddingValues(12.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Box(Modifier.size(72.dp, 54.dp)) { picture?.let { Image(it, null, Modifier.fillMaxSize()) } }
+      Spacer(Modifier.width(12.dp))
+      Column(Modifier.weight(1f)) {
+        Text(if (selected) "✓  " + label else label, style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+        Text(StrBusiness.description(type), style = androidx.compose.material3.MaterialTheme.typography.bodyMedium)
+      }
+    }
+  }
 }

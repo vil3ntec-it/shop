@@ -271,6 +271,7 @@ sourceSets {
  *  قلم‌ها، نشان و صدای بوق — از همان `res`ِ اندروید، بی کپی در مخزن.
  */
 val copyRes by tasks.registering(Sync::class) {
+  from(android.resolve("app/src/main/assets/characters")) { into("characters") }
   from(androidRes.resolve("font")) { into("font") }
   from(androidRes.resolve("raw")) { into("raw") }
   from(androidRes.resolve("drawable-xxxhdpi")) { into("drawable") }

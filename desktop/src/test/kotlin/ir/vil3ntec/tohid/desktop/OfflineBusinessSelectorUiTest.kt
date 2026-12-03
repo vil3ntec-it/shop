@@ -3,6 +3,7 @@ package ir.vil3ntec.tohid.desktop
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import ir.vil3ntec.tohid.core.i18n.StrBusiness
@@ -10,7 +11,8 @@ import ir.vil3ntec.tohid.data.LedgerOwner
 import ir.vil3ntec.tohid.data.ShopStore
 import ir.vil3ntec.tohid.ui.theme.ThemeChoice
 import ir.vil3ntec.tohid.ui.theme.TohidTheme
-import ir.vil3ntec.tohid.ui.v3.account.profile.BusinessSelector
+import ir.vil3ntec.tohid.ui.v3.account.profile.BusinessSelectorRow
+import ir.vil3ntec.tohid.ui.v3.account.profile.BusinessPage
 import org.junit.Rule
 import org.junit.Test
 
@@ -28,7 +30,11 @@ class OfflineBusinessSelectorUiTest {
         LedgerOwner.remember(ctx, "offline-selector-owner", "offline-selector-shop")
         rule.setContent {
           CompositionLocalProvider(LocalContext provides ctx) {
-            TohidTheme(ThemeChoice.LIGHT) { BusinessSelector(store) }
+            TohidTheme(ThemeChoice.LIGHT) {
+              val opened = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+              if (opened.value) BusinessPage(store) { opened.value = false }
+              else BusinessSelectorRow { opened.value = true }
+            }
           }
         }
         rule.onNodeWithText(StrBusiness.mine).performClick()
@@ -36,7 +42,7 @@ class OfflineBusinessSelectorUiTest {
         rule.onNodeWithText(StrBusiness.offlineDesks).assertExists()
         rule.onNodeWithText(StrBusiness.newDesk).assertDoesNotExist()
         rule.onNodeWithText(StrBusiness.refresh).performClick()
-        rule.onNodeWithText(StrBusiness.back).performClick()
+        rule.onNodeWithContentDescription(ir.vil3ntec.tohid.core.i18n.StrKit.back).performClick()
         rule.onNodeWithText(StrBusiness.mine).assertExists()
       } finally {
         LedgerOwner.remember(ctx, previousUser, previousShop)

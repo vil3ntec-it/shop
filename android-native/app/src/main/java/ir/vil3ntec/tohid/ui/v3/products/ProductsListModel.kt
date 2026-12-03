@@ -57,11 +57,14 @@ object ProductsListModel {
     Query(q.orEmpty(), category?.takeIf { it.isNotBlank() }, Filter.parse(filter), Sort.parse(sort))
 
   /** ردیف‌های دیده‌شده: وضعیت ∩ دسته ∩ جست‌وجو، مرتب‌شده */
-  fun rows(products: List<Product>, stockOf: (String) -> Double, query: Query): List<Product> {
+  fun rows(products: List<Product>, stockOf: (String) -> Double, query: Query, specialty: Boolean = false): List<Product> {
+    val term = ir.vil3ntec.tohid.normalizeDigits(query.text.trim())
     val list = products.filter { p ->
-      ProductListModel.inTab(p, stockOf(p.id), query.filter.tab) &&
+      (query.filter == Filter.ALL || ProductListModel.inTab(p, stockOf(p.id), query.filter.tab)) &&
         (query.category == null || p.category == query.category) &&
-        ProductListModel.matches(p, query.text)
+        (ProductListModel.matchesNormalized(p, term) || (specialty && (
+          p.sku?.contains(term, ignoreCase = true) == true || p.brand?.contains(term, ignoreCase = true) == true ||
+          p.keywords.orEmpty().any { it.contains(term, ignoreCase = true) } || p.shelf?.contains(term, ignoreCase = true) == true)))
     }
     return when (query.sort) {
       Sort.NAME -> list.sortedBy { it.name }

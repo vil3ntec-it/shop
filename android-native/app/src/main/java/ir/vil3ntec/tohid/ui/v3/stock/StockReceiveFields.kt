@@ -29,6 +29,8 @@ internal fun StockReceiveFields(
   salePriceField: (@Composable (Modifier) -> Unit)?,
   quantityFocus: FocusRequester,
 ) {
+  val type = ir.vil3ntec.tohid.data.BusinessDesks.type(androidx.compose.ui.platform.LocalContext.current)
+  val profile = ir.vil3ntec.tohid.data.BusinessProfile.of(type)
   val unit = form.unit
   val modes = listOf(StrStock.modeCartons, StrStock.modeUnits)
   val equals = form.amount.takeIf { it > 0 }?.let { StrStock.equalsUnits(listOf(qty(it), unit).filter { part -> part.isNotBlank() }.joinToString(" ")) }
@@ -36,9 +38,9 @@ internal fun StockReceiveFields(
   V3FieldGrid { cellWidth, textWidth ->
     val cell = Modifier.width(cellWidth)
     val full = Modifier.width(textWidth)
-    ChoiceDropdown(StrStock.countMode, if (form.cartonMode) modes.first() else modes.last(), modes,
+    if (profile.cartons || form.cartonMode) ChoiceDropdown(StrStock.countMode, if (form.cartonMode) modes.first() else modes.last(), modes,
       { mode -> onForm(form.copy(cartonMode = mode == modes.first())) }, if (data.productUnits.isEmpty()) full else cell)
-    if (data.productUnits.isNotEmpty()) {
+    if (profile.cartons && data.productUnits.isNotEmpty()) {
       ChoiceDropdown(StrStock.unitField, unit, data.productUnits, { onForm(form.copy(unit = it)) }, cell)
     }
     if (form.cartonMode) {
@@ -53,9 +55,11 @@ internal fun StockReceiveFields(
     V3TextField(form.price, { onForm(form.copy(price = it)) }, StrStock.priceField, if (form.cartonMode && salePriceField == null) full else cell,
       kind = V3FieldKind.MONEY, required = true, error = errors[EntryField.PRICE], helper = form.total?.let { StrStock.total(money(it)) })
     salePriceField?.invoke(cell)
-    DateText(form.made, { onForm(form.copy(made = it)) }, StrStock.made, errors[EntryField.MADE], cell)
+    if (profile.datedStock) {
+      DateText(form.made, { onForm(form.copy(made = it)) }, StrStock.made, errors[EntryField.MADE], cell)
     DateText(form.expiry, { onForm(form.copy(expiry = it)) }, StrStock.expiry, errors[EntryField.EXPIRY], cell)
     V3TextField(form.batch, { onForm(form.copy(batch = it)) }, StrStock.batch, cell)
+    }
     V3TextField(form.notes, { onForm(form.copy(notes = it)) }, StrStock.notes, cell, imeAction = ImeAction.Done, singleLine = false)
   }
 }

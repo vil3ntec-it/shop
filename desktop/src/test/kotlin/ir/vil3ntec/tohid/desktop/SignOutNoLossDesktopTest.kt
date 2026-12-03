@@ -460,4 +460,34 @@ class SignOutNoLossDesktopTest {
     assertEquals(4, store.data.value.products.size)
     Unit
   }
+
+  @Test fun fiveOfflineShopsCanReuseTheSameProductId() = runBlocking {
+    val store = ownerWithData()
+    val desks = ir.vil3ntec.tohid.data.BusinessDesks
+    val types = listOf("mobile", "wholesale", "auto_parts", "mobile")
+    val others = types.mapIndexed { index, type ->
+      ir.vil3ntec.tohid.data.BusinessDesk("shp_w_case" + index + n, "Shop " + index, "owner", type)
+    }
+    val main = ir.vil3ntec.tohid.data.BusinessDesk(shop, "Retail", "owner", "retail")
+    val book = ir.vil3ntec.tohid.data.BusinessBook(true, others + main)
+    ctx.getSharedPreferences("daily-shop-business-desks", android.content.Context.MODE_PRIVATE).edit()
+      .putString("book:" + owner, kotlinx.serialization.json.Json.encodeToString(ir.vil3ntec.tohid.data.BusinessBook.serializer(), book)).commit()
+    for (desk in others) {
+      desks.open(ctx, store, desk.id)
+      assertTrue(store.data.value.products.isEmpty())
+      assertTrue(store.save(store.data.value.copy(products = listOf(Product(id = "shared-id", name = desk.name)))))
+    }
+    for (desk in others.reversed()) {
+      val start = System.nanoTime()
+      desks.open(ctx, store, desk.id)
+      assertEquals(desk.name, store.data.value.products.single().name)
+      assertEquals(desk.businessType, desks.type(ctx))
+      assertEquals(desk.id, desks.headers(ctx)["X-Workspace-Id"])
+      println("workspace_offline_switch_ms=" + (System.nanoTime() - start) / 1_000_000)
+    }
+    desks.open(ctx, store, shop)
+    assertEquals(4, store.data.value.products.size)
+    Unit
+  }
+
 }

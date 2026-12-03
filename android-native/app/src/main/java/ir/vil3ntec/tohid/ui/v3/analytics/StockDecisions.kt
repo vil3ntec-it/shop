@@ -16,7 +16,7 @@ internal data class StockDecision(
   val low: Boolean, val lots: List<ExpiryEngine.Lot>
 )
 
-internal fun stockDecisions(d: ShopData, today: String): List<StockDecision> {
+internal fun stockDecisions(d: ShopData, today: String, dated: Boolean = true): List<StockDecision> {
   val end = CivilDays.jdnOfIso(today) ?: return emptyList()
   val saleDays = d.sales.filter { it.status != "cancelled" }.associate { it.id to CivilDays.jdnOfIso(it.date) }
   val sold = mutableMapOf<String, Double>()
@@ -34,7 +34,7 @@ internal fun stockDecisions(d: ShopData, today: String): List<StockDecision> {
     if (entry.units > 0 && !entry.isAdjustment && day <= end)
       lastReceipt[entry.productId] = maxOf(lastReceipt[entry.productId] ?: day, day)
   }
-  val lots = ExpiryEngine.alerts(d, today).groupBy { it.product.id }
+  val lots = if (dated) ExpiryEngine.alerts(d, today).groupBy { it.product.id } else emptyMap()
   val index = ShopStore.index(d)
   return d.products.filter { it.active }.map { p ->
     val stock = index.stock(p.id)

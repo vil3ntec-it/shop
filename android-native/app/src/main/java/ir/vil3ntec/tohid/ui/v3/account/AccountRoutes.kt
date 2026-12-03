@@ -39,6 +39,7 @@ import ir.vil3ntec.tohid.ui.v3.nav.V3Route
 /** مسیرهای گروهِ حساب (G7) */
 object AccountPaths {
   const val PROFILE = "profile"
+  const val BUSINESSES = "profile/businesses"
   const val EDIT = "profile/edit"
   const val SIGN_OUT = "profile/signout"
   /** AUTH-06: «خروج از همهٔ دستگاه‌ها» ِ خودِ کاربر (`POST /auth/logout-all`) */
@@ -83,6 +84,9 @@ val AccountModule = AppModule(
   ),
   routes = listOf(
     V3Route(AccountPaths.PROFILE, RouteKind.TAB, { Str.myAccount }, chrome = Chrome.OWN) { ProfileRoute() },
+    V3Route(AccountPaths.BUSINESSES, RouteKind.PAGE, { ir.vil3ntec.tohid.core.i18n.StrBusiness.mine }, parent = AccountPaths.PROFILE, chrome = Chrome.OWN) {
+      ir.vil3ntec.tohid.ui.v3.account.profile.BusinessPage(store, ::back)
+    },
     V3Route(AccountPaths.EDIT, RouteKind.PAGE, { StrAccount.menuEdit }, parent = AccountPaths.PROFILE, chrome = Chrome.OWN) { ProfileEditRoute() },
     V3Route(AccountPaths.SIGN_OUT, RouteKind.SHEET, { StrAccount.menuSignOut }, parent = AccountPaths.PROFILE, chrome = Chrome.OWN) { SignOutRoute() },
     V3Route(AccountPaths.SIGN_OUT_ALL, RouteKind.SHEET, { StrAccount.menuSignOutAll }, parent = AccountPaths.PROFILE, chrome = Chrome.OWN) { SignOutRoute(everywhere = true) },
