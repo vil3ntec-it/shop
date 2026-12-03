@@ -189,7 +189,8 @@ class VisualSearchTest {
   fun `صندوق و فروشِ سریع و کالاهای گوشیِ نسخهٔ ۳ جست‌وجو با عکس دارند`() {
     //  دکمه/ردیف فقط با پاسخِ «روشن» ِ سرور: `rememberVisualSearch` ⇒ null با پرچمِ خاموش یا بی حساب
     val ui = code("ui/screens/VisualSearchUi.kt")
-    assertTrue(ui.contains("return if (VisualSearchLive.visible) handle else null"))
+    val flagGuard = ui.indexOf("if (!VisualSearchLive.visible) return null")
+    assertTrue(flagGuard >= 0 && flagGuard < ui.indexOf("products.associateBy"))
     assertTrue(ui.contains("val h = rememberVisualSearch(api, products, place) ?: return"))
 
     //  صندوقِ گوشی (`sale`): ردیفِ «…» ⇐ برگهٔ عکس؛ «مشابه» فقط کادرِ جست‌وجو با دستهٔ «همه»
