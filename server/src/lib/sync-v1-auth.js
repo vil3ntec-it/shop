@@ -70,7 +70,7 @@ async function contextOfRow(row) {
   }
   if (m.role === 'courier') return { app, accountKind: 'shop', accountId: '', userId: user.id, role: m.role, via: 'user', missing: 'courier_scope' };
   return {
-    app, accountKind: 'shop', accountId: m.shop_id, accountName: m.shop_name || '',
+    app, accountKind: 'shop', accountId: m.shop_id, accountName: m.shop_name || '', ...(m.workspace_request_id ? { explicitWorkspace: true } : {}),
     userId: user.id, role: m.role, via: 'user', deviceUid, expiresAt,
   };
 }
@@ -139,6 +139,7 @@ async function requireSyncAccount(req, res, next) {
         ctx.missing || 'no_account'
       ));
     }
+    if (ctx.accountKind === 'shop') require('./shops').assertWorkspace(req.headers['x-workspace-id'], ctx.accountId, ctx.explicitWorkspace);
     const claimed = appAlias(req.body?.app) || appAlias(req.headers?.['x-app']) || appAlias(req.headers?.['x-app-id']) || appAlias(req.query?.app);
     if (claimed && claimed !== ctx.app) {
       return next(forbidden('این نشست مالِ بخشِ دیگری است', 'app_mismatch'));

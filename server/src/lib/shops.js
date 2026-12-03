@@ -21,11 +21,11 @@ const { can } = require('./permissions');
  */
 async function membershipOf(userId, { shopId = null } = {}) {
   return one(
-    `SELECT m.*, s.name AS shop_name, s.status AS shop_status, s.owner_user_id
+    `SELECT m.*, s.name AS shop_name, s.status AS shop_status, s.owner_user_id, s.business_type, s.workspace_request_id
        FROM shop_members m
        JOIN shops s ON s.id = m.shop_id
       WHERE m.user_id = $1 AND m.status = 'active' AND s.status = 'active'
-        AND ($2::text IS NULL OR m.shop_id = $2::text)
+        AND (($2::text IS NULL AND s.workspace_request_id IS NULL) OR m.shop_id = $2::text)
       ORDER BY (m.role = 'owner') DESC, m.created_at ASC
       LIMIT 1`,
     [userId, shopId || null]
@@ -40,7 +40,7 @@ function sessionShopOf(tokenRow) {
 /** همهٔ دکان‌هایی که کاربر عضوِ فعالشان است — برای «انتخابِ دکان». */
 async function membershipsOf(userId) {
   return many(
-    `SELECT m.shop_id, m.role, s.name AS shop_name
+    `SELECT m.shop_id, m.role, s.name AS shop_name, s.business_type
        FROM shop_members m
        JOIN shops s ON s.id = m.shop_id
       WHERE m.user_id = $1 AND m.status = 'active' AND s.status = 'active'
@@ -56,6 +56,12 @@ async function requireMembership(userId) {
   return m;
 }
 
+function assertWorkspace(header, shopId, explicit) {
+  if ((header !== undefined || explicit) && header !== shopId) {
+    throw conflict('محیط کاری درخواست با نشست هماهنگ نیست؛ دفتر را دوباره باز کنید', 'workspace_mismatch');
+  }
+}
+
 function assertCan(member, permission) {
   if (!can(member.role, permission)) {
     throw forbidden('این کار در حد دسترسی شما نیست', 'permission_denied');
@@ -63,9 +69,9 @@ function assertCan(member, permission) {
 }
 
 /** ساخت دکان — سازنده مالک می‌شود. هر کاربر یک دکان می‌سازد. */
-async function createShop(userId, name, installUid) {
+async function createShop(userId, name, installUid, workspace = null) {
   const existing = await membershipOf(userId);
-  if (existing) throw conflict('این حساب از قبل عضو یک دکان است', 'already_member');
+  if (existing && !workspace) throw conflict('این حساب از قبل عضو یک دکان است', 'already_member');
   //  فاز ۳: عضوِ دکانی که مدیر بسته (تعلیق، بایگانی، درخواستِ حذف) با ساختنِ دکانِ تازه دورش نمی‌زند
   //  (دورهٔ آزمایشیِ تازه). همان قاعدهٔ «هر کاربر یک دکان».
   const holds = require('./shop-holds');
@@ -76,19 +82,31 @@ async function createShop(userId, name, installUid) {
     //  ⛔ ممیزیِ ۳۵ (B8): «هر کاربر یک دکان» بشمار-بعد-بنویس بود — هشت POST ِ هم‌زمان هشت دکان (و هشت دورهٔ
     //  آزمایشیِ تازه) می‌ساخت (PostgreSQL). همان قفلِ حسابِ پیوستن با کد (`staff-codes.js`) ⇒ ساختن و پیوستن هم پشتِ هم.
     await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`staff-join-user:${userId}`]);
+    if (workspace) {
+      const owner = (await c.query(
+        "SELECT 1 FROM shops s JOIN shop_members m ON s.id=m.shop_id WHERE s.id=$1 AND s.owner_user_id=$2 AND m.user_id=$2 AND m.role='owner' AND m.status='active' AND s.status='active' FOR SHARE OF s,m",
+        [workspace.fromShopId, userId]
+      )).rows[0];
+      if (!owner) throw forbidden('ساخت محیط تازه فقط برای صاحب دکان است', 'owner_required');
+      const prior = (await c.query('SELECT * FROM shops WHERE owner_user_id=$1 AND workspace_request_id=$2', [userId, workspace.requestId])).rows[0];
+      if (prior) {
+        if (prior.business_type !== workspace.type || prior.status !== 'active') throw conflict('درخواست ساخت قبلاً استفاده شده است', 'workspace_request_conflict');
+        return prior;
+      }
+    }
     const taken = (await c.query(
       `SELECT 1 FROM shop_members m JOIN shops s ON s.id = m.shop_id
         WHERE m.user_id = $1 AND m.status = 'active' AND s.status = 'active' LIMIT 1`, [userId]
     )).rows[0];
-    if (taken) throw conflict('این حساب از قبل عضو یک دکان است', 'already_member');
+    if (taken && !workspace) throw conflict('این حساب از قبل عضو یک دکان است', 'already_member');
     const t = now();
-    const shopId = newId('shp');
+    const shopId = newId(workspace ? 'shp_w' : 'shp');
     await c.query(
-      `INSERT INTO shops (id, owner_user_id, name, status, created_at, updated_at)
-       VALUES ($1,$2,$3,'active',$4,$4)`,
-      [shopId, userId, name || 'دکان من', t]
+      `INSERT INTO shops (id, owner_user_id, name, status, created_at, updated_at, business_type, workspace_request_id)
+       VALUES ($1,$2,$3,'active',$4,$4,$5,$6)`,
+      [shopId, userId, name || 'دکان من', t, workspace?.type || 'retail', workspace?.requestId || null]
     );
-    if (installUid === null) {
+    if (workspace || installUid === null) {
       await c.query('UPDATE shops SET trial_started_at=0 WHERE id=$1', [shopId]);
     } else if (installUid) {
       // Only the installation on the authenticated session can claim the introductory offer.
@@ -212,6 +230,6 @@ async function updateMember(shopId, memberId, patch, { by = '', ip = '' } = {}) 
 }
 
 module.exports = {
-  membershipOf, membershipsOf, sessionShopOf, requireMembership, assertCan, createShop, getShop, updateShop,
+  assertWorkspace, membershipOf, membershipsOf, sessionShopOf, requireMembership, assertCan, createShop, getShop, updateShop,
   members, memberCount, updateMember, findMember,
 };

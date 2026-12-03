@@ -32,7 +32,7 @@ const joinLimit = rateLimit({ max: config.rateLimit.joinMax, keyPrefix: 'join' }
 function shopPayload(shop, member, extra = {}) {
   return {
     shop: {
-      id: shop.id, name: shop.name, status: shop.status,
+      id: shop.id, name: shop.name, status: shop.status, businessType: shop.business_type,
       ownerUserId: shop.owner_user_id, createdAt: Number(shop.created_at),
       maxMembers: shop.max_members,
     },
@@ -59,6 +59,24 @@ router.get(['/', '/me'], optionalShop, async (req, res) => {
     entitlement: { source: ent.source, subscription: ent.subscription, trial: ent.trial },
     serverTime: now(),
   }));
+});
+
+// Additional businesses are opt-in. Creating one does not change a device's session.
+router.get('/workspaces', async (req, res) => {
+  const rows = await shops.membershipsOf(req.user.id);
+  res.json({ enabled: config.businessWorkspaces, workspaces: rows.map(m => ({ id: m.shop_id, name: m.shop_name, role: m.role, businessType: m.business_type })) });
+});
+
+router.post('/workspaces', requireShop, joinLimit, async (req, res) => {
+  if (!config.businessWorkspaces) throw notFound('ساخت کسب‌وکار تازه هنوز فعال نشده است', 'workspaces_disabled');
+  if (req.role !== 'owner') throw forbidden('ساخت محیط تازه فقط برای صاحب دکان است', 'owner_required');
+  const body = req.body || {};
+  const name = v.text(body.name, { required: true, max: 80, field: 'نام کسب‌وکار' });
+  const type = body.businessType;
+  if (!['retail', 'wholesale', 'mobile', 'auto_parts'].includes(type)) throw badRequest('نوع کسب‌وکار معتبر نیست', 'invalid_business_type');
+  const requestId = v.id(body.requestId, { field: 'شناسهٔ درخواست' });
+  const workspace = await shops.createShop(req.user.id, name, null, { fromShopId: req.shopId, type, requestId });
+  res.status(201).json({ workspace: { id: workspace.id, name: workspace.name, role: 'owner', businessType: workspace.business_type } });
 });
 
 // ---------- ساخت دکان ----------
@@ -106,7 +124,7 @@ router.post('/active', async (req, res, next) => {
     shopId, userId: req.user.id, action: 'auth.active_shop',
     detail: { sessions: r.rowCount }, ip: clientIp(req),
   });
-  res.json({ ok: true, activeShopId: shopId, shop: { id: shopId, name: member.shop_name || '', role: member.role } });
+  res.json({ ok: true, activeShopId: shopId, shop: { id: shopId, name: member.shop_name || '', role: member.role, businessType: member.business_type } });
 });
 
 // ---------- ویرایش دکان ----------
@@ -264,7 +282,7 @@ router.post(['/staff/join', '/join'], joinLimit, async (req, res) => {
   const { shop, role, unchanged } = await staffCodes.redeem(code, req.user.id, clientIp(req));
   //  ⛔ S78: پیک‌شدن نشست‌های بی‌دامنه را درونِ تراکنشِ `redeem` بست؛ سوکت‌هایشان پس از آن، همین‌جا
   if (!unchanged) await require('../lib/sync-v1-live').accessChanged({ userId: req.user.id });
-  const member = await shops.membershipOf(req.user.id);
+  const member = await shops.membershipOf(req.user.id, { shopId: shop.id });
   const ent = await entitlementOf(shop.id);
   //  عضوِ فعالی که کد را دوباره زد: هیچ چیز عوض نشد (نقش فقط از PATCH/PUT /members/:id)
   await audit.log({ shopId: shop.id, userId: req.user.id, action: 'staff.joined', detail: unchanged ? { role, unchanged: true } : { role }, ip: clientIp(req) });

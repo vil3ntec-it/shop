@@ -84,7 +84,7 @@ const FREE = [
     'POST /shop/purchase-orders/:id/cancel', 'POST /shop/purchase-orders/:id/receipts',
     'POST /shop/purchase-orders/:id/bills', 'POST /shop/purchase-orders/:id/bills/:billId/void']],
   ['دکانِ فعالِ نشست (مهاجرتِ ۰۹۷، #273) دادهٔ دکان نمی‌نویسد؛ پس از پایانِ اشتراکِ یک دکان هم باید بتوان به دکانِ دیگر رفت', [
-    'POST /shop/active']],
+    'POST /shop/active', 'POST /shop/workspaces']],
   ['پرداختِ حساب‌پی (PAY-21) کلیدِ کاتالوگ ندارد، فقط پرچمِ pay.hesabpay؛ پرداختِ سفارشِ آنلاین اشتراکِ فعال را خودش می‌سنجد '
     + '(online_payment_unavailable)', [
     'POST /shop/payments/intents', 'POST /shop/payments/intents/:id/cancel']],

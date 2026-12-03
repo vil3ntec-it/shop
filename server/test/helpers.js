@@ -121,9 +121,9 @@ async function raw(method, path, buffer, { token = null, headers = {} } = {}) {
 }
 
 /** دانلودِ بدنه‌ی دودویی — همان بایت‌هایی که سرور داد، دست‌نخورده. */
-async function download(path, { token = null } = {}) {
+async function download(path, { token = null, headers = {} } = {}) {
   const res = await fetch(`${base}${path}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    headers: { ...headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
   });
   const buf = Buffer.from(await res.arrayBuffer());
   return { status: res.status, buffer: buf, headers: res.headers };

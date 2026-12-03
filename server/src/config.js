@@ -43,6 +43,7 @@ function databaseUrl() {
 }
 
 const config = {
+  businessWorkspaces: bool(process.env.BUSINESS_WORKSPACES_ENABLED, false),
   env:  process.env.NODE_ENV || 'development',
   host: process.env.HOST || '0.0.0.0',
   port: num(process.env.PORT, 3000),
