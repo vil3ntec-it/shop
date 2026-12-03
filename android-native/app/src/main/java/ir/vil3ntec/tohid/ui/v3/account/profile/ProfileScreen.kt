@@ -91,9 +91,8 @@ internal fun ProfileContent(
   V3Scaffold(
     title = Str.myAccount,
     //  زمینهٔ مه‌گرفتهٔ r4 زیرِ عنوانِ درشت هم (سربرگِ شفاف)
-    backdrop = Modifier.frosted(PhoneV3.colors),
+    backdrop = Modifier.frosted(PhoneV3.colors).padding(bottom = bottomReserve),
     actions = listOf(V3Action(Icons.Outlined.Notifications, StrKit.notifications, dot = ui.alerts) { onOpen(AccountLinks.NOTIFICATIONS) }),
-    bottomReserve = bottomReserve,
   ) { pad ->
     Column(
       Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
@@ -211,7 +210,7 @@ internal fun RouteScope.ProfileRoute() {
     alerts = alerts,
   )
   //  پوسته جای نوارِ پایین را خودش نگه می‌دارد (`ShellFrame`) — دوباره‌شمردنش ۸۰dp ِ خالی می‌گذاشت
-  ProfileContent(ui, 0.dp, onOpen = { nav.open(it) }, modes = if (LocalDeskLayout.current) null else ({ ModeSwitcher() }))
+  ProfileContent(ui, if (ir.vil3ntec.tohid.ui.Platform.DESKTOP) 0.dp else bottomReserve, onOpen = { nav.open(it) }, modes = if (LocalDeskLayout.current) null else ({ ModeSwitcher() }))
 }
 
 /** وضعیتِ اشتراکِ همین حساب — مجوزِ امضاشدهٔ گوشی، وگرنه حرفِ سرور (`SubscriptionPulse`) */

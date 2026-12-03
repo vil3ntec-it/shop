@@ -267,6 +267,8 @@ internal fun CatalogItems(
       maxOf(compactColumns, kotlin.math.ceil(available / (162.dp * fontScale)).toInt())
     }
     val paired = listMode && columns == 2
+    val cellWidth = (available - 8.dp * (columns - 1)) / columns
+    val inlineDetails = cellWidth >= 64.dp + 190.dp * fontScale
     LazyVerticalGrid(
       columns = GridCells.Fixed(columns),
       state = if (listMode) list else grid,
@@ -282,7 +284,7 @@ internal fun CatalogItems(
         val last = paired || i == items.lastIndex
         when {
           !listMode -> PhoneTile(item, onTap, onHold, onMinus)
-          till -> TillListRow(item, onTap, onHold, onMinus)
+          till -> TillListRow(item, onTap, onHold, onMinus, inlineDetails)
           else -> PhoneListRow(item, first, last, onTap, onHold, onMinus)
         }
       }

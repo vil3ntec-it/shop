@@ -172,7 +172,7 @@ fun V3Scaffold(
   content: @Composable (PaddingValues) -> Unit,
 ) {
   //  گوشی و تبلت: جست‌وجوی بخش با دکمهٔ نوار (یا ذره‌بینِ سربرگ)؛ کامپیوتر: کادرِ همیشگیِ زیرِ عنوان
-  val headerDivider = LocalHeaderDivider.current
+  val headerDivider = LocalHeaderDivider.current && backdrop == null
   val thumb = !ir.vil3ntec.tohid.ui.v3.nav.LocalDeskLayout.current
   val finder = rememberV3SearchToggle(search, enabled = thumb)
   val searching = thumb && search != null && finder.shown

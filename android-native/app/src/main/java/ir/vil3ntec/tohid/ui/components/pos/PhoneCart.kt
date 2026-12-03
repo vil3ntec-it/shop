@@ -131,7 +131,7 @@ object PhoneCartShot {
 object PhoneCartUi {
   /** سبد همین حالا باز است */
   val sheetOpen = mutableStateOf(false)
-  val sheetProgress = mutableStateOf<() -> Float>({ 0f })
+  val darkEdge = mutableStateOf(false)
 
   /**
    *  صندوقِ تمام‌صفحهٔ گوشی همین حالا روی صفحه است — سربرگ و نوارِ پایینِ برنامه باید
