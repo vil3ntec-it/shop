@@ -40,4 +40,19 @@ class BusinessCatalogTest {
     assertEquals(12.0, result.unitFactor!!, 0.0)
     assertNotNull(BusinessProducts.problem("wholesale", mapOf("perCarton" to "0")))
   }
+  @Test fun incomingPhoneHasOneStockEntryAndOneNonCashCreditEvenAfterRetry() {
+    val data = ShopData(debtors = listOf(ir.vil3ntec.tohid.data.Debtor(id = "C", name = "Customer")))
+    val offer = ir.vil3ntec.tohid.data.PhoneTradeIn.Offer("C", "Model", "490154203237518", 375000, 410000)
+    fun record(book: ShopData, key: String, terms: ir.vil3ntec.tohid.data.PhoneTradeIn.Offer = offer) =
+      ir.vil3ntec.tohid.data.PhoneTradeIn.record(book, key, terms, "2026-01-15", 101, "owner")
+    val saved = (record(data, "T") as WarehouseEngine.Result.Ok).data
+    assertEquals(1.0, saved.warehouseEntries.single().units, 0.0)
+    assertEquals(3750.0, saved.products.single().purchasePrice, 0.0)
+    assertEquals(ir.vil3ntec.tohid.data.GiftCards.CREDIT, saved.transactions.single().kind)
+    assertEquals(-375000L, ir.vil3ntec.tohid.data.GiftCards.balanceMinor(saved, "C"))
+    assertTrue((record(saved, "T") as WarehouseEngine.Result.Ok).data === saved)
+    assertTrue(record(saved, "T", offer.copy(creditMinor = 1)) is WarehouseEngine.Result.Failed)
+    assertTrue(record(saved, "second") is WarehouseEngine.Result.Failed)
+    assertTrue(record(data, "T", offer.copy(customer = "unknown")) is WarehouseEngine.Result.Failed)
+  }
 }

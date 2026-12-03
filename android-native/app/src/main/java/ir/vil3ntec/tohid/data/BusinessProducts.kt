@@ -60,7 +60,7 @@ object BusinessProducts {
     if (type == "wholesale") {
       val carton = entries["perCarton"]?.let(::digits)?.toIntOrNull()
       return base.copy(wholesalePrice = entries["price"]?.let(::digits)?.toDoubleOrNull() ?: 0.0,
-        saleUnit = if (carton != null) "کارتن" else base.saleUnit.takeUnless { original?.saleUnit == "کارتن" },
+        saleUnit = if (carton != null) "کارتن" else if (original?.saleUnit == "کارتن") "" else base.saleUnit, // داده: stored carton unit
         unitFactor = carton?.toDouble() ?: base.unitFactor.takeUnless { original?.saleUnit == "کارتن" }) // داده: stable catalog key persisted in existing ledgers
     }
     val imei = entries["imei"]?.let(::digits)

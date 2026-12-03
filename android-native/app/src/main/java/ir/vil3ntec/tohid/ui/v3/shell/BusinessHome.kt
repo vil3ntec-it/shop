@@ -13,6 +13,7 @@ import ir.vil3ntec.tohid.core.i18n.StrBusiness
 import ir.vil3ntec.tohid.data.BusinessDesks
 import ir.vil3ntec.tohid.ui.v3.money.MoneyPaths
 import ir.vil3ntec.tohid.ui.v3.nav.RouteScope
+import ir.vil3ntec.tohid.ui.v3.online.OnlinePaths
 import ir.vil3ntec.tohid.ui.v3.products.ProductsPaths
 import ir.vil3ntec.tohid.ui.v3.sales.SalesPaths
 import ir.vil3ntec.tohid.ui.v3.stock.StockPaths
@@ -22,8 +23,8 @@ internal fun RouteScope.BusinessHome(content: @Composable () -> Unit) {
   val type = BusinessDesks.type(LocalContext.current)
   if (type == "retail") { content(); return }
   val (label, paths) = when (type) {
-    "wholesale" -> StrBusiness.wholesale to listOf(MoneyPaths.PURCHASE_ORDERS, StockPaths.PLACES, StockPaths.TRANSFERS, MoneyPaths.DEBTORS)
-    "mobile" -> StrBusiness.mobile to listOf(ProductsPaths.new(), ProductsPaths.LIST, SalesPaths.SALE)
+    "wholesale" -> StrBusiness.wholesale to listOf(MoneyPaths.PURCHASE_ORDERS, StockPaths.PLACES, StockPaths.TRANSFERS, MoneyPaths.DEBTORS, OnlinePaths.ORDERS, OnlinePaths.DELIVERY)
+    "mobile" -> StrBusiness.mobile to listOf(ProductsPaths.new(), ProductsPaths.LIST, MoneyPaths.DEBTORS, SalesPaths.SALE)
     "auto_parts" -> StrBusiness.autoParts to listOf(ProductsPaths.LIST, ProductsPaths.new(), StockPaths.PLACES)
     else -> { content(); return }
   }

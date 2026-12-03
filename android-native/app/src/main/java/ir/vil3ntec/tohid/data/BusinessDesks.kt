@@ -41,7 +41,7 @@ object BusinessDesks {
 
   fun defaultPolicy(c: Context, key: String): Boolean = when (type(c)) {
     "wholesale" -> key == "quotes" || key == "price_lists" || key == "special_orders" || key == "credit_gate"
-    "mobile" -> key == "layaway"
+    "mobile" -> key == "layaway" || key == "gift_cards"
     else -> false
   }
 

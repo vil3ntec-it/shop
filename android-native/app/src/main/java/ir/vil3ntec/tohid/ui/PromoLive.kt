@@ -118,13 +118,13 @@ object PromoLive {
    *  نسخهٔ دستگاه هم پاک می‌شود چون پاسخی که میانِ عوض شدنِ توکن و `align` رسیده باشد
    *  می‌توانست زیرِ کلیدِ حسابِ قبلی نشسته باشد.
    */
-  fun reset(context: Context) {
+  fun reset(context: Context, switchingDesk: Boolean = false) {
     if (isDemo) return
     bound.reset()
     snap.value = PromoEngine.Snapshot()
     coupons.value = emptyList()
     draft?.forgetCoupons()
-    runCatching { prefs(context).edit().remove(KEY).apply() }
+    if (!switchingDesk) runCatching { prefs(context).edit().remove(cacheKey(context, account(context))).remove(KEY).apply() }
     epoch.intValue++
   }
 
@@ -135,12 +135,16 @@ object PromoLive {
   fun ruleName(id: String): String? = snap.value.rules.find { it.id == id }?.name
 
   /** نسخهٔ همین دستگاه — فقط اگر مالِ همین حساب است */
+  private fun cacheKey(context: Context, account: String): String =
+    KEY + "/" + ir.vil3ntec.tohid.core.server.DataPartition.keyIn(
+      "promo/" + ir.vil3ntec.tohid.platform.ServerSwitchAndroid.scope(context), account, "")
+
   fun loadCache(context: Context) {
     val key = ensure(context)
     if (bound.loaded) return
     bound.loaded = true
     runCatching {
-      val raw = prefs(context).getString(KEY, null) ?: return
+      val raw = prefs(context).getString(cacheKey(context, key), null) ?: prefs(context).getString(KEY, null) ?: return
       val o = Json.parseToJsonElement(raw).jsonObject
       if (o["account"]?.jsonPrimitive?.content != key) return
       val data = o["data"] as? JsonObject ?: return
@@ -156,7 +160,7 @@ object PromoLive {
         put("at", s.at)
         put("data", PromoJson.toJson(s))
       }
-      prefs(context).edit().putString(KEY, o.toString()).apply()
+      prefs(context).edit().putString(cacheKey(context, key), o.toString()).apply()
     }
   }
 

@@ -1,6 +1,16 @@
 package ir.vil3ntec.tohid.core.i18n
 
 object StrBusiness {
+  val phoneModel: String get() = field("مدل گوشی")
+  val saveFailed: String get() = t("ثبت نشد. دوباره تلاش کنید.", "Could not save. Please retry.", "ثبت نه شو. بیا هڅه وکړئ.")
+  val tradeIn: String get() = t("معاوضهٔ گوشی", "Phone trade-in", "د موبایل تبادله")
+  val used: String get() = t("دست‌دوم", "Used", "کارول شوی")
+  val tradeValue: String get() = t("اعتبار در برابر گوشی", "Trade-in credit", "د موبایل په بدل کې اعتبار")
+  val resale: String get() = t("قیمت فروش مجدد", "Resale price", "د بیا پلور بیه")
+  val reviewOffer: String get() = t("مشتری، مدل و هر دو قیمت را بررسی کنید.", "Check the customer, model and both prices.", "پېرودونکی، ماډل او دواړه بیې وګورئ.")
+  val tradeHint: String get() = t("ارزش گوشی به حساب مشتری می‌رود و در فروش بعدی قابل استفاده است.", "The customer receives account credit toward their next purchase.", "پېرودونکي ته د راتلونکي پېر لپاره اعتبار ورکول کېږي.")
+  val received: String get() = t("گوشی و اعتبار مشتری ثبت شد.", "Handset and customer credit recorded.", "موبایل او د پېرودونکي اعتبار ثبت شول.")
+  val record: String get() = t("ثبت معاوضه", "Record trade-in", "تبادله ثبت کړئ")
   val retail: String get() = t("دکان معمولی", "Retail shop", "پرچون دوکان")
   val wholesale: String get() = t("عمده‌فروشی", "Wholesale", "عمده پلور")
   val mobile: String get() = t("موبایل‌فروشی", "Phone shop", "د موبایل دوکان")
