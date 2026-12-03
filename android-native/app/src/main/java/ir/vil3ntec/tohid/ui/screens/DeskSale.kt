@@ -571,7 +571,8 @@ fun DeskSaleScreen(
   val heldQty = ir.vil3ntec.tohid.ui.components.pos.rememberSellableHeld(held.store.book.collectAsState().value, d)
   //  کارت و ردیفِ کالا: زدن ⇐ افزودن (با پیشوندِ «۳*» اگر نوشته شده). − / + فقط در سبد است
   val productCb = PosProductCallbacks(stockOf = { ir.vil3ntec.tohid.data.HeldStock.sellable(ShopStore.stock(d, it), it, heldQty) },
-    qtyOf = { id -> PosCartOps.qtyOf(cart, id) }, onAdd = { p -> add(p, parsed.first); query = ""; refocus() })
+    qtyOf = { id -> PosCartOps.qtyOf(cart, id) }, onAdd = { p -> add(p, parsed.first); query = ""; refocus() },
+    onMinus = { id -> step(id, -1); refocus() })
 
   //  POS-07 (فقط کامپیوترِ لمسی): صفحه‌کلیدِ عددی روی ردیفِ انتخاب‌شده — همان راهِ کادرِ ردیف (`PosKeypad`)
   val pad = rememberTouchPad(remember { ir.vil3ntec.tohid.data.LinePolicyPrefs.of(context) }, selected); val kb = ir.vil3ntec.tohid.ui.components.pos.rememberTouchKeyboard() // POS-31: صفحه‌کلیدِ حروف

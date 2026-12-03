@@ -271,13 +271,9 @@ private fun RowCard(
             if (row.scanMiss) Text(StrStock.scanMiss, style = V3Type.footnote, color = c.inkMuted)
             V3FieldGrid { cellWidth, textWidth ->
               V3TextField(
-                row.newName, { onChange(row.copy(newName = it)) }, StrProducts.name, Modifier.width(textWidth),
+                row.newName, { onChange(row.copy(newName = it)) }, StrProducts.name, Modifier.width(cellWidth),
                 placeholder = StrProducts.namePlaceholder, required = true,
                 error = StrKit.required.takeIf { visibleErrors && row.newName.isBlank() },
-              )
-              V3TextField(
-                row.salePrice, { onChange(row.copy(salePrice = it)) }, StrProducts.salePrice, Modifier.width(cellWidth),
-                kind = V3FieldKind.MONEY, error = StrMoney.invalidNumber.takeIf { visibleErrors && !row.saleValid },
               )
               ChoiceDropdown(
                 StrProducts.category, row.newCategory, data.productCategories, { onChange(row.copy(newCategory = it)) }, Modifier.width(cellWidth),
@@ -290,7 +286,13 @@ private fun RowCard(
             }
           }
         }
-        StockReceiveFields(data, row.entryForm, { onChange(row.withEntry(it)) }, errors)
+        val salePriceField: (@Composable (Modifier) -> Unit)? = if (row.newProduct) { field ->
+          V3TextField(
+            row.salePrice, { onChange(row.copy(salePrice = it)) }, StrProducts.salePrice, field,
+            kind = V3FieldKind.MONEY, error = StrMoney.invalidNumber.takeIf { visibleErrors && !row.saleValid },
+          )
+        } else null
+        StockReceiveFields(data, row.entryForm, { onChange(row.withEntry(it)) }, errors, salePriceField)
       }
     }
     V3Collapse(broken) {

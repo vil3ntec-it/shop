@@ -65,7 +65,7 @@ class PosSellableTileUiTest {
         TohidTheme(ThemeChoice.LIGHT) {
           ProductGrid(
             items = d.products, highlight = -1, showPhotos = false,
-            cb = PosProductCallbacks(stockOf = { HeldStock.sellable(ShopStore.stock(d, it), it, held) }, qtyOf = { 0.0 }, onAdd = {}),
+            cb = PosProductCallbacks(stockOf = { HeldStock.sellable(ShopStore.stock(d, it), it, held) }, qtyOf = { 0.0 }, onAdd = {}, onMinus = {}),
             state = rememberLazyGridState(), minCell = 160.dp,
           )
         }

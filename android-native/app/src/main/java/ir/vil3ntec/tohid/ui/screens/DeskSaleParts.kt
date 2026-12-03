@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.ShoppingBasket
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -144,7 +145,7 @@ internal fun deskStockText(p: Product, stock: Double): String {
 
 private val COL_STOCK = 132.dp
 private val COL_PRICE = 104.dp
-private val COL_IN_CART = 52.dp
+private val COL_IN_CART = 80.dp
 
 /**
  *  نتیجه‌ها به‌شکلِ جدول (پیش‌فرضِ صفحه‌کلید): کالا (نام + خطِ کم‌رنگِ دسته • بارکد)، موجودی، قیمت، «در سبد».
@@ -209,7 +210,9 @@ internal fun DeskCatalogTable(
             }
             Text(deskStockText(p, stock), cell(COL_STOCK, 1.2f), style = DeskType.secondary, color = if (stock <= 0 && p.stockless != true) c.inkMuted else c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("${money(ir.vil3ntec.tohid.data.ProductPlansMap.price(p))} ؋", cell(COL_PRICE, 0.9f), style = DeskType.number, color = c.ink, textAlign = TextAlign.End, maxLines = 1)
-            Text(if (inCart > 0) "×${qty(inCart)}" else "", cell(COL_IN_CART, 0.5f), style = DeskType.number, color = c.brandInk, textAlign = TextAlign.End, maxLines = 1)
+            Box(cell(COL_IN_CART, 0.5f), contentAlignment = Alignment.CenterEnd) {
+              if (inCart > 0) DeskCatalogQuantity(p, inCart, cb)
+            }
           }
           DeskDivider(Modifier.padding(horizontal = DeskSpace.x3))
         }
@@ -285,10 +288,18 @@ internal fun DeskCatalogGrid(
         Spacer(Modifier.height(DeskSpace.x2))
         Row(verticalAlignment = Alignment.CenterVertically) {
           Text("${money(price)} ؋", Modifier.weight(1f), style = DeskType.number.copy(fontSize = DeskType.sectionTitle.fontSize), color = c.ink, maxLines = 1)
-          if (inCart > 0) Text("×${qty(inCart)}", style = DeskType.number, color = c.brandInk, maxLines = 1)
+          if (inCart > 0) DeskCatalogQuantity(p, inCart, cb)
         }
       }
     }
+  }
+}
+
+@Composable
+private fun DeskCatalogQuantity(product: Product, quantity: Double, cb: PosProductCallbacks) {
+  Row(verticalAlignment = Alignment.CenterVertically) {
+    DeskIconButton(Icons.Outlined.Remove, StrSale.oneLess(product.name), onClick = { cb.onMinus(product.id) }, bordered = true)
+    Text("×${qty(quantity)}", style = DeskType.number, color = Desk.colors.brandInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
   }
 }
 

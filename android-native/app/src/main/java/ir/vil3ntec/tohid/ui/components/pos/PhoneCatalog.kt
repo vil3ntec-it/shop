@@ -86,8 +86,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -260,7 +258,7 @@ internal fun CatalogItems(
     val available = maxWidth - pad.calculateLeftPadding(LayoutDirection.Ltr) - pad.calculateRightPadding(LayoutDirection.Ltr)
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     val columns = if (listMode) {
-      val minCell = if (till) 158.dp else 192.dp
+      val minCell = if (till) 182.dp else 192.dp
       if (available >= minCell * (2f * fontScale) + 8.dp) 2 else 1
     } else {
       val compactColumns = ((available + 8.dp) / (104.dp * fontScale + 8.dp)).toInt().coerceIn(1, 4)
@@ -532,7 +530,7 @@ private fun ItemThumb(item: PhoneCatalogItem, size: Dp = 32.dp) {
 
 /** «−» کوچکِ کالای درونِ سبد */
 @Composable
-private fun MinusButton(item: PhoneCatalogItem, size: Dp, onMinus: (PhoneCatalogItem) -> Unit) {
+internal fun MinusButton(item: PhoneCatalogItem, size: Dp, onMinus: (PhoneCatalogItem) -> Unit) {
   RoundButton(StrSale.oneLess(item.name), { onMinus(item) }, size, PhoneV3.colors.bg) {
     Icon(Icons.Outlined.Remove, contentDescription = null, tint = PhoneV3.colors.icon, modifier = Modifier.size(size * 0.6f))
   }
@@ -582,27 +580,30 @@ fun PhoneTile(
         },
       )
       .semantics(mergeDescendants = true) {
-        if (item.inCart > 0) customActions = listOf(CustomAccessibilityAction(StrSale.oneLess(item.name)) { onMinus(item); true })
         contentDescription = "${item.name}، $priceText، $stockText" +
           if (item.inCart > 0) "، ${StrSale.inCartQty(qty(item.inCart))}" else ""
       }
       .padding(8.dp),
   ) {
-    Column(Modifier.alpha(if (out) SOLD_OUT_ALPHA else 1f)) {
-      Text(
-        item.name,
-        color = v.ink,
-        fontSize = 15.sp,
-        lineHeight = 19.sp,
-        fontWeight = FontWeight.SemiBold,
-        minLines = 2,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.fillMaxWidth(),
-      )
+    Column {
+      Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+          item.name,
+          color = v.ink,
+          fontSize = 15.sp,
+          lineHeight = 19.sp,
+          fontWeight = FontWeight.SemiBold,
+          minLines = 2,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f).alpha(if (out) SOLD_OUT_ALPHA else 1f),
+        )
+        if (item.inCart > 0) MinusButton(item, 36.dp, onMinus)
+      }
       Spacer(Modifier.height(4.dp))
       Text(
         priceText,
+        modifier = Modifier.alpha(if (out) SOLD_OUT_ALPHA else 1f),
         color = v.ink,
         fontSize = 15.sp,
         lineHeight = 19.sp,

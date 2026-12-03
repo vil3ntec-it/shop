@@ -42,7 +42,7 @@ internal fun QuickProductFields(
     if (suggest == null || row.category.isNotBlank()) emptyList() else suggest(row.name)
   }
   V3FieldGrid { cellWidth, textWidth ->
-    Column(Modifier.width(textWidth)) {
+    Column(Modifier.width(cellWidth)) {
       V3TextField(
         row.name, { v -> hooks.onChange { it.copy(name = v) } }, StrProducts.name,
         modifier = Modifier.fillMaxWidth().field(Field.NAME, hooks),
@@ -51,6 +51,13 @@ internal fun QuickProductFields(
       V3Collapse(picks.isNotEmpty()) {
         CategorySuggestions(picks) { cat -> hooks.onChange { it.copy(category = cat) } }
       }
+    }
+    Column(Modifier.width(cellWidth)) {
+      ChoiceDropdown(
+        StrProducts.category, row.category, categories, { v -> hooks.onChange { it.copy(category = v) } },
+        Modifier.fillMaxWidth().field(Field.CATEGORY, hooks), error = errors[Field.CATEGORY]?.let(::problemText),
+        addLabel = StrProducts.newCategory, onAdd = { adding = Field.CATEGORY }, onClosed = { hooks.onBlur(Field.CATEGORY) },
+      )
     }
     Column(Modifier.width(cellWidth)) {
       V3TextField(
@@ -68,22 +75,9 @@ internal fun QuickProductFields(
     }
     Column(Modifier.width(cellWidth)) {
       ChoiceDropdown(
-        StrProducts.category, row.category, categories, { v -> hooks.onChange { it.copy(category = v) } },
-        Modifier.fillMaxWidth().field(Field.CATEGORY, hooks), error = errors[Field.CATEGORY]?.let(::problemText),
-        addLabel = StrProducts.newCategory, onAdd = { adding = Field.CATEGORY }, onClosed = { hooks.onBlur(Field.CATEGORY) },
-      )
-    }
-    Column(Modifier.width(cellWidth)) {
-      ChoiceDropdown(
         StrProducts.unit, row.unit, units, { v -> hooks.onChange { it.copy(unit = v) } },
         Modifier.fillMaxWidth().field(Field.UNIT, hooks), error = errors[Field.UNIT]?.let(::problemText),
         addLabel = StrProducts.newUnit, onAdd = { adding = Field.UNIT }, onClosed = { hooks.onBlur(Field.UNIT) },
-      )
-    }
-    Column(Modifier.width(textWidth)) {
-      V3TextField(
-        row.barcode, { v -> hooks.onChange { it.copy(barcode = v) } }, StrNewProduct.code, Modifier.fillMaxWidth(),
-        kind = V3FieldKind.BARCODE, placeholder = StrProducts.barcodePlaceholder, onScan = hooks.onScan,
       )
     }
     Column(Modifier.width(cellWidth)) {
@@ -92,6 +86,12 @@ internal fun QuickProductFields(
         Modifier.fillMaxWidth().field(Field.STOCK, hooks), kind = V3FieldKind.NUMBER, suffix = row.unit.ifBlank { null },
         helper = NewProductStock.total(row)?.let { StrNewProduct.stockHelper(qty(NewProductStock.qty(row) ?: 0.0), unit, money(it)) },
         error = errors[Field.STOCK]?.let(::problemText),
+      )
+    }
+    Column(Modifier.width(textWidth)) {
+      V3TextField(
+        row.barcode, { v -> hooks.onChange { it.copy(barcode = v) } }, StrNewProduct.code, Modifier.fillMaxWidth(),
+        kind = V3FieldKind.BARCODE, placeholder = StrProducts.barcodePlaceholder, onScan = hooks.onScan,
       )
     }
     Column(Modifier.width(cellWidth)) {

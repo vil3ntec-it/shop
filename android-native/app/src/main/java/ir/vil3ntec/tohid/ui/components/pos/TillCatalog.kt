@@ -34,7 +34,6 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.ViewList
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -182,25 +181,10 @@ internal fun TillListRow(
     Box(Modifier.size(48.dp), contentAlignment = Alignment.CenterStart) {
       TillThumb(item)
       if (selected) {
-        var edit by remember(item.id) { mutableStateOf(false) }
         val count = qty(item.inCart)
-        Box(
-          Modifier.fillMaxSize().clip(shape)
-            .clickable(role = Role.Button, onClickLabel = StrSale.typeQty) { edit = true }
-            .semantics { contentDescription = StrSale.inCartQty(count) },
-        ) {
-          Text(count, modifier = Modifier.align(Alignment.BottomStart).clip(shape)
-            .background(v.accent).padding(horizontal = 4.dp), color = v.onAccent,
-            style = v3Text(12, FontWeight.Bold, 15), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        DropdownMenu(expanded = edit, onDismissRequest = { edit = false }) {
-          Box(Modifier.padding(horizontal = 8.dp)) {
-            TillQtyStepper(count, Icons.Outlined.Remove, StrSale.oneLess(item.name), v.ink,
-              if (item.weighed) StrSale.weigh else StrSale.oneMore(item.name), StrSale.typeQty,
-              onMinus = { onMinus(item) }, onPlus = { onTap(item) },
-              onQty = { edit = false; onHold(item) })
-          }
-        }
+        Text(count, modifier = Modifier.align(Alignment.BottomStart).clip(shape)
+          .background(v.accent).padding(horizontal = 4.dp).semantics { contentDescription = StrSale.inCartQty(count) },
+          color = v.onAccent, style = v3Text(12, FontWeight.Bold, 15), maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
     }
     Spacer(Modifier.width(4.dp))
@@ -218,6 +202,7 @@ internal fun TillListRow(
         TillStock(item)
       }
     }
+    if (selected) MinusButton(item, 36.dp, onMinus)
   }
 }
 
