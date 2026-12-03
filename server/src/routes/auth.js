@@ -250,6 +250,13 @@ function appVersionOf(req) {
   return v.text(req.body?.appVersion || req.body?.app_version, { max: 32 });
 }
 
+function sessionDevice(req) {
+  const device = req.body?.device;
+  if (device?.uid || device?.deviceId) return device;
+  const uid = req.get('X-Device');
+  return uid ? { ...device, uid } : device;
+}
+
 /** ساخت نشست تازه (توکن دسترسی + توکن تازه‌سازی). */
 async function issueSession(user, device, ip, app = 'shop', appVersion = '') {
   //  پیش از ثبتِ دستگاه: آیا این دستگاه/شبکه برای این حساب تازه است؟ (بندِ ۲۱.۱)
@@ -522,7 +529,7 @@ router.post('/register/complete', authLimit, async (req, res, next) => {
     if (err.code !== 'bad_location' && err.code !== 'device_required') throw err;
   }
 
-  const session = await issueSession(user, req.body?.device, ip, appOf(req), appVersionOf(req));
+  const session = await issueSession(user, sessionDevice(req), ip, appOf(req), appVersionOf(req));
   await audit.log({
     actorType: 'user', userId: user.id, action: 'auth.register',
     detail: { method: 'email_3step', terms: termsVersion, located: !!location }, ip,
@@ -561,7 +568,7 @@ router.post('/login', authLimit, async (req, res, next) => {
   if (user.status !== 'active') return next(forbidden('این حساب غیرفعال است', 'account_disabled'));
   await hardening.upgradeHash('users', user, password);
 
-  const session = await issueSession(user, req.body?.device, clientIp(req), appOf(req), appVersionOf(req));
+  const session = await issueSession(user, sessionDevice(req), clientIp(req), appOf(req), appVersionOf(req));
   await audit.log({ actorType: 'user', userId: user.id, action: 'auth.login', detail: { method: 'password' }, ip: clientIp(req) });
   res.json(await loginPayload(user, session));
 });
@@ -611,7 +618,7 @@ router.post('/otp/verify', verifyLimit, async (req, res, next) => {
   }
   if (user.status !== 'active') return next(forbidden('این حساب غیرفعال است', 'account_disabled'));
 
-  const session = await issueSession(user, req.body?.device, clientIp(req), appOf(req), appVersionOf(req));
+  const session = await issueSession(user, sessionDevice(req), clientIp(req), appOf(req), appVersionOf(req));
   await audit.log({ actorType: 'user', userId: user.id, action: created ? 'auth.register' : 'auth.login', detail: { method: 'otp' }, ip: clientIp(req) });
   res.status(created ? 201 : 200).json({ created, ...(await loginPayload(user, session)) });
 });
@@ -771,7 +778,7 @@ const externalLogin = (p) => async (req, res, next) => {
     });
   }
 
-  const session = await issueSession(user, req.body?.device, ip, appOf(req), appVersionOf(req));
+  const session = await issueSession(user, sessionDevice(req), ip, appOf(req), appVersionOf(req));
   await audit.log({ actorType: 'user', userId: user.id, action: created ? 'auth.register' : 'auth.login', detail: { method: p.id }, ip });
   res.status(created ? 201 : 200).json({ created, ...(await loginPayload(user, session)) });
 };
@@ -1096,7 +1103,7 @@ router.post('/password/reset', verifyLimit, async (req, res, next) => {
   await audit.log({ actorType: 'user', userId: user.id, action: 'auth.password_reset', ip: clientIp(req) });
 
   //  و همان‌جا واردش می‌کنیم؛ کسی که تازه رمز گذاشته نباید دوباره بزندش
-  const session = await issueSession(user, req.body?.device, clientIp(req), appOf(req), appVersionOf(req));
+  const session = await issueSession(user, sessionDevice(req), clientIp(req), appOf(req), appVersionOf(req));
   res.json(await loginPayload(user, session));
 });
 
