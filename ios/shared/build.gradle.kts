@@ -247,6 +247,8 @@ val generateConfig by tasks.registering {
   val apiBase = prop("tohid.apiBase")
   val appId = prop("tohid.appId").ifBlank { "shop" }
   val pinnedKey = if (dev) "" else licenseKey
+  val workspaceBeta = providers.environmentVariable("SHOP_WORKSPACE_CHANNEL").orNull == "beta"
+  inputs.property("workspaceBeta", workspaceBeta)
   inputs.property("apiBase", apiBase)
   inputs.property("appId", appId)
   inputs.property("licenseKey", pinnedKey)
@@ -271,6 +273,7 @@ val generateConfig by tasks.registering {
       |  const val UPDATE_PUBLIC_KEY: String = ""
       |  const val SIGNING_SHA256: String = ""
       |  const val PREVIEW: Boolean = false
+      |  const val WORKSPACE_BETA: Boolean = $workspaceBeta
       |  const val DESKTOP: Boolean = false
       |}
       |""".trimMargin(),
