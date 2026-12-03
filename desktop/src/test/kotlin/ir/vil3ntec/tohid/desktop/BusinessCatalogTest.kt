@@ -14,6 +14,8 @@ class BusinessCatalogTest {
     val draft = BusinessProducts.apply(base, "mobile", mapOf("imei" to digits, "serial" to "SN17", "model" to "Example"))
     val added = WarehouseEngine.addProduct(ShopData(), draft, 10L) { "mobile-1" } as WarehouseEngine.Result.Ok
     val p = added.data.products.single()
+    val other = BusinessProducts.apply(base, "mobile", mapOf("serial" to "SN18", "model" to "Example"))
+    assertTrue(WarehouseEngine.addProduct(added.data, other, 11L) { "mobile-2" } is WarehouseEngine.Result.Ok)
     assertEquals("490154203237518", p.sku)
     assertTrue(p.serialTracked == true)
     assertTrue("SN17" in p.barcodes)

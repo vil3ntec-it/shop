@@ -73,7 +73,14 @@ object BusinessProducts {
     val info = original?.let(ProductInfoMap::of) ?: ProductInfo()
     val previousCodes = listOfNotNull(previous["imei"], previous["serial"])
     val previousWords = previous.filterKeys { it in setOf("model", "year", "fit", "part", "imei", "serial") }.values
+    val identifier = imei ?: serial
+    val oldIdentifier = previous["imei"]?.takeIf { it.isNotBlank() } ?: previous["serial"]?.takeIf { it.isNotBlank() }
+    val phoneName = if (type == "mobile") {
+      val name = (oldIdentifier?.let { base.name.removeSuffix(" · " + it) } ?: base.name).trim()
+      if (identifier == null || name.endsWith(" · " + identifier)) name else name + " · " + identifier
+    } else base.name
     return base.copy(
+      name = phoneName,
       brand = entries["brand"].orEmpty(),
       barcodes = ((original?.barcodes.orEmpty() - previousCodes.toSet()) + listOfNotNull(base.barcode.takeIf { it.isNotBlank() && it !in previousCodes }, imei, serial)).distinct(),
       info = info.copy(sku = sku, serialTracked = info.serialTracked || (type == "mobile" && (imei != null || serial != null)), location = if (type == "auto_parts") info.location.copy(shelf = entries["shelf"].orEmpty()) else info.location,

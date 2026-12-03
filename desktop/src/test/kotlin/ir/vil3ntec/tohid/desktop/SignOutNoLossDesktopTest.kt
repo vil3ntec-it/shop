@@ -438,4 +438,26 @@ class SignOutNoLossDesktopTest {
     assertEquals(4, store.data.value.products.size)
     Unit
   }
+  @Test fun profileSelectionUsesTheOfflineCatalogAndStaysPendingForSync() = runBlocking {
+    val store = ownerWithData()
+    val alternate = "shp_w_profile" + n
+    val forbidden = "shp_w_staff" + n
+    val prefs = ctx.getSharedPreferences("daily-shop-business-desks", android.content.Context.MODE_PRIVATE)
+    val book = ir.vil3ntec.tohid.data.BusinessBook(true, listOf(
+      ir.vil3ntec.tohid.data.BusinessDesk(shop, "Original", "owner", "retail"),
+      ir.vil3ntec.tohid.data.BusinessDesk(alternate, "Second", "owner", "wholesale"),
+      ir.vil3ntec.tohid.data.BusinessDesk(forbidden, "Third", "staff", "mobile")))
+    prefs.edit().putString("book:" + owner, kotlinx.serialization.json.Json.encodeToString(ir.vil3ntec.tohid.data.BusinessBook.serializer(), book)).commit()
+    val desks = ir.vil3ntec.tohid.data.BusinessDesks
+    desks.open(ctx, store, alternate)
+    assertEquals("wholesale", desks.type(ctx))
+    assertEquals(alternate, desks.headers(ctx)["X-Workspace-Id"])
+    assertTrue(prefs.getBoolean("pending:" + owner, false))
+    assertTrue(runCatching { desks.open(ctx, store, forbidden) }.isFailure)
+    assertEquals(alternate, LedgerOwner.currentShop(ctx))
+    desks.open(ctx, store, shop)
+    assertEquals("retail", desks.type(ctx))
+    assertEquals(4, store.data.value.products.size)
+    Unit
+  }
 }

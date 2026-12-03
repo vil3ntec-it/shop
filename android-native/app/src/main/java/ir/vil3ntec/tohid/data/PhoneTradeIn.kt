@@ -26,7 +26,7 @@ internal object PhoneTradeIn {
     }
     var sequence = 0
     val next = { key + "-" + (++sequence) }
-    val draft = BusinessProducts.apply(WarehouseEngine.ProductDraft(name = model + " · " + imei,
+    val draft = BusinessProducts.apply(WarehouseEngine.ProductDraft(name = model,
       purchasePrice = paid, salePrice = sale), "mobile", mapOf("imei" to imei, "model" to model, "condition" to StrBusiness.used))
     val product = WarehouseEngine.addProduct(book, draft, now, next)
     if (product !is WarehouseEngine.Result.Ok) return product

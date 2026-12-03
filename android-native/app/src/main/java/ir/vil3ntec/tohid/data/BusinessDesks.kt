@@ -1,6 +1,7 @@
 package ir.vil3ntec.tohid.data
 
 import android.content.Context
+import ir.vil3ntec.tohid.core.net.ApiFailure
 import ir.vil3ntec.tohid.core.net.ApiJson
 import ir.vil3ntec.tohid.core.server.DataPartition
 import ir.vil3ntec.tohid.data.repo.Backend
@@ -89,18 +90,30 @@ object BusinessDesks {
   suspend fun open(c: Context, store: ShopStore, id: String) = changes.withLock {
     val key = owner(c)
     check(key.isNotEmpty() && !store.training && !TrainingMode.on)
-    check(cached(c).workspaces.any { it.id == id && it.role == "owner" })
+    val connected = Backend.isReady(c) && Backend.isOnline(c)
+    val book = if (connected) try { refresh(c) } catch (failure: ApiFailure) {
+      if (!failure.retryable) throw failure
+      cached(c)
+    } else cached(c)
+    check(book.workspaces.any { it.id == id && it.role == "owner" })
     val settings = prefs(c)
+    var confirmed = false
     SyncV3Runner.of(c).exclusive {
       SyncV1Engine.of(c).exclusiveWorkspace {
         // Persist the selection intent before changing any server or ledger state.
         check(settings.edit().putString("selected:" + key, id).putBoolean("pending:" + key, true).commit())
+        if (connected) try {
+          selectOnServer(c, id)
+          confirmed = true
+        } catch (failure: ApiFailure) {
+          if (!failure.retryable) throw failure
+        }
         ShopSettingsSync.switching { LedgerOwner.shopChanged(c, store, id) }
         SyncV1Engine.of(c).restoreSealedFor(LedgerOwner.currentUser(c))
       }
     }
     try {
-      if (Backend.isOnline(c)) reconcileLocked(c)
+      if (confirmed) check(settings.edit().remove("pending:" + key).commit())
     } finally {
       currentRevision.value++
     }
