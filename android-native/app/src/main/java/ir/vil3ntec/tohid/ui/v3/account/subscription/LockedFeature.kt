@@ -1,6 +1,11 @@
 package ir.vil3ntec.tohid.ui.v3.account.subscription
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,7 +24,7 @@ import ir.vil3ntec.tohid.core.i18n.Str
 import ir.vil3ntec.tohid.core.i18n.StrAccount
 import ir.vil3ntec.tohid.core.i18n.StrSettings
 import ir.vil3ntec.tohid.ui.AppNav
-import ir.vil3ntec.tohid.ui.v3.V3Card
+import ir.vil3ntec.tohid.ui.v3.nav.V3PageFrame
 import ir.vil3ntec.tohid.ui.v3.V3EmptyState
 import ir.vil3ntec.tohid.ui.v3.account.AccountLinks
 import ir.vil3ntec.tohid.ui.v3.account.AccountPaths
@@ -38,50 +43,55 @@ internal fun LockedFeature(label: String, signedIn: Boolean, serverDenied: Strin
   fun open(path: String) { nav?.open(path) ?: AppNav.go(path) }
   //  O-09: `device_limit` یعنی اشتراک هست و جای دستگاه نیست ⇒ «دستگاه‌های وصل»، نه «قیمت‌ها» (بن‌بست)
   val next = DeviceCap.lockedNext(signedIn, serverDenied)
-  Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-    V3Card(Modifier.widthIn(max = 420.dp).fillMaxWidth(), radius = 16.dp) {
-      V3EmptyState(
-        //  `weight(…, fill = false)`: صحنه هر چه جا مانده می‌گیرد، نه بیشتر — «از پشتیبانی بخواه» ِ زیرش دیده می‌ماند
-        modifier = Modifier.weight(1f, fill = false),
-        icon = when (next) {
-          DeviceCap.Next.SIGN_UP -> Icons.Outlined.PersonAdd
-          DeviceCap.Next.DEVICES -> Icons.Outlined.Devices
-          DeviceCap.Next.PLANS -> Icons.Outlined.WorkspacePremium
-        },
-        title = when (next) {
-          DeviceCap.Next.SIGN_UP -> StrAccount.lockedNeedAccount(label)
-          DeviceCap.Next.DEVICES -> StrAccount.lockedDeviceFull(label)
-          DeviceCap.Next.PLANS -> StrAccount.lockedNeedPlan(label)
-        },
-        body = when (next) {
-          DeviceCap.Next.SIGN_UP -> StrAccount.lockedAccountBody
-          DeviceCap.Next.DEVICES -> StrAccount.lockedDeviceBody
-          DeviceCap.Next.PLANS -> StrAccount.lockedPlanBody
-        },
-        action = when (next) {
-          DeviceCap.Next.SIGN_UP -> Str.createAccount
-          DeviceCap.Next.DEVICES -> StrSettings.sessionsRow
-          DeviceCap.Next.PLANS -> Str.plans
-        },
-        onAction = {
-          open(
-            when (next) {
-              DeviceCap.Next.SIGN_UP -> AccountLinks.SIGN_UP
-              DeviceCap.Next.DEVICES -> AccountLinks.SESSIONS
-              DeviceCap.Next.PLANS -> AccountPaths.PLANS
-            },
-          )
-        },
-      )
-      //  «از پشتیبانی بخواه» (کنارِ راهِ خودِ برنامه، نه جایش): جای دستگاه ⇒ `device_limit`؛ اشتراکِ تمام‌شده ⇒ `subscription_expired`؛
-      //  بخشی که در اشتراک نیست ⇒ `plan_required:<قابلیتِ همان بخش>` (`SupportProblem.forLocked`)
-      val ask = when (next) {
-        DeviceCap.Next.DEVICES -> SupportProblem.DEVICE_LIMIT
-        DeviceCap.Next.PLANS -> SupportProblem.forLocked(feature, expired)
-        DeviceCap.Next.SIGN_UP -> null
-      }
-      if (ask != null) {
-        AskSupportButton(ask, Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp), facts = mapOf("screen" to "locked"), onOpen = { open(it) })
+  V3PageFrame(title = label, onBack = { if (nav?.back() != true) open("dashboard") }, scroll = false) {
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+      Column(
+        Modifier.widthIn(max = 680.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+          .heightIn(min = maxHeight).padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+      ) {
+        V3EmptyState(
+          icon = when (next) {
+            DeviceCap.Next.SIGN_UP -> Icons.Outlined.PersonAdd
+            DeviceCap.Next.DEVICES -> Icons.Outlined.Devices
+            DeviceCap.Next.PLANS -> Icons.Outlined.WorkspacePremium
+          },
+          title = when (next) {
+            DeviceCap.Next.SIGN_UP -> StrAccount.lockedNeedAccount(label)
+            DeviceCap.Next.DEVICES -> StrAccount.lockedDeviceFull(label)
+            DeviceCap.Next.PLANS -> StrAccount.lockedNeedPlan(label)
+          },
+          body = when (next) {
+            DeviceCap.Next.SIGN_UP -> StrAccount.lockedAccountBody
+            DeviceCap.Next.DEVICES -> StrAccount.lockedDeviceBody
+            DeviceCap.Next.PLANS -> StrAccount.lockedPlanBody
+          },
+          action = when (next) {
+            DeviceCap.Next.SIGN_UP -> Str.createAccount
+            DeviceCap.Next.DEVICES -> StrSettings.sessionsRow
+            DeviceCap.Next.PLANS -> Str.plans
+          },
+          onAction = {
+            open(
+              when (next) {
+                DeviceCap.Next.SIGN_UP -> AccountLinks.SIGN_UP
+                DeviceCap.Next.DEVICES -> AccountLinks.SESSIONS
+                DeviceCap.Next.PLANS -> AccountPaths.PLANS
+              },
+            )
+          },
+        )
+        //  «از پشتیبانی بخواه» (کنارِ راهِ خودِ برنامه، نه جایش): جای دستگاه ⇒ `device_limit`؛ اشتراکِ تمام‌شده ⇒ `subscription_expired`؛
+        //  بخشی که در اشتراک نیست ⇒ `plan_required:<قابلیتِ همان بخش>` (`SupportProblem.forLocked`)
+        val ask = when (next) {
+          DeviceCap.Next.DEVICES -> SupportProblem.DEVICE_LIMIT
+          DeviceCap.Next.PLANS -> SupportProblem.forLocked(feature, expired)
+          DeviceCap.Next.SIGN_UP -> null
+        }
+        if (ask != null) {
+          AskSupportButton(ask, Modifier.widthIn(max = 320.dp).padding(horizontal = 16.dp), facts = mapOf("screen" to "locked"), onOpen = { open(it) })
+        }
       }
     }
   }
