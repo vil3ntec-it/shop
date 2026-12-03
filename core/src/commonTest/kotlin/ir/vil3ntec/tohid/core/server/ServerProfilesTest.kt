@@ -282,6 +282,18 @@ class ServerProfilesTest {
   /* ------------------------------ جداییِ داده ------------------------------ */
 
   @Test
+  fun longSimilarWorkspaceIdsHaveSeparatePortableFileKeys() {
+    val owner = "owner" + "k".repeat(55)
+    val prefix = "shp_w_" + "same".repeat(16)
+    val a = DataPartition.keyIn("", owner, prefix + "a")
+    val b = DataPartition.keyIn("", owner, prefix + "b")
+    assertTrue(a.length <= 48)
+    assertEquals(4, setOf(a, b, DataPartition.keyIn("", owner + "2", prefix + "a"),
+      DataPartition.keyIn("other-server", owner, prefix + "a")).size)
+    assertEquals(owner + "@original", DataPartition.keyIn("", owner, "original"))
+  }
+
+  @Test
   fun dataPartitionKeepsDefaultKeysAndSeparatesServers() {
     val def = ServerProfiles.initial(build).default
     //  ⛔ نامِ بایگانیِ امروز دست نمی‌خورد

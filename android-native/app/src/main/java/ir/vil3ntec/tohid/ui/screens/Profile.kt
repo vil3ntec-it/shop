@@ -214,6 +214,7 @@ fun ProfileScreen(
     V3Pages(page, depth = { if (it == ROOT) 0 else 1 }) { p ->
       if (p == ROOT) {
         ProfileRoot(
+          store = store,
           account = account,
           shopName = shopName,
           accountId = accountId,
@@ -508,6 +509,7 @@ fun ProfileScreen(
 
 @Composable
 private fun ProfileRoot(
+  store: ir.vil3ntec.tohid.data.ShopStore,
   account: ProfileModel.Account,
   shopName: String,
   accountId: String,
@@ -573,6 +575,7 @@ private fun ProfileRoot(
       }
       Spacer(Modifier.height(if (ownHeader) 0.dp else 12.dp))
       ProfileMenu(menu, onMenu)
+      if (account.signedIn) ir.vil3ntec.tohid.ui.v3.account.profile.BusinessSelector(store)
       //  حالتِ برنامه (دکان / پیک / خرید) — فقط حالت‌هایی که این کاربر دارد
       if (!ir.vil3ntec.tohid.ui.Platform.DESKTOP) ir.vil3ntec.tohid.ui.v3.modes.ModeSwitcher()
       Spacer(Modifier.height(24.dp + bottomReserve))

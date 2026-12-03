@@ -296,6 +296,19 @@ class SyncStore(context: Context) {
    *  نه به شخص، پس اگر بماند اشتراکِ نفرِ قبلی برای نفرِ تازه باز
    *  می‌ماند. دفعه‌ی بعدِ همگام‌سازی، مجوزِ خودِ این حساب می‌آید.
    */
+  internal fun businessLicense(key: String, restoring: Boolean) {
+    val edit = prefs.edit()
+    for (name in listOf(LICENSE, OFFLINE_CODE, DENIED, DEVICE_CAP)) {
+      val archived = "workspace/" + key + "/" + name
+      val value = prefs.getString(if (restoring) archived else name, null)
+      edit.putString(if (restoring) name else archived, value)
+    }
+    val archived = "workspace/" + key + "/" + OFFLINE_REDEEMED
+    edit.putBoolean(if (restoring) OFFLINE_REDEEMED else archived,
+      prefs.getBoolean(if (restoring) archived else OFFLINE_REDEEMED, false))
+    check(edit.commit())
+  }
+
   fun forgetAccountState() {
     prefs.edit()
       .remove(SHADOW).remove(REV).remove(LAST_SYNC)

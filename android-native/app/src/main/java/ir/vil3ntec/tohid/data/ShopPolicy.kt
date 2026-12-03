@@ -123,7 +123,7 @@ object ShopPolicy {
    */
   private const val CREDIT_GATE = "credit_gate"
 
-  fun creditGate(context: Context): Boolean = prefs(context).getBoolean(CREDIT_GATE, false)
+  fun creditGate(context: Context): Boolean = prefs(context).let { if (it.contains(CREDIT_GATE)) it.getBoolean(CREDIT_GATE, false) else BusinessDesks.defaultPolicy(context, CREDIT_GATE) }
 
   fun setCreditGate(context: Context, on: Boolean) {
     prefs(context).edit().putBoolean(CREDIT_GATE, on).apply()

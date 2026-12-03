@@ -143,6 +143,8 @@ object ServerLearn {
  */
 object DataPartition {
 
+  fun isAdditionalBusiness(shop: String): Boolean = shop.startsWith("shp_w_")
+
   /** همان `LedgerOwner.key` ِ امروز */
   fun legacyKey(user: String, shop: String): String = if (shop.isBlank()) user else "$user@$shop"
 
@@ -159,7 +161,7 @@ object DataPartition {
 
   fun keyIn(scope: String, user: String, shop: String): String {
     val legacy = legacyKey(user, shop)
-    if (scope.isEmpty()) return legacy
+    if (scope.isEmpty() && !isAdditionalBusiness(shop)) return legacy
     return "x" + hex(sha256("$scope|$legacy".encodeToByteArray())).take(40)
   }
 

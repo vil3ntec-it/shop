@@ -64,7 +64,7 @@ object LedgerArchive {
     val total: Int get() = movements + prices + audits
   }
 
-  private fun file(context: Context) = File(context.filesDir, NAME)
+  private fun file(context: Context) = BusinessDesks.files(context, context.filesDir, NAME)
 
   /** مرزِ زمانی: هر چه قدیمی‌تر از این، کهنه است */
   fun cutoff(now: Long, keepDays: Int = KEEP_DAYS): Long =

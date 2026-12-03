@@ -116,7 +116,7 @@ object AutoBackup {
   }
 
   fun dir(context: Context): File =
-    File(context.filesDir, DIR).apply { if (!exists()) mkdirs() }
+    BusinessDesks.files(context, context.filesDir, DIR).apply { if (!exists()) mkdirs() }
 
   /** نسخه‌های موجود، تازه‌ترین اول */
   fun list(context: Context): List<Snapshot> =
@@ -134,7 +134,8 @@ object AutoBackup {
    *  نسخهٔ نیم‌ساعته، نامِ «تاریخ + نوبتِ صبح/عصر»ِ پیشین نسخهٔ قبلیِ همان
    *  نوبت را رونویسی می‌کرد. نام‌های قدیمی (`…-b`/`…-sh`) هم همچنان نسخه‌اند.
    */
-  fun take(context: Context, today: String): Result<File?> = runCatching {
+  fun take(context: Context, today: String): Result<File?> = synchronized(ir.vil3ntec.tohid.sync.v1.SyncV1Engine.of(context)) { runCatching {
+    check(!DeskHandoff.pending(context))
     val ledger = File(context.filesDir, "shop-data.json")
     val time = java.text.SimpleDateFormat("HHmmss", java.util.Locale.US).format(java.util.Date())
     val name = "${LocalSnapshots.PREFIX}$today-$time${LocalSnapshots.SUFFIX}"
@@ -151,7 +152,7 @@ object AutoBackup {
     }
     prune(context)
     made
-  }
+  } }
 
   /** «۶ آخر + ۷ روزانه + ۴ هفتگی» به وقتِ همین دستگاه (`BackupRetention`) */
   private fun prune(context: Context) {

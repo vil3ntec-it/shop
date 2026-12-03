@@ -69,7 +69,7 @@ object Backend {
           "X-App-Version" to AppConfig.appVersion,
           "X-App-Store" to AppConfig.releaseChannel,
           //  شعبه درونِ یک دکان (فازِ ۲): شعبهٔ دفترِ روی میز؛ اصلی ⇒ هیچ (همان امروز) — `data/BranchDesk`
-        ) + ir.vil3ntec.tohid.data.BranchDesk.headers(app)
+        ) + ir.vil3ntec.tohid.data.BranchDesk.headers(app) + ir.vil3ntec.tohid.data.BusinessDesks.headers(app)
       },
     )
 

@@ -78,6 +78,7 @@ class ShopStore(
    */
   suspend fun load(sweep: Boolean = false, adoptPay: Boolean = false) {
     withContext(Dispatchers.IO) {
+      if (!training && DeskHandoff.pending(context)) DeskHandoff.resume(context, this@ShopStore)
       //  نشانِ دیسک **پیش از** خواندن — نوشتنی که میانِ خواندن برسد پایین دیده می‌شود
       val mark = follow.mark()
       //  SEC-01: بازسازیِ نیمه‌کاره پیش از خواندنِ دفتر تمام یا دور ریخته می‌شود (`SyncRebuild.atLoad`)
@@ -722,7 +723,7 @@ class ShopStore(
     //  OPS-07: دفترِ آموزشی فقط به دیسکِ خودش — نه op، نه صفِ همگام‌سازی، نه کارگر
     if (training) return writeToDisk(next)
     //  وسطِ بازیابی/بازسازی از سرور هیچ نوشتنی — شرح سرِ [pushedStaging]
-    if (engine.rebuilding) { _diskError.tryEmit(StrSettings.restoreBusy); return false }
+    if (engine.rebuilding || DeskHandoff.pending(context)) { _diskError.tryEmit(StrSettings.restoreBusy); return false }
     /*
      *  ⛔ دفتری که به دیسک نرسید op نمی‌سازد (F0-01). وگرنه opها به سرور
      *  می‌رفتند و سایه جلو می‌رفت، ولی پس از بستن و باز کردن دفترِ کهنه
@@ -917,6 +918,29 @@ class ShopStore(
    *  به دیگری نشت نمی‌کند و هیچ‌کدام هم پاک نمی‌شود.
    */
 
+  private fun mirrorBusinessFile(source: File, target: File) {
+    if (source.isFile) DiskWrite.copy(source, target)
+    else if (target.exists() && !target.delete()) throw NotArchivedFile()
+  }
+
+  private class NotArchivedFile : java.io.IOException("Could not replace workspace ledger")
+
+  internal fun snapshotBusiness(key: String) = synchronized(AtRest.lock) {
+    check(_loaded.value && _unreadable.value == null && !rebuildMark.exists() && !rebuildSide.exists())
+    check(file.exists() || deskEmpty())
+    mirrorBusinessFile(file, vault(key))
+    mirrorBusinessFile(DiskWrite.previousOf(file), DiskWrite.previousOf(vault(key)))
+    bound(key).writeText("1")
+  }
+
+  internal fun installBusiness(key: String) = synchronized(AtRest.lock) {
+    mirrorBusinessFile(vault(key), file)
+    mirrorBusinessFile(DiskWrite.previousOf(vault(key)), DiskWrite.previousOf(file))
+    follow.movedLocked(stop = true, next = ShopData())
+    _unreadable.value = null
+    extras = null
+  }
+
   private fun vault(key: String) = File(home, "ledger-${safeKey(key)}.json")
 
   /** آیا دفترِ حسابی زیرِ این نام بایگانی شده (`LedgerOwner`: «بی‌دکان ⇒ دکانِ بایگانی‌شده») */
@@ -950,8 +974,8 @@ class ShopStore(
       runCatching {
         synchronized(AtRest.lock) {
           if (file.exists()) DiskWrite.copy(file, vault(key))
-          runCatching { bound(key).writeText("1") }
-          file.delete()
+          bound(key).writeText("1")
+          if (file.exists() && !file.delete()) throw java.io.IOException("Could not archive ledger")
         }
       }.isSuccess.also { ok ->
         //  همتاهای پیشین (کارگرِ نیمه‌راه) دیگر روی این فایل نمی‌نویسند — `LedgerFollow.movedLocked`
@@ -963,14 +987,16 @@ class ShopStore(
   }
 
   /** باز کردنِ دفترِ یک حساب — اگر بایگانی نداشت، دفترِ خالی */
-  suspend fun openFrom(key: String) {
+  suspend fun openFrom(key: String, beforeLoad: () -> Unit = {}) {
     if (TrainingMode.on) return
     withContext(Dispatchers.IO) {
       val saved = vault(key)
       synchronized(SyncV1Engine.of(context)) {
-        runCatching {
-          synchronized(AtRest.lock) { if (saved.exists()) DiskWrite.copy(saved, file) else file.delete() }
+        synchronized(AtRest.lock) {
+          if (saved.exists()) DiskWrite.copy(saved, file)
+          else if (file.exists() && !file.delete()) throw java.io.IOException("Could not clear previous ledger")
         }
+        beforeLoad()
         follow.movedLocked(stop = true, next = ShopData())
       }
     }

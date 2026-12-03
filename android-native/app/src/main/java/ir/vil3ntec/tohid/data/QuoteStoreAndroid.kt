@@ -10,7 +10,7 @@ import java.io.File
 object QuotePref {
   private const val KEY = "quotes"
   private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("tohid-policy", Context.MODE_PRIVATE)
-  fun on(context: Context): Boolean = runCatching { prefs(context).getBoolean(KEY, false) }.getOrDefault(false)
+  fun on(context: Context): Boolean = runCatching { prefs(context).let { if (it.contains(KEY)) it.getBoolean(KEY, false) else ir.vil3ntec.tohid.data.BusinessDesks.defaultPolicy(context, KEY) } }.getOrDefault(false)
   fun set(context: Context, on: Boolean) {
     prefs(context).edit().putBoolean(KEY, on).apply()
   }
@@ -24,7 +24,7 @@ object QuotePref {
 object QuoteStore {
   const val FILE = "quotes.json"
 
-  private fun file(context: Context) = File((context.applicationContext ?: context).filesDir, FILE)
+  private fun file(context: Context) = BusinessDesks.files(context, (context.applicationContext ?: context).filesDir, FILE)
 
   fun read(context: Context): QuoteBook = synchronized(this) { readLocked(file(context)) }
 

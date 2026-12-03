@@ -62,7 +62,7 @@ object LedgerOwner {
 
   /** درونی تا هنگامِ عوض شدنِ سرور (`ServerSwitchAndroid.applyPending`) صاحبِ دفترِ بازشدهٔ آن سرور را بنویسد */
   internal fun remember(context: Context, userId: String, shopId: String) {
-    prefs(context).edit().putString(OWNER, userId).putString(SHOP, shopId).apply()
+    check(prefs(context).edit().putString(OWNER, userId).putString(SHOP, shopId).commit())
   }
 
   /**
@@ -206,6 +206,18 @@ object LedgerOwner {
     //  بایگانی ننشست (حافظهٔ پر…) ⇒ هیچ جابه‌جایی: دفترِ روی میز هرگز با دفترِ دیگری رونویسی نمی‌شود.
     //  شعبه (فازِ ۲): دفترِ روی میز زیرِ نامِ **شعبهٔ خودش** (`BranchDesk.vaultOf`؛ اصلی ⇒ همان [from]) — وگرنه دفترِ
     //  شعبهٔ دیگر جای دفترِ اصلیِ همان حساب@دکان می‌نشست. نام و عکس‌ها سطحِ دکان‌اند و همان [from].
+    val separateQueues = ir.vil3ntec.tohid.core.server.DataPartition.isAdditionalBusiness(previousShop) ||
+      ir.vil3ntec.tohid.core.server.DataPartition.isAdditionalBusiness(shop)
+    if (separateQueues) {
+      kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        synchronized(ir.vil3ntec.tohid.sync.v1.SyncV1Engine.of(context)) {
+          if (!DeskHandoff.pending(context)) DeskHandoff.prepare(context, store, user, from, to, previousShop, shop)
+          DeskHandoff.resume(context, store)
+        }
+      }
+      store.loadAndSummarize()
+      return Result.SWITCHED
+    }
     if (!store.stashTo(BranchDesk.vaultOf(context, from))) throw NotArchived()
     //  صاحبِ تازهٔ میز از شعبهٔ اصلیِ خودش شروع می‌کند («انتخابِ شعبه» پس از ورود) — پیش از بازکردنِ دفترش، تا هر چه هنگامِ
     //  بازکردن از موتور خوانده می‌شود همان رفتارِ امروز باشد

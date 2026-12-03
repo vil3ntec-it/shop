@@ -48,7 +48,7 @@ import ir.vil3ntec.tohid.ui.theme.Shop
 object PriceListPrefs {
   private const val KEY = "price_lists"
   private fun prefs(context: Context) = context.getSharedPreferences("tohid-policy", Context.MODE_PRIVATE)
-  fun on(context: Context): Boolean = prefs(context).getBoolean(KEY, false)
+  fun on(context: Context): Boolean = prefs(context).let { if (it.contains(KEY)) it.getBoolean(KEY, false) else ir.vil3ntec.tohid.data.BusinessDesks.defaultPolicy(context, KEY) }
   fun set(context: Context, on: Boolean) { prefs(context).edit().putBoolean(KEY, on).apply() }
 }
 

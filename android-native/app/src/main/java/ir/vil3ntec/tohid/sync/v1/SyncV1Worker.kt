@@ -46,6 +46,7 @@ class SyncV1Worker(context: Context, params: WorkerParameters) : CoroutineWorker
     //  درِ ورودِ فرآیند: «سرورِ بعدی» پیش از هر دفتر و درخواستی (`ServerSwitchAndroid`)
     ir.vil3ntec.tohid.platform.ServerSwitchAndroid.applyPending(app)
     if (!Backend.isReady(app)) return Result.success()
+    try { ir.vil3ntec.tohid.data.BusinessDesks.reconcile(app) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return Result.retry() }
     //  حسابِ پیک دفترِ دکان ندارد (DLV-01): سرور ۴۰۳ می‌دهد، پس اصلاً نمی‌پرسیم
     if (ir.vil3ntec.tohid.data.ShopRole.isCourier(app)) return Result.success()
     //  SYN-12: هجومِ پس از وصلِ دوباره — نخستین دورِ خودکار پس از برگشتنِ شبکهٔ خودِ دستگاه با درنگِ کران‌دار (`ReconnectGate`)

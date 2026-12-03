@@ -46,6 +46,7 @@ internal fun DebtorFileExtras(
     CrmPricingButton(store, d, debtorId, toast, Modifier.fillMaxWidth().padding(top = 8.dp))
     CustomerPricesButton(store, d, debtorId, toast, Modifier.fillMaxWidth().padding(top = 8.dp)) // POS-18، پیش‌فرض خاموش
     CustomerCardButton(store, d, debtorId, toast, Modifier.fillMaxWidth().padding(top = 8.dp))
+    PhoneTradeInButton(store, debtorId, toast)
     StoreCreditGrantButton(store, d, debtorId, toast, Modifier.fillMaxWidth().padding(top = 8.dp))
     CustomerOnlineOrdersPanel(d, debtorId, Modifier.padding(top = 12.dp), onOpen = onOpenOrder)
   }

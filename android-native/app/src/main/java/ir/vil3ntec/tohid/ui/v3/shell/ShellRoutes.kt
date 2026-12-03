@@ -76,8 +76,10 @@ val ShellModule = AppModule(
   ),
   routes = listOf(
     V3Route(ShellPaths.HOME, RouteKind.TAB, { Str.home }, aliases = listOf("dashboard"), chrome = Chrome.OWN) {
-      if (desk) DeskHomeScreen(data, onOpen = { nav.open(it) })
-      else HomeScreen(data, onOpen = { nav.open(it) }, bottomReserve = bottomReserve)
+      BusinessHome {
+        if (desk) DeskHomeScreen(data, onOpen = { nav.open(it) })
+        else HomeScreen(data, onOpen = { nav.open(it) }, bottomReserve = bottomReserve)
+      }
     },
     V3Route(ShellPaths.HERO_MONEY, RouteKind.SHEET, { StrHero.addOrTake }, parent = ShellPaths.HOME, chrome = Chrome.OWN) { HeroMoneyRoute() },
     V3Route("notifications", RouteKind.PAGE, { StrKit.notifications }, parent = ShellPaths.HOME, chrome = Chrome.OWN) {

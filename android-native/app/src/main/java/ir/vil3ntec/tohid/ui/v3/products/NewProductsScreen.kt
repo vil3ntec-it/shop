@@ -79,6 +79,8 @@ internal fun NewProductsScreen(
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
+  val shopId = ir.vil3ntec.tohid.data.LedgerOwner.currentShop(context)
+  val businessType = remember(shopId) { ir.vil3ntec.tohid.data.BusinessDesks.type(context) }
   val defaultUnit = remember { data.productUnits.firstOrNull { it.isNotBlank() } ?: DEFAULT_UNITS.first() }
   val initial = remember { seed?.takeIf { it.isNotEmpty() } ?: listOf(ProductRowDraft(key = 0, barcode = barcode.orEmpty(), unit = defaultUnit)) }
   var rows by remember { mutableStateOf(initial) }
@@ -118,6 +120,10 @@ internal fun NewProductsScreen(
   fun save() {
     //  دو بار زدن پیش از بسته شدنِ فرم: نخستین ثبت بس است (دفترِ ذخیره‌نشده پایهٔ دومی نمی‌شود)
     if (saving || done) return
+    for (row in rows) {
+      val message = ir.vil3ntec.tohid.data.BusinessProducts.problem(businessType, row.businessFields)
+      if (message != null) { banner = message; jump(row.key); return }
+    }
     when (val check = ProductFormModel.checkQuick(rows, defaultUnit)) {
       is ProductFormModel.Check.Broken -> {
         touched = touched.copy(all = true)
@@ -226,6 +232,9 @@ internal fun NewProductsScreen(
           ) {
             Spacer(Modifier.height(8.dp))
             QuickProductFields(row, errors, data.productCategories, data.productUnits, hooks, today)
+            BusinessProductFields(businessType, row.businessFields) { field, value ->
+              update(row.key) { it.copy(businessType = businessType, businessFields = it.businessFields + (field to value)) }
+            }
           }
         } }
       }

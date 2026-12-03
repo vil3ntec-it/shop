@@ -112,7 +112,8 @@ fun AppRoot(
    */
   val training by ir.vil3ntec.tohid.data.TrainingLedger.store.collectAsState()
   val inTraining = training
-  if (inTraining == null) AppRootActive(store, theme, onTheme)
+  val businessRevision by ir.vil3ntec.tohid.data.BusinessDesks.revision.collectAsState()
+  if (inTraining == null) androidx.compose.runtime.key(businessRevision) { AppRootActive(store, theme, onTheme) }
   else ir.vil3ntec.tohid.ui.screens.TrainingFrame { AppRootActive(inTraining, theme, onTheme) }
 }
 

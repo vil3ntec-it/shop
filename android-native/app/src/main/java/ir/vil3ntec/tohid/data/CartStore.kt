@@ -11,7 +11,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicReference
 
 /**
  *  سبدِ نیمه‌کاره = پیش‌نویسِ فاکتور (POS-13، POS-14).
@@ -35,9 +34,11 @@ import java.util.concurrent.atomic.AtomicReference
  */
 class CartStore(context: Context) : HeldCart {
 
+  private val additionalBusiness = ir.vil3ntec.tohid.core.server.DataPartition.isAdditionalBusiness(LedgerOwner.currentShop(context))
   private val prefs = context.getSharedPreferences("tohid", Context.MODE_PRIVATE)
   //  OPS-07: پیش‌نویسِ سبدِ حالتِ آموزشی در `files/training` — نمونه‌ای که در آموزش ساخته شد هرگز سبدِ واقعی را نمی‌بیند
-  private val file = File(TrainingLedger.filesDir(context), FILE)
+  private val file = if (TrainingMode.on) File(TrainingLedger.filesDir(context), FILE)
+    else BusinessDesks.files(context, context.filesDir, FILE)
   private val training = TrainingMode.on
   /** برای چاپ و کشوی پس از فروش (HW-02/03) — هر دو پیش‌فرض خاموش */
   private val app: Context = context.applicationContext ?: context
@@ -107,6 +108,7 @@ class CartStore(context: Context) : HeldCart {
     if (file.isFile) return SaleDraftCodec.decode(runCatching { file.readText(Charsets.UTF_8) }.getOrNull())
     //  پیش‌نویسِ نسخهٔ پیش (SharedPreferences، همان شکلِ وب) — مالِ دفترِ واقعی، پس آموزش نه می‌خواندش نه پاکش می‌کند
     if (training) return null
+    if (additionalBusiness) return null
     val legacy = SaleDraftCodec.decode(prefs.getString(LEGACY_KEY, null)) ?: return null
     return legacy.copy(debtorId = prefs.getString(LEGACY_DEBTOR_KEY, null))
   }
@@ -117,7 +119,7 @@ class CartStore(context: Context) : HeldCart {
   }
 
   private fun forgetLegacy() {
-    if (!training && (prefs.contains(LEGACY_KEY) || prefs.contains(LEGACY_DEBTOR_KEY))) {
+    if (!additionalBusiness && !training && (prefs.contains(LEGACY_KEY) || prefs.contains(LEGACY_DEBTOR_KEY))) {
       prefs.edit().remove(LEGACY_KEY).remove(LEGACY_DEBTOR_KEY).apply()
     }
   }
@@ -396,23 +398,35 @@ class CartStore(context: Context) : HeldCart {
      *  نوشتن هرگز روی یک فایلِ کناری نیفتند. هر بار آخرین حالت نوشته
      *  می‌شود؛ حالت‌های میانی که جا ماندند لازم نیستند.
      */
-    private val pending = AtomicReference<Triple<File, SaleDraft, () -> Unit>?>(null)
+    private val pending = mutableMapOf<File, Pair<SaleDraft, () -> Unit>>()
     private val writer = Executors.newSingleThreadExecutor { r -> Thread(r, "sale-draft").apply { isDaemon = true } }
 
     /**
      *  فقط آزمون‌ها: تا نوشتنِ در صفِ همین نویسنده به دیسک برسد. بی این، نوشتنِ دیرِ آزمونِ پیشین پس از پاک کردنِ فایلِ آزمونِ
      *  بعدی می‌رسید و نمونهٔ تازه پیش‌نویسِ کهنه را «بازیابی» می‌کرد (`CartStorePageDesktopTest`، سرخیِ گاه‌به‌گاهِ CI ِ #1040).
      */
+    internal fun primaryDraft(context: Context, key: String, restoring: Boolean) {
+      awaitWrites()
+      val live = File(context.filesDir, FILE)
+      val safe = ir.vil3ntec.tohid.core.server.DataPartition.keyIn("draft", key, "")
+      val archived = File(context.filesDir, "sale-draft-" + safe + ".json")
+      val from = if (restoring) archived else live
+      val to = if (restoring) live else archived
+      if (from.isFile) DiskWrite.copy(from, to) else if (to.exists()) check(to.delete())
+    }
+
     internal fun awaitWrites() {
       //  همان `submit(Callable).get()` ِ `replace` — shim ِ آیفون (`ios/shared/.../Concurrent.kt`) get با مهلت و TimeUnit ندارد
       runCatching { writer.submit(Callable { Unit }).get() }
     }
 
     private fun write(target: File, draft: SaleDraft, after: () -> Unit) {
-      if (pending.getAndSet(Triple(target, draft, after)) != null) return
-      writer.execute {
-        val (f, d, then) = pending.getAndSet(null) ?: return@execute
-        runCatching { DiskWrite.text(f, SaleDraftCodec.encode(d)) }.onSuccess { runCatching(then) }
+      synchronized(pending) {
+        if (pending.put(target, draft to after) != null) return
+        writer.execute {
+          val (latest, saved) = synchronized(pending) { pending.remove(target) } ?: return@execute
+          runCatching { DiskWrite.text(target, SaleDraftCodec.encode(latest)) }.onSuccess { runCatching(saved) }
+        }
       }
     }
   }

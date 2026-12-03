@@ -339,4 +339,125 @@ class SignOutNoLossDesktopTest {
     assertEquals(emptyList<SyncOp>(), deletes(engine.queuedOps()))
     assertEquals(0L, SyncStateV1(ctx, engine.currentKey()).reconciledAt)
   }
+
+  @Test fun sameOwnerCanRoundTripThroughTwoAdditionalShopsOffline() = runBlocking {
+    val store = ownerWithData()
+    val originalProducts = store.data.value.products
+    val originalOps = engine.queuedOps().map { it.opId }
+    val a = "shp_w_aaaa" + n
+    val b = "shp_w_bbbb" + n
+    val record = "same-id-" + n
+    val policy = ctx.getSharedPreferences("tohid-policy", android.content.Context.MODE_PRIVATE)
+    policy.edit().putLong("cash_rounding", 200L).commit()
+    val quantities = mapOf(a to 3.0, b to 5.0)
+    val queues = mutableMapOf<String, String>()
+    for (id in listOf(a, b)) {
+      assertEquals(LedgerOwner.Result.SWITCHED, LedgerOwner.shopChanged(ctx, store, id))
+      assertTrue(store.deskEmpty())
+      assertTrue(engine.queuedOps().isEmpty())
+      assertFalse(policy.contains("cash_rounding"))
+      policy.edit().putLong("cash_rounding", quantities.getValue(id).toLong()).commit()
+      val cart = ir.vil3ntec.tohid.data.CartStore(ctx)
+      assertTrue(cart.set(listOf(ir.vil3ntec.tohid.data.SalesEngine.CartLine(record, quantities.getValue(id)))))
+      queues[id] = engine.currentKey()
+      val local = store.data.value
+      assertTrue(store.save(local, local.copy(products = listOf(Product(id = record, name = id, salePrice = 20.0)))))
+      assertEquals(id, open().data.value.products.single().name)
+    }
+    assertFalse(queues.getValue(a) == queues.getValue(b))
+    for (id in listOf(a, b, shop)) {
+      LedgerOwner.shopChanged(ctx, store, id)
+      if (id == shop) {
+        assertEquals(200L, policy.getLong("cash_rounding", -1L))
+        assertEquals(originalProducts, store.data.value.products)
+        assertEquals(originalOps, engine.queuedOps().map { it.opId })
+      } else {
+        assertEquals(id, store.data.value.products.single().name)
+        assertEquals(quantities.getValue(id).toLong(), policy.getLong("cash_rounding", -1L))
+        assertEquals(quantities.getValue(id), ir.vil3ntec.tohid.data.CartStore(ctx).lines.value.single().quantity, 0.0)
+        assertEquals(queues[id], engine.currentKey())
+      }
+    }
+    policy.edit().remove("cash_rounding").commit()
+    Unit
+  }
+
+  @Test fun restartAfterCopyingTargetFinishesThePendingSwitchBeforeReadingOrSyncing() = runBlocking {
+    val store = ownerWithData()
+    val other = "shp_w_interrupted" + n
+    val entitlement = ir.vil3ntec.tohid.sync.SyncStore(ctx)
+    entitlement.license = "primary-signed-fixture"
+    entitlement.offlineCode = "primary-offline-fixture"
+    entitlement.serverDenied = null
+    val originalProducts = store.data.value.products
+    val from = ir.vil3ntec.tohid.core.server.DataPartition.keyIn("", owner, shop)
+    val to = ir.vil3ntec.tohid.core.server.DataPartition.keyIn("", owner, other)
+    val settings = ctx.getSharedPreferences("tohid-policy", android.content.Context.MODE_PRIVATE)
+    settings.edit().putLong("cash_rounding", 321L).commit()
+    ir.vil3ntec.tohid.data.DeskHandoff.prepare(ctx, store, owner, from, to, shop, other)
+    store.installBusiness(to)
+    assertEquals("switch-in-progress", ir.vil3ntec.tohid.data.BusinessDesks.headers(ctx)["X-Workspace-Id"])
+    val restarted = open()
+    assertEquals(other, LedgerOwner.currentShop(ctx))
+    assertEquals(null, entitlement.license)
+    assertEquals(null, entitlement.offlineCode)
+    entitlement.serverDenied = "no_subscription"
+    assertTrue(restarted.deskEmpty())
+    assertFalse(settings.contains("cash_rounding"))
+    assertEquals(other, ir.vil3ntec.tohid.data.BusinessDesks.headers(ctx)["X-Workspace-Id"])
+    LedgerOwner.shopChanged(ctx, restarted, shop)
+    assertEquals(originalProducts, restarted.data.value.products)
+    assertEquals("primary-signed-fixture", entitlement.license)
+    assertEquals("primary-offline-fixture", entitlement.offlineCode)
+    assertEquals(null, entitlement.serverDenied)
+    entitlement.license = null
+    entitlement.offlineCode = null
+    assertEquals(321L, settings.getLong("cash_rounding", 0L))
+    settings.edit().remove("cash_rounding").commit()
+    Unit
+  }
+
+  @Test fun additionalShopAndDifferentOwnerKeepTheirOwnDraftsAndLedgers() = runBlocking {
+    val store = ownerWithData()
+    val other = "shp_w_extra" + n
+    val different = "shp_other" + n
+    val cartLine = ir.vil3ntec.tohid.data.SalesEngine.CartLine("p-" + n, 2.0)
+    fun cart() = ir.vil3ntec.tohid.data.CartStore(ctx)
+    assertTrue(cart().set(listOf(cartLine)))
+    LedgerOwner.shopChanged(ctx, store, other)
+    assertTrue(cart().lines.value.isEmpty())
+    assertTrue(cart().set(listOf(cartLine.copy(quantity = 3.0))))
+    AccountBind.signedIn(ctx, store, staff, different, "Different owner")
+    assertTrue(store.deskEmpty())
+    assertTrue(cart().lines.value.isEmpty())
+    assertTrue(cart().set(listOf(cartLine.copy(quantity = 4.0))))
+    AccountBind.signedIn(ctx, store, owner, other, "Owner")
+    assertEquals(3.0, cart().lines.value.single().quantity, 0.0)
+    LedgerOwner.shopChanged(ctx, store, shop)
+    assertEquals(2.0, cart().lines.value.single().quantity, 0.0)
+    assertEquals(4, store.data.value.products.size)
+    Unit
+  }
+  @Test fun profileSelectionUsesTheOfflineCatalogAndStaysPendingForSync() = runBlocking {
+    val store = ownerWithData()
+    val alternate = "shp_w_profile" + n
+    val forbidden = "shp_w_staff" + n
+    val prefs = ctx.getSharedPreferences("daily-shop-business-desks", android.content.Context.MODE_PRIVATE)
+    val book = ir.vil3ntec.tohid.data.BusinessBook(true, listOf(
+      ir.vil3ntec.tohid.data.BusinessDesk(shop, "Original", "owner", "retail"),
+      ir.vil3ntec.tohid.data.BusinessDesk(alternate, "Second", "owner", "wholesale"),
+      ir.vil3ntec.tohid.data.BusinessDesk(forbidden, "Third", "staff", "mobile")))
+    prefs.edit().putString("book:" + owner, kotlinx.serialization.json.Json.encodeToString(ir.vil3ntec.tohid.data.BusinessBook.serializer(), book)).commit()
+    val desks = ir.vil3ntec.tohid.data.BusinessDesks
+    desks.open(ctx, store, alternate)
+    assertEquals("wholesale", desks.type(ctx))
+    assertEquals(alternate, desks.headers(ctx)["X-Workspace-Id"])
+    assertTrue(prefs.getBoolean("pending:" + owner, false))
+    assertTrue(runCatching { desks.open(ctx, store, forbidden) }.isFailure)
+    assertEquals(alternate, LedgerOwner.currentShop(ctx))
+    desks.open(ctx, store, shop)
+    assertEquals("retail", desks.type(ctx))
+    assertEquals(4, store.data.value.products.size)
+    Unit
+  }
 }
