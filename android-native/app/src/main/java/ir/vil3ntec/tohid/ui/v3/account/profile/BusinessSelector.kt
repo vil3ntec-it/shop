@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Store
+import ir.vil3ntec.tohid.ui.v3.V3NavRow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -26,14 +29,20 @@ import java.util.UUID
 internal fun BusinessSelector(store: ShopStore) {
   val context = LocalContext.current
   val user = LedgerOwner.currentUser(context)
-  if (user.isBlank() || store.training) return
+  if (store.training) return
   var book by remember(user) { mutableStateOf(BusinessDesks.cached(context)) }
-  LaunchedEffect(user) {
-    if (Backend.isOnline(context)) try { book = BusinessDesks.refresh(context) }
-    catch (e: CancellationException) { throw e } catch (_: Exception) { /* Offline catalog */ }
+  var opened by remember(user) { mutableStateOf(false) }
+  var refreshAttempt by remember(user) { mutableStateOf(0) }
+  var reachable by remember(user) { mutableStateOf(false) }
+  LaunchedEffect(user, refreshAttempt) {
+    if (user.isBlank()) return@LaunchedEffect
+    reachable = false
+    if (Backend.isOnline(context)) try {
+      book = BusinessDesks.refresh(context)
+      reachable = true
+    } catch (e: CancellationException) { throw e }
+    catch (_: Exception) { /* The local catalog stays available. */ }
   }
-  if (!book.enabled && book.workspaces.none { ir.vil3ntec.tohid.core.server.DataPartition.isAdditionalBusiness(it.id) }) return
-  var opened by remember { mutableStateOf(false) }
   var creating by remember { mutableStateOf(false) }
   var name by rememberSaveable { mutableStateOf("") }
   var type by rememberSaveable { mutableStateOf("retail") }
@@ -55,7 +64,10 @@ internal fun BusinessSelector(store: ShopStore) {
       finally { busy = false }
     }
   }
-  TextButton(onClick = { error = ""; opened = true }) { Text(StrBusiness.mine) }
+  V3NavRow(
+    title = StrBusiness.mine, icon = Icons.Outlined.Store, hue = null,
+    onClick = { creating = false; reachable = false; error = ""; refreshAttempt++; opened = true },
+  )
   if (!opened) return
   AlertDialog(
     onDismissRequest = { if (!busy) opened = false },
@@ -67,11 +79,22 @@ internal fun BusinessSelector(store: ShopStore) {
           labels.forEach { (key,label) -> TextButton(onClick = { type = key }, enabled = !busy) { Text(if (type == key) "✓  "+label else label) } }
           Text(StrBusiness.subscription)
         } else {
+          if (book.workspaces.none { it.id == selected && it.role == "owner" }) {
+            val name = context.getSharedPreferences("tohid", android.content.Context.MODE_PRIVATE)
+              .getString("store_name", "").orEmpty().ifBlank { StrBusiness.currentDesk }
+            Text("✓  " + name)
+          }
           book.workspaces.filter { it.role == "owner" }.forEach { desk ->
             TextButton(onClick = { open(desk.id) }, enabled = !busy && desk.id != selected) {
               Text((if (desk.id == selected) "✓  " else "") + desk.name + " · " + (labels[desk.businessType] ?: desk.businessType))
             }
           }
+        }
+        if (!creating && !reachable) {
+          Text(StrBusiness.offlineDesks)
+          TextButton(onClick = { refreshAttempt++ }, enabled = !busy) { Text(StrBusiness.refresh) }
+        } else if (!creating && !book.enabled) {
+          Text(StrBusiness.creationUnavailable)
         }
         if (error.isNotEmpty()) Text(error)
       }
@@ -91,7 +114,7 @@ internal fun BusinessSelector(store: ShopStore) {
           finally { busy = false }
         }
       }) { Text(StrBusiness.create) }
-      else if (book.enabled && book.workspaces.any { it.id == selected && it.role == "owner" })
+      else if (reachable && book.enabled && book.workspaces.any { it.id == selected && it.role == "owner" })
         TextButton(onClick = { error = ""; creating = true }, enabled = !busy) { Text(StrBusiness.newDesk) }
     },
     dismissButton = { TextButton(enabled = !busy, onClick = { if (creating) creating = false else opened = false }) { Text(StrBusiness.back) } },
