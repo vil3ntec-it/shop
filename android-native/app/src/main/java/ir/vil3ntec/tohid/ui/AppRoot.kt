@@ -380,7 +380,7 @@ private fun AppRootActive(
   //  کامپیوتر همیشه چیدمانِ کامپیوتری دارد (منوی کناری، نوارِ وضعیت) — حتی پنجرهٔ باریک
   val catalogRevision by ir.vil3ntec.tohid.data.BusinessDesks.catalogRevision.collectAsState()
   val currentShop = ir.vil3ntec.tohid.data.LedgerOwner.currentShop(context)
-  val book = remember(catalogRevision, currentShop) { ir.vil3ntec.tohid.data.BusinessDesks.cached(context) }
+  val book = remember(catalogRevision, currentShop, ir.vil3ntec.tohid.data.LedgerOwner.currentUser(context), context) { ir.vil3ntec.tohid.data.BusinessDesks.cached(context) }
   if (!store.training && currentShop in book.unavailableIds) {
     ir.vil3ntec.tohid.ui.v3.account.profile.BusinessPage(store, maintenance = true) {}
     return
