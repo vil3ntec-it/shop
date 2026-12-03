@@ -25,8 +25,11 @@ import ir.vil3ntec.tohid.core.i18n.I18n
 import ir.vil3ntec.tohid.core.i18n.Lang
 import ir.vil3ntec.tohid.core.i18n.Str
 import ir.vil3ntec.tohid.core.i18n.StrKit
+import ir.vil3ntec.tohid.core.i18n.StrOnline
 import ir.vil3ntec.tohid.core.i18n.StrSupportAsk
 import ir.vil3ntec.tohid.data.SafeBookPref
+import ir.vil3ntec.tohid.data.repo.StorefrontConfigDto
+import ir.vil3ntec.tohid.data.repo.StorefrontPermsDto
 import ir.vil3ntec.tohid.ui.AppNav
 import ir.vil3ntec.tohid.ui.OrderWorkspace
 import ir.vil3ntec.tohid.ui.OrdersLive
@@ -34,6 +37,9 @@ import ir.vil3ntec.tohid.ui.theme.ThemeChoice
 import ir.vil3ntec.tohid.ui.theme.TohidTheme
 import ir.vil3ntec.tohid.ui.v3.account.subscription.LockedFeature
 import ir.vil3ntec.tohid.ui.v3.art.LocalCharacterRoute
+import ir.vil3ntec.tohid.ui.v3.art.LocalCharacterDecoder
+import ir.vil3ntec.tohid.ui.v3.online.storefront.StorefrontModel
+import ir.vil3ntec.tohid.ui.v3.online.storefront.StorefrontScreen
 import java.io.File
 import javax.imageio.ImageIO
 import org.junit.Assert.assertEquals
@@ -41,6 +47,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -50,7 +57,7 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalTestApi::class)
 class MarketPolishUiTest {
-  private fun checkPage(width: Int, height: Int, density: Int, fontScale: Float) =
+  private fun checkPage(width: Int, height: Int, density: Int, fontScale: Float, storefront: Boolean = false) =
     runDesktopComposeUiTest(width * density, height * density) {
       I18n.source = { Lang.FA }
       setContent {
@@ -60,19 +67,32 @@ class MarketPolishUiTest {
           LocalView provides remember { android.view.View(DesktopContext) },
           LocalConfiguration provides Configuration(width, height),
           LocalLayoutDirection provides LayoutDirection.Rtl,
-          LocalCharacterRoute provides "sale",
+          LocalCharacterRoute provides if (storefront) "storefront" else "sale",
+          LocalCharacterDecoder provides Dispatchers.Unconfined,
         ) {
           TohidTheme(ThemeChoice.LIGHT) {
-            Box(Modifier.fillMaxSize()) { LockedFeature("فروش (صندوق)", signedIn = true, feature = "pos") }
+            Box(Modifier.fillMaxSize()) {
+              if (storefront) {
+                StorefrontScreen(
+                  config = StorefrontConfigDto(flag = true, permissions = StorefrontPermsDto(manage = true)),
+                  loading = false, error = null, tab = StorefrontModel.STATUS, onTab = {}, onRetry = {},
+                  onBack = { AppNav.go("dashboard") },
+                ) { _, _ -> }
+              } else LockedFeature("فروش (صندوق)", signedIn = true, feature = "pos")
+            }
           }
         }
       }
       onNodeWithContentDescription(StrKit.back).assertIsDisplayed()
-      onNodeWithText(Str.plans).performScrollTo().assertIsDisplayed()
-      onNodeWithText(StrSupportAsk.button).performScrollTo().assertIsDisplayed()
+      if (storefront) onNodeWithText(StrOnline.sfCreateFirst).assertIsDisplayed()
+      else {
+        onNodeWithText(Str.plans).performScrollTo().assertIsDisplayed()
+        onNodeWithText(StrSupportAsk.button).performScrollTo().assertIsDisplayed()
+      }
       System.getenv("SHOP_MARKET_SHOTS")?.let { dir ->
         val image = captureToImage().toAwtImage()
-        ImageIO.write(image, "png", File(File(dir).apply { mkdirs() }, "subscription-${width}x${height}.png"))
+        val screen = if (storefront) "storefront" else "subscription"
+        ImageIO.write(image, "png", File(File(dir).apply { mkdirs() }, "$screen-${width}x${height}.png"))
       }
       onNodeWithContentDescription(StrKit.back).performClick()
       assertEquals("dashboard", AppNav.request.value)
@@ -80,7 +100,11 @@ class MarketPolishUiTest {
     }
 
   @Test fun phone() = checkPage(360, 780, 2, 1f)
+  @Test fun smallPhoneWithLargerText() = checkPage(320, 568, 2, 1.3f)
   @Test fun tablet() = checkPage(800, 1280, 1, 1f)
+  @Test fun tabletLandscape() = checkPage(1024, 768, 1, 1f)
+  @Test fun desktop() = checkPage(1440, 900, 1, 1f)
+  @Test fun tabletStorefront() = checkPage(800, 1280, 1, 1f, storefront = true)
   @Test fun shortLandscapeWithLargeText() = checkPage(720, 360, 1, 1.6f)
 
   @Test fun newVaultDefaultsOnAndHonorsTheSavedSwitch() {
