@@ -1,6 +1,7 @@
 package ir.vil3ntec.tohid.core.i18n
 
 object StrBusiness {
+  val maintenance get() = t("این صنف موقتاً در دسترس نیست. اطلاعات دکان محفوظ است.", "This business type is temporarily unavailable. Your records are safe.", "دا صنف اوس مهال بند دی. ستاسو معلومات خوندي دي.")
   val handsets get() = t("گوشی‌ها", "Handsets", "موبایلونه")
   val phoneSearch get() = t("مدل، سریال یا IMEI", "Model, serial or IMEI", "ماډل، سریال یا IMEI")
   val partSearch get() = t("نام قطعه، شماره فنی یا مدل موتر", "Part name, part number or vehicle", "پرزه، فني شمېره یا موټر")

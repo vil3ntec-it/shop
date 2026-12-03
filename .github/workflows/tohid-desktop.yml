@@ -58,6 +58,9 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  SHOP_WORKSPACE_CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel == 'stable' && 'stable' || 'beta' }}
+
 jobs:
   check:
     name: کامپایل و آزمون

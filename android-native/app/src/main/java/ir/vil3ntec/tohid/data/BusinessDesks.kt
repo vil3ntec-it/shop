@@ -20,11 +20,16 @@ import kotlinx.serialization.json.put
 data class BusinessDesk(val id: String, val name: String, val role: String, val businessType: String)
 
 @Serializable
-data class BusinessBook(val enabled: Boolean = false, val workspaces: List<BusinessDesk> = emptyList())
+data class BusinessBook(val enabled: Boolean = false, val workspaces: List<BusinessDesk> = emptyList(),
+  val canCreate: Boolean? = null, val visibleTypes: List<String>? = null, val unavailableIds: List<String> = emptyList())
 
 object BusinessDesks {
   private val changes = Mutex()
   private val profileLookup = Mutex()
+  private val catalogLock = Mutex()
+  private val catalogChanges = kotlinx.coroutines.flow.MutableStateFlow(0L)
+  val catalogRevision: kotlinx.coroutines.flow.StateFlow<Long> get() = catalogChanges
+  private val channel get() = if (ir.vil3ntec.tohid.BuildConfig.PREVIEW || ir.vil3ntec.tohid.BuildConfig.WORKSPACE_BETA) "preview" else "standard"
   private val currentRevision = kotlinx.coroutines.flow.MutableStateFlow(0L)
   val revision: kotlinx.coroutines.flow.StateFlow<Long> get() = currentRevision
   private val codec = Json { ignoreUnknownKeys = true }
@@ -50,7 +55,8 @@ object BusinessDesks {
   fun type(c: Context): String {
     val id = LedgerOwner.currentShop(c)
     if (!DataPartition.isAdditionalBusiness(id)) return "retail"
-    return cached(c).workspaces.firstOrNull { it.id == id }?.businessType ?: "retail"
+    return cached(c).workspaces.firstOrNull { it.id == id }?.businessType
+      ?: prefs(c).getString("type:" + owner(c) + ":" + id, null) ?: "retail"
   }
 
   private data class CachedBook(val owner: String, val raw: String, val book: BusinessBook)
@@ -64,18 +70,26 @@ object BusinessDesks {
     return runCatching { codec.decodeFromString(BusinessBook.serializer(), raw) }.getOrDefault(BusinessBook()).also { lastBook = CachedBook(key, raw, it) }
   }
 
-  suspend fun refresh(c: Context): BusinessBook {
+  suspend fun refresh(c: Context): BusinessBook = catalogLock.withLock {
     val key = owner(c)
     if (key.isEmpty()) return BusinessBook()
-    val book = codec.decodeFromJsonElement(BusinessBook.serializer(), Backend.api(c).get("/shop/workspaces"))
+    val book = codec.decodeFromJsonElement(BusinessBook.serializer(), Backend.api(c).get("/shop/workspaces?channel=" + channel))
     check(key == owner(c))
-    check(prefs(c).edit().putString("book:" + key, codec.encodeToString(book)).commit())
-    return book
+    val before = cached(c)
+    if (book != before) {
+      val edit = prefs(c).edit().putString("book:" + key, codec.encodeToString(book))
+      before.workspaces.filter { it.id in book.unavailableIds }.forEach { edit.putString("type:" + key + ":" + it.id, it.businessType) }
+      check(edit.commit())
+      catalogChanges.value++
+      val active = LedgerOwner.currentShop(c)
+      if (before.workspaces.find { it.id == active }?.businessType != book.workspaces.find { it.id == active }?.businessType) currentRevision.value++
+    }
+    book
   }
 
   /** A first sign-in as staff may have a desk ID before its local catalog has arrived. */
   suspend fun loadMissingProfile(c: Context, id: String) {
-    if (!DataPartition.isAdditionalBusiness(id) || cached(c).workspaces.any { it.id == id }) return
+    if (id in cached(c).unavailableIds || !DataPartition.isAdditionalBusiness(id) || cached(c).workspaces.any { it.id == id }) return
     if (!Backend.isReady(c) || !Backend.isOnline(c)) return
     profileLookup.withLock {
       if (LedgerOwner.currentShop(c) != id || cached(c).workspaces.any { it.id == id }) return
@@ -95,7 +109,7 @@ object BusinessDesks {
 
   suspend fun create(c: Context, name: String, type: String, requestId: String): BusinessDesk {
     val reply = Backend.api(c).post("/shop/workspaces", buildJsonObject {
-      put("name", name); put("businessType", type); put("requestId", requestId)
+      put("channel", channel); put("name", name); put("businessType", type); put("requestId", requestId)
     })
     val desk = codec.decodeFromJsonElement(BusinessDesk.serializer(), reply.getValue("workspace"))
     refresh(c)
@@ -103,7 +117,7 @@ object BusinessDesks {
   }
 
   private suspend fun selectOnServer(c: Context, id: String) {
-    val body = Backend.api(c).post("/shop/active", buildJsonObject { put("shopId", id) })
+    val body = Backend.api(c).post("/shop/active", buildJsonObject { put("shopId", id); put("channel", channel) })
     check(ApiJson.text(body, "activeShopId") == id)
   }
 

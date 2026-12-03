@@ -56,6 +56,7 @@ on:
 
 #  `TOHID_LEGACY_APP_ID` را `app/build.gradle.kts` (applicationId)، `apk-gates.sh` و گامِ Firebase می‌خوانند؛ push و PR همیشه «»
 env:
+  SHOP_WORKSPACE_CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel == 'stable' && 'stable' || 'beta' }}
   TOHID_LEGACY_APP_ID: ${{ inputs.legacy_id && 'true' || '' }}
 
 concurrency:

@@ -17,6 +17,7 @@ test('one owner safely creates five businesses, selects one on one device and ke
   const second = await h.api('POST','/api/auth/login',{ body: { identifier: owner.email, password: owner.password, device: { deviceId: 'other-device', platform: 'test' } } });
   assert.equal(second.status, 200);
   await h.paidShop(retail.id);
+  await require('../src/db').query("UPDATE business_catalog SET stable='public' WHERE business_type='mobile'");
   const ids = [retail.id];
   for (const [n, type] of ['wholesale', 'mobile', 'auto_parts', 'mobile'].entries()) {
     const body = { name: type + ' ' + n, businessType: type, requestId: 'req-' + n };

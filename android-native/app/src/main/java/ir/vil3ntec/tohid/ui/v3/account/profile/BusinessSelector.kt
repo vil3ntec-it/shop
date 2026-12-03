@@ -41,11 +41,12 @@ internal fun BusinessSelectorRow(onOpen: () -> Unit) {
 }
 
 @Composable
-internal fun BusinessPage(store: ShopStore, back: () -> Unit) {
+internal fun BusinessPage(store: ShopStore, maintenance: Boolean = false, back: () -> Unit) {
   val context = LocalContext.current
   val user = LedgerOwner.currentUser(context)
   if (store.training) return
-  var book by remember(user) { mutableStateOf(BusinessDesks.cached(context)) }
+  val revision by BusinessDesks.catalogRevision.collectAsState()
+  val book = remember(user, revision) { BusinessDesks.cached(context) }
   var refreshAttempt by remember(user) { mutableStateOf(0) }
   var reachable by remember(user) { mutableStateOf(false) }
   var checking by remember(user) { mutableStateOf(user.isNotBlank()) }
@@ -54,7 +55,7 @@ internal fun BusinessPage(store: ShopStore, back: () -> Unit) {
     checking = true
     reachable = false
     if (Backend.isOnline(context)) try {
-      book = BusinessDesks.refresh(context)
+      BusinessDesks.refresh(context)
       reachable = true
     } catch (e: CancellationException) { throw e }
     catch (_: Exception) { /* Keep using the cached list. */ }
@@ -70,6 +71,8 @@ internal fun BusinessPage(store: ShopStore, back: () -> Unit) {
   var error by remember { mutableStateOf("") }
   val selected = LedgerOwner.currentShop(context)
   val labels = linkedMapOf("retail" to StrBusiness.retail, "wholesale" to StrBusiness.wholesale, "mobile" to StrBusiness.mobile, "auto_parts" to StrBusiness.autoParts)
+  val choices = labels.filterKeys { key -> book.visibleTypes?.contains(key) ?: book.workspaces.any { it.businessType == key } }
+  LaunchedEffect(choices.keys) { if (type !in choices) type = choices.keys.firstOrNull().orEmpty() }
   fun open(id: String) {
     busy = true
     scope.launch {
@@ -87,25 +90,29 @@ internal fun BusinessPage(store: ShopStore, back: () -> Unit) {
     if (creating) creating = false else if (guide) guide = false else back()
   }
   androidx.activity.compose.BackHandler(enabled = creating || guide || busy, onBack = ::navigateBack)
-  V3PageFrame(if (creating) StrBusiness.newDesk else if (guide) StrBusiness.types else StrBusiness.choose, ::navigateBack) {
+  V3PageFrame(if (creating) StrBusiness.newDesk else if (guide) StrBusiness.types else StrBusiness.choose, if (maintenance && !guide && !creating) null else ::navigateBack) {
     Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().align(Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (maintenance && !guide && !creating) {
+          Text(StrBusiness.maintenance)
+          TextButton(enabled = !busy && !checking, onClick = { refreshAttempt++ }) { Text(StrBusiness.refresh) }
+        }
         if (guide && !creating) {
-          labels.forEach { (key, label) -> BusinessTypeCard(key, label, false, null) }
+          choices.forEach { (key, label) -> BusinessTypeCard(key, label, false, null) }
           return@Column
         }
         if (creating) {
           OutlinedTextField(name, { name = it.take(80) }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true, label = { Text(StrBusiness.name) })
-          labels.forEach { (key, label) ->
+          choices.forEach { (key, label) ->
             BusinessTypeCard(key, label, key == type) { if (!busy) type = key }
           }
           Text(StrBusiness.subscription)
         } else {
-          if (book.workspaces.none { it.id == selected && it.role == "owner" }) {
+          if (!maintenance && selected !in book.unavailableIds && book.workspaces.none { it.id == selected && it.role == "owner" }) {
             val name = context.getSharedPreferences("tohid", android.content.Context.MODE_PRIVATE)
               .getString("store_name", "").orEmpty().ifBlank { StrBusiness.currentDesk }
             Text("✓  " + name)
           }
-          book.workspaces.filter { it.role == "owner" }.forEach { desk ->
+          book.workspaces.filter { it.role == "owner" && it.businessType in choices }.forEach { desk ->
             V3Card(padding = PaddingValues(vertical = 4.dp)) {
               V3NavRow(desk.name, Icons.Outlined.Store, hue = null, help = labels[desk.businessType],
                 selected = desk.id == selected, chevron = desk.id != selected,
@@ -119,15 +126,14 @@ internal fun BusinessPage(store: ShopStore, back: () -> Unit) {
         } else if (!creating && reachable && !book.enabled) {
           Text(StrBusiness.creationUnavailable)
         }
-        if (!creating) TextButton(onClick = { guide = true }, enabled = !busy) { Text(StrBusiness.types) }
+        if (!creating && choices.isNotEmpty()) TextButton(onClick = { guide = true }, enabled = !busy) { Text(StrBusiness.types) }
         if (error.isNotEmpty()) Text(error)
 
-      if (creating) TextButton(enabled = !busy && name.isNotBlank(), onClick = {
+      if (creating) TextButton(enabled = reachable && book.enabled && !busy && name.isNotBlank() && type in choices, onClick = {
         busy = true
         scope.launch {
           try {
             BusinessDesks.create(context, name.trim(), type, requestId)
-            book = BusinessDesks.cached(context)
             creating = false
             name = ""
             error = ""
@@ -136,7 +142,7 @@ internal fun BusinessPage(store: ShopStore, back: () -> Unit) {
           finally { busy = false }
         }
       }) { Text(StrBusiness.create) }
-      else if (reachable && book.enabled && book.workspaces.any { it.id == selected && it.role == "owner" })
+      else if (choices.isNotEmpty() && reachable && book.enabled && (book.canCreate ?: book.workspaces.any { it.id == selected && it.role == "owner" }))
         TextButton(onClick = { error = ""; creating = true }, enabled = !busy) { Text(StrBusiness.newDesk) }
     }
   }

@@ -312,6 +312,7 @@ router.get('/:tag/file/:name', async (req, res, next) => {
 });
 
 module.exports = router;
+module.exports.isBeta = isBeta;
 module.exports._cache = cache;
 module.exports.STABLE = STABLE;
 module.exports.LEGACY_APP_ID = LEGACY_APP_ID;

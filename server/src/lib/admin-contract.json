@@ -3,7 +3,7 @@
   "generator": "node tools/api-contract/generate.cjs (--check)",
   "source": "docs/api/routes.json",
   "superadmin": "فقط نگهبانِ نام‌دارِ requireSuperAdmin روی همان در؛ سنجشِ نقشِ درونِ گرداننده (و lib/admin-roles.js) این‌جا دیده نمی‌شود",
-  "routesHash": "e8117ae2f2f0f1e5",
+  "routesHash": "1080e73bb6d29e00",
   "routes": [
     {"method":"GET","path":"/api/admin/2fa","superadmin":false},
     {"method":"POST","path":"/api/admin/2fa/disable","superadmin":false},
@@ -27,6 +27,8 @@
     {"method":"GET","path":"/api/admin/audit","superadmin":false},
     {"method":"GET","path":"/api/admin/backups","superadmin":false},
     {"method":"POST","path":"/api/admin/backups","superadmin":true},
+    {"method":"GET","path":"/api/admin/business-catalog","superadmin":true},
+    {"method":"PUT","path":"/api/admin/business-catalog/:type","superadmin":true},
     {"method":"GET","path":"/api/admin/calendar/holidays","superadmin":false},
     {"method":"PUT","path":"/api/admin/calendar/holidays","superadmin":true},
     {"method":"GET","path":"/api/admin/campaigns","superadmin":false},
