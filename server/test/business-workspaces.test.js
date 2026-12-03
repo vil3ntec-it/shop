@@ -7,7 +7,7 @@ const h = require('./helpers');
 test.before(() => h.start());
 test.after(() => h.stop());
 
-test('one owner safely creates four businesses, selects one on one device and keeps each ledger separate', async () => {
+test('one owner safely creates five businesses, selects one on one device and keeps each ledger separate', async () => {
   const owner = await h.newUser();
   const token = owner.accessToken;
   const post = (path, body, headers) => h.api('POST', path, { token, body, headers });
@@ -18,21 +18,22 @@ test('one owner safely creates four businesses, selects one on one device and ke
   assert.equal(second.status, 200);
   await h.paidShop(retail.id);
   const ids = [retail.id];
-  for (const type of ['wholesale','mobile','auto_parts']) {
-    const body = { name: type, businessType: type, requestId: 'req-'+type };
+  for (const [n, type] of ['wholesale', 'mobile', 'auto_parts', 'mobile'].entries()) {
+    const body = { name: type + ' ' + n, businessType: type, requestId: 'req-' + n };
     const answers = await Promise.all([post('/api/shop/workspaces',body),post('/api/shop/workspaces',body)]);
     for (const res of answers) assert.equal(res.status,201,JSON.stringify(res.body));
     assert.equal(answers[0].body.workspace.id,answers[1].body.workspace.id);
     ids.push(answers[0].body.workspace.id);
   }
-  assert.equal(new Set(ids).size, 4);
-  assert.equal((await h.get('/api/shop/workspaces',{token})).body.workspaces.length,4);
+  assert.equal(new Set(ids).size, 5);
+  assert.equal((await h.get('/api/shop/workspaces',{token})).body.workspaces.length,5);
   assert.equal((await h.get('/api/shop/workspaces',{token: outsider.accessToken})).body.workspaces.length,0);
   assert.equal((await h.post('/api/shop/active',{shopId:ids[1]},{token:outsider.accessToken})).status,403);
   assert.equal((await h.get('/api/shop/me',{token})).body.shop.id,retail.id);
   const sync = (id, marker) => post('/api/sync/v1/push',{device_id:'dev-1',schema_version:2,ops:[
     {op_id:'test-op-'+marker,table:'products',row_id:'shared-product-id',type:'insert',ts:Date.now(),fields:{name:marker,stock:11}}
   ]},{'X-App':'shop','X-Workspace-Id':id});
+  const branches = new Map();
   for (const [index,id] of ids.entries()) {
     assert.equal((await post('/api/shop/active',{shopId:id})).status,200);
     const me = await h.api('GET','/api/shop/me',{token,headers:{'X-Workspace-Id':id}});
@@ -44,13 +45,31 @@ test('one owner safely creates four businesses, selects one on one device and ke
       assert.equal((await sync(retail.id,'stale')).status,409);
       assert.equal((await h.get('/api/shop/me',{token})).status,409);
     }
+    await require('../src/lib/live-config').set(id, 'shop.branches', true);
+    const branch = await post('/api/shop/branches', { name: 'Main outlet' }, { 'X-Workspace-Id': id });
+    assert.equal(branch.status, 201, JSON.stringify(branch.body));
+    branches.set(id, branch.body.branch.id);
     const pushed=await sync(id,'item-'+index);
     assert.equal(pushed.body.results?.[0]?.status,'applied',JSON.stringify(pushed.body));
   }
+  for (const [index, id] of ids.entries()) {
+    assert.equal((await post('/api/shop/active', { shopId: id })).status, 200);
+    const headers = { 'X-App': 'shop', 'X-Workspace-Id': id };
+    const list = await h.api('GET', '/api/shop/branches', { token, headers });
+    assert.equal(list.status, 200);
+    assert.deepEqual(list.body.branches.filter(b => b.name === 'Main outlet').map(b => b.id), [branches.get(id)]);
+    const pull = await h.api('GET', '/api/sync/v1/pull?since=0&device_id=desk-reader', { token, headers });
+    assert.equal(pull.status, 200, JSON.stringify(pull.body));
+    assert.deepEqual(pull.body.ops.filter(op => op.row_id === 'shared-product-id').map(op => op.op_id), ['test-op-item-' + index]);
+  }
   assert.equal((await h.get('/api/shop/me',{token:second.body.accessToken})).body.shop.id,retail.id);
   const rows=(await h.query("SELECT account_id,data FROM sync_rows WHERE row_id='shared-product-id'")).rows;
-  assert.equal(rows.length,4);
+  assert.equal(rows.length,5);
   for (const [index,id] of ids.entries()) assert.equal(rows.find(r=>r.account_id===id).data.name,'item-'+index);
+  await h.query("UPDATE shop_members SET status='suspended' WHERE user_id=$1 AND shop_id=$2", [owner.user.id, retail.id]);
+  const returning = await h.signIn(owner);
+  assert.equal(returning.shop, null);
+  assert.deepEqual(returning.shops.map(shop => shop.id).sort(), ids.slice(1).sort());
 });
 
 test('two retail workspaces belonging to one owner keep independent backups across device switches', async () => {
@@ -81,4 +100,38 @@ test('two retail workspaces belonging to one owner keep independent backups acro
     const absent = await h.download('/api/me/backups/' + proofs.get(other), auth);
     assert.equal(absent.status, 404);
   }
+});
+
+test('a staff invitation opens the additional workspace and the refreshed session stays there', async () => {
+  const { accessToken: token, user } = await h.newUser();
+  const original = (await h.post('/api/shop', { name: 'Retail' }, { token })).body.shop.id;
+  const made = await h.post('/api/shop/workspaces', { name: 'Second retail', businessType: 'retail', requestId: 'second-shop' }, { token });
+  assert.equal(made.status, 201);
+  const id = made.body.workspace.id;
+  await h.paidShop(id);
+  const invite = await require('../src/lib/staff-codes').create(id, user.id, { role: 'staff', maxUses: 1 });
+  const device = { uid: 'second-shop-register', platform: 'android', keyVersion: 1 };
+  const first = await h.post('/api/auth/staff', { code: invite.code, name: 'Clerk', device });
+  assert.equal(first.status, 201);
+  assert.equal(first.body.shop?.id, id);
+  assert.equal(first.body.shop.actualRole, 'staff');
+  const back = await h.post('/api/auth/staff', { code: invite.code, device: { ...device, key: first.body.deviceKey } });
+  assert.equal(back.status, 201);
+  assert.equal(back.body.user.id, first.body.user.id);
+  const refreshed = await h.post('/api/auth/refresh', { refreshToken: back.body.refreshToken });
+  assert.equal(refreshed.status, 200);
+  const options = { token: refreshed.body.accessToken, headers: { 'X-Workspace-Id': id } };
+  assert.equal((await h.api('GET', '/api/shop/me', options)).body.shop.id, id);
+  assert.equal((await h.post('/api/shop/active', { shopId: original }, options)).status, 403);
+  assert.deepEqual((await h.get('/api/shop/workspaces', options)).body.workspaces.map(w => w.id), [id]);
+
+  const emailStaff = await h.newUser();
+  const anotherInvite = await require('../src/lib/staff-codes').create(id, user.id, { role: 'staff', maxUses: 1 });
+  const joined = await h.post('/api/shop/join', { code: anotherInvite.code }, { token: emailStaff.accessToken });
+  assert.equal(joined.status, 201, JSON.stringify(joined.body));
+  const ownSession = await h.signIn(emailStaff);
+  assert.equal(ownSession.shop?.id, id);
+  const byEmail = { token: ownSession.accessToken, headers: { 'X-Workspace-Id': id } };
+  assert.equal((await h.api('GET', '/api/shop/me', byEmail)).body.shop.id, id);
+  assert.equal((await h.get('/api/shop/me', { token: ownSession.accessToken })).status, 409);
 });

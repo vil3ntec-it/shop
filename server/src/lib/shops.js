@@ -19,13 +19,22 @@ const { can } = require('./permissions');
  * درخواست): فقط عضویتِ فعال در **همان** دکان، وگرنه null — هیچ‌وقت
  * بی‌صدا به دکانِ دیگر نمی‌افتد.
  */
+// An invited employee can have an additional workspace as their only membership.
+// Owners and users with several memberships still need to select additional workspaces explicitly.
 async function membershipOf(userId, { shopId = null } = {}) {
   return one(
     `SELECT m.*, s.name AS shop_name, s.status AS shop_status, s.owner_user_id, s.business_type, s.workspace_request_id
        FROM shop_members m
        JOIN shops s ON s.id = m.shop_id
       WHERE m.user_id = $1 AND m.status = 'active' AND s.status = 'active'
-        AND (($2::text IS NULL AND s.workspace_request_id IS NULL) OR m.shop_id = $2::text)
+        AND (m.shop_id = $2::text OR ($2::text IS NULL AND (
+          s.workspace_request_id IS NULL OR (
+            m.role <> 'owner' AND NOT EXISTS (
+              SELECT 1 FROM shop_members other
+               WHERE other.user_id = m.user_id AND other.status = 'active' AND other.shop_id <> m.shop_id
+            )
+          )
+        )))
       ORDER BY (m.role = 'owner') DESC, m.created_at ASC
       LIMIT 1`,
     [userId, shopId || null]
