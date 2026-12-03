@@ -95,6 +95,7 @@ test.before(async () => {
     const o = await h.newUser(`صاحبِ ${label}`, 'shop');
     const shop = await h.post('/api/shop', { name: `دکانِ ${label}` }, { token: o.accessToken });
     const id = shop.body?.shop?.id || shop.body?.id;
+    await h.paidShop(id);
     const code = (await h.get('/api/shop/staff-code', { token: o.accessToken })).body.code;
     const s = await h.newUser(`شاگردِ ${label}`, 'shop');
     assert.ok([200, 201].includes((await h.post('/api/shop/join', { code }, { token: s.accessToken })).status));

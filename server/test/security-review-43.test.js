@@ -61,6 +61,7 @@ test.before(async () => {
   await syncV1.syncSchemaTable();
   owner = await h.newUser('صاحبِ بازبینیِ ۴۳');
   shopId = (await h.post('/api/shop', { name: 'دکانِ بازبینیِ ۴۳' }, { token: owner.accessToken })).body.shop.id;
+  await h.paidShop(shopId);
   bound = (await query('SELECT device_uid FROM devices WHERE user_id=$1', [owner.user.id])).rows[0].device_uid;
   await query(
     `INSERT INTO device_chain_heads (shop_id, series, epoch, device_id, reported_at, created_at) VALUES ($1,'D1',1,$2,1,1)`,

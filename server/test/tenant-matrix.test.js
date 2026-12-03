@@ -336,6 +336,7 @@ function casesFor(I) {
   add('POST /api/billing/request', { url: '/api/billing/request', body: { plan: 'basic' } });
   add('POST /api/vip/redeem', { url: '/api/vip/redeem', body: { code: 'ZZZZ-ZZZZ' } });
   add('POST /api/vip/offline-code', { url: '/api/vip/offline-code', body: { code: 'ZZZZ', computer: 'PC-1' } });
+  add('POST /api/license/trial-credit', { url: '/api/license/trial-credit', body: { documents: [{ table: 'sales', id: 'matrix-sale', debtorId: 'matrix-customer', debtGiven: 5 }] } });
   add('POST /api/license/sync', { url: '/api/license/sync', body: { deviceUid: I.deviceUid } });
   add('GET /api/location/mine', { url: '/api/location/mine', own: ['location'] });
   add('GET /api/support/thread', { url: '/api/support/thread', own: ['support'] });

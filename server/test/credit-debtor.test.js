@@ -47,8 +47,10 @@ test.before(async () => {
   await syncV1.syncSchemaTable();
   owner = await h.newUser('صاحبِ نسیه');
   shopId = (await h.post('/api/shop', { name: 'دکانِ نسیه' }, { token: owner.accessToken })).body.shop.id;
+  await h.paidShop(shopId);
   other = await h.newUser('صاحبِ دیگر');
   otherShop = (await h.post('/api/shop', { name: 'دکانِ دیگرِ نسیه' }, { token: other.accessToken })).body.shop.id;
+  await h.paidShop(otherShop);
 });
 
 test.after(() => h.stop());

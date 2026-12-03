@@ -79,6 +79,7 @@ async function onDevice(u, uid) {
 async function fresh(label, dev = DEV) {
   const u = await onDevice(await h.newUser(label), dev);
   const id = (await h.post('/api/shop', { name: `دکانِ ${label}` }, { token: u.accessToken })).body.shop.id;
+  await h.paidShop(id);
   return { u, id };
 }
 async function runCli(args) {

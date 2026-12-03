@@ -98,6 +98,7 @@ test.before(async () => {
   await syncV1.syncSchemaTable();
   owner = await h.newUser('صاحبِ سندهای ثبت‌شده');
   shopId = (await h.post('/api/shop', { name: 'دکانِ سندها' }, { token: owner.accessToken })).body.shop.id;
+  await h.paidShop(shopId);
   bound = (await devicesOf(owner.user.id))[0];
   clerk = await h.signIn(owner);
   assert.equal(new Set(await devicesOf(owner.user.id)).size, 2, 'نشستِ دوم دستگاهِ جدا دارد');

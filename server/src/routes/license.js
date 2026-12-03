@@ -15,7 +15,7 @@
 const express = require('express');
 const { now, newId, tx } = require('../db');
 const v = require('../lib/validate');
-const { requireUser, optionalShop } = require('../middleware/auth');
+const { requireUser, optionalShop, requireShop } = require('../middleware/auth');
 const { entitlementOf } = require('../lib/entitlement');
 const { CORE_KEYS } = require('../lib/features');
 const license = require('../lib/license');
@@ -123,9 +123,9 @@ router.get('/public-key', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.use(requireUser, optionalShop);
+router.use(requireUser);
 
-router.post('/trial-credit', async (req, res, next) => {
+router.post('/trial-credit', requireShop, async (req, res, next) => {
   try {
     const { badRequest, forbidden } = require('../middleware/errors');
     const { can } = require('../lib/permissions');
@@ -149,7 +149,7 @@ router.post('/trial-credit', async (req, res, next) => {
  *  `deviceUid` از خود برنامه می‌آید و در مجوز نوشته می‌شود؛ مجوزی که روی
  *  گوشی دیگری کپی شود، آنجا رد می‌شود.
  */
-router.post('/sync', async (req, res, next) => {
+router.post('/sync', optionalShop, async (req, res, next) => {
   try {
     // برنامه شناسه را تودرتو می‌فرستد (`device.uid`)؛ شکل ساده هم
     // پذیرفته می‌شود تا ابزارهای دیگر و آزمون‌ها هم بتوانند صدا بزنند

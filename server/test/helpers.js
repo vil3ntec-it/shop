@@ -296,7 +296,17 @@ async function defaultOnOff(shopId, keys = (({ DEFAULT_ON, ORDER_BASE }) => [...
   require('../src/lib/hot-cache').invalidate('flag');
 }
 
+// Full-plan fixtures exercise ledger rules independently of introductory credit limits.
+async function paidShop(shopId) {
+  const at = Date.now();
+  await query(
+    "INSERT INTO subscriptions (id, shop_id, plan, status, starts_at, ends_at, created_at, updated_at) VALUES ($1,$2,'pro','active',$3,$4,$3,$3)",
+    ['test_paid_' + shopId, shopId, at, at + 30 * 86400000]
+  );
+}
+
 module.exports = {
+  paidShop,
   withoutEpochs, tampered, defaultOnOff, change, legacyPush, seed, legacyRows, legacyRow, roleLayer,
   start, stop, resetDatabase, api, get, post, put, patch, del, raw, download, newUser, signIn, query,
   base: () => base,

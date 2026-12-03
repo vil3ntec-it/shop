@@ -94,6 +94,13 @@ test('AUTH-10: در production هیچ رمز، کد، توکن یا رازی د�
     [newId('adm'), await pw.hashPassword(adminPassword), now()]
   );
 
+  const mailer = require('../src/lib/mailer');
+  const delivery = require('node:http').createServer((req, res) => {
+    req.resume();
+    res.end('{"accepted":true}');
+  });
+  await new Promise(resolve => delivery.listen(0, '127.0.0.1', resolve));
+  await mailer.save({ provider: 'api', url: 'http://127.0.0.1:' + delivery.address().port, from: 'sender@example.com' });
   capture();
   config.env = 'production';
   try {
@@ -201,6 +208,9 @@ test('AUTH-10: در production هیچ رمز، کد، توکن یا رازی د�
   } finally {
     config.env = realEnv;
     release();
+    await mailer.save({ provider: 'log' });
+    delivery.closeAllConnections();
+    await new Promise(resolve => delivery.close(resolve));
   }
 
   //  آزمون بی‌اثر نبود: سرور واقعاً لاگ نوشت (درخواست‌های ۴xx و هشدارِ «راهِ ارسال»)
