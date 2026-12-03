@@ -169,10 +169,10 @@ class ArtShotsTest {
     for (scene in CharacterScene.entries) {
       val frames = ir.vil3ntec.tohid.ui.Platform.characterImage(DesktopContext, scene.asset)
       val still = ir.vil3ntec.tohid.ui.Platform.characterImage(DesktopContext, scene.asset + "-still")
-      assertEquals(2048, frames.width)
-      assertEquals(((scene.introFrames + 32 + 7) / 8) * 164, frames.height)
-      assertEquals(560, still.width)
-      assertEquals(360, still.height)
+      assertEquals(1408, frames.width)
+      assertEquals(((scene.introFrames + 32 + 7) / 8) * 112, frames.height)
+      assertEquals(448, still.width)
+      assertEquals(288, still.height)
     }
     assertEquals(CharacterScene.SUPPLIERS, CharacterScene.forState(V3ArtKind.PEOPLE, "purchasing/suppliers/42"))
     assertEquals(CharacterScene.MEDIA, CharacterScene.forState(V3ArtKind.PRODUCTS, "products/42/photo/gallery"))

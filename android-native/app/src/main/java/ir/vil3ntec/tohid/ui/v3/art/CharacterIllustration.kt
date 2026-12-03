@@ -32,8 +32,8 @@ import kotlin.math.roundToInt
 // The first frames play once at 12 fps. The last 32 sample one quiet breathing cycle.
 internal val LocalCharacterDecoder = staticCompositionLocalOf<CoroutineDispatcher> { Dispatchers.Default }
 
-private const val FRAME_WIDTH = 256
-private const val FRAME_HEIGHT = 164
+private const val FRAME_WIDTH = 176
+private const val FRAME_HEIGHT = 112
 private const val COLUMNS = 8
 private const val IDLE_FRAMES = 32
 private const val IDLE_SECONDS = 5.4f
