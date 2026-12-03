@@ -82,7 +82,10 @@ internal fun NewProductsScreen(
   val shopId = ir.vil3ntec.tohid.data.LedgerOwner.currentShop(context)
   val businessType = remember(shopId) { ir.vil3ntec.tohid.data.BusinessDesks.type(context) }
   val defaultUnit = remember { data.productUnits.firstOrNull { it.isNotBlank() } ?: DEFAULT_UNITS.first() }
-  val initial = remember(shopId, businessType) { seed?.takeIf { it.isNotEmpty() } ?: listOf(ProductRowDraft(key = 0, barcode = barcode.orEmpty(), unit = defaultUnit)) }.map { it.copy(businessType = businessType) }
+  val initial = remember(shopId, businessType) {
+    val drafts = seed?.takeIf { it.isNotEmpty() } ?: listOf(ProductRowDraft(key = 0, barcode = barcode.orEmpty(), unit = defaultUnit))
+    drafts.map { it.copy(businessType = businessType) }
+  }
   var rows by remember { mutableStateOf(initial) }
   var seq by remember { mutableIntStateOf((initial.maxOfOrNull { it.key } ?: 0) + 1) }
   var expanded by remember { mutableIntStateOf(initial.first().key) }
@@ -273,5 +276,5 @@ internal fun NewProductsScreen(
   }
 }
 
-/** درنگِ تیکِ موفقیت پیش از بستنِ فرم (کیت: ۳۵۰ms + کمی دیدن) */
-internal const val SUCCESS_MS = 520L
+/** Brief confirmation after the save completes; the destination also shows the success toast. */
+internal const val SUCCESS_MS = 96L

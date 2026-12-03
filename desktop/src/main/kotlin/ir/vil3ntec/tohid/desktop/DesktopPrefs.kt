@@ -137,7 +137,14 @@ class DesktopPrefs(private val file: File) : SharedPreferences {
    *  دیسکِ بی پیوندِ سخت با رونوشتِ `.bak`، و `fsync` ِ پوشه که ویندوز نمی‌دهد بی خطا (`WindowsDiskFaultsTest`).
    */
   private fun write(text: String): Boolean = synchronized(lock) {
-    runCatching { DiskWrite.bytesKeeping(file, text.toByteArray(Charsets.UTF_8), backup) }.isSuccess
+    val bytes = text.toByteArray(Charsets.UTF_8)
+    // A repeated small commit can reuse both durable copies. Check the actual files on
+    // the serialized writer so a failed write, missing backup, or external change is repaired.
+    if (bytes.size <= 32 * 1024 && listOf(file, backup).all { copy ->
+        copy.isFile && copy.length() == bytes.size.toLong() &&
+          runCatching { copy.readBytes().contentEquals(bytes) }.getOrDefault(false)
+      }) return@synchronized true
+    runCatching { DiskWrite.bytesKeeping(file, bytes, backup) }.isSuccess
   }
 
   /** نسخهٔ پیشینِ همین فایل — [write] می‌گذارد، [load] اگر اصل خراب بود می‌خواند */

@@ -22,6 +22,14 @@ class WorkspacePresentationTest {
     }
   }
 
+  @Test fun numericSuffixKeepsPartialAndCaseInsensitiveMatches() {
+    val part = Product(id = "part", name = "Filter B1234Z", sku = "aX-12345")
+    for (term in listOf("b123", "X-۱۲۳", "۱۲۳۴")) {
+      val rows = ProductsListModel.rows(listOf(part), { 0.0 }, ProductsListModel.Query(term), specialty = true)
+      assertEquals(listOf(part), rows)
+    }
+  }
+
   @Test fun millionPartNumbersInOneLocalCatalog() {
     org.junit.Assume.assumeTrue(System.getenv("TOHID_WORKSPACE_BENCH") == "1")
     val products = List(1_000_000) { i -> Product(id = i.toString(), name = "Filter " + i, sku = "AX-" + i) }

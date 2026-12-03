@@ -114,11 +114,12 @@ object StockListModel {
   /** جست‌وجو در نام و بارکد (همان قاعدهٔ صفحهٔ پیشین) + فیلتر + دسته */
   fun visible(rows: List<StockRowUi>, filter: StockFilter, query: String, category: String? = null, specialty: Boolean = false): List<StockRowUi> {
     val term = if (specialty) ir.vil3ntec.tohid.normalizeDigits(query.trim()) else query.trim()
+    val search = ir.vil3ntec.tohid.data.ProductLookupText(term)
     return rows.filter { r ->
       matches(r, filter) &&
         (category == null || r.product.category == category) &&
         (term.isEmpty() || r.product.name.contains(term, ignoreCase = true) || r.product.barcodes.any { it.contains(term) } ||
-          (specialty && ir.vil3ntec.tohid.data.BusinessProducts.matchesAttributes(r.product, term)))
+          (specialty && search.inAttributes(r.product)))
     }
   }
 
