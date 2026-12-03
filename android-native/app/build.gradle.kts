@@ -25,6 +25,9 @@ plugins {
 val googleServices = file("google-services.json").isFile
 if (googleServices) apply(plugin = "com.google.gms.google-services")
 
+apply(from = rootProject.file("../tools/security/license-pin.gradle.kts"))
+val requireLicensePin: (String) -> Unit by extra
+
 android {
   namespace = "ir.vil3ntec.tohid"
   compileSdk = 35
@@ -320,18 +323,12 @@ android {
       buildConfigField("String", "APP_ID", "\"$appId\"")
 
       val pinnedKey = licenseKey()
-      if (pinnedKey.isBlank() && releaseBase.isNotBlank()) {
-        logger.warn(
-          "\n" +
-            "──────────────────────────────────────────────────────────────\n" +
-            "  هشدار: کلیدِ عمومیِ مجوز در این نسخه سنجاق نشده است.\n" +
-            "  برنامه ناچار کلید را از سرور می‌گیرد و روی گوشی نگه می‌دارد؛\n" +
-            "  کسی که به فایل‌های برنامه دست داشته باشد می‌تواند عوضش کند.\n" +
-            "  کلید را از GET /api/v1/license/public-key بگیرید و بگذارید در\n" +
-            "  android-native/gradle.properties:  tohid.licenseKey=…\n" +
-            "  یا در GitHub → Settings → Variables: TOHID_LICENSE_PUBLIC_KEY\n" +
-            "──────────────────────────────────────────────────────────────"
-        )
+      tasks.register("validateDistributionLicenseKey") {
+        inputs.property("licensePin", pinnedKey)
+        doLast { requireLicensePin(pinnedKey) }
+      }
+      tasks.matching { it.name == "preReleaseBuild" || it.name == "prePreviewBuild" }.configureEach {
+        dependsOn("validateDistributionLicenseKey")
       }
       buildConfigField("String", "LICENSE_PUBLIC_KEY", "\"$pinnedKey\"")
       buildConfigField("String", "UPDATE_PUBLIC_KEY", "\"${updateKey()}\"")

@@ -30,9 +30,6 @@ object LicenseGuard {
    */
   fun warm(): Int = changes.intValue
 
-  /** یک روز ارفاق: تنظیمِ منطقهٔ زمانی یا ساعتِ تابستانی، دست‌کاری نیست */
-  private const val CLOCK_SLACK = 24L * 60 * 60 * 1000
-
   /**
    *  ساعتی که می‌شود به آن تکیه کرد.
    *
@@ -40,12 +37,7 @@ object LicenseGuard {
    *  آن عقب‌تر بیفتد، همان عددِ بالاتر ملاک است — وگرنه عقب بردنِ ساعتِ
    *  گوشی، مجوزِ تمام‌شده را دوباره معتبر می‌کرد.
    */
-  fun trustedNow(state: SyncStore): Long {
-    val phone = System.currentTimeMillis()
-    state.clockSeen = phone
-    val seen = state.clockSeen
-    return if (phone < seen - CLOCK_SLACK) seen else phone
-  }
+  fun trustedNow(state: SyncStore): Long = state.advanceLicenseClock(System.currentTimeMillis())
 
   fun status(context: Context, state: SyncStore): License.Status {
     // فایلِ دست‌کاری‌شده اشتراک نمی‌گیرد

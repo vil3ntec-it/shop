@@ -228,19 +228,8 @@ val iosSources by tasks.registering {
  */
 val dev = (project.findProperty("dev") as String?) == "true"
 val licenseKey = env("TOHID_LICENSE_PUBLIC_KEY") ?: prop("tohid.licenseKey")
-if (ios && !dev && licenseKey.isBlank()) {
-  logger.warn(
-    "\n" +
-      "──────────────────────────────────────────────────────────────\n" +
-      "  هشدار: کلیدِ عمومیِ مجوز در این نسخهٔ آیفون سنجاق نشده است.\n" +
-      "  برنامه ناچار کلید را از سرور می‌گیرد و روی گوشی نگه می‌دارد؛\n" +
-      "  کسی که به فایل‌های برنامه دست داشته باشد می‌تواند عوضش کند.\n" +
-      "  کلید را از GET /api/v1/license/public-key بگیرید و بگذارید در\n" +
-      "  android-native/gradle.properties:  tohid.licenseKey=…\n" +
-      "  یا متغیرِ محیطِ TOHID_LICENSE_PUBLIC_KEY (GitHub → Settings → Variables)\n" +
-      "──────────────────────────────────────────────────────────────"
-  )
-}
+apply(from = android.resolve("../tools/security/license-pin.gradle.kts"))
+val requireLicensePin: (String) -> Unit by extra
 
 val generateConfig by tasks.registering {
   val out = layout.buildDirectory.dir("generated/ios-config")
@@ -254,6 +243,7 @@ val generateConfig by tasks.registering {
   inputs.property("licenseKey", pinnedKey)
   outputs.dir(out)
   doLast {
+    if (!dev) requireLicensePin(licenseKey)
     val dir = out.get().asFile.resolve("ir/vil3ntec/tohid").apply { mkdirs() }
     fun q(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$") + "\""
     dir.resolve("BuildConfig.kt").writeText(

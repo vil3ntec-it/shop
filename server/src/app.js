@@ -138,6 +138,13 @@ async function createApp({ runMigrations = true } = {}) {
     next();
   });
 
+  // Includes first-time sign-in and refresh, which carry credentials in the body.
+  const privateRoutes = ['/auth', '/license', '/admin/login'].flatMap(route => ['/api' + route, '/api/v1' + route]);
+  app.use(privateRoutes, (_req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
+    next();
+  });
+
   //  PERF-04: مهلتِ سراسریِ درخواست — `REQUEST_TIMEOUT_MS` (۰ = خاموش)؛ پمپ و v1 بیرون (`middleware/deadline.js`)
   app.use('/api', require('./middleware/deadline').requestDeadline());
   //  ⚠️ همگام‌سازی سطلِ خودش را دارد (‎routes/sync-v1.js‎، شرحش در ‎config.rateLimit.syncMax‎)
