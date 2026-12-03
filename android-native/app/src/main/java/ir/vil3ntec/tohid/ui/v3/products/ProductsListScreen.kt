@@ -114,21 +114,23 @@ internal fun ProductsListScreen(
   var confirmDelete by remember { mutableStateOf<Product?>(null) }
   var confirmBulkDelete by remember { mutableStateOf(false) }
 
+  // Compose hashes movable keys. Hashing a full ledger here would traverse every product on each keystroke.
+  val catalogKey = remember(data) { Any() }
   val largeCatalog = data.products.size >= 1000
-  val stock = if (largeCatalog) androidx.compose.runtime.key(data) {
-    ir.vil3ntec.tohid.ui.screens.rememberOffMain(data) { ShopStore.index(data) }
+  val stock = if (largeCatalog) androidx.compose.runtime.key(catalogKey) {
+    ir.vil3ntec.tohid.ui.screens.rememberOffMain(catalogKey) { ShopStore.index(data) }
   } else remember(data) { ShopStore.index(data) }
   val flash = RecentlyAdded.fresh()
   val stockOf: (String) -> Double = remember(stock) { { id -> stock?.stock(id) ?: 0.0 } }
   val specialized = profile != ir.vil3ntec.tohid.data.BusinessProfile.RETAIL
-  val matches = if (largeCatalog) androidx.compose.runtime.key(data, query, profile) {
-    if (stock == null) null else ir.vil3ntec.tohid.ui.screens.rememberOffMain(data, query, profile) { step ->
+  val matches = if (largeCatalog) androidx.compose.runtime.key(catalogKey, query, profile) {
+    if (stock == null) null else ir.vil3ntec.tohid.ui.screens.rememberOffMain(catalogKey, query, profile) { step ->
       ProductsListModel.rows(data.products, stockOf, query, specialized, step)
     }
   } else remember(data, query, profile) { ProductsListModel.rows(data.products, stockOf, query, specialized) }
   val rows = matches.orEmpty()
-  val totals = if (largeCatalog) androidx.compose.runtime.key(data) {
-    if (stock == null) null else ir.vil3ntec.tohid.ui.screens.rememberOffMain(data) { step ->
+  val totals = if (largeCatalog) androidx.compose.runtime.key(catalogKey) {
+    if (stock == null) null else ir.vil3ntec.tohid.ui.screens.rememberOffMain(catalogKey) { step ->
       val stats = ProductsListModel.stats(data.products, stockOf)
       step()
       stats to ProductsListModel.counts(data.products, stockOf)
@@ -137,7 +139,14 @@ internal fun ProductsListScreen(
   val counts = totals?.second.orEmpty()
   val empty = ProductsListModel.empty(data.products.size, rows.size)
   //  کالایی که در این میان رفته (حذف، همگام‌سازی) از انتخاب بیرون می‌رود
-  val picked = remember(selection, data) { if (selection.isEmpty()) emptySet() else Selection.prune(selection, data.products.mapTo(HashSet()) { it.id }) }
+  val ids = when {
+    selection.isEmpty() -> null
+    largeCatalog -> androidx.compose.runtime.key(catalogKey) {
+      ir.vil3ntec.tohid.ui.screens.rememberOffMain(catalogKey) { ShopStore.productsById(data.products).keys }
+    }
+    else -> remember(catalogKey) { ShopStore.productsById(data.products).keys }
+  }
+  val picked = remember(selection, ids) { if (ids == null) emptySet() else Selection.prune(selection, ids) }
   val selecting = picked.isNotEmpty()
   val stagger = rememberV3Stagger(layout)
   val voice = rememberVoiceSearch { query = query.copy(text = it) }

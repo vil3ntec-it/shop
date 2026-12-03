@@ -82,7 +82,12 @@ internal fun BusinessPage(store: ShopStore, back: () -> Unit) {
       finally { busy = false }
     }
   }
-  V3PageFrame(if (creating) StrBusiness.newDesk else if (guide) StrBusiness.types else StrBusiness.choose, { if (!busy) { if (creating) creating = false else if (guide) guide = false else back() } }) {
+  fun navigateBack() {
+    if (busy) return
+    if (creating) creating = false else if (guide) guide = false else back()
+  }
+  androidx.activity.compose.BackHandler(enabled = creating || guide || busy, onBack = ::navigateBack)
+  V3PageFrame(if (creating) StrBusiness.newDesk else if (guide) StrBusiness.types else StrBusiness.choose, ::navigateBack) {
     Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().align(Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (guide && !creating) {
           labels.forEach { (key, label) -> BusinessTypeCard(key, label, false, null) }
