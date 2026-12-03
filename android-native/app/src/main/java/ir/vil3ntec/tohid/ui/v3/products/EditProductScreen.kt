@@ -78,8 +78,10 @@ internal fun EditProductScreen(
   }
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
-  val initial = remember(productId) { ProductFormModel.of(product) }
-  var row by remember(productId) { mutableStateOf(initial) }
+  val shop = ir.vil3ntec.tohid.data.LedgerOwner.currentShop(context)
+  val type = remember(shop) { ir.vil3ntec.tohid.data.BusinessDesks.type(context) }
+  val initial = remember(shop, productId) { ProductFormModel.of(product).copy(businessType = type, businessFields = ir.vil3ntec.tohid.data.BusinessProducts.existing(product, type)) }
+  var row by remember(shop, productId) { mutableStateOf(initial) }
   var touched by remember { mutableStateOf(FormTouched()) }
   var banner by remember { mutableStateOf<String?>(null) }
   var more by remember(productId) { mutableStateOf(hasMore(initial)) }
@@ -106,6 +108,7 @@ internal fun EditProductScreen(
   )
 
   fun save() {
+    ir.vil3ntec.tohid.data.BusinessProducts.problem(type, row.businessFields)?.let { banner = it; return }
     val first = ProductFormModel.firstField(errors)
     if (first != null) {
       touched = touched.copy(all = true)
@@ -117,7 +120,8 @@ internal fun EditProductScreen(
     val now = System.currentTimeMillis()
     val base = store.data.value
     val draft = ProductFormModel.draftEdit(row).let { d0 -> d0.copy(purchaseUnits = if (toolsOn && canEditUnits) units else null, wholesalePrice = d0.wholesalePrice.takeIf { wholesaleOn }) }
-    when (val r = WarehouseEngine.editProduct(base, productId, draft, todayIso(), now, ::newId)) {
+    val specialized = ir.vil3ntec.tohid.data.BusinessProducts.apply(draft, type, row.businessFields, product)
+    when (val r = WarehouseEngine.editProduct(base, productId, specialized, todayIso(), now, ::newId)) {
       is WarehouseEngine.Result.Failed -> { banner = r.message; shake++ }
       is WarehouseEngine.Result.Ok -> {
         banner = null
@@ -147,7 +151,7 @@ internal fun EditProductScreen(
       }
       val visible = touched.visible(0, errors)
       Column(Modifier.v3Shake(shake.takeIf { it > 0 }).v3Stagger(stagger, "fields", 0)) {
-        ProductFieldGroups(row, visible, data.productCategories, data.productUnits, hooks, PageSection, Mode.EDIT, suggest = suggest, wholesale = wholesaleOn)
+        ProductFieldGroups(row, visible, data.productCategories, data.productUnits, hooks, PageSection, Mode.EDIT, suggest = suggest, wholesale = wholesaleOn && type != "wholesale")
       }
       Column(Modifier.fillMaxWidth().padding(top = 8.dp).v3Stagger(stagger, "more", 1)) {
         CollapsibleHeader(StrProducts.groupMore, more) { more = !more }
@@ -155,6 +159,7 @@ internal fun EditProductScreen(
           V3Section(null, padding = PaddingValues(16.dp)) { MoreFields(row, visible, data.suppliers, hooks) }
         }
       }
+      BusinessProductFields(type, row.businessFields) { key, value -> row = row.copy(businessFields = row.businessFields + (key to value)) }
       if (toolsOn) {
         Column(Modifier.fillMaxWidth().padding(top = 8.dp).v3Stagger(stagger, "units", 2)) {
           V3Section(null, padding = PaddingValues(16.dp)) {

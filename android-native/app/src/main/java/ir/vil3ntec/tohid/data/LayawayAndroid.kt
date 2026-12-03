@@ -15,7 +15,7 @@ object LayawayPref {
 
   private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("tohid-policy", Context.MODE_PRIVATE)
 
-  fun on(context: Context): Boolean = runCatching { prefs(context).getBoolean(KEY, false) }.getOrDefault(false)
+  fun on(context: Context): Boolean = runCatching { prefs(context).let { if (it.contains(KEY)) it.getBoolean(KEY, false) else ir.vil3ntec.tohid.data.BusinessDesks.defaultPolicy(context, KEY) } }.getOrDefault(false)
 
   /** سرِ برنامه (`AppRoot`، کنارِ `StockFlag.load`): کنار گذاشتنِ کالای امانی‌های باز فقط با همین تنظیم (`Layaways.reserving`) */
   fun load(context: Context): Boolean = on(context).also { Layaways.reserving = it }

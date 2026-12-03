@@ -62,7 +62,7 @@ object LedgerOwner {
 
   /** درونی تا هنگامِ عوض شدنِ سرور (`ServerSwitchAndroid.applyPending`) صاحبِ دفترِ بازشدهٔ آن سرور را بنویسد */
   internal fun remember(context: Context, userId: String, shopId: String) {
-    prefs(context).edit().putString(OWNER, userId).putString(SHOP, shopId).apply()
+    check(prefs(context).edit().putString(OWNER, userId).putString(SHOP, shopId).commit())
   }
 
   /**
@@ -206,14 +206,24 @@ object LedgerOwner {
     //  بایگانی ننشست (حافظهٔ پر…) ⇒ هیچ جابه‌جایی: دفترِ روی میز هرگز با دفترِ دیگری رونویسی نمی‌شود.
     //  شعبه (فازِ ۲): دفترِ روی میز زیرِ نامِ **شعبهٔ خودش** (`BranchDesk.vaultOf`؛ اصلی ⇒ همان [from]) — وگرنه دفترِ
     //  شعبهٔ دیگر جای دفترِ اصلیِ همان حساب@دکان می‌نشست. نام و عکس‌ها سطحِ دکان‌اند و همان [from].
+    val separateQueues = ir.vil3ntec.tohid.core.server.DataPartition.isAdditionalBusiness(previousShop) ||
+      ir.vil3ntec.tohid.core.server.DataPartition.isAdditionalBusiness(shop)
+    if (separateQueues && previousUser == user) {
+      kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        synchronized(ir.vil3ntec.tohid.sync.v1.SyncV1Engine.of(context)) {
+          if (!DeskHandoff.pending(context)) DeskHandoff.prepare(context, store, user, from, to, previousShop, shop)
+          DeskHandoff.resume(context, store)
+        }
+      }
+      store.loadAndSummarize()
+      return Result.SWITCHED
+    }
     if (!store.stashTo(BranchDesk.vaultOf(context, from))) throw NotArchived()
     //  صاحبِ تازهٔ میز از شعبهٔ اصلیِ خودش شروع می‌کند («انتخابِ شعبه» پس از ورود) — پیش از بازکردنِ دفترش، تا هر چه هنگامِ
     //  بازکردن از موتور خوانده می‌شود همان رفتارِ امروز باشد
     BranchDesk.reset(context)
     state.forgetAccountState()
     //  همان حساب، دکانِ دیگر ⇒ صف/سایه/cursor ِ دکانِ پیشین هم کنارِ دفترش (کلیدِ v1 شناسهٔ حساب است، نه دکان)
-    val separateQueues = ir.vil3ntec.tohid.core.server.DataPartition.isAdditionalBusiness(previousShop) ||
-      ir.vil3ntec.tohid.core.server.DataPartition.isAdditionalBusiness(shop)
     if (!separateQueues && previousUser == user) runCatching { ir.vil3ntec.tohid.sync.v1.SyncV1Keys.switchShop(context, user, previousShop, shop) }
     markRecovery(context, store, user, to)
     store.openFrom(to) {
@@ -242,12 +252,15 @@ object LedgerOwner {
      *  نام و عکس‌ها **بایگانی** می‌شوند، نه پاک: احمد که برگردد، دکانش
      *  دقیقاً همان‌طور که گذاشته بود برمی‌گردد.
      */
-    runCatching { AccountVault.switch(context, from, to) }
+    if (separateQueues) {
+      AccountVault.businessPrefs(context, from, restoring = false)
+      AccountVault.businessPrefs(context, to, restoring = true)
+    } else runCatching { AccountVault.switch(context, from, to) }
     if (!ir.vil3ntec.tohid.core.server.DataPartition.isAdditionalBusiness(previousShop)) runCatching { PhotoStore.stashTo(context, from) }
     if (!ir.vil3ntec.tohid.core.server.DataPartition.isAdditionalBusiness(shop)) runCatching { PhotoStore.openFrom(context, to) }
     else ir.vil3ntec.tohid.sync.PhotoSync.forget(context)
     runCatching { ShopRole.forget(context) }
-    runCatching { CartStore(context).clear() }
+    if (!separateQueues || previousUser != user) runCatching { CartStore(context).clear() }
 
     state.accountId = user
     remember(context, user, shop)

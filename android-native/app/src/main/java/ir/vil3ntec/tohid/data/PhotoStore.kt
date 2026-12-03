@@ -166,6 +166,26 @@ object PhotoStore {
   private fun vault(context: Context, key: String): File =
     File(context.filesDir, "product-photos-${safeKey(key)}")
 
+  internal fun parkBusiness(context: Context, key: String) {
+    val live = File(context.filesDir, "product-photos")
+    if (!live.exists()) return
+    val saved = vault(context, key)
+    if (saved.exists()) {
+      // Opening an archived legacy shop consumes its photo directory. Keep both if that invariant ever fails.
+      if (live.listFiles()?.isEmpty() == true) return
+      throw java.io.IOException("Both active and archived product photos exist")
+    }
+    check(live.renameTo(saved))
+  }
+
+  internal fun restoreBusiness(context: Context, key: String) {
+    val saved = vault(context, key)
+    if (!saved.exists()) return
+    val live = File(context.filesDir, "product-photos")
+    if (live.exists()) check(live.isDirectory && live.listFiles()?.isEmpty() == true && live.delete())
+    check(saved.renameTo(live))
+  }
+
   fun stashTo(context: Context, key: String) {
     runCatching {
       val live = File(context.filesDir, "product-photos")

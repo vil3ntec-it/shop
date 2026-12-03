@@ -45,6 +45,7 @@ object ShopSettingsSync {
 
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private val lock = Mutex()
+  internal suspend fun <T> switching(block: suspend () -> T): T = lock.withLock { block() }
   private val json = Json { ignoreUnknownKeys = true }
 
   /** راهِ شبکه — آزمون‌ها سرورِ ساختگی می‌دهند */

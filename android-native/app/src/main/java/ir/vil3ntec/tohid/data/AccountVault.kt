@@ -60,6 +60,22 @@ object AccountVault {
     edit.apply()
   }
 
+  fun businessPrefs(context: Context, key: String, restoring: Boolean) {
+    val groups = ShopSettingsKeys.SYNCED.groupBy { it.store }.mapValues { (_, fields) -> fields.map { it.name } } + (PREFS to KEYS)
+    for ((store, names) in groups) {
+      val prefs = context.getSharedPreferences(store, Context.MODE_PRIVATE)
+      val all = prefs.all
+      val edit = prefs.edit()
+      for (name in names) {
+        val archived = vaultKey(name, key)
+        val source = if (restoring) archived else name
+        val target = if (restoring) name else archived
+        val value = all[source]
+        if (value == null) edit.remove(target) else put(edit, target, value)
+      }
+      check(edit.commit())
+    }
+  }
   private fun put(edit: android.content.SharedPreferences.Editor, key: String, value: Any) {
     when (value) {
       is String -> edit.putString(key, value)
@@ -67,6 +83,7 @@ object AccountVault {
       is Int -> edit.putInt(key, value)
       is Long -> edit.putLong(key, value)
       is Float -> edit.putFloat(key, value)
+      is Set<*> -> edit.putStringSet(key, value.filterIsInstance<String>().toSet())
       //  نوعِ ناشناخته را جابه‌جا نمی‌کنیم؛ ولی مقدارِ نفرِ قبلی هم
       //  نباید بماند
       else -> edit.remove(key)

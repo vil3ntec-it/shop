@@ -1,7 +1,6 @@
 package ir.vil3ntec.tohid.data
 
 import ir.vil3ntec.tohid.core.product.ProductInfo
-import ir.vil3ntec.tohid.core.product.ShelfLocation
 
 /** Business-specific inputs are saved through the ordinary product, pricing and search fields. */
 object BusinessProducts {
@@ -30,6 +29,8 @@ object BusinessProducts {
   fun problem(type: String, values: Map<String, String>): String? {
     val imei = values["imei"].orEmpty()
     if (type == "mobile" && imei.isNotBlank() && !validImei(imei)) return "IMEI باید ۱۵ رقم معتبر داشته باشد."
+    val year = values["year"].orEmpty()
+    if (type == "auto_parts" && year.isNotBlank() && !digits(year).matches(Regex("[0-9]{4}"))) return "سال ساخت موتر باید چهار رقم باشد."
     if (type == "wholesale") {
       val raw = values["price"].orEmpty()
       if (raw.isNotBlank() && digits(raw).toDoubleOrNull()?.let { it.isFinite() && it >= 0 } != true) return "قیمت عمده معتبر نیست."
@@ -39,12 +40,25 @@ object BusinessProducts {
     return null
   }
 
-  fun apply(base: WarehouseEngine.ProductDraft, type: String, values: Map<String,String>): WarehouseEngine.ProductDraft {
+  fun existing(product: Product, type: String): Map<String, String> {
+    val custom = product.customFields.orEmpty()
+    return fields(type).mapValues { (key, label) -> when (key) {
+      "brand" -> product.brand.orEmpty()
+      "part" -> product.sku.orEmpty()
+      "shelf" -> product.shelf.orEmpty()
+      "price" -> product.wholesalePrice.takeIf { it > 0 }?.toString().orEmpty()
+      "perCarton" -> if (product.saleUnit == "کارتن") product.unitFactor.toLong().toString() else ""
+      else -> custom[label].orEmpty()
+    } }
+  }
+
+  fun apply(base: WarehouseEngine.ProductDraft, type: String, values: Map<String,String>, original: Product? = null): WarehouseEngine.ProductDraft {
+    if (type == "retail" || (original != null && values == existing(original, type))) return base
     val entries = values.filter { it.key in fields(type) && it.value.isNotBlank() }.mapValues { it.value.trim() }
-    if (entries.isEmpty()) return base
+    if (entries.isEmpty() && original == null) return base
     if (type == "wholesale") {
       val carton = entries["perCarton"]?.let(::digits)?.toIntOrNull()
-      return base.copy(wholesalePrice = entries["price"]?.let(::digits)?.toDoubleOrNull(),
+      return base.copy(wholesalePrice = entries["price"]?.let(::digits)?.toDoubleOrNull() ?: 0.0,
         saleUnit = if (carton != null) "کارتن" else base.saleUnit, unitFactor = carton?.toDouble() ?: base.unitFactor)
     }
     val imei = entries["imei"]?.let(::digits)
@@ -53,11 +67,16 @@ object BusinessProducts {
     val custom = entries.filterKeys { it !in setOf("brand","shelf","part") }.map { (key,value) ->
       fields(type).getValue(key) to (if (key == "imei") imei.orEmpty() else value)
     }
+    val previous = original?.let { existing(it, type) }.orEmpty()
+    val info = original?.let(ProductInfoMap::of) ?: ProductInfo()
+    val previousCodes = listOfNotNull(previous["imei"], previous["serial"])
+    val previousWords = previous.filterKeys { it in setOf("model", "year", "fit", "part", "imei", "serial") }.values
     return base.copy(
-      brand = entries["brand"],
-      barcodes = (listOfNotNull(base.barcode.takeIf { it.isNotBlank() }, imei, serial)).distinct(),
-      info = ProductInfo(sku = sku, location = ShelfLocation(shelf = entries["shelf"].orEmpty()), custom = custom,
-        keywords = listOfNotNull(entries["model"], entries["year"], entries["fit"], entries["part"], imei, serial)),
+      brand = entries["brand"].orEmpty(),
+      barcodes = ((original?.barcodes.orEmpty() - previousCodes.toSet()) + listOfNotNull(base.barcode.takeIf { it.isNotBlank() && it !in previousCodes }, imei, serial)).distinct(),
+      info = info.copy(sku = sku, serialTracked = info.serialTracked || (type == "mobile" && (imei != null || serial != null)), location = if (type == "auto_parts") info.location.copy(shelf = entries["shelf"].orEmpty()) else info.location,
+        custom = info.custom.filterNot { it.first in fields(type).values } + custom,
+        keywords = ((info.keywords - previousWords.toSet()) + listOfNotNull(entries["model"], entries["year"], entries["fit"], entries["part"], imei, serial)).distinct()),
     )
   }
 }

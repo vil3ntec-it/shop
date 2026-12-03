@@ -35,9 +35,11 @@ import java.util.concurrent.atomic.AtomicReference
  */
 class CartStore(context: Context) : HeldCart {
 
+  private val additionalBusiness = ir.vil3ntec.tohid.core.server.DataPartition.isAdditionalBusiness(LedgerOwner.currentShop(context))
   private val prefs = context.getSharedPreferences("tohid", Context.MODE_PRIVATE)
   //  OPS-07: پیش‌نویسِ سبدِ حالتِ آموزشی در `files/training` — نمونه‌ای که در آموزش ساخته شد هرگز سبدِ واقعی را نمی‌بیند
-  private val file = File(TrainingLedger.filesDir(context), FILE)
+  private val file = if (TrainingMode.on) File(TrainingLedger.filesDir(context), FILE)
+    else BusinessDesks.files(context, context.filesDir, FILE)
   private val training = TrainingMode.on
   /** برای چاپ و کشوی پس از فروش (HW-02/03) — هر دو پیش‌فرض خاموش */
   private val app: Context = context.applicationContext ?: context
@@ -107,6 +109,7 @@ class CartStore(context: Context) : HeldCart {
     if (file.isFile) return SaleDraftCodec.decode(runCatching { file.readText(Charsets.UTF_8) }.getOrNull())
     //  پیش‌نویسِ نسخهٔ پیش (SharedPreferences، همان شکلِ وب) — مالِ دفترِ واقعی، پس آموزش نه می‌خواندش نه پاکش می‌کند
     if (training) return null
+    if (additionalBusiness) return null
     val legacy = SaleDraftCodec.decode(prefs.getString(LEGACY_KEY, null)) ?: return null
     return legacy.copy(debtorId = prefs.getString(LEGACY_DEBTOR_KEY, null))
   }
@@ -117,7 +120,7 @@ class CartStore(context: Context) : HeldCart {
   }
 
   private fun forgetLegacy() {
-    if (!training && (prefs.contains(LEGACY_KEY) || prefs.contains(LEGACY_DEBTOR_KEY))) {
+    if (!additionalBusiness && !training && (prefs.contains(LEGACY_KEY) || prefs.contains(LEGACY_DEBTOR_KEY))) {
       prefs.edit().remove(LEGACY_KEY).remove(LEGACY_DEBTOR_KEY).apply()
     }
   }

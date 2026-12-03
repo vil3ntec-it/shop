@@ -347,11 +347,18 @@ class SignOutNoLossDesktopTest {
     val a = "shp_w_aaaa" + n
     val b = "shp_w_bbbb" + n
     val record = "same-id-" + n
+    val policy = ctx.getSharedPreferences("tohid-policy", android.content.Context.MODE_PRIVATE)
+    policy.edit().putLong("cash_rounding", 200L).commit()
+    val quantities = mapOf(a to 3.0, b to 5.0)
     val queues = mutableMapOf<String, String>()
     for (id in listOf(a, b)) {
       assertEquals(LedgerOwner.Result.SWITCHED, LedgerOwner.shopChanged(ctx, store, id))
       assertTrue(store.deskEmpty())
       assertTrue(engine.queuedOps().isEmpty())
+      assertFalse(policy.contains("cash_rounding"))
+      policy.edit().putLong("cash_rounding", quantities.getValue(id).toLong()).commit()
+      val cart = ir.vil3ntec.tohid.data.CartStore(ctx)
+      assertTrue(cart.set(listOf(ir.vil3ntec.tohid.data.SalesEngine.CartLine(record, quantities.getValue(id)))))
       queues[id] = engine.currentKey()
       val local = store.data.value
       assertTrue(store.save(local, local.copy(products = listOf(Product(id = record, name = id, salePrice = 20.0)))))
@@ -361,13 +368,40 @@ class SignOutNoLossDesktopTest {
     for (id in listOf(a, b, shop)) {
       LedgerOwner.shopChanged(ctx, store, id)
       if (id == shop) {
+        assertEquals(200L, policy.getLong("cash_rounding", -1L))
         assertEquals(originalProducts, store.data.value.products)
         assertEquals(originalOps, engine.queuedOps().map { it.opId })
       } else {
         assertEquals(id, store.data.value.products.single().name)
+        assertEquals(quantities.getValue(id).toLong(), policy.getLong("cash_rounding", -1L))
+        assertEquals(quantities.getValue(id), ir.vil3ntec.tohid.data.CartStore(ctx).lines.value.single().quantity, 0.0)
         assertEquals(queues[id], engine.currentKey())
       }
     }
+    policy.edit().remove("cash_rounding").commit()
+    Unit
+  }
+
+  @Test fun restartAfterCopyingTargetFinishesThePendingSwitchBeforeReadingOrSyncing() = runBlocking {
+    val store = ownerWithData()
+    val other = "shp_w_interrupted" + n
+    val originalProducts = store.data.value.products
+    val from = ir.vil3ntec.tohid.core.server.DataPartition.keyIn("", owner, shop)
+    val to = ir.vil3ntec.tohid.core.server.DataPartition.keyIn("", owner, other)
+    val settings = ctx.getSharedPreferences("tohid-policy", android.content.Context.MODE_PRIVATE)
+    settings.edit().putLong("cash_rounding", 321L).commit()
+    ir.vil3ntec.tohid.data.DeskHandoff.prepare(ctx, store, owner, from, to, shop, other)
+    store.installBusiness(to)
+    assertEquals("switch-in-progress", ir.vil3ntec.tohid.data.BusinessDesks.headers(ctx)["X-Workspace-Id"])
+    val restarted = open()
+    assertEquals(other, LedgerOwner.currentShop(ctx))
+    assertTrue(restarted.deskEmpty())
+    assertFalse(settings.contains("cash_rounding"))
+    assertEquals(other, ir.vil3ntec.tohid.data.BusinessDesks.headers(ctx)["X-Workspace-Id"])
+    LedgerOwner.shopChanged(ctx, restarted, shop)
+    assertEquals(originalProducts, restarted.data.value.products)
+    assertEquals(321L, settings.getLong("cash_rounding", 0L))
+    settings.edit().remove("cash_rounding").commit()
     Unit
   }
 }

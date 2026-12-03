@@ -23,6 +23,8 @@ data class BusinessBook(val enabled: Boolean = false, val workspaces: List<Busin
 
 object BusinessDesks {
   private val changes = Mutex()
+  private val currentRevision = kotlinx.coroutines.flow.MutableStateFlow(0L)
+  val revision: kotlinx.coroutines.flow.StateFlow<Long> get() = currentRevision
   private val codec = Json { ignoreUnknownKeys = true }
   private fun prefs(c: Context) = c.getSharedPreferences("daily-shop-business-desks", Context.MODE_PRIVATE)
   private fun owner(c: Context): String {
@@ -35,6 +37,18 @@ object BusinessDesks {
     if (!DataPartition.isAdditionalBusiness(id)) return java.io.File(root, name)
     val key = DataPartition.keyIn(ServerSwitchAndroid.scope(c), LedgerOwner.currentUser(c), id)
     return java.io.File(java.io.File(root, "business-" + key), name)
+  }
+
+  fun defaultPolicy(c: Context, key: String): Boolean = when (type(c)) {
+    "wholesale" -> key == "quotes" || key == "price_lists" || key == "special_orders" || key == "credit_gate"
+    "mobile" -> key == "layaway"
+    else -> false
+  }
+
+  fun type(c: Context): String {
+    val id = LedgerOwner.currentShop(c)
+    if (!DataPartition.isAdditionalBusiness(id)) return "retail"
+    return cached(c).workspaces.firstOrNull { it.id == id }?.businessType ?: "retail"
   }
 
   fun cached(c: Context): BusinessBook {
@@ -51,6 +65,7 @@ object BusinessDesks {
   }
 
   fun headers(c: Context): Map<String, String> {
+    if (DeskHandoff.pending(c)) return mapOf("X-Workspace-Id" to "switch-in-progress")
     val id = LedgerOwner.currentShop(c)
     if (id.isEmpty()) return emptyMap()
     if (!DataPartition.isAdditionalBusiness(id) && !prefs(c).contains("selected:" + owner(c))) return emptyMap()
@@ -80,17 +95,22 @@ object BusinessDesks {
       SyncV1Engine.of(c).exclusiveWorkspace {
         // Persist the selection intent before changing any server or ledger state.
         check(settings.edit().putString("selected:" + key, id).putBoolean("pending:" + key, true).commit())
-        LedgerOwner.shopChanged(c, store, id)
+        ShopSettingsSync.switching { LedgerOwner.shopChanged(c, store, id) }
         SyncV1Engine.of(c).restoreSealedFor(LedgerOwner.currentUser(c))
       }
     }
-    if (Backend.isOnline(c)) reconcileLocked(c)
+    try {
+      if (Backend.isOnline(c)) reconcileLocked(c)
+    } finally {
+      currentRevision.value++
+    }
   }
 
   private suspend fun reconcileLocked(c: Context) {
     val key = owner(c)
     val settings = prefs(c)
     if (key.isEmpty() || !settings.getBoolean("pending:" + key, false)) return
+    check(!DeskHandoff.pending(c))
     // On restart the actual ledger wins over an interrupted selection.
     val current = LedgerOwner.currentShop(c)
     check(current.isNotEmpty())

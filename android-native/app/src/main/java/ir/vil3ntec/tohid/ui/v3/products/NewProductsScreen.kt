@@ -80,7 +80,7 @@ internal fun NewProductsScreen(
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val shopId = ir.vil3ntec.tohid.data.LedgerOwner.currentShop(context)
-  val businessType = remember(shopId) { if (ir.vil3ntec.tohid.core.server.DataPartition.isAdditionalBusiness(shopId)) ir.vil3ntec.tohid.data.BusinessDesks.cached(context).workspaces.find { it.id == shopId }?.businessType ?: "retail" else "retail" }
+  val businessType = remember(shopId) { ir.vil3ntec.tohid.data.BusinessDesks.type(context) }
   val defaultUnit = remember { data.productUnits.firstOrNull { it.isNotBlank() } ?: DEFAULT_UNITS.first() }
   val initial = remember { seed?.takeIf { it.isNotEmpty() } ?: listOf(ProductRowDraft(key = 0, barcode = barcode.orEmpty(), unit = defaultUnit)) }
   var rows by remember { mutableStateOf(initial) }
@@ -232,10 +232,8 @@ internal fun NewProductsScreen(
           ) {
             Spacer(Modifier.height(8.dp))
             QuickProductFields(row, errors, data.productCategories, data.productUnits, hooks, today)
-            ir.vil3ntec.tohid.data.BusinessProducts.fields(businessType).forEach { (field, label) ->
-              androidx.compose.material3.OutlinedTextField(value = row.businessFields[field].orEmpty(), onValueChange = { value ->
-                update(row.key) { it.copy(businessType = businessType, businessFields = it.businessFields + (field to value.take(100))) }
-              }, label = { androidx.compose.material3.Text(label) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            BusinessProductFields(businessType, row.businessFields) { field, value ->
+              update(row.key) { it.copy(businessType = businessType, businessFields = it.businessFields + (field to value)) }
             }
           }
         } }
