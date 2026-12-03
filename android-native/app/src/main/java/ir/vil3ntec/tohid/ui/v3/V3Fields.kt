@@ -136,7 +136,7 @@ fun V3TextField(
         else -> VisualTransformation.None
       },
       keyboardOptions = KeyboardOptions(keyboardType = keyboard(kind), imeAction = imeAction),
-      keyboardActions = KeyboardActions(onAny = { onImeAction?.invoke() }),
+      keyboardActions = if (onImeAction == null) KeyboardActions.Default else KeyboardActions(onAny = { onImeAction() }),
       modifier = Modifier
         .fillMaxWidth()
         //  HW-05: اسکن در کادرِ عدد/پول نمی‌نشیند (فقط با «ابزارهای تازهٔ دستگاه»؛ `V3ScanGuard.kt`)

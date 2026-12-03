@@ -19,9 +19,9 @@ internal fun V3FieldGrid(content: @Composable (cellWidth: Dp, textWidth: Dp) -> 
     val density = LocalDensity.current
     val gap = 8.dp
     val minimum = 146.dp * density.fontScale.coerceAtLeast(1f)
-    val columns = ((maxWidth + gap) / (minimum + gap)).toInt().coerceIn(1, 3)
+    val columns = ((maxWidth + gap) / (minimum + gap)).toInt().coerceIn(1, 2)
     val cellWidth = with(density) { ((constraints.maxWidth - gap.roundToPx() * (columns - 1)) / columns).toDp() }
-    val textWidth = if (columns < 3) maxWidth else cellWidth
+    val textWidth = maxWidth
     FlowRow(
       Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap),
       verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = columns,

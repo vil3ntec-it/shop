@@ -78,6 +78,7 @@ class PosProductCallbacks(
   val stockOf: (String) -> Double,
   val qtyOf: (String) -> Double,
   val onAdd: (Product) -> Unit,
+  val onMinus: (String) -> Unit,
 )
 
 /** − / تعداد / + — فقط در سبد. هدفِ لمس از `PosLayout.minTarget` */

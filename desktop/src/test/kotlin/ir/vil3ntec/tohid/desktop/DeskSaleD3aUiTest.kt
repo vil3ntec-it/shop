@@ -259,7 +259,7 @@ class DeskSaleD3aUiTest {
       warehouseEntries = listOf(WarehouseEntry(id = "w1", productId = "cola", units = 5.0), WarehouseEntry(id = "w2", productId = "rice", units = 4.0)),
     )
     //  دو نوشابه کنار رفته (نگه‌داشته/رزرو) ⇒ سه؛ برنج زیرِ حد ⇒ «کم»
-    val cb = PosProductCallbacks(stockOf = { if (it == "cola") 3.0 else ShopStore.stock(d, it) }, qtyOf = { 0.0 }, onAdd = {})
+    val cb = PosProductCallbacks(stockOf = { if (it == "cola") 3.0 else ShopStore.stock(d, it) }, qtyOf = { 0.0 }, onAdd = {}, onMinus = {})
     rule.setContent {
       CompositionLocalProvider(LocalContext provides DesktopContext) {
         TohidTheme(ThemeChoice.LIGHT) {
