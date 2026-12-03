@@ -386,6 +386,12 @@ async function push(ctx, { deviceId, schemaVersion, ops, appVersion = '', queued
       const seq = Number(ins.rows[0].server_seq);
 
       const out = applyOp(row, op, seq, deviceId, t, deviceCursor);
+      // A device that already applied the deletion has no local fields to patch.
+      // Persist the restored row as it stood at this sequence, before later edits.
+      if (ctx.app === 'shop' && ctx.accountKind === 'shop' && row?.deleted_at && !out.deleted_at) {
+        await c.query(`UPDATE oplog SET fields=$5::jsonb WHERE ${ACC} AND op_id=$4`,
+          [...accArgs(ctx), op.op_id, JSON.stringify(out.data)]);
+      }
       if (ctx.app === 'shop' && ctx.accountKind === 'shop' && !out.deleted_at)
         await require('./shop-trial-credit').checkRow(c, ctx.accountId, op.table, op.row_id, out.data);
       await c.query(

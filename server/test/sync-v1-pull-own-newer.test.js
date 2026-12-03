@@ -12,7 +12,7 @@
  *   ۲) op ِ چندفیلدی ⇒ فقط فیلدِ نوشته‌شده به دستِ خودِ دستگاه برداشته می‌شود.
  *   ۳) `$inc` هرگز برداشته نمی‌شود.
  *   ۴) دستگاهِ سوم پس از هر دو ⇒ op ِ کهنه دست نمی‌خورد و برندهٔ واقعی می‌رسد.
- *   ۵) B حذف، A پس از آن ویرایش ⇒ ردیف از دفترِ A نمی‌رود. (B ِ حذف‌کننده: «مانده»، `todo`)
+ *   ۵) B حذف، A پس از آن ویرایش ⇒ ردیف از دفترِ A نمی‌رود. ردیفِ کامل به B و دستگاه سوم می‌رسد.
  *   ۶) B ویرایش، A پس از آن حذف ⇒ «شبح» در دفترِ A نمی‌ماند.
  *   ۷) صفحه‌بندی، پاسخِ گم‌شده و pull ِ تکراری ⇒ همان پاسخ و همان نتیجه؛ دستگاهِ بی نوشتهٔ تازه‌تر ⇒ پاسخِ مو‌به‌مو.
  *   ۸) push ِ تکراری (پاسخِ push گم شد) و بازشدنِ دوبارهٔ برنامه میانِ push و pull ⇒ همان نتیجه.
@@ -272,19 +272,44 @@ test('۵) B حذف می‌کند، A (ندیده) پس از آن ویرایش �
   await sameAsServer(A, s.shopId, 'products', 'p-5', 'زنده‌شده');
 });
 
-test('۵-ب) مانده: B ِ حذف‌کننده پس از زنده شدن ردیفِ نیمه‌ای می‌گیرد (op ِ ویرایش فقط فیلدهای خودش را دارد)', {
-  todo: 'زنده شدنِ ردیف به دستِ دستگاهِ دیگر — جدا از این پرچم؛ ردیفِ کامل لازم است',
-}, async () => {
+test('۵-ب) پس از حذف و ویرایش آفلاین، دستگاهِ حذف‌کننده ردیفِ کامل را می‌گیرد', async () => {
   const s = await shop('own5b', { flag: true });
   const A = device('own5b-a', s.token);
   const B = device('own5b-b', s.token);
   await seeded(A, B, 'products', [{ id: 'p-5b', name: 'روغن', price: 100 }]);
+  const C = device('own5b-c', s.token);
+  await C.pull();
   B.write((L) => { L.products = L.products.filter(x => x.id !== 'p-5b'); });
   A.write((L) => price(L, 'p-5b', 200));
   await B.push();
   await A.push();
   await B.pull();
+  await C.pull();
   await sameAsServer(B, s.shopId, 'products', 'p-5b', 'حذف‌کننده');
+  await sameAsServer(C, s.shopId, 'products', 'p-5b', 'دستگاه سوم');
+});
+
+test('restored payments carry the absolute balance and later increments apply once', async () => {
+  const s = await shop('restore-payment', { flag: true });
+  const writer = device('restore-payment-a', s.token);
+  const till = device('restore-payment-b', s.token);
+  const rowId = 'restored-invoice';
+  await seeded(writer, till, 'sales', [{ id: rowId, total: 1000, paidAmount: 100, remaining: 900 }]);
+  till.write(ledger => { ledger.sales = ledger.sales.filter(sale => sale.id !== rowId); });
+  await till.push();
+  const pay = amount => writer.write(ledger => {
+    const sale = ledger.sales.find(item => item.id === rowId);
+    sale.paidAmount += amount;
+    sale.remaining -= amount;
+  });
+  pay(50);
+  await writer.push();
+  pay(30);
+  await writer.push();
+  await till.pull();
+  await till.pull();
+  assert.equal(till.row('sales', rowId).paidAmount, 180);
+  await sameAsServer(till, s.shopId, 'sales', rowId, 'restored and incremented');
 });
 
 test('۶) B ویرایش می‌کند، A (ندیده) پس از آن حذف ⇒ «شبح» در دفترِ A نمی‌ماند', async () => {
