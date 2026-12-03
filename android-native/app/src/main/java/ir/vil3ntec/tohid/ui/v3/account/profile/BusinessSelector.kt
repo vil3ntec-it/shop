@@ -145,7 +145,8 @@ internal fun BusinessPage(store: ShopStore, back: () -> Unit) {
 @Composable
 private fun BusinessTypeCard(type: String, label: String, selected: Boolean, choose: (() -> Unit)?) {
   val context = LocalContext.current
-  val asset = ir.vil3ntec.tohid.data.BusinessProfile.of(type).scene
+  val profile = ir.vil3ntec.tohid.data.BusinessProfile.of(type)
+  val asset = profile.scene
   val picture by produceState<ImageBitmap?>(null, asset) {
     value = withContext(Dispatchers.Default) { Platform.characterImage(context, asset + "-still") }
   }
@@ -155,7 +156,7 @@ private fun BusinessTypeCard(type: String, label: String, selected: Boolean, cho
       Spacer(Modifier.width(12.dp))
       Column(Modifier.weight(1f)) {
         Text(if (selected) "✓  " + label else label, style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
-        Text(StrBusiness.description(type), style = androidx.compose.material3.MaterialTheme.typography.bodyMedium)
+        Text(profile.description, style = androidx.compose.material3.MaterialTheme.typography.bodyMedium)
       }
     }
   }

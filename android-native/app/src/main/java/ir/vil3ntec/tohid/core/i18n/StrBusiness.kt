@@ -9,12 +9,10 @@ object StrBusiness {
   val partName get() = t("نام قطعه", "Part name", "د پرزې نوم")
   val newPart get() = t("ثبت قطعه", "Add part", "پرزه ثبتول")
   val newWholesale get() = t("ثبت کالای عمده", "Add wholesale item", "عمده توکی ثبتول")
-  fun description(type: String): String = when (type) {
-    "mobile" -> t("مدل و سریال گوشی، گارانتی و معاوضه", "Handset models, serials, warranties and trade-ins", "ماډلونه، سریال، تضمین او تبادله")
-    "auto_parts" -> t("شماره فنی، موترهای سازگار و جای قطعه در انبار", "Part numbers, vehicle fitment and bin locations", "د پرزې شمېره، مناسب موټر او د ګودام ځای")
-    "wholesale" -> t("فروش کارتنی، قیمت عمده، سفارش و انتقال انبار", "Carton sales, wholesale prices, orders and transfers", "کارتني پلور، عمده بیه، فرمایش او لېږد")
-    else -> t("فروش روزانه، کالا، موجودی و قرض‌داران", "Daily sales, products, stock and customer credit", "ورځنی پلور، توکي، موجودي او پوروړي")
-  }
+  val phoneDescription get() = t("مدل و سریال گوشی، گارانتی و معاوضه", "Handset models, serials, warranties and trade-ins", "ماډلونه، سریال، تضمین او تبادله")
+  val partsDescription get() = t("شماره فنی، موترهای سازگار و جای قطعه در انبار", "Part numbers, vehicle fitment and bin locations", "د پرزې شمېره، مناسب موټر او د ګودام ځای")
+  val wholesaleDescription get() = t("فروش کارتنی، قیمت عمده، سفارش و انتقال انبار", "Carton sales, wholesale prices, orders and transfers", "کارتني پلور، عمده بیه، فرمایش او لېږد")
+  val retailDescription get() = t("فروش روزانه، کالا، موجودی و قرض‌داران", "Daily sales, products, stock and customer credit", "ورځنی پلور، توکي، موجودي او پوروړي")
   val saveFailed: String get() = t("ثبت نشد. دوباره تلاش کنید.", "Could not save. Please retry.", "ثبت نه شو. بیا هڅه وکړئ.")
   val tradeIn: String get() = t("معاوضهٔ گوشی", "Phone trade-in", "د موبایل تبادله")
   val newHandset get() = t("نو", "New", "نوی")
