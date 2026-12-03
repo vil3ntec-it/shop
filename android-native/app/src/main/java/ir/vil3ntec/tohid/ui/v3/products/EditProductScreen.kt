@@ -150,17 +150,21 @@ internal fun EditProductScreen(
         V3Message(V3Tone.ERROR, StrProducts.saveFailed, Modifier.padding(top = 12.dp).v3Shake(shake.takeIf { it > 0 }), body = banner.orEmpty())
       }
       val visible = touched.visible(0, errors)
-      Column(Modifier.v3Shake(shake.takeIf { it > 0 }).v3Stagger(stagger, "fields", 0)) {
-        ProductFieldGroups(row, visible, data.productCategories, data.productUnits, hooks, PageSection, Mode.EDIT, suggest = suggest, wholesale = wholesaleOn && type != "wholesale")
-      }
-      Column(Modifier.fillMaxWidth().padding(top = 8.dp).v3Stagger(stagger, "more", 1)) {
-        CollapsibleHeader(StrProducts.groupMore, more) { more = !more }
-        V3Collapse(more) {
-          V3Section(null, padding = PaddingValues(16.dp)) { MoreFields(row, visible, data.suppliers, hooks) }
+      val specializedForm = ir.vil3ntec.tohid.data.BusinessProfile.of(type) != ir.vil3ntec.tohid.data.BusinessProfile.RETAIL
+      if (specializedForm) {
+        SpecialtyProductFields(type, row, visible, hooks, openingStock = false)
+      } else {
+        Column(Modifier.v3Shake(shake.takeIf { it > 0 }).v3Stagger(stagger, "fields", 0)) {
+          ProductFieldGroups(row, visible, data.productCategories, data.productUnits, hooks, PageSection, Mode.EDIT, suggest = suggest, wholesale = wholesaleOn && type != "wholesale")
+        }
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp).v3Stagger(stagger, "more", 1)) {
+          CollapsibleHeader(StrProducts.groupMore, more) { more = !more }
+          V3Collapse(more) {
+            V3Section(null, padding = PaddingValues(16.dp)) { MoreFields(row, visible, data.suppliers, hooks) }
+          }
         }
       }
-      BusinessProductFields(type, row.businessFields) { key, value -> row = row.copy(businessFields = row.businessFields + (key to value)) }
-      if (toolsOn) {
+      if (toolsOn && (!specializedForm || type == "wholesale")) {
         Column(Modifier.fillMaxWidth().padding(top = 8.dp).v3Stagger(stagger, "units", 2)) {
           V3Section(null, padding = PaddingValues(16.dp)) {
             ir.vil3ntec.tohid.ui.screens.PurchaseUnitEditor(units, row.unit, data.suppliers, canEditUnits) { units = it }

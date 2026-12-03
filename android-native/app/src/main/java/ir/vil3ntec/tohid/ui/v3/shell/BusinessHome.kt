@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.v3.shell
 
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.DropdownMenu
@@ -28,10 +29,19 @@ internal fun RouteScope.BusinessHome(content: @Composable () -> Unit) {
     "auto_parts" -> StrBusiness.autoParts to listOf(ProductsPaths.LIST, ProductsPaths.new(), StockPaths.PLACES)
     else -> { content(); return }
   }
-  val options = paths.mapNotNull { path -> nav.resolve(path)?.takeIf { it.allowed(access) }?.let { path to it.route.title() } }
+  val profile = ir.vil3ntec.tohid.data.BusinessProfile.of(type)
+  val options = paths.mapNotNull { path ->
+    nav.resolve(path)?.takeIf { it.allowed(access) }?.let {
+      path to when (path) {
+        ProductsPaths.LIST -> profile.catalogTitle
+        ProductsPaths.new() -> profile.newItem
+        else -> it.route.title()
+      }
+    }
+  }
   if (options.isEmpty()) { content(); return }
   var expanded by remember(type) { mutableStateOf(false) }
-  Column {
+  Column(Modifier.statusBarsPadding()) {
     Box {
       TextButton(onClick = { expanded = true }) { Text(label + " ▾") }
       DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {

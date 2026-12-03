@@ -45,14 +45,15 @@ data class DashboardNumbers(
      *  PERF (#1056): عددها فقط تابعِ (همان دفتر، همان روز)‌اند (`nowMs` هم از همان `today`)؛ خانه با هر بار کشیدنِ دوباره
      *  بی تغییرِ دفتر همان نتیجه را می‌گیرد — مثلِ جدول‌های یک‌خانه‌ایِ دیگر (`DebtRows`، `ShopStore.index`).
      */
-    @Volatile private var memo: Triple<ShopData, String, DashboardNumbers>? = null
+    private class Snapshot(val data: ShopData, val day: String, val datedStock: Boolean, val result: DashboardNumbers)
+    @Volatile private var memo: Snapshot? = null
 
-    fun of(d: ShopData, today: String): DashboardNumbers {
-      memo?.let { (md, mt, mv) -> if (md === d && mt == today) return mv }
-      return compute(d, today).also { memo = Triple(d, today, it) }
+    fun of(d: ShopData, today: String, datedStock: Boolean = true): DashboardNumbers {
+      memo?.let { if (it.data === d && it.day == today && it.datedStock == datedStock) return it.result }
+      return compute(d, today, datedStock).also { memo = Snapshot(d, today, datedStock, it) }
     }
 
-    private fun compute(d: ShopData, today: String): DashboardNumbers {
+    private fun compute(d: ShopData, today: String, datedStock: Boolean): DashboardNumbers {
       val monthPrefix = today.take(7)
       val stock = ShopStore.index(d)
 
@@ -128,7 +129,7 @@ data class DashboardNumbers(
         supplierDebt = d.suppliers.sumOf { ShopStore.supplierDebt(d, it.id) }.coerceAtLeast(0.0),
         lowStock = d.products.filterIndexed { i, _ -> status[i] == "low" },
         outOfStock = d.products.filterIndexed { i, _ -> status[i] == "out" },
-        expiring = ir.vil3ntec.tohid.data.ExpiryEngine.alerts(d, today),
+        expiring = if (datedStock) ir.vil3ntec.tohid.data.ExpiryEngine.alerts(d, today) else emptyList(),
         warehouse = WarehouseEngine.summary(d),
         monthSalesTotal = monthByDay.values.sum(),
         bestDay = monthByDay.values.maxOrNull() ?: 0.0,

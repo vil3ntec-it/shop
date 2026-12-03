@@ -82,7 +82,7 @@ internal fun NewProductsScreen(
   val shopId = ir.vil3ntec.tohid.data.LedgerOwner.currentShop(context)
   val businessType = remember(shopId) { ir.vil3ntec.tohid.data.BusinessDesks.type(context) }
   val defaultUnit = remember { data.productUnits.firstOrNull { it.isNotBlank() } ?: DEFAULT_UNITS.first() }
-  val initial = remember { seed?.takeIf { it.isNotEmpty() } ?: listOf(ProductRowDraft(key = 0, barcode = barcode.orEmpty(), unit = defaultUnit)) }
+  val initial = remember(shopId, businessType) { seed?.takeIf { it.isNotEmpty() } ?: listOf(ProductRowDraft(key = 0, barcode = barcode.orEmpty(), unit = defaultUnit)) }.map { it.copy(businessType = businessType) }
   var rows by remember { mutableStateOf(initial) }
   var seq by remember { mutableIntStateOf((initial.maxOfOrNull { it.key } ?: 0) + 1) }
   var expanded by remember { mutableIntStateOf(initial.first().key) }
@@ -98,7 +98,7 @@ internal fun NewProductsScreen(
   val focus = remember { HashMap<String, FocusRequester>() }
   val readyCount = remember(rows) { rows.count(ProductFormModel::quickReady) }
   //  AI-06: پیشنهادِ دسته از نام و «افزودن از متن» (کلیدِ همین دستگاه؛ خاموش ⇒ همان فرمِ پیشین)
-  val pasteOn = rememberPasteOn()
+  val pasteOn = businessType == "retail" && rememberPasteOn()
   var pasting by remember { mutableStateOf(false) }
   //  «امروز» ِ دکان برای نمونهٔ تاریخ، «چند روز مانده» و تاریخِ ورودِ انبار
   val today = remember { ir.vil3ntec.tohid.todayIso() }
@@ -180,7 +180,7 @@ internal fun NewProductsScreen(
   BackHandler(enabled = saving) {}
   Box(Modifier.fillMaxSize()) {
     V3Form(
-      title = StrProducts.newProduct,
+      title = ir.vil3ntec.tohid.data.BusinessProfile.of(businessType).newItem,
       primary = if (rows.size == 1) StrKit.save else StrProducts.saveAll,
       onPrimary = ::save,
       onBack = nav.back.takeUnless { saving },
@@ -231,10 +231,9 @@ internal fun NewProductsScreen(
             modifier = modifier,
           ) {
             Spacer(Modifier.height(8.dp))
-            QuickProductFields(row, errors, data.productCategories, data.productUnits, hooks, today)
-            BusinessProductFields(businessType, row.businessFields) { field, value ->
-              update(row.key) { it.copy(businessType = businessType, businessFields = it.businessFields + (field to value)) }
-            }
+            if (ir.vil3ntec.tohid.data.BusinessProfile.of(businessType) != ir.vil3ntec.tohid.data.BusinessProfile.RETAIL)
+              SpecialtyProductFields(businessType, row, errors, hooks, openingStock = true)
+            else QuickProductFields(row, errors, data.productCategories, data.productUnits, hooks, today)
           }
         } }
       }
@@ -242,7 +241,7 @@ internal fun NewProductsScreen(
       V3Button(
         StrProducts.addRow,
         {
-          val next = ProductRowDraft(key = seq++, unit = defaultUnit)
+          val next = ProductRowDraft(key = seq++, unit = defaultUnit, businessType = businessType)
           rows = rows + next
           expanded = next.key
           scope.launch { delay(MotionTokens.MEDIUM.toLong()); views[next.key]?.bringIntoView() }

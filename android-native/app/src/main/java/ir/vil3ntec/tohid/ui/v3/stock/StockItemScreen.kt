@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.v3.stock
 
+import ir.vil3ntec.tohid.data.BusinessProfile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -101,7 +102,8 @@ fun StockItemScreen(
   onBack: (() -> Unit)?,
   modifier: Modifier = Modifier,
 ) {
-  val item = remember(data, productId, today) { StockItemModel.of(data, productId, today) }
+  val dated = BusinessProfile.current(androidx.compose.ui.platform.LocalContext.current).datedStock
+  val item = remember(data, productId, today, dated) { StockItemModel.of(data, productId, today, dated) }
   if (item == null) {
     V3Scaffold(title = StrStock.productMissing, modifier = modifier, onBack = onBack, largeTitle = false) {
       V3EmptyState(Icons.Outlined.Inventory2, StrStock.productMissing, body = StrStock.productMissingBody, action = onBack?.let { StrKit.back }, onAction = onBack)
@@ -139,14 +141,14 @@ fun StockItemScreen(
           }
           StockItemModel.shown(item.entries, false).forEachIndexed { i, e ->
             if (i > 0) V3Divider(start = 64.dp)
-            EntryRow(e, onDelete = { actions.deleteEntry(e.entry.id) })
+            EntryRow(e, dated, onDelete = { actions.deleteEntry(e.entry.id) })
           }
           //  ورودهای قدیمی‌تر درجا باز می‌شوند (`V3Collapse`، فنرِ کیت)
           V3Collapse(expanded) {
             Column {
               item.entries.drop(StockItemModel.PREVIEW).forEach { e ->
                 V3Divider(start = 64.dp)
-                EntryRow(e, onDelete = { actions.deleteEntry(e.entry.id) })
+                EntryRow(e, dated, onDelete = { actions.deleteEntry(e.entry.id) })
               }
             }
           }
@@ -252,7 +254,7 @@ private fun BarcodeRow(codes: List<String>, onCopied: () -> Unit) {
 
 /** یک ورود: «۵ کارتن × ۱۲ · ۶۰ عدد»، تاریخ و انقضا/سری، قیمت؛ کشیدن ⇐ حذف */
 @Composable
-private fun EntryRow(e: EntryUi, onDelete: () -> Unit) {
+private fun EntryRow(e: EntryUi, dated: Boolean, onDelete: () -> Unit) {
   val entry = e.entry
   val units = listOf(qty(kotlin.math.abs(entry.units)), entry.unit).filter { it.isNotBlank() }.joinToString(" ")
   val title = when {
@@ -262,9 +264,9 @@ private fun EntryRow(e: EntryUi, onDelete: () -> Unit) {
   }
   val subtitle = listOfNotNull(
     displayDate(entry.date),
-    entry.expiryDate.takeIf { it.isNotBlank() }?.let { StrStock.expiryOn(displayDate(it)) },
+    entry.expiryDate.takeIf { dated && it.isNotBlank() }?.let { StrStock.expiryOn(displayDate(it)) },
     e.lot?.let { StrStock.lotLeft(qty(it.remaining)) },
-    entry.batch.takeIf { it.isNotBlank() }?.let { StrStock.batchOf(it) },
+    entry.batch.takeIf { dated && it.isNotBlank() }?.let { StrStock.batchOf(it) },
     entry.notes.takeIf { it.isNotBlank() && !entry.isAdjustment },
   ).joinToString(" · ")
   V3ListRow(

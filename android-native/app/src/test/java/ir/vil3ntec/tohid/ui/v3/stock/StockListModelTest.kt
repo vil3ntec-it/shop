@@ -41,6 +41,19 @@ class StockListModelTest {
   private val overview = StockListModel.overview(ledger, today)
   private fun row(id: String) = overview.rows.first { it.product.id == id }
 
+  @Test fun specialtyDoesNotRunLotExpiryOrOpenAnExpiryFilter() {
+    val specialized = StockListModel.overview(ledger, today, dated = false)
+    assertEquals(overview.summary, specialized.summary)
+    val fixture = specialized.rows.first().let { it.copy(product = it.product.copy(sku = "AX-19")) }
+    assertEquals(listOf(fixture), StockListModel.visible(listOf(fixture), StockFilter.ALL, "AX-۱۹", specialty = true))
+    assertTrue(StockListModel.visible(listOf(fixture), StockFilter.ALL, "AX-19").isEmpty())
+    assertTrue(specialized.rows.none { it.expired || it.expiresInDays != null })
+    assertEquals(StockFilter.ALL, StockFilter.of("expired", dated = false))
+    val detail = StockItemModel.of(ledger, milk.id, today, dated = false)!!
+    assertTrue(detail.entries.isNotEmpty())
+    assertTrue(detail.entries.all { it.lot == null })
+  }
+
   @Test
   fun `خلاصه همان موتور است`() {
     assertEquals(WarehouseEngine.summary(ledger), overview.summary)

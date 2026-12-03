@@ -1,8 +1,23 @@
 package ir.vil3ntec.tohid.core.i18n
 
 object StrBusiness {
+  val handsets get() = t("گوشی‌ها", "Handsets", "موبایلونه")
+  val phoneSearch get() = t("مدل، سریال یا IMEI", "Model, serial or IMEI", "ماډل، سریال یا IMEI")
+  val partSearch get() = t("نام قطعه، شماره فنی یا مدل موتر", "Part name, part number or vehicle", "پرزه، فني شمېره یا موټر")
+  val newPhone get() = t("ثبت گوشی", "Add handset", "موبایل ثبتول")
+  val parts get() = t("قطعات", "Parts", "پرزې")
+  val partName get() = t("نام قطعه", "Part name", "د پرزې نوم")
+  val newPart get() = t("ثبت قطعه", "Add part", "پرزه ثبتول")
+  val newWholesale get() = t("ثبت کالای عمده", "Add wholesale item", "عمده توکی ثبتول")
+  fun description(type: String): String = when (type) {
+    "mobile" -> t("مدل و سریال گوشی، گارانتی و معاوضه", "Handset models, serials, warranties and trade-ins", "ماډلونه، سریال، تضمین او تبادله")
+    "auto_parts" -> t("شماره فنی، موترهای سازگار و جای قطعه در انبار", "Part numbers, vehicle fitment and bin locations", "د پرزې شمېره، مناسب موټر او د ګودام ځای")
+    "wholesale" -> t("فروش کارتنی، قیمت عمده، سفارش و انتقال انبار", "Carton sales, wholesale prices, orders and transfers", "کارتني پلور، عمده بیه، فرمایش او لېږد")
+    else -> t("فروش روزانه، کالا، موجودی و قرض‌داران", "Daily sales, products, stock and customer credit", "ورځنی پلور، توکي، موجودي او پوروړي")
+  }
   val saveFailed: String get() = t("ثبت نشد. دوباره تلاش کنید.", "Could not save. Please retry.", "ثبت نه شو. بیا هڅه وکړئ.")
   val tradeIn: String get() = t("معاوضهٔ گوشی", "Phone trade-in", "د موبایل تبادله")
+  val newHandset get() = t("نو", "New", "نوی")
   val used: String get() = t("دست‌دوم", "Used", "کارول شوی")
   val tradeValue: String get() = t("اعتبار در برابر گوشی", "Trade-in credit", "د موبایل په بدل کې اعتبار")
   val resale: String get() = t("قیمت فروش مجدد", "Resale price", "د بیا پلور بیه")
@@ -22,6 +37,7 @@ object StrBusiness {
   val mine: String get() = t("کسب‌وکارهای من", "My businesses", "زما کاروبارونه")
   val newDesk: String get() = t("کسب‌وکار تازه", "New business", "نوی کاروبار")
   val choose: String get() = t("انتخاب کسب‌وکار", "Choose a business", "کاروبار وټاکئ")
+  val types get() = t("آشنایی با صنف‌ها", "Business types", "د کاروبار ډولونه")
   val name: String get() = t("نام کسب‌وکار", "Business name", "د کاروبار نوم")
   val subscription: String get() = t("اشتراک این دکان جداگانه است.", "This shop has its own subscription.", "دا دوکان خپل ګډون لري.")
   val createFailed: String get() = t("ساخت کسب‌وکار تأیید نشد. پس از اتصال دوباره تلاش کنید.", "Business creation could not be confirmed. Reconnect and try again.", "د کاروبار جوړېدل تایید نه شول. تر نښلېدو وروسته بیا هڅه وکړئ.")

@@ -211,7 +211,7 @@ internal fun RouteScope.ProfileRoute() {
   )
   //  پوسته جای نوارِ پایین را خودش نگه می‌دارد (`ShellFrame`) — دوباره‌شمردنش ۸۰dp ِ خالی می‌گذاشت
   ProfileContent(ui, if (ir.vil3ntec.tohid.ui.Platform.DESKTOP) 0.dp else bottomReserve, onOpen = { nav.open(it) }, modes = {
-    if (signedIn) BusinessSelector(store)
+    if (signedIn && !store.training) BusinessSelectorRow { nav.open(AccountPaths.BUSINESSES) }
     if (!LocalDeskLayout.current) ModeSwitcher()
   })
 }

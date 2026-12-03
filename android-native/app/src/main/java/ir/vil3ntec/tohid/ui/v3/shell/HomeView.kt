@@ -70,7 +70,8 @@ fun rememberHomeView(d: ShopData): HomeView {
     context.getSharedPreferences("tohid", android.content.Context.MODE_PRIVATE).getString("store_name", "").orEmpty()
   }
   val canSeeMoney = remember { ir.vil3ntec.tohid.data.ShopRole.canSeeMoney(context) }
-  val nums = remember(d, today) { DashboardNumbers.of(d, today) }
+  val dated = ir.vil3ntec.tohid.data.BusinessProfile.of(ir.vil3ntec.tohid.data.BusinessDesks.type(context)).datedStock
+  val nums = remember(d, today, dated) { DashboardNumbers.of(d, today, dated) }
   //  نقدِ دخل: صندوقِ باز ⇐ «باید باشد»ِ همان صندوق؛ بسته ⇐ گردشِ نقدِ امروز
   val drawer = remember(d, today) {
     val now = System.currentTimeMillis()

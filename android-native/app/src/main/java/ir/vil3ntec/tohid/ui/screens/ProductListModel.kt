@@ -62,7 +62,10 @@ object ProductListModel {
    *  `ProductInfoPrefs`، پیش‌فرض خاموش): نامِ پشتو/انگلیسی، مترادف و واژهٔ جست‌وجو هم.
    */
   fun matches(p: Product, query: String, extra: Boolean = false): Boolean {
-    val q = ir.vil3ntec.tohid.normalizeDigits(query.trim())
+    return matchesNormalized(p, ir.vil3ntec.tohid.normalizeDigits(query.trim()), extra)
+  }
+
+  internal fun matchesNormalized(p: Product, q: String, extra: Boolean = false): Boolean {
     if (q.isEmpty()) return true
     return p.name.contains(q, ignoreCase = true) ||
       p.category.contains(q, ignoreCase = true) ||

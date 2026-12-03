@@ -104,6 +104,7 @@ internal fun ProductsListScreen(
   initialSelection: Set<String> = emptySet(),
 ) {
   val context = LocalContext.current
+  val profile = ir.vil3ntec.tohid.data.BusinessProfile.of(ir.vil3ntec.tohid.data.BusinessDesks.type(context))
   val ops = rememberProductOps(store, toasts)
   val loaded by store.loaded.collectAsState()
   var query by rememberSaveable(stateSaver = QuerySaver) { mutableStateOf(initial) }
@@ -113,15 +114,39 @@ internal fun ProductsListScreen(
   var confirmDelete by remember { mutableStateOf<Product?>(null) }
   var confirmBulkDelete by remember { mutableStateOf(false) }
 
-  val stock = remember(data) { ShopStore.index(data) }
+  // Compose hashes movable keys. Hashing a full ledger here would traverse every product on each keystroke.
+  val catalogKey = remember(data) { Any() }
+  val largeCatalog = data.products.size >= 1000
+  val stock = if (largeCatalog) androidx.compose.runtime.key(catalogKey) {
+    ir.vil3ntec.tohid.ui.screens.rememberOffMain(catalogKey) { ShopStore.index(data) }
+  } else remember(data) { ShopStore.index(data) }
   val flash = RecentlyAdded.fresh()
-  val stockOf: (String) -> Double = remember(stock) { { id -> stock.stock(id) } }
-  val rows = remember(data, query) { ProductsListModel.rows(data.products, stockOf, query) }
-  val stats = remember(data) { ProductsListModel.stats(data.products, stockOf) }
-  val counts = remember(data) { ProductsListModel.counts(data.products, stockOf) }
+  val stockOf: (String) -> Double = remember(stock) { { id -> stock?.stock(id) ?: 0.0 } }
+  val specialized = profile != ir.vil3ntec.tohid.data.BusinessProfile.RETAIL
+  val matches = if (largeCatalog) androidx.compose.runtime.key(catalogKey, query, profile) {
+    if (stock == null) null else ir.vil3ntec.tohid.ui.screens.rememberOffMain(catalogKey, query, profile) { step ->
+      ProductsListModel.rows(data.products, stockOf, query, specialized, step)
+    }
+  } else remember(data, query, profile) { ProductsListModel.rows(data.products, stockOf, query, specialized) }
+  val rows = matches.orEmpty()
+  val totals = if (largeCatalog) androidx.compose.runtime.key(catalogKey) {
+    if (stock == null) null else ir.vil3ntec.tohid.ui.screens.rememberOffMain(catalogKey) { step ->
+      val stats = ProductsListModel.stats(data.products, stockOf)
+      step()
+      stats to ProductsListModel.counts(data.products, stockOf)
+    }
+  } else remember(data) { ProductsListModel.stats(data.products, stockOf) to ProductsListModel.counts(data.products, stockOf) }
+  val counts = totals?.second.orEmpty()
   val empty = ProductsListModel.empty(data.products.size, rows.size)
   //  کالایی که در این میان رفته (حذف، همگام‌سازی) از انتخاب بیرون می‌رود
-  val picked = remember(selection, data) { Selection.prune(selection, data.products.mapTo(HashSet()) { it.id }) }
+  val ids = when {
+    selection.isEmpty() -> null
+    largeCatalog -> androidx.compose.runtime.key(catalogKey) {
+      ir.vil3ntec.tohid.ui.screens.rememberOffMain(catalogKey) { ShopStore.productsById(data.products).keys }
+    }
+    else -> remember(catalogKey) { ShopStore.productsById(data.products).keys }
+  }
+  val picked = remember(selection, ids) { if (ids == null) emptySet() else Selection.prune(selection, ids) }
   val selecting = picked.isNotEmpty()
   val stagger = rememberV3Stagger(layout)
   val voice = rememberVoiceSearch { query = query.copy(text = it) }
@@ -131,7 +156,7 @@ internal fun ProductsListScreen(
   fun toggle(id: String) { selection = Selection.toggle(picked, id) }
 
   V3Scaffold(
-    title = if (selecting) StrProducts.selectedTitle(picked.size) else StrProducts.listTitle,
+    title = if (selecting) StrProducts.selectedTitle(picked.size) else profile.catalogTitle,
     actions = if (selecting) listOf(V3Action(Icons.Outlined.Close, StrProducts.cancelSelection) { selection = emptySet() })
     else listOf(
       if (layout == Layout.LIST) V3Action(Icons.Outlined.GridView, StrProducts.viewGrid) { layout = Layout.GRID; saveLayout(context, Layout.GRID) }
@@ -141,12 +166,12 @@ internal fun ProductsListScreen(
       visual?.let { v -> V3MenuItem(Icons.Outlined.PhotoCamera, StrVisualSearch.button) { v.start() } },
     ),
     //  جست‌وجو (اسکن و صدا درونِ کادر) از دکمهٔ نوار؛ فیلتر و مرتب‌سازی زیرِ عنوان؛ نما در سربرگ؛ «کالای تازه» تنها دکمهٔ شناور
-    search = if (selecting) null else V3Search(query.text, { query = query.copy(text = it) }, StrProducts.searchHint, onScan = nav.scan, onVoice = voice),
+    search = if (selecting) null else V3Search(query.text, { query = query.copy(text = it) }, profile.searchHint(StrProducts.searchHint), onScan = nav.scan, onVoice = voice),
     chips = if (!loaded || data.products.isEmpty()) null else ({
       ProductsFilterRow(query, data.productCategories, counts, onQuery = { query = it }, onSort = { sortOpen = true }, modifier = Modifier.padding(start = 16.dp, end = 12.dp))
     }),
     fab = if (selecting) null else ({ expanded ->
-      V3Fab(Icons.Outlined.Add, StrProducts.newProduct, expanded, onClick = nav.new)
+      V3Fab(Icons.Outlined.Add, profile.newItem, expanded, onClick = nav.new)
     }),
     bottomBar = if (!selecting) null else ({
       V3ActionBar(
@@ -170,7 +195,7 @@ internal fun ProductsListScreen(
       horizontalArrangement = Arrangement.spacedBy(8.dp),
       verticalArrangement = Arrangement.spacedBy(if (layout == Layout.GRID) 8.dp else 0.dp),
     ) {
-      if (!loaded) {
+      if (!loaded || matches == null) {
         item(key = "skeleton", span = full) { V3Skeleton(rows = 6) }
         return@LazyVerticalGrid
       }
@@ -186,7 +211,7 @@ internal fun ProductsListScreen(
           )
         }
         ProductsListModel.Empty.NONE -> itemsIndexed(rows, key = { _, p -> p.id }) { i, p ->
-          val s = stock.stock(p.id)
+          val s = stockOf(p.id)
           val badge = ProductsListModel.badge(p, s)
           val sel = if (selecting) p.id in picked else null
           val click = { if (selecting) toggle(p.id) else nav.open(p.id) }
@@ -210,7 +235,7 @@ internal fun ProductsListScreen(
         }
       }
       //  جای کارتِ آمارِ پیشین: همان دو عدد، یک خطِ کم‌رنگ پس از آخرین ردیف (فهرستِ تنگ‌شده هم همهٔ کالاها را می‌شمارد)
-      if (empty == ProductsListModel.Empty.NONE) item(key = "footer", span = full) { ProductsListFooter(stats) }
+      if (empty == ProductsListModel.Empty.NONE && totals != null) item(key = "footer", span = full) { ProductsListFooter(totals.first) }
     }
   }
 
