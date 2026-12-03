@@ -142,7 +142,7 @@ private fun RouteContent(path: String, nav: V3Nav, shell: ShellContext) {
       val guide = remember(path, desk) {
         if (desk || r.route.kind == RouteKind.SHEET) null else GuideHelp.forRoute(ir.vil3ntec.tohid.core.nav.RoutePaths.parse(path).first)
       }
-      CompositionLocalProvider(LocalV3Guide provides guide) {
+      CompositionLocalProvider(LocalV3Guide provides guide, ir.vil3ntec.tohid.ui.v3.art.LocalCharacterRoute provides path) {
         //  هر جا که سربرگِ کامپیوتر (DeskHeader) نیست — گوشی و تبلت، باریک یا پهن (AUDIT-NAV N9) —
         //  صفحهٔ قدیم سربرگِ نسخهٔ ۳ می‌گیرد؛ برگشت فقط وقتی چیزی زیرش است (N8)
         if (r.route.chrome == Chrome.SHELL && !desk && r.route.kind != RouteKind.SHEET) {

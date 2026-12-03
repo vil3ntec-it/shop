@@ -45,12 +45,13 @@ val CHARACTER_MIN = 72.dp
 @Composable
 fun V3Illustration(kind: V3ArtKind, modifier: Modifier = Modifier, size: Dp = 112.dp) {
   val character = size >= CHARACTER_MIN
-  ArtCanvas(kind, if (character) modifier.size(width = size * 2, height = size) else modifier.size(size), character)
+  if (character) V3SceneArt(kind, modifier.size(width = size * 2, height = size))
+  else ArtCanvas(kind, modifier.size(size), character = false)
 }
 
 /** صحنهٔ پهنِ آدمک‌دار به اندازهٔ [modifier] (۲:۱ — مثلاً `widthIn(max = 360.dp).fillMaxWidth().aspectRatio(2f)`) */
 @Composable
-fun V3SceneArt(kind: V3ArtKind, modifier: Modifier = Modifier) = ArtCanvas(kind, modifier, character = true)
+fun V3SceneArt(kind: V3ArtKind, modifier: Modifier = Modifier) = CharacterIllustration(kind, modifier)
 
 /**
  *  یک بوم برای یک صحنه (`ArtScene`): زمینِ نازک، سنگ و بوته، و آدمکی که بازی می‌کند. مسیرها یک بار ساخته می‌شوند؛

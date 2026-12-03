@@ -1,5 +1,9 @@
 package ir.vil3ntec.tohid.ui
 
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import java.net.toByteArray
+import platform.Foundation.dataWithContentsOfFile
+
 import platform.Foundation.NSDocumentDirectory
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSUserDomainMask
@@ -10,6 +14,12 @@ import platform.UIKit.UIDevice
  *  انتخابِ پوشه در آیفون نیست (مثلِ اندروید)؛ پوشهٔ پشتیبانِ دیدنی `Documents/Backups` است؛ «ذخیره به‌عنوان» همان `CreateDocument` است (‎ios/IosPickers.kt‎: Files) و اشتراک برگهٔ iOS.
  */
 object Platform {
+  internal fun characterImage(context: android.content.Context, asset: String): androidx.compose.ui.graphics.ImageBitmap {
+    val path = requireNotNull(platform.Foundation.NSBundle.mainBundle.resourcePath) + "/characters/$asset.webp"
+    val bytes = requireNotNull(platform.Foundation.NSData.dataWithContentsOfFile(path)).toByteArray()
+    return org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap()
+  }
+
   const val DESKTOP: Boolean = false
 
   /**
