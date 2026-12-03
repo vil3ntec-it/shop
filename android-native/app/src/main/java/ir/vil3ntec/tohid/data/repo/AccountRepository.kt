@@ -11,8 +11,23 @@ import ir.vil3ntec.tohid.core.net.ApiClient
 import ir.vil3ntec.tohid.core.net.ApiEndpoints
 import ir.vil3ntec.tohid.core.net.ApiJson
 import ir.vil3ntec.tohid.core.net.ApiResult
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+
+@Serializable
+private data class TrialPeriod(val active: Boolean = false, val daysLeft: Int = 0, val endsAt: Long? = null)
+
+internal fun subscriptionFromResponse(body: JsonObject): SubscriptionDto {
+  val period = body["trial"] as? JsonObject ?: return ApiJson.decode(body)
+  val paid = ApiJson.decode<SubscriptionDto>(JsonObject(body - "trial"))
+  // The server includes trial history even when the current entitlement is paid or free.
+  if (body["source"] != JsonPrimitive("trial")) return paid
+  val trial = ApiJson.decode<TrialPeriod>(period)
+  if (!trial.active) return paid
+  return paid.copy(trial = true, daysLeft = trial.daysLeft, endsAt = trial.endsAt)
+}
 
 /**
  *  حسابِ خودِ کاربر: دستگاه‌ها، اشتراک، درخواستِ خرید.
@@ -87,7 +102,7 @@ class AccountRepository(private val api: ApiClient) {
   /* ------------------------------ اشتراک ------------------------------ */
 
   suspend fun subscription(): ApiResult<SubscriptionDto> =
-    result { ApiJson.decode<SubscriptionDto>(api.get(ApiEndpoints.Me.SUBSCRIPTION)) }
+    result { subscriptionFromResponse(api.get(ApiEndpoints.Me.SUBSCRIPTION)) }
 
   /** نرخ‌نامهٔ فروشگاه، پیش و پس از ورود از همان مسیرِ عمومی. */
   suspend fun plans(): ApiResult<PlansDto> =
