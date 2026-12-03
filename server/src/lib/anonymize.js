@@ -39,7 +39,8 @@ const KEEP_EXACT = new Set(['id', 'rowid', 'opid', 'tablename', 'accountkind', '
 const ID_SUFFIX = /(id|ids|uid)$/;
 const KEEP_SUFFIX = /(hlc|status|type|kind|state|mode|method|role|scope|version|lang|currency|unit|at|date|day)$/;
 /** ستون‌هایی که نامِ «code» دارند ولی واژهٔ سامانه‌اند */
-const KEEP_COLUMN = new Set(['plans.code', 'server_errors.code', 'stock_transfer_steps.code', 'order_pick_events.code', 'notice_templates.key']);
+const KEEP_COLUMN = new Set(['plans.code', 'server_errors.code', 'stock_transfer_steps.code', 'order_pick_events.code', 'notice_templates.key',
+  'business_catalog.stable', 'business_catalog.preview']);
 const SECRET = /(pass(word|wd)?|secret|token|privkey|private|seed|salt|nonce|otp|cipher|sealed|signature|cookie|credential|recovery|p256dh|endpoint|webhook|accesscode|enc$|^sig$|^auth$|^pin$|pinhash|codehash|keyhash|tokenhash|tickethash|apikey|readkey|devicekey|clientkey)/;
 const CODE = /code$/;
 const PII = /(name|names|phone|phone2|phonenumber|mobile|tel|whatsapp|telegram|email|address|street|house|door|district|city|area|landmark|location|note|notes|reason|comment|message|body|text|title|description|caption|label|nick|contact|holder|tagline|reply|review|problem|detail|details|input|visitor|url|link|error|warnings|customer|supplier|sender|reporter|payee|iban|national|tazkira|passport)$/;

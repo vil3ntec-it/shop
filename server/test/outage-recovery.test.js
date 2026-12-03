@@ -231,11 +231,9 @@ test('۳) پاسخِ pull گم می‌شود ⇒ pull ِ دوباره با هم�
   assert.deepEqual(again.ops.map((o) => o.op_id), ops.map((o) => o.op_id));
 });
 
-test('۳-ب) یافته: پاسخِ pull ِ گم‌شده، cursor ِ سمتِ سرور را جلو می‌برد و تعارضِ بعدی ثبت نمی‌شود', {
-  todo: 'سرور cursor ِ دستگاه را هنگامِ pull برابرِ «آنچه فرستاد» می‌گذارد، نه «آنچه دستگاه گرفت» (since)؛ '
-    + 'تغییرِ معنای همگام‌سازی است ⇒ فقط پشتِ پرچم و با تصمیمِ صاحب محصول (پرسشِ PERF-05)',
-}, async () => {
+test('۳-ب) تأیید دریافت از دستگاه، پس از قطع پاسخ تعارض بعدی را حفظ می‌کند', async () => {
   const { token, shopId } = await ownerWithShop('تعارضِ-پس-از-قطع');
+  await require('../src/lib/live-config').set(shopId, 'sync.cursor_from_since', true);
   const t = Date.now();
   assert.equal((await push(backendPort, token, 'dev-a', [{ op_id: opId(), ts: t, table: 'products', row_id: 'p-c', type: 'insert', fields: { name: 'برنج', price: 100 } }])).status, 200);
   const first = await pullAll(backendPort, token, 'dev-b', 0);
