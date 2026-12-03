@@ -260,6 +260,7 @@ fun TillFrame(
                 translationY = (1f - p) * travel
                 alpha = (4f * p).coerceIn(0f, 1f)
               }
+              .background(cartColors.backgroundSubtle)
               .testTag(TillSpec.SHEET_TAG)
               .padding(start = 20.dp, end = 20.dp, bottom = 16.dp + navBottom),
           ) {
