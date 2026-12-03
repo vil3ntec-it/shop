@@ -78,6 +78,6 @@ object SafeSignOut {
     SyncStore(app).signOut()
     //  ⛔ `SyncStateV1.currentAccount` عمداً می‌ماند: صف و سایهٔ همین حساب تا ورودِ بعدی (هر حسابی) کلیدِ
     //  خودش را دارند؛ ورودِ حسابِ دیگر آن را با `AccountBind` به شناسهٔ خودش می‌برد، نه این‌جا با پاک کردن.
-    runCatching { ir.vil3ntec.tohid.ui.PromoLive.reset(app, signingOut = true) }
+    runCatching { ir.vil3ntec.tohid.ui.PromoLive.reset(app) }
   }
 }

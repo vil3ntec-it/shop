@@ -118,15 +118,17 @@ object PromoLive {
    *  نسخهٔ دستگاه هم پاک می‌شود چون پاسخی که میانِ عوض شدنِ توکن و `align` رسیده باشد
    *  می‌توانست زیرِ کلیدِ حسابِ قبلی نشسته باشد.
    */
-  fun reset(context: Context, signingOut: Boolean = false) {
+  fun reset(context: Context) {
     if (isDemo) return
+    val departing = bound.key ?: account(context)
+    val signingOut = !Backend.tokens(context).signedIn
     bound.reset()
     snap.value = PromoEngine.Snapshot()
     coupons.value = emptyList()
     draft?.forgetCoupons()
     runCatching {
       val edit = prefs(context).edit().remove(KEY)
-      if (signingOut) edit.remove(cacheKey(context, account(context)))
+      if (signingOut) edit.remove(cacheKey(context, departing))
       edit.apply()
     }
     epoch.intValue++
