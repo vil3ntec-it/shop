@@ -13,7 +13,7 @@ const { one, query, now } = require('../db');
 const { unauthorized, forbidden } = require('./errors');
 const { isCoreFeature } = require('../lib/features');
 const { entitlementOf } = require('../lib/entitlement');
-const { membershipOf, sessionShopOf } = require('../lib/shops');
+const { membershipOf, sessionShopOf, assertWorkspace } = require('../lib/shops');
 const { can } = require('../lib/permissions');
 const { bearerToken } = require('../lib/bearer');
 
@@ -169,6 +169,7 @@ async function shopOfSession(req, { explain = false } = {}) {
   if (!member && bound) {
     throw forbidden('دکانی که برای این نشست برگزیده شده دیگر در دسترسِ شما نیست؛ دکان را دوباره انتخاب کنید', 'active_shop_unavailable');
   }
+  if (member) assertWorkspace(req.headers['x-workspace-id'], member.shop_id, !!member.workspace_request_id);
   return member;
 }
 
