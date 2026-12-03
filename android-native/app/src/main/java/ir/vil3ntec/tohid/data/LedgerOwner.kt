@@ -208,7 +208,7 @@ object LedgerOwner {
     //  شعبهٔ دیگر جای دفترِ اصلیِ همان حساب@دکان می‌نشست. نام و عکس‌ها سطحِ دکان‌اند و همان [from].
     val separateQueues = ir.vil3ntec.tohid.core.server.DataPartition.isAdditionalBusiness(previousShop) ||
       ir.vil3ntec.tohid.core.server.DataPartition.isAdditionalBusiness(shop)
-    if (separateQueues && previousUser == user) {
+    if (separateQueues) {
       kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         synchronized(ir.vil3ntec.tohid.sync.v1.SyncV1Engine.of(context)) {
           if (!DeskHandoff.pending(context)) DeskHandoff.prepare(context, store, user, from, to, previousShop, shop)
@@ -224,15 +224,9 @@ object LedgerOwner {
     BranchDesk.reset(context)
     state.forgetAccountState()
     //  همان حساب، دکانِ دیگر ⇒ صف/سایه/cursor ِ دکانِ پیشین هم کنارِ دفترش (کلیدِ v1 شناسهٔ حساب است، نه دکان)
-    if (!separateQueues && previousUser == user) runCatching { ir.vil3ntec.tohid.sync.v1.SyncV1Keys.switchShop(context, user, previousShop, shop) }
+    if (previousUser == user) runCatching { ir.vil3ntec.tohid.sync.v1.SyncV1Keys.switchShop(context, user, previousShop, shop) }
     markRecovery(context, store, user, to)
-    store.openFrom(to) {
-      if (separateQueues) {
-        remember(context, user, shop)
-        ir.vil3ntec.tohid.sync.v1.SyncStateV1.setCurrentAccount(context, user)
-        ir.vil3ntec.tohid.sync.v1.SyncV1Engine.of(context).rebind(force = true)
-      }
-    }
+    store.openFrom(to)
 
     /*
      *  چیزهای دیگری هم به حسابِ قبلی بسته بودند و روی گوشی می‌ماندند:
@@ -252,15 +246,11 @@ object LedgerOwner {
      *  نام و عکس‌ها **بایگانی** می‌شوند، نه پاک: احمد که برگردد، دکانش
      *  دقیقاً همان‌طور که گذاشته بود برمی‌گردد.
      */
-    if (separateQueues) {
-      AccountVault.businessPrefs(context, from, restoring = false)
-      AccountVault.businessPrefs(context, to, restoring = true)
-    } else runCatching { AccountVault.switch(context, from, to) }
-    if (!ir.vil3ntec.tohid.core.server.DataPartition.isAdditionalBusiness(previousShop)) runCatching { PhotoStore.stashTo(context, from) }
-    if (!ir.vil3ntec.tohid.core.server.DataPartition.isAdditionalBusiness(shop)) runCatching { PhotoStore.openFrom(context, to) }
-    else ir.vil3ntec.tohid.sync.PhotoSync.forget(context)
+    runCatching { AccountVault.switch(context, from, to) }
+    runCatching { PhotoStore.stashTo(context, from) }
+    runCatching { PhotoStore.openFrom(context, to) }
     runCatching { ShopRole.forget(context) }
-    if (!separateQueues || previousUser != user) runCatching { CartStore(context).clear() }
+    runCatching { CartStore(context).clear() }
 
     state.accountId = user
     remember(context, user, shop)

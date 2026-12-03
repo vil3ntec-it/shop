@@ -14,6 +14,8 @@ internal object DeskHandoff {
 
   fun prepare(context: Context, store: ShopStore, user: String, from: String, to: String, fromShop: String, toShop: String) {
     check(!pending(context))
+    CartStore.awaitWrites()
+    if (!DataPartition.isAdditionalBusiness(fromShop)) CartStore.primaryDraft(context, from, restoring = false)
     store.snapshotBusiness(BranchDesk.vaultOf(context, from))
     AccountVault.businessPrefs(context, from, restoring = false)
     SyncStore(context).businessLicense(from, restoring = false)
@@ -31,6 +33,7 @@ internal object DeskHandoff {
       val fromShop = requireNotNull(p.getString("fromShop", null))
       val toShop = requireNotNull(p.getString("toShop", null))
       store.installBusiness(to)
+      if (!DataPartition.isAdditionalBusiness(toShop)) CartStore.primaryDraft(context, to, restoring = true)
       AccountVault.businessPrefs(context, to, restoring = true)
       if (!DataPartition.isAdditionalBusiness(fromShop)) PhotoStore.parkBusiness(context, from)
       if (!DataPartition.isAdditionalBusiness(toShop)) PhotoStore.restoreBusiness(context, to)

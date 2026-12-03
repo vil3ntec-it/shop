@@ -416,4 +416,26 @@ class SignOutNoLossDesktopTest {
     settings.edit().remove("cash_rounding").commit()
     Unit
   }
+
+  @Test fun additionalShopAndDifferentOwnerKeepTheirOwnDraftsAndLedgers() = runBlocking {
+    val store = ownerWithData()
+    val other = "shp_w_extra" + n
+    val different = "shp_other" + n
+    val cartLine = ir.vil3ntec.tohid.data.SalesEngine.CartLine("p-" + n, 2.0)
+    fun cart() = ir.vil3ntec.tohid.data.CartStore(ctx)
+    assertTrue(cart().set(listOf(cartLine)))
+    LedgerOwner.shopChanged(ctx, store, other)
+    assertTrue(cart().lines.value.isEmpty())
+    assertTrue(cart().set(listOf(cartLine.copy(quantity = 3.0))))
+    AccountBind.signedIn(ctx, store, staff, different, "Different owner")
+    assertTrue(store.deskEmpty())
+    assertTrue(cart().lines.value.isEmpty())
+    assertTrue(cart().set(listOf(cartLine.copy(quantity = 4.0))))
+    AccountBind.signedIn(ctx, store, owner, other, "Owner")
+    assertEquals(3.0, cart().lines.value.single().quantity, 0.0)
+    LedgerOwner.shopChanged(ctx, store, shop)
+    assertEquals(2.0, cart().lines.value.single().quantity, 0.0)
+    assertEquals(4, store.data.value.products.size)
+    Unit
+  }
 }
