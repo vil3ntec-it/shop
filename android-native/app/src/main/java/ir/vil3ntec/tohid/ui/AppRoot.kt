@@ -52,7 +52,6 @@ import ir.vil3ntec.tohid.data.ShopStore
 import ir.vil3ntec.tohid.ui.components.common.NavCatalog
 import ir.vil3ntec.tohid.ui.components.common.NavLayouts
 import ir.vil3ntec.tohid.ui.components.common.PhoneNav
-import androidx.compose.ui.draw.drawBehind
 import ir.vil3ntec.tohid.ui.components.common.PhoneNavBar
 import ir.vil3ntec.tohid.ui.screens.AppLockScreen
 import ir.vil3ntec.tohid.ui.screens.CommandPalette
@@ -443,10 +442,10 @@ private fun AppRootActive(
   )
   val navVisible = ShellFrame.navVisible(bar)
   val saleNavigation = !Platform.DESKTOP && availability.enabled(current) && page == ir.vil3ntec.tohid.ui.v3.sales.SalesPaths.SALE && nav.gate == null
-  val cartProgress = ir.vil3ntec.tohid.ui.components.pos.PhoneCartUi.sheetProgress.value
-  val darkCartEdge by remember(cartProgress) { androidx.compose.runtime.derivedStateOf { cartProgress() > 0.5f } }
-  Platform.SaleNavigationBar(saleNavigation && darkCartEdge, PhoneV3.colors.source.isDark)
+  val darkCartEdge = saleNavigation && ir.vil3ntec.tohid.ui.components.pos.PhoneCartUi.darkEdge.value
+  Platform.SaleNavigationBar(darkCartEdge, PhoneV3.colors.source.isDark)
   val saleNavigationColor = remember { ir.vil3ntec.tohid.ui.v3.sales.cart.tillCartColors().backgroundSubtle }
+  val fullProfile = !Platform.DESKTOP && page == ir.vil3ntec.tohid.ui.v3.account.AccountPaths.PROFILE && nav.gate == null && availability.enabled(page)
   //  ۶۳w: دکمهٔ جست‌وجوی نوار روی این بخش ⇒ جست‌وجوی همین بخش؛ نه ⇒ ذره‌بینِ سربرگ (`LocalV3NavSearch`)
   val navSearch = ShellFrame.navSearch(phoneNav, page, navRoutes, V3Modules.sections, nav.gate != null, NavCatalog.SEARCH in navLayout.ids)
   val navReserve = PhoneNav.RESERVE + (if (renewDays != null) PhoneNav.RENEW_RESERVE else 0.dp)
@@ -545,9 +544,11 @@ private fun AppRootActive(
     flags = ModuleFlags.on.value,
     mode = AppMode.SHOP,
   )
+  val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+  val pageBottom = ShellFrame.pageBottom(phoneNav, bar, page, navReserve, navInset)
   val shell = ShellContext(
     store = store, data = data, cart = cartStore, snackbar = snackbar, toasts = toasts,
-    theme = theme, onTheme = onTheme, bottomReserve = navReserve, wide = wide, access = access,
+    theme = theme, onTheme = onTheme, bottomReserve = if (fullProfile) pageBottom else navReserve, wide = wide, access = access,
     navAllowed = navAllowed,
     pinnedRoutes = if (phoneNav) navRoutes else emptySet(),
     availability = availability,
@@ -646,8 +647,6 @@ private fun AppRootActive(
         else -> 0.dp
       }
       //  جای نوارِ شناور: خانه خودش زیرِ نوار می‌کشد؛ صفحهٔ بی‌نوار (صندوق) فقط نوارِ سیستم
-      val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-      val pageBottom = ShellFrame.pageBottom(phoneNav, bar, page, navReserve, navInset)
       CompositionLocalProvider(
         LocalV3Toasts provides toasts,
         //  نوارِ سیستم را پوسته همین‌جا حساب کرده است
@@ -684,20 +683,18 @@ private fun AppRootActive(
         } else {
           //  گوشی (e-phone-p2): نوارِ «نسخهٔ پیش‌نمایش» روی هیچ صفحه‌ای نیست؛ فقط هشدارِ یک‌باره، یک بار در پوسته
           PreviewBanner(strip = false)
-          PageWidth(Modifier.padding(start = railPad, bottom = pageBottom), fullWidth = saleNavigation) {
+          PageWidth(Modifier.padding(start = railPad, bottom = if (fullProfile) 0.dp else pageBottom), fullWidth = saleNavigation || fullProfile) {
             V3RouteHost(nav, shell, Modifier.fillMaxSize())
           }
         }
       }
-      if (saleNavigation && navInset > 0.dp) {
-        val pageColor = PhoneV3.colors.bg
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(navInset).drawBehind {
-          drawRect(androidx.compose.ui.graphics.lerp(pageColor, saleNavigationColor, cartProgress()))
-        })
+      if (darkCartEdge && navInset > 0.dp) {
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(navInset).background(saleNavigationColor))
       }
       //  نوارِ شناورِ r10 — دایرهٔ شروع، قرص، دایرهٔ پایان؛ نگه‌داشتن = ویرایشگر
       if (navVisible) PhoneNavBar(
         layout = navLayout,
+        scrim = page == ShellFrame.UNDER_BAR,
         //  فعال از ریشهٔ پشته (تبی که صفحه درونش است)، نه بالای پشته (AUDIT-NAV N1)
         current = NavCatalog.of(NavCatalog.activeForStack(navLayout, nav.stack.entries, V3Modules.table::canonical) ?: NavCatalog.MORE)?.route,
         //  ۶۳w: جست‌وجو روی بخشی که فهرست دارد ⇒ جست‌وجوی همان بخش؛ وگرنه صفحهٔ جست‌وجوی کل

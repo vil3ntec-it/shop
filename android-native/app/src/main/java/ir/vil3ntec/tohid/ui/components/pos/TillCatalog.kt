@@ -157,12 +157,13 @@ internal fun TillListRow(
   onTap: (PhoneCatalogItem) -> Unit,
   onHold: (PhoneCatalogItem) -> Unit,
   onMinus: (PhoneCatalogItem) -> Unit,
+  inlineDetails: Boolean,
 ) {
   val v = PhoneV3.colors
   val haptic = LocalHapticFeedback.current
   val shape = RoundedCornerShape(12.dp)
   val selected = item.inCart > 0
-  Column(
+  Row(
     Modifier.fillMaxWidth().clip(shape).background(v.card)
       .border(1.dp, if (selected) v.accent else v.hairline, shape)
       .combinedClickable(
@@ -176,43 +177,62 @@ internal fun TillListRow(
         },
       )
       .padding(horizontal = 8.dp, vertical = 6.dp),
+    verticalAlignment = Alignment.CenterVertically,
   ) {
-    Text(item.name, style = v3Text(16, FontWeight.SemiBold, 21), color = v.ink,
-      maxLines = 1, overflow = TextOverflow.Ellipsis)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      Box(Modifier.size(48.dp), contentAlignment = Alignment.CenterStart) {
-        TillThumb(item)
-        if (selected) {
-          var edit by remember(item.id) { mutableStateOf(false) }
-          val count = qty(item.inCart)
-          Box(
-            Modifier.fillMaxSize().clip(shape)
-              .clickable(role = Role.Button, onClickLabel = StrSale.typeQty) { edit = true }
-              .semantics { contentDescription = StrSale.inCartQty(count) },
-          ) {
-            Text(count, modifier = Modifier.align(Alignment.BottomStart).clip(shape)
-              .background(v.accent).padding(horizontal = 4.dp), color = v.onAccent,
-              style = v3Text(12, FontWeight.Bold, 15), maxLines = 1, overflow = TextOverflow.Ellipsis)
-          }
-          DropdownMenu(expanded = edit, onDismissRequest = { edit = false }) {
-            Box(Modifier.padding(horizontal = 8.dp)) {
-              TillQtyStepper(count, Icons.Outlined.Remove, StrSale.oneLess(item.name), v.ink,
-                if (item.weighed) StrSale.weigh else StrSale.oneMore(item.name), StrSale.typeQty,
-                onMinus = { onMinus(item) }, onPlus = { onTap(item) },
-                onQty = { edit = false; onHold(item) })
-            }
+    Box(Modifier.size(48.dp), contentAlignment = Alignment.CenterStart) {
+      TillThumb(item)
+      if (selected) {
+        var edit by remember(item.id) { mutableStateOf(false) }
+        val count = qty(item.inCart)
+        Box(
+          Modifier.fillMaxSize().clip(shape)
+            .clickable(role = Role.Button, onClickLabel = StrSale.typeQty) { edit = true }
+            .semantics { contentDescription = StrSale.inCartQty(count) },
+        ) {
+          Text(count, modifier = Modifier.align(Alignment.BottomStart).clip(shape)
+            .background(v.accent).padding(horizontal = 4.dp), color = v.onAccent,
+            style = v3Text(12, FontWeight.Bold, 15), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        DropdownMenu(expanded = edit, onDismissRequest = { edit = false }) {
+          Box(Modifier.padding(horizontal = 8.dp)) {
+            TillQtyStepper(count, Icons.Outlined.Remove, StrSale.oneLess(item.name), v.ink,
+              if (item.weighed) StrSale.weigh else StrSale.oneMore(item.name), StrSale.typeQty,
+              onMinus = { onMinus(item) }, onPlus = { onTap(item) },
+              onQty = { edit = false; onHold(item) })
           }
         }
       }
-      Column(Modifier.weight(1f)) {
-        Text(PhoneSaleText.amount(item.price), style = v3Text(15, FontWeight.SemiBold, 20),
-          color = v.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(PhoneSaleText.stock(item), style = v3Text(13, FontWeight.Medium, 17),
-          color = if (item.soldOut) PhoneV3Roles.errorText(v) else v.inkMuted,
-          maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    Spacer(Modifier.width(4.dp))
+    Column(Modifier.weight(1f)) {
+      Text(item.name, style = v3Text(16, FontWeight.SemiBold, 21), color = v.ink,
+        maxLines = 1, overflow = TextOverflow.Ellipsis)
+      if (inlineDetails) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween) {
+          TillPrice(item, Modifier.weight(1f, fill = false))
+          Spacer(Modifier.width(6.dp))
+          TillStock(item)
+        }
+      } else {
+        TillPrice(item)
+        TillStock(item)
       }
     }
   }
+}
+
+@Composable
+private fun TillPrice(item: PhoneCatalogItem, modifier: Modifier = Modifier) {
+  Text(PhoneSaleText.amount(item.price), modifier = modifier, style = v3Text(15, FontWeight.SemiBold, 20),
+    color = PhoneV3.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+private fun TillStock(item: PhoneCatalogItem) {
+  val v = PhoneV3.colors
+  Text(PhoneSaleText.stock(item), style = v3Text(13, FontWeight.Medium, 17),
+    color = if (item.soldOut) PhoneV3Roles.errorText(v) else v.inkMuted,
+    maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable

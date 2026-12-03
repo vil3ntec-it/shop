@@ -133,6 +133,7 @@ fun TillFrame(
   DisposableEffect(Unit) {
     PhoneCartUi.saleActive.value = true
     onDispose {
+      PhoneCartUi.darkEdge.value = false
       PhoneCartUi.saleActive.value = false
       PhoneCartUi.sheetOpen.value = false
     }
@@ -146,11 +147,6 @@ fun TillFrame(
     onDispose { if (AppNav.addAction.value === action) AppNav.addAction.value = null }
   }
   val progress = remember { Animatable(if (showing) 1f else 0f) }
-  DisposableEffect(progress) {
-    val readProgress = { progress.value }
-    PhoneCartUi.sheetProgress.value = readProgress
-    onDispose { if (PhoneCartUi.sheetProgress.value === readProgress) PhoneCartUi.sheetProgress.value = { 0f } }
-  }
   suspend fun animate(open: Boolean) {
     val target = if (open) 1f else 0f
     if (motion) progress.animateTo(target, SHEET_SPRING) else progress.snapTo(target)
@@ -167,7 +163,9 @@ fun TillFrame(
   )
   val lastCart = remember { androidx.compose.runtime.mutableStateOf(model) }
   if (model.visible) androidx.compose.runtime.SideEffect { lastCart.value = model }
-  BoxWithConstraints(Modifier.fillMaxSize().background(if (model.visible || barSpace > 0.dp) cartColors.backgroundSubtle else c.bg)) {
+  val darkEdge = model.visible || barSpace > 0.dp
+  androidx.compose.runtime.SideEffect { PhoneCartUi.darkEdge.value = darkEdge }
+  BoxWithConstraints(Modifier.fillMaxSize().background(if (darkEdge) cartColors.backgroundSubtle else c.bg)) {
     val bottomGap = TillSpec.BAR_SPACE + navBottom
     val reserved = barSpace + navBottom
     val sheetHeight = (maxHeight - TillSpec.SHEET_TOP_GAP).coerceAtLeast(0.dp)
