@@ -43,8 +43,9 @@ class RouteTable(val modules: List<AppModule>) {
 
   fun resolve(path: String): Resolved? {
     val p = canonical(path)
+    val (parts, query) = RoutePaths.parse(p)
     for ((m, r) in entries) {
-      val match = r.matcher.match(p) ?: continue
+      val match = r.matcher.matchParsed(p, parts, query) ?: continue
       return Resolved(m, r, match)
     }
     return null

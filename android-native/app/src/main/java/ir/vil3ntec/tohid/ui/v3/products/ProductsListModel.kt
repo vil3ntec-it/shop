@@ -59,11 +59,13 @@ object ProductsListModel {
   /** ردیف‌های دیده‌شده: وضعیت ∩ دسته ∩ جست‌وجو، مرتب‌شده */
   fun rows(products: List<Product>, stockOf: (String) -> Double, query: Query, specialty: Boolean = false, checkActive: () -> Unit = {}): List<Product> {
     val term = ir.vil3ntec.tohid.normalizeDigits(query.text.trim())
+    val search = ir.vil3ntec.tohid.data.ProductLookupText(term)
     val list = products.filterIndexed { index, p ->
       if (index % 256 == 0) checkActive()
       (query.filter == Filter.ALL || ProductListModel.inTab(p, stockOf(p.id), query.filter.tab)) &&
         (query.category == null || p.category == query.category) &&
-        (ProductListModel.matchesNormalized(p, term) || (specialty && ir.vil3ntec.tohid.data.BusinessProducts.matchesAttributes(p, term)))
+        (term.isEmpty() || search.inText(p.name) || search.inText(p.category) || search.inText(p.subcategory) ||
+          p.barcodes.any { it.contains(term) } || (specialty && search.inAttributes(p)))
     }
     return when (query.sort) {
       Sort.NAME -> list.sortedBy { it.name }

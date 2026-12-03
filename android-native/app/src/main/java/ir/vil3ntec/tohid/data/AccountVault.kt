@@ -60,10 +60,13 @@ object AccountVault {
     edit.apply()
   }
 
-  fun businessPrefs(context: Context, key: String, restoring: Boolean) {
-    val groups = (ShopSettingsKeys.SYNCED.map { it.store to it.name } + (KEYS + listOf("tohid-shop-draft-cart-v1", "tohid-shop-draft-cart-debtor")).map { PREFS to it })
+  private val businessGroups by lazy {
+    (ShopSettingsKeys.SYNCED.map { it.store to it.name } + (KEYS + listOf("tohid-shop-draft-cart-v1", "tohid-shop-draft-cart-debtor")).map { PREFS to it })
       .distinct().groupBy({ it.first }, { it.second })
-    for ((store, names) in groups) {
+  }
+
+  fun businessPrefs(context: Context, key: String, restoring: Boolean) {
+    for ((store, names) in businessGroups) {
       val prefs = context.getSharedPreferences(store, Context.MODE_PRIVATE)
       val all = prefs.all
       val edit = prefs.edit()

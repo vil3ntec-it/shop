@@ -207,6 +207,20 @@ class WindowsDiskFaultsTest {
     assertEquals("سایهٔ دکان", back.getString("shadow", null))
   }
 
+  @Test fun identicalPreferenceCommitRepairsMissingCopies() {
+    val file = File(base, "workspaces.json")
+    val backup = File(base, "workspaces.json.bak")
+    val prefs = DesktopPrefs(file)
+    fun save() = assertTrue(prefs.edit().putString("selected", "shop-A").commit())
+    repeat(3) { save() }
+    assertTrue(backup.delete())
+    save()
+    assertArrayEquals(file.readBytes(), backup.readBytes())
+    file.writeText("")
+    save()
+    assertEquals("shop-A", DesktopPrefs(file).getString("selected", null))
+  }
+
   /* ------------------------- fsync ِ پوشه ------------------------- */
 
   @Test fun `ویندوز — fsync ِ پوشه اصلاً تلاش نمی‌شود و نوشتن می‌نشیند`() {

@@ -32,7 +32,11 @@ class RoutePattern(val pattern: String) {
 
   fun match(path: String): RouteMatch? {
     val (parts, query) = RoutePaths.parse(path)
-    if (parts.size != segments.size) return null
+    return matchParsed(RoutePaths.normalize(path), parts, query)
+  }
+
+  internal fun matchParsed(normalized: String, parts: List<String>, query: Map<String, String>): RouteMatch? {
+    if (parts.size != segments.size || (!isParam(base) && parts.first() != base)) return null
     if (required.any { (k, v) -> query[k] != v }) return null
     val params = LinkedHashMap<String, String>()
     segments.forEachIndexed { i, seg ->
@@ -45,7 +49,7 @@ class RoutePattern(val pattern: String) {
       }
     }
     query.forEach { (k, v) -> params.putIfAbsent(k, v) }
-    return RouteMatch(pattern, RoutePaths.normalize(path), params)
+    return RouteMatch(pattern, normalized, params)
   }
 
   /** ساختنِ مسیر از الگو — `build("id" to "42")` ⇐ `product/42` */
