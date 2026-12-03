@@ -205,16 +205,18 @@ function decodeFlag(text) {
   try { return JSON.parse(text); } catch { return undefined; }
 }
 
-/** پرچمِ حساب بر `all` جلو می‌افتد؛ فقط `true` روشن است (همان قاعدهٔ پرچم‌های دکان). */
+/** Workspace overrides win over Daily Shop's policy, then the shared server default. */
 async function bindEnforced(ctx) {
+  const scopes = [String(ctx.accountId || '')];
+  if (ctx.accountKind === SHOP.app && ctx.app === SHOP.app) scopes.push('shop');
+  scopes.push('all');
   const rows = await many(
-    'SELECT scope, value FROM live_config WHERE key=$1 AND scope IN ($2,$3)',
-    [DEVICE_FLAG, 'all', String(ctx.accountId || '')]
+    'SELECT scope, value FROM live_config WHERE key=$1 AND scope = ANY($2::text[])',
+    [DEVICE_FLAG, scopes],
   );
-  let v;
-  for (const r of rows) if (r.scope === 'all') v = decodeFlag(r.value);
-  for (const r of rows) if (r.scope !== 'all') v = decodeFlag(r.value);
-  return v === true;
+  const byScope = new Map(rows.map(row => [row.scope, row.value]));
+  const chosen = scopes.find(scope => byScope.has(scope));
+  return chosen !== undefined && decodeFlag(byScope.get(chosen)) === true;
 }
 
 const warned = new Map();
