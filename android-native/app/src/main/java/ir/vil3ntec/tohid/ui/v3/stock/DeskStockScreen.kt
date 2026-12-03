@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.v3.stock
 
+import ir.vil3ntec.tohid.data.BusinessProfile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -166,9 +167,10 @@ internal fun DeskStockScreen(
   var category by rememberSaveable { mutableStateOf<String?>(null) }
   var sort by rememberSaveable { mutableStateOf(DeskStockSort.NAME) }
   var asc by rememberSaveable { mutableStateOf(true) }
-  val filter = StockFilter.of(filterKey)
-  val overview by produceState<StockOverview?>(null, data, today, places) {
-    value = withContext(Dispatchers.Default) { StockListModel.overview(data, today, places) }
+  val profile = BusinessProfile.current(androidx.compose.ui.platform.LocalContext.current)
+  val filter = StockFilter.of(filterKey, profile.datedStock)
+  val overview by produceState<StockOverview?>(null, data, today, places, profile) {
+    value = withContext(Dispatchers.Default) { StockListModel.overview(data, today, places, profile.datedStock) }
   }
   val categories = remember(data) { StockListModel.usedCategories(data) }
   val searchFocus = remember { FocusRequester() }
@@ -191,7 +193,7 @@ internal fun DeskStockScreen(
     /* ─────────── ۱. نوارِ ابزار: جست‌وجو (با اسکن)، کارها و «ورود کالا» ِ اصلی ─────────── */
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
       DeskSearchField(
-        query, { query = it }, StrStock.searchHint, Modifier.weight(1f).widthIn(max = 460.dp), focusRequester = searchFocus,
+        query, { query = it }, profile.searchHint(StrStock.searchHint), Modifier.weight(1f).widthIn(max = 460.dp), focusRequester = searchFocus,
         clearLabel = StrStock.clearFilters,
         extra = { DeskIconButton(Icons.Outlined.QrCodeScanner, StrKit.scanBarcode, size = 26.dp, iconSize = 17.dp, onClick = actions.scan) },
       )
@@ -227,12 +229,12 @@ internal fun DeskStockScreen(
         note = if ((counts[StockFilter.OUT] ?: 0) > 0) StrDeskWork.needsAction else StrDeskWork.allClear,
         selected = filter == StockFilter.OUT, onClick = { filterKey = StockFilter.OUT.key },
       )
-      DeskStatTile(
+      if (profile.datedStock) DeskStatTile(
         StrDeskWork.expiring, money((counts[StockFilter.EXPIRING] ?: 0).toDouble()), Icons.Outlined.HourglassBottom, dc.deskTone(DeskTone.INFO), Modifier.weight(1f),
         note = if ((counts[StockFilter.EXPIRING] ?: 0) > 0) StrDeskWork.needsAction else StrDeskWork.allClear,
         selected = filter == StockFilter.EXPIRING, onClick = { filterKey = StockFilter.EXPIRING.key },
       )
-      DeskStatTile(
+      if (profile.datedStock) DeskStatTile(
         StrDeskWork.expiredLots, money((counts[StockFilter.EXPIRED] ?: 0).toDouble()), Icons.Outlined.EventBusy, dc.deskNegativeTone(), Modifier.weight(1f),
         note = if ((counts[StockFilter.EXPIRED] ?: 0) > 0) StrDeskWork.needsAction else StrDeskWork.allClear,
         selected = filter == StockFilter.EXPIRED, onClick = { filterKey = StockFilter.EXPIRED.key },
@@ -262,13 +264,13 @@ internal fun DeskStockScreen(
         if (ready == null) {
           Text("…", Modifier.align(Alignment.Center), style = DeskType.secondary, color = dc.inkSecondary)
         } else {
-          val rows = remember(ready, filter, query, category, place, sort, asc) {
-            deskStockSorted(StockListModel.visible(StockListModel.atPlace(ready, place), filter, query, category), sort, asc)
+          val rows = remember(ready, filter, query, category, place, sort, asc, profile) {
+            deskStockSorted(StockListModel.visible(StockListModel.atPlace(ready, place), filter, query, category, profile != BusinessProfile.RETAIL), sort, asc)
           }
           if (rows.isEmpty()) DeskEmpty(Icons.Outlined.SearchOff, StrKit.nothingFound, StrStock.noMatchBody, tone, action = StrStock.clearFilters, onAction = {
             query = ""; filterKey = StockFilter.ALL.key; category = null; place = null
           })
-          else StockTable(rows, selected, sort, asc, onSort = { s -> if (sort == s) asc = !asc else { sort = s; asc = true } }, actions = actions)
+          else StockTable(rows, selected, sort, asc, profile, onSort = { s -> if (sort == s) asc = !asc else { sort = s; asc = true } }, actions = actions)
         }
       }
       if (selected != null) {
@@ -306,6 +308,7 @@ private fun StockTable(
   selected: String?,
   sort: DeskStockSort,
   asc: Boolean,
+  profile: BusinessProfile,
   onSort: (DeskStockSort) -> Unit,
   actions: StockListActions,
 ) {
@@ -318,10 +321,10 @@ private fun StockTable(
     val head = buildList {
       add(DeskSortColumn(DeskColumn(StrStock.productField, weight = if (xw) W_NAME else 1f), DeskStockSort.NAME))
       add(DeskSortColumn(col(StrDeskWork.colStock, W_STOCK, 1.2f, end = true), DeskStockSort.STOCK))
-      if (wide) add(DeskSortColumn<DeskStockSort>(col(StrDeskWork.colCartons, W_CARTONS, 0.8f, end = true)))
+      if (wide && profile.cartons) add(DeskSortColumn<DeskStockSort>(col(StrDeskWork.colCartons, W_CARTONS, 0.8f, end = true)))
       if (wide) add(DeskSortColumn<DeskStockSort>(col(StrDeskWork.colSalePrice, W_PRICE, 1f, end = true)))
       if (wide) add(DeskSortColumn(col(StrDeskWork.colCover, W_COVER, 1.1f), DeskStockSort.COVER))
-      add(DeskSortColumn(col(StrDeskWork.colExpiry, W_EXP, 1.1f), DeskStockSort.EXPIRY))
+      if (profile.datedStock) add(DeskSortColumn(col(StrDeskWork.colExpiry, W_EXP, 1.1f), DeskStockSort.EXPIRY))
       add(DeskSortColumn<DeskStockSort>(col(StrDeskWork.colStatus, W_STATUS, 1f)))
       add(DeskSortColumn<DeskStockSort>(col("", W_ACTION, 0.9f)))
     }
@@ -350,11 +353,11 @@ private fun StockTable(
               }
               Text(listOf(qty(row.stock), p.unit).filter { it.isNotBlank() }.joinToString(" "), cell(W_STOCK, 1.2f), style = DeskType.number, color = c.ink, textAlign = TextAlign.End, maxLines = 1)
               if (wide) {
-                Text(if (row.cartons > 0) qty(row.cartons) else "—", cell(W_CARTONS, 0.8f), style = DeskType.table, color = c.inkSecondary, textAlign = TextAlign.End, maxLines = 1)
+                if (profile.cartons) Text(if (row.cartons > 0) qty(row.cartons) else "—", cell(W_CARTONS, 0.8f), style = DeskType.table, color = c.inkSecondary, textAlign = TextAlign.End, maxLines = 1)
                 Text(money(p.salePrice), cell(W_PRICE, 1f), style = DeskType.table, color = c.inkSecondary, textAlign = TextAlign.End, maxLines = 1)
                 Text(deskCoverText(row), cell(W_COVER, 1.1f), style = DeskType.table, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
               }
-              Text(deskExpiryText(row), cell(W_EXP, 1.1f), style = if (row.expired) DeskType.label else DeskType.table, color = if (row.expired || row.expiresInDays != null) c.ink else c.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+              if (profile.datedStock) Text(deskExpiryText(row), cell(W_EXP, 1.1f), style = if (row.expired) DeskType.label else DeskType.table, color = if (row.expired || row.expiresInDays != null) c.ink else c.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
               //  وضعیت واژهٔ آرام (همان `stockPill`)؛ عادی ⇒ خالی (بی خط‌تیرهٔ تکراری)
               val pill = stockPill(row)
               Text(pill?.text.orEmpty(), cell(W_STATUS, 1f), style = if (pill != null) DeskType.label else DeskType.table, color = if (pill != null) c.ink else c.inkMuted, maxLines = 1)

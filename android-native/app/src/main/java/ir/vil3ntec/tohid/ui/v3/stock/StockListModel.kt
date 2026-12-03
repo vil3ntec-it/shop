@@ -15,7 +15,7 @@ enum class StockFilter(val key: String) {
 
   companion object {
     /** کلیدِ ناشناس یا خالی ⇒ همه */
-    fun of(key: String?): StockFilter = entries.firstOrNull { it.key == key } ?: ALL
+    fun of(key: String?, dated: Boolean = true): StockFilter = entries.firstOrNull { it.key == key && (dated || it != EXPIRING && it != EXPIRED) } ?: ALL
   }
 }
 
@@ -61,8 +61,8 @@ data class StockOverview(
  */
 object StockListModel {
 
-  fun overview(d: ShopData, today: String, places: Boolean = false): StockOverview {
-    val alerts = ExpiryEngine.alerts(d, today)
+  fun overview(d: ShopData, today: String, places: Boolean = false, dated: Boolean = true): StockOverview {
+    val alerts = if (dated) ExpiryEngine.alerts(d, today) else emptyList()
     val expired = alerts.filter { it.expired }.map { it.product.id }.toSet()
     val near = alerts.filter { !it.expired }.groupBy { it.product.id }.mapValues { (_, lots) -> lots.minOf { it.daysLeft } }
     //  INV-14: بی سفارشِ باز (فقط فروش و موجودی) — «چند روز» به زمانِ تأمین و «در راه» وابسته نیست
@@ -112,12 +112,13 @@ object StockListModel {
   }
 
   /** جست‌وجو در نام و بارکد (همان قاعدهٔ صفحهٔ پیشین) + فیلتر + دسته */
-  fun visible(rows: List<StockRowUi>, filter: StockFilter, query: String, category: String? = null): List<StockRowUi> {
-    val term = query.trim()
+  fun visible(rows: List<StockRowUi>, filter: StockFilter, query: String, category: String? = null, specialty: Boolean = false): List<StockRowUi> {
+    val term = if (specialty) ir.vil3ntec.tohid.normalizeDigits(query.trim()) else query.trim()
     return rows.filter { r ->
       matches(r, filter) &&
         (category == null || r.product.category == category) &&
-        (term.isEmpty() || r.product.name.contains(term, ignoreCase = true) || r.product.barcodes.any { it.contains(term) })
+        (term.isEmpty() || r.product.name.contains(term, ignoreCase = true) || r.product.barcodes.any { it.contains(term) } ||
+          (specialty && ir.vil3ntec.tohid.data.BusinessProducts.matchesAttributes(r.product, term)))
     }
   }
 

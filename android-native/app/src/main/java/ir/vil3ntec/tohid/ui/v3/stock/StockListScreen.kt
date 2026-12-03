@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.v3.stock
 
+import ir.vil3ntec.tohid.data.BusinessProfile
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -92,9 +93,10 @@ fun StockListScreen(
   var place by rememberSaveable { mutableStateOf<String?>(null) }
   var filterKey by rememberSaveable(initialFilter) { mutableStateOf(initialFilter.key) }
   var category by rememberSaveable { mutableStateOf<String?>(null) }
-  val filter = StockFilter.of(filterKey)
-  val overview by produceState<StockOverview?>(null, data, today, places) {
-    value = withContext(Dispatchers.Default) { StockListModel.overview(data, today, places) }
+  val profile = BusinessProfile.current(androidx.compose.ui.platform.LocalContext.current)
+  val filter = StockFilter.of(filterKey, profile.datedStock)
+  val overview by produceState<StockOverview?>(null, data, today, places, profile) {
+    value = withContext(Dispatchers.Default) { StockListModel.overview(data, today, places, profile.datedStock) }
   }
   val categories = remember(data) { StockListModel.usedCategories(data) }
   val empty = data.products.isEmpty()
@@ -110,7 +112,7 @@ fun StockListScreen(
     overflow = if (wide) emptyList() else listOf(
       V3MenuItem(Icons.AutoMirrored.Outlined.FactCheck, StrStock.menuCount, onClick = actions.count),
     ) + actions.extras,
-    search = if (empty) null else V3Search(query, { query = it }, StrStock.searchHint, onScan = actions.scan),
+    search = if (empty) null else V3Search(query, { query = it }, profile.searchHint(StrStock.searchHint), onScan = actions.scan),
     chips = if (empty) null else ({
       FilterChips(overview, filter, categories, category, onFilter = { filterKey = it.key }, onCategory = { category = it }, place = place, onPlace = { place = it })
     }),
@@ -129,6 +131,7 @@ fun StockListScreen(
       }
       else -> StockList(
         overview = ready,
+        profile = profile,
         filter = filter,
         query = query,
         category = category,
@@ -200,6 +203,7 @@ internal fun filterLabel(f: StockFilter): String = when (f) {
 @Composable
 private fun StockList(
   overview: StockOverview,
+  profile: BusinessProfile,
   filter: StockFilter,
   query: String,
   category: String?,
@@ -213,7 +217,7 @@ private fun StockList(
   onFilter: (StockFilter) -> Unit,
   onClear: () -> Unit,
 ) {
-  val rows = remember(overview, filter, query, category, place) { StockListModel.visible(StockListModel.atPlace(overview, place), filter, query, category) }
+  val rows = remember(overview, filter, query, category, place, profile) { StockListModel.visible(StockListModel.atPlace(overview, place), filter, query, category, profile != BusinessProfile.RETAIL) }
   //  ۶۸c: ردیف‌ها یک فهرستِ پیوسته با خطِ مویی (کالبدِ `V3DataRow`)، نه کارتِ جدا با فاصله؛ فاصلهٔ ۸ فقط میانِ کارت‌های بالا
   LazyColumn(Modifier.fillMaxSize().testTag(StockListSpec.LIST_TAG), state = listState, contentPadding = contentPadding) {
     //  ۱۴۰۵/۰۸/۲۴ (صاحب‌کار: «سربرگِ گدام رو می‌خوام چی کار آخه؟»): گوشی بی کارتِ خلاصهٔ بالا — همان عددها یک خطِ کم‌رنگ در پایانِ

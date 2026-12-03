@@ -24,9 +24,9 @@ object StockItemModel {
   /** چند ورودِ تازه پیش از «و n ورودِ قدیمی‌تر» */
   const val PREVIEW = 6
 
-  fun of(d: ShopData, productId: String, today: String): StockItemUi? {
+  fun of(d: ShopData, productId: String, today: String, dated: Boolean = true): StockItemUi? {
     val p = d.products.find { it.id == productId } ?: return null
-    val lots = ExpiryEngine.lots(d, today).filter { it.product.id == p.id }.associateBy { it.entry.id }
+    val lots = if (dated) ExpiryEngine.lots(d, today).filter { it.product.id == p.id }.associateBy { it.entry.id } else emptyMap()
     val entries = d.warehouseEntries.filter { it.productId == p.id }
       .sortedByDescending { it.createdAt }
       .map { EntryUi(it, lots[it.id]) }

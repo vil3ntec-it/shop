@@ -166,11 +166,7 @@ internal fun ProductsListScreen(
       visual?.let { v -> V3MenuItem(Icons.Outlined.PhotoCamera, StrVisualSearch.button) { v.start() } },
     ),
     //  جست‌وجو (اسکن و صدا درونِ کادر) از دکمهٔ نوار؛ فیلتر و مرتب‌سازی زیرِ عنوان؛ نما در سربرگ؛ «کالای تازه» تنها دکمهٔ شناور
-    search = if (selecting) null else V3Search(query.text, { query = query.copy(text = it) }, when (profile) {
-      ir.vil3ntec.tohid.data.BusinessProfile.MOBILE -> ir.vil3ntec.tohid.core.i18n.StrBusiness.phoneSearch
-      ir.vil3ntec.tohid.data.BusinessProfile.AUTO_PARTS -> ir.vil3ntec.tohid.core.i18n.StrBusiness.partSearch
-      else -> StrProducts.searchHint
-    }, onScan = nav.scan, onVoice = voice),
+    search = if (selecting) null else V3Search(query.text, { query = query.copy(text = it) }, profile.searchHint(StrProducts.searchHint), onScan = nav.scan, onVoice = voice),
     chips = if (!loaded || data.products.isEmpty()) null else ({
       ProductsFilterRow(query, data.productCategories, counts, onQuery = { query = it }, onSort = { sortOpen = true }, modifier = Modifier.padding(start = 16.dp, end = 12.dp))
     }),

@@ -63,9 +63,7 @@ object ProductsListModel {
       if (index % 256 == 0) checkActive()
       (query.filter == Filter.ALL || ProductListModel.inTab(p, stockOf(p.id), query.filter.tab)) &&
         (query.category == null || p.category == query.category) &&
-        (ProductListModel.matchesNormalized(p, term) || (specialty && (
-          p.sku?.contains(term, ignoreCase = true) == true || p.brand?.contains(term, ignoreCase = true) == true ||
-          p.keywords.orEmpty().any { it.contains(term, ignoreCase = true) } || p.shelf?.contains(term, ignoreCase = true) == true)))
+        (ProductListModel.matchesNormalized(p, term) || (specialty && ir.vil3ntec.tohid.data.BusinessProducts.matchesAttributes(p, term)))
     }
     return when (query.sort) {
       Sort.NAME -> list.sortedBy { it.name }

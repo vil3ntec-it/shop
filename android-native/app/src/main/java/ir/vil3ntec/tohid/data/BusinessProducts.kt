@@ -16,6 +16,12 @@ object BusinessProducts {
   }
 
   fun digits(value: String): String = value.trim().map { it.digitToIntOrNull()?.digitToChar() ?: it }.joinToString("")
+  fun matchesAttributes(p: Product, term: String): Boolean =
+    p.sku?.contains(term, ignoreCase = true) == true ||
+      p.brand?.contains(term, ignoreCase = true) == true ||
+      p.keywords.orEmpty().any { it.contains(term, ignoreCase = true) } ||
+      p.shelf?.contains(term, ignoreCase = true) == true
+
   fun validImei(value: String): Boolean {
     val n = digits(value)
     if (n.length != 15 || n.any { it !in '0'..'9' } || n.all { it == '0' }) return false

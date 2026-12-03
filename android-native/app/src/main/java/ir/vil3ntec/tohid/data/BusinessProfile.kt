@@ -15,6 +15,12 @@ enum class BusinessProfile(val key: String, val datedStock: Boolean, val cartons
     AUTO_PARTS -> StrBusiness.parts
     else -> StrProducts.listTitle
   }
+  fun searchHint(default: String): String = when (this) {
+    MOBILE -> StrBusiness.phoneSearch
+    AUTO_PARTS -> StrBusiness.partSearch
+    else -> default
+  }
+
   val newItem: String get() = when (this) {
     MOBILE -> StrBusiness.newPhone
     AUTO_PARTS -> StrBusiness.newPart
@@ -22,6 +28,7 @@ enum class BusinessProfile(val key: String, val datedStock: Boolean, val cartons
     RETAIL -> StrProducts.newProduct
   }
   companion object {
+    fun current(context: android.content.Context) = of(BusinessDesks.type(context))
     fun of(key: String) = entries.find { it.key == key } ?: RETAIL
   }
 }
