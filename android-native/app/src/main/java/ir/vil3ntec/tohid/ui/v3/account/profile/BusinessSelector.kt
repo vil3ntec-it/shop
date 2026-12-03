@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.v3.account.profile
 
+import ir.vil3ntec.tohid.core.i18n.StrBusiness
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
@@ -41,7 +42,7 @@ internal fun BusinessSelector(store: ShopStore) {
   var busy by remember { mutableStateOf(false) }
   var error by remember { mutableStateOf("") }
   val selected = LedgerOwner.currentShop(context)
-  val labels = linkedMapOf("retail" to "دکان معمولی", "wholesale" to "عمده‌فروشی", "mobile" to "موبایل‌فروشی", "auto_parts" to "قطعات موتر")
+  val labels = linkedMapOf("retail" to StrBusiness.retail, "wholesale" to StrBusiness.wholesale, "mobile" to StrBusiness.mobile, "auto_parts" to StrBusiness.autoParts)
   fun open(id: String) {
     busy = true
     scope.launch {
@@ -50,23 +51,23 @@ internal fun BusinessSelector(store: ShopStore) {
         opened = false
         AccountSession.changed()
       } catch (e: CancellationException) { throw e }
-      catch (_: Exception) { error = "تغییر محیط کامل نشد. دکان فعال را بررسی کنید." }
+      catch (_: Exception) { error = StrBusiness.switchFailed }
       finally { busy = false }
     }
   }
-  TextButton(onClick = { error = ""; opened = true }) { Text("کسب‌وکارهای من") }
+  TextButton(onClick = { error = ""; opened = true }) { Text(StrBusiness.mine) }
   if (!opened) return
   AlertDialog(
     onDismissRequest = { if (!busy) opened = false },
-    title = { Text(if (creating) "کسب‌وکار تازه" else "انتخاب کسب‌وکار") },
+    title = { Text(if (creating) StrBusiness.newDesk else StrBusiness.choose) },
     text = {
       Column(Modifier.verticalScroll(rememberScrollState())) {
         if (creating) {
-          OutlinedTextField(name, { name = it.take(80) }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true, label = { Text("نام کسب‌وکار") })
+          OutlinedTextField(name, { name = it.take(80) }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true, label = { Text(StrBusiness.name) })
           labels.forEach { (key,label) -> TextButton(onClick = { type = key }, enabled = !busy) { Text(if (type == key) "✓  "+label else label) } }
-          Text("اشتراک این دکان جداگانه است.")
+          Text(StrBusiness.subscription)
         } else {
-          book.workspaces.filter { it.role != "courier" }.forEach { desk ->
+          book.workspaces.filter { it.role == "owner" }.forEach { desk ->
             TextButton(onClick = { open(desk.id) }, enabled = !busy && desk.id != selected) {
               Text((if (desk.id == selected) "✓  " else "") + desk.name + " · " + (labels[desk.businessType] ?: desk.businessType))
             }
@@ -86,13 +87,13 @@ internal fun BusinessSelector(store: ShopStore) {
             name = ""
             error = ""
           } catch (e: CancellationException) { throw e }
-          catch (_: Exception) { error = "ساخت کسب‌وکار تأیید نشد. پس از اتصال دوباره تلاش کنید." }
+          catch (_: Exception) { error = StrBusiness.createFailed }
           finally { busy = false }
         }
-      }) { Text("ساخت") }
+      }) { Text(StrBusiness.create) }
       else if (book.enabled && book.workspaces.any { it.id == selected && it.role == "owner" })
-        TextButton(onClick = { error = ""; creating = true }, enabled = !busy) { Text("کسب‌وکار تازه") }
+        TextButton(onClick = { error = ""; creating = true }, enabled = !busy) { Text(StrBusiness.newDesk) }
     },
-    dismissButton = { TextButton(enabled = !busy, onClick = { if (creating) creating = false else opened = false }) { Text("بازگشت") } },
+    dismissButton = { TextButton(enabled = !busy, onClick = { if (creating) creating = false else opened = false }) { Text(StrBusiness.back) } },
   )
 }

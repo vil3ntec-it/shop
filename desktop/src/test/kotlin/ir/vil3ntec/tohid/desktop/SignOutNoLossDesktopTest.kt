@@ -385,6 +385,10 @@ class SignOutNoLossDesktopTest {
   @Test fun restartAfterCopyingTargetFinishesThePendingSwitchBeforeReadingOrSyncing() = runBlocking {
     val store = ownerWithData()
     val other = "shp_w_interrupted" + n
+    val entitlement = ir.vil3ntec.tohid.sync.SyncStore(ctx)
+    entitlement.license = "primary-signed-fixture"
+    entitlement.offlineCode = "primary-offline-fixture"
+    entitlement.serverDenied = null
     val originalProducts = store.data.value.products
     val from = ir.vil3ntec.tohid.core.server.DataPartition.keyIn("", owner, shop)
     val to = ir.vil3ntec.tohid.core.server.DataPartition.keyIn("", owner, other)
@@ -395,11 +399,19 @@ class SignOutNoLossDesktopTest {
     assertEquals("switch-in-progress", ir.vil3ntec.tohid.data.BusinessDesks.headers(ctx)["X-Workspace-Id"])
     val restarted = open()
     assertEquals(other, LedgerOwner.currentShop(ctx))
+    assertEquals(null, entitlement.license)
+    assertEquals(null, entitlement.offlineCode)
+    entitlement.serverDenied = "no_subscription"
     assertTrue(restarted.deskEmpty())
     assertFalse(settings.contains("cash_rounding"))
     assertEquals(other, ir.vil3ntec.tohid.data.BusinessDesks.headers(ctx)["X-Workspace-Id"])
     LedgerOwner.shopChanged(ctx, restarted, shop)
     assertEquals(originalProducts, restarted.data.value.products)
+    assertEquals("primary-signed-fixture", entitlement.license)
+    assertEquals("primary-offline-fixture", entitlement.offlineCode)
+    assertEquals(null, entitlement.serverDenied)
+    entitlement.license = null
+    entitlement.offlineCode = null
     assertEquals(321L, settings.getLong("cash_rounding", 0L))
     settings.edit().remove("cash_rounding").commit()
     Unit

@@ -89,7 +89,7 @@ object I18nTables {
     StrSetupPages, StrImagePages, StrMarketPages, StrCatalogPages, // همان، دورِ ۴
     StrScanPages, StrPanelPages, // همان، دورِ ۵ (صفحه‌های زندهٔ کوچک)
     StrDebtor, // دورِ ۶: حسابِ قرض‌دار (پیش‌تر `t` ِ فقط‌فارسیِ محلی، بی هیچ زبانی)
-    StrLedger, StrGoods, StrAppData, // دورِ ۷: پیام‌های لایهٔ دفتر (`data/`) و صفحه‌های زندهٔ قدیمی — پیش‌تر متنِ خام
+    StrLedger, StrGoods, StrAppData, StrBusiness, // دورِ ۷: پیام‌های لایهٔ دفتر (`data/`) و صفحه‌های زندهٔ قدیمی — پیش‌تر متنِ خام
     StrSync, StrPrint, StrUpdate, // دورِ ۷: پیام‌های همگام‌سازی، چاپ و به‌روزرسانی — پیش‌تر متنِ خام
     StrReceipt, // #348: برچسب‌های فاکتور، رسیدِ هدیه و صورت‌حسابِ چاپی به هر چهار زبان (پیش‌تر فقط فارسی/دری)
     StrDesktop, // LOC-06: منوی سینی و پنجرهٔ فایلِ کامپیوتر — ترجمه‌ها رونوشتِ همان جملهٔ جدولِ دیگر (`DesktopTextTest`)

@@ -89,7 +89,7 @@ object BusinessDesks {
   suspend fun open(c: Context, store: ShopStore, id: String) = changes.withLock {
     val key = owner(c)
     check(key.isNotEmpty() && !store.training && !TrainingMode.on)
-    check(cached(c).workspaces.any { it.id == id && it.role != "courier" })
+    check(cached(c).workspaces.any { it.id == id && it.role == "owner" })
     val settings = prefs(c)
     SyncV3Runner.of(c).exclusive {
       SyncV1Engine.of(c).exclusiveWorkspace {

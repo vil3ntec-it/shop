@@ -61,7 +61,8 @@ object AccountVault {
   }
 
   fun businessPrefs(context: Context, key: String, restoring: Boolean) {
-    val groups = ShopSettingsKeys.SYNCED.groupBy { it.store }.mapValues { (_, fields) -> fields.map { it.name } } + (PREFS to KEYS)
+    val groups = (ShopSettingsKeys.SYNCED.map { it.store to it.name } + KEYS.map { PREFS to it })
+      .distinct().groupBy({ it.first }, { it.second })
     for ((store, names) in groups) {
       val prefs = context.getSharedPreferences(store, Context.MODE_PRIVATE)
       val all = prefs.all

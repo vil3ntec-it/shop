@@ -1,12 +1,13 @@
 package ir.vil3ntec.tohid.data
 
+import ir.vil3ntec.tohid.core.i18n.StrBusiness
 import ir.vil3ntec.tohid.core.product.ProductInfo
 
 /** Business-specific inputs are saved through the ordinary product, pricing and search fields. */
 object BusinessProducts {
-  private val phone by lazy { linkedMapOf("brand" to "برند", "model" to "مدل گوشی", "imei" to "IMEI", "serial" to "شماره سریال", "specs" to "مشخصات گوشی", "warranty" to "گارانتی", "condition" to "وضعیت نو یا دست‌دوم") }
-  private val parts by lazy { linkedMapOf("part" to "شماره فنی قطعه", "brand" to "برند قطعه", "model" to "مدل موتر", "year" to "سال ساخت موتر", "fit" to "مدل‌های سازگار", "shelf" to "موقعیت انبار") }
-  private val wholesale by lazy { linkedMapOf("price" to "قیمت عمده", "perCarton" to "تعداد در کارتن") }
+  private val phone by lazy { linkedMapOf("brand" to "برند", "model" to "مدل گوشی", "imei" to "IMEI", "serial" to "شماره سریال", "specs" to "مشخصات گوشی", "warranty" to "گارانتی", "condition" to "وضعیت نو یا دست‌دوم") } // داده: stable catalog key persisted in existing ledgers
+  private val parts by lazy { linkedMapOf("part" to "شماره فنی قطعه", "brand" to "برند قطعه", "model" to "مدل موتر", "year" to "سال ساخت موتر", "fit" to "مدل‌های سازگار", "shelf" to "موقعیت انبار") } // داده: stable catalog key persisted in existing ledgers
+  private val wholesale by lazy { linkedMapOf("price" to "قیمت عمده", "perCarton" to "تعداد در کارتن") } // داده: stable catalog key persisted in existing ledgers
   fun fields(type: String): Map<String, String> = when(type) {
     "mobile" -> phone
     "auto_parts" -> parts
@@ -28,14 +29,14 @@ object BusinessProducts {
 
   fun problem(type: String, values: Map<String, String>): String? {
     val imei = values["imei"].orEmpty()
-    if (type == "mobile" && imei.isNotBlank() && !validImei(imei)) return "IMEI باید ۱۵ رقم معتبر داشته باشد."
+    if (type == "mobile" && imei.isNotBlank() && !validImei(imei)) return StrBusiness.badImei
     val year = values["year"].orEmpty()
-    if (type == "auto_parts" && year.isNotBlank() && !digits(year).matches(Regex("[0-9]{4}"))) return "سال ساخت موتر باید چهار رقم باشد."
+    if (type == "auto_parts" && year.isNotBlank() && !digits(year).matches(Regex("[0-9]{4}"))) return StrBusiness.badYear
     if (type == "wholesale") {
       val raw = values["price"].orEmpty()
-      if (raw.isNotBlank() && digits(raw).toDoubleOrNull()?.let { it.isFinite() && it >= 0 } != true) return "قیمت عمده معتبر نیست."
+      if (raw.isNotBlank() && digits(raw).toDoubleOrNull()?.let { it.isFinite() && it >= 0 } != true) return StrBusiness.badPrice
       val pack = values["perCarton"].orEmpty()
-      if (pack.isNotBlank() && digits(pack).toIntOrNull()?.let { it in 1..1000000 } != true) return "تعداد در کارتن باید یک عدد صحیح مثبت باشد."
+      if (pack.isNotBlank() && digits(pack).toIntOrNull()?.let { it in 1..1000000 } != true) return StrBusiness.badCarton
     }
     return null
   }
@@ -47,7 +48,7 @@ object BusinessProducts {
       "part" -> product.sku.orEmpty()
       "shelf" -> product.shelf.orEmpty()
       "price" -> product.wholesalePrice.takeIf { it > 0 }?.toString().orEmpty()
-      "perCarton" -> if (product.saleUnit == "کارتن") product.unitFactor.toLong().toString() else ""
+      "perCarton" -> if (product.saleUnit == "کارتن") product.unitFactor.toLong().toString() else "" // داده: stable catalog key persisted in existing ledgers
       else -> custom[label].orEmpty()
     } }
   }
@@ -59,7 +60,8 @@ object BusinessProducts {
     if (type == "wholesale") {
       val carton = entries["perCarton"]?.let(::digits)?.toIntOrNull()
       return base.copy(wholesalePrice = entries["price"]?.let(::digits)?.toDoubleOrNull() ?: 0.0,
-        saleUnit = if (carton != null) "کارتن" else base.saleUnit, unitFactor = carton?.toDouble() ?: base.unitFactor)
+        saleUnit = if (carton != null) "کارتن" else base.saleUnit.takeUnless { original?.saleUnit == "کارتن" },
+        unitFactor = carton?.toDouble() ?: base.unitFactor.takeUnless { original?.saleUnit == "کارتن" }) // داده: stable catalog key persisted in existing ledgers
     }
     val imei = entries["imei"]?.let(::digits)
     val serial = entries["serial"]

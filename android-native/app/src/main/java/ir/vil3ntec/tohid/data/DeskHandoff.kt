@@ -16,6 +16,7 @@ internal object DeskHandoff {
     check(!pending(context))
     store.snapshotBusiness(BranchDesk.vaultOf(context, from))
     AccountVault.businessPrefs(context, from, restoring = false)
+    SyncStore(context).businessLicense(from, restoring = false)
     check(state(context).edit().putString("user", user).putString("from", from).putString("to", to)
       .putString("fromShop", fromShop).putString("toShop", toShop).commit())
   }
@@ -37,7 +38,8 @@ internal object DeskHandoff {
       BranchDesk.reset(context)
       ShopRole.forget(context)
       val sync = SyncStore(context)
-      sync.forgetAccountState()
+      if (LedgerOwner.currentUser(context) == user) sync.forgetSyncState() else sync.forgetAccountState()
+      sync.businessLicense(to, restoring = true)
       sync.accountId = user
       LedgerOwner.remember(context, user, toShop)
       SyncStateV1.setCurrentAccount(context, user)
