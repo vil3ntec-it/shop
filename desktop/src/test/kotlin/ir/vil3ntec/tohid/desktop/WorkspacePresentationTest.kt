@@ -62,6 +62,19 @@ class WorkspacePresentationTest {
         prefs.edit().putString(key, Json.encodeToString(BusinessBook.serializer(), BusinessBook(true, desks))).commit()
         for (profile in types) {
           LedgerOwner.remember(ctx, user, "shp_w_preview_" + profile.key)
+          val homeTitle = when (profile.key) {
+            "mobile" -> StrBusiness.mobile
+            "wholesale" -> StrBusiness.wholesale
+            "auto_parts" -> StrBusiness.autoParts
+            else -> StrHome.myShop
+          }
+          for ((width, height) in listOf(360 to 740, 820 to 1180)) {
+            val home = ScreenRender.render("home-title-" + profile.key + "-" + width, width, height, false, density = 1f, frames = 4) {
+              V3RoutePreview("home", store, dark = false)
+            }
+            assertTrue(home.texts.toString(), homeTitle in home.texts)
+            if (profile.key != "retail") assertFalse(StrHome.myShop in home.texts)
+          }
           for ((width, height) in listOf(320 to 640, 390 to 844, 600 to 960, 820 to 1180, 1280 to 800)) {
             val shot = ScreenRender.render("workspace-" + profile.key + "-" + width, width, height, false, density = 1f, frames = 4) {
               V3RoutePreview("products/new", store, dark = false)

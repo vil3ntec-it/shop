@@ -76,7 +76,7 @@ class LookGuardTest {
    */
   private val dashboard = mapOf(
     "ui/v3/shell/HomeAccents.kt" to "661f1bb3f069b39a",
-    "ui/v3/shell/HomeDrawerCard.kt" to "439546f56a7ff5c2", // پیوند پشتیبانی و نمایش بخش‌های مجاز
+    "ui/v3/shell/HomeDrawerCard.kt" to "de7e6c9760f5bcb1", // پیوند پشتیبانی و نمایش بخش‌های مجاز
     "ui/v3/shell/HomeHero.kt" to "7d387b698015fed9",
     "ui/v3/shell/HomeHeroAndroid.kt" to "6469048b81f553ba", //  #1088: انتخاب ارز گاوصندوق
     "ui/v3/shell/HomeHeroCard.kt" to "b2cb6753922c4e6a", //  #1088: انتخاب ارز گاوصندوق

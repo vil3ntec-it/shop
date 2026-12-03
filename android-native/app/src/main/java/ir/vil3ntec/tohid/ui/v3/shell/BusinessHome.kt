@@ -1,6 +1,5 @@
 package ir.vil3ntec.tohid.ui.v3.shell
 
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.DropdownMenu
@@ -10,6 +9,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import ir.vil3ntec.tohid.ui.v3.account.AccountPaths
 import ir.vil3ntec.tohid.core.i18n.StrBusiness
 import ir.vil3ntec.tohid.data.BusinessDesks
 import ir.vil3ntec.tohid.ui.v3.money.MoneyPaths
@@ -18,6 +18,19 @@ import ir.vil3ntec.tohid.ui.v3.online.OnlinePaths
 import ir.vil3ntec.tohid.ui.v3.products.ProductsPaths
 import ir.vil3ntec.tohid.ui.v3.sales.SalesPaths
 import ir.vil3ntec.tohid.ui.v3.stock.StockPaths
+
+internal data class BusinessMenu(val title: String, val options: List<Pair<String, String>>)
+
+internal val LocalBusinessMenu = staticCompositionLocalOf<BusinessMenu?> { null }
+
+@Composable
+internal fun BusinessDropdown(menu: BusinessMenu, expanded: Boolean, dismiss: () -> Unit, onOpen: (String) -> Unit) {
+  DropdownMenu(expanded = expanded, onDismissRequest = dismiss) {
+    menu.options.forEach { (path, title) ->
+      DropdownMenuItem(text = { Text(title) }, onClick = { dismiss(); onOpen(path) })
+    }
+  }
+}
 
 @Composable
 internal fun RouteScope.BusinessHome(content: @Composable () -> Unit) {
@@ -30,7 +43,7 @@ internal fun RouteScope.BusinessHome(content: @Composable () -> Unit) {
     else -> { content(); return }
   }
   val profile = ir.vil3ntec.tohid.data.BusinessProfile.of(type)
-  val options = paths.mapNotNull { path ->
+  val options = (listOf(AccountPaths.BUSINESSES, ShellTargets.PROFILE) + paths).mapNotNull { path ->
     nav.resolve(path)?.takeIf { it.allowed(access) }?.let {
       path to when (path) {
         ProductsPaths.LIST -> profile.catalogTitle
@@ -39,17 +52,18 @@ internal fun RouteScope.BusinessHome(content: @Composable () -> Unit) {
       }
     }
   }
-  if (options.isEmpty()) { content(); return }
-  var expanded by remember(type) { mutableStateOf(false) }
-  Column(Modifier.statusBarsPadding()) {
-    Box {
-      TextButton(onClick = { expanded = true }) { Text(label + " ▾") }
-      DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-        options.forEach { (path, title) ->
-          DropdownMenuItem(text = { Text(title) }, onClick = { expanded = false; nav.open(path) })
-        }
+  val menu = BusinessMenu(label, options)
+  if (desk) {
+    // The desktop dashboard starts with KPI tiles and has no phone-style title row.
+    var expanded by remember(type) { mutableStateOf(false) }
+    Column {
+      Box {
+        TextButton(onClick = { expanded = true }) { Text(label + " ▾") }
+        BusinessDropdown(menu, expanded, { expanded = false }) { nav.open(it) }
       }
+      Box(Modifier.weight(1f)) { content() }
     }
-    Box(Modifier.weight(1f)) { content() }
+  } else {
+    CompositionLocalProvider(LocalBusinessMenu provides menu) { content() }
   }
 }
