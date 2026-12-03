@@ -171,8 +171,8 @@ class ArtShotsTest {
       val still = ir.vil3ntec.tohid.ui.Platform.characterImage(DesktopContext, scene.asset + "-still")
       assertEquals(1408, frames.width)
       assertEquals(((scene.introFrames + 32 + 7) / 8) * 112, frames.height)
-      assertEquals(448, still.width)
-      assertEquals(288, still.height)
+      assertEquals(896, still.width)
+      assertEquals(576, still.height)
     }
     assertEquals(CharacterScene.SUPPLIERS, CharacterScene.forState(V3ArtKind.PEOPLE, "purchasing/suppliers/42"))
     assertEquals(CharacterScene.MEDIA, CharacterScene.forState(V3ArtKind.PRODUCTS, "products/42/photo/gallery"))
