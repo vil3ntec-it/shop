@@ -55,7 +55,7 @@ fun CustomerPickerSheet(
   //  انتخاب ⇒ نتیجه با `nav.finish` می‌رود؛ بستنِ برگه پس از آن دیگر «برگشت» نیست
   val chosen = remember { booleanArrayOf(false) }
   fun choose(action: () -> Unit, closer: V3SheetCloser) { chosen[0] = true; closer.close(action) }
-  V3Sheet(onDismiss = { if (!chosen[0]) onClose() }, title = StrSale.pickCustomer, scroll = false) { closer ->
+  V3Sheet(onDismiss = { if (!chosen[0]) onClose() }, title = StrSale.pickCustomer, scroll = false, detents = false) { closer ->
     V3SearchField(query, { query = it }, StrSale.debtorNameHint)
     Spacer(Modifier.height(8.dp))
     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
