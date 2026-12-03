@@ -112,6 +112,16 @@ class V3PortedFeaturesTest {
   }
 
   @Test
+  fun shopCheckSurvivesRecompositionAfterSignIn() {
+    val root = src("ui/AppRoot.kt")
+    val check = root.substringAfter("LaunchedEffect(shopCheckGeneration) {").substringBefore("LaunchedEffect(")
+    assertTrue(check.contains("Backend.shop(context).current()"))
+    assertTrue(check.contains("needsShop = !state.hasShop"))
+    assertFalse(check.contains("shopCheckGeneration"))
+    assertTrue(root.substringAfter("afterSignIn = {").substringBefore("}").contains("shopCheckGeneration++"))
+  }
+
+  @Test
   fun `تازه‌ها — یک بار پس از به‌روزرسانی در پوستهٔ نسخهٔ ۳، پشتِ قفل‌ها نه، و همهٔ تغییرها در دربارهٔ برنامه`() {
     val root = src("ui/AppRoot.kt")
     val call = root.indexOf("ir.vil3ntec.tohid.ui.screens.WhatsNewOnUpdate()")

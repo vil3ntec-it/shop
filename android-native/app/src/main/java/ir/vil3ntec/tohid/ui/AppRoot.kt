@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -141,15 +142,12 @@ private fun AppRootActive(
   ir.vil3ntec.tohid.ui.v3.branches.BranchHost(store)
 
   /*
-   *  دکانِ حساب — پرسیدنش فقط وقتی معلوم شود که ندارد. `askShop` یعنی «یک بار
-   *  دیگر بپرس»، `needsShop` یعنی «سرور گفت ندارد» — جدا، تا خطای شبکه صفحهٔ
-   *  ساختِ دکان را به‌اشتباه باز نکند.
+   *  وضعیت دکان را در شروع و پس از هر ورود می‌پرسیم. کلید فقط با ورود عوض می‌شود
+   *  تا بازترکیب، درخواست در حال اجرا را پیش از رسیدن پاسخ لغو نکند.
    */
-  var askShop by rememberSaveable { mutableStateOf(true) }
+  var shopCheckGeneration by remember { mutableIntStateOf(0) }
   var needsShop by rememberSaveable { mutableStateOf(false) }
-  LaunchedEffect(askShop) {
-    if (!askShop) return@LaunchedEffect
-    askShop = false
+  LaunchedEffect(shopCheckGeneration) {
     //  PAY-07 (د۱۸): آینهٔ ذخیرهٔ وضعیتِ حساب‌پی از دیسک (بی شبکه)؛ پرچمِ خاموش ⇒ خالی
     runCatching { ir.vil3ntec.tohid.data.PayMirrorAndroid.load(context) }
     if (!ir.vil3ntec.tohid.data.repo.Backend.isReady(context)) return@LaunchedEffect
@@ -554,7 +552,7 @@ private fun AppRootActive(
     pinnedRoutes = if (phoneNav) navRoutes else emptySet(),
     availability = availability,
     afterSignIn = {
-      askShop = true
+      shopCheckGeneration++
       ir.vil3ntec.tohid.data.push.DevicePush.syncSoon(context, force = true)
       ir.vil3ntec.tohid.sync.AutoSync.now(context, store)
     },

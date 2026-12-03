@@ -75,8 +75,10 @@ test.before(async () => {
   await syncV1.syncSchemaTable();
   owner = await h.newUser('صاحبِ فاکتور');
   shopId = (await h.post('/api/shop', { name: 'دکانِ فاکتور' }, { token: owner.accessToken })).body.shop.id;
+  await h.paidShop(shopId);
   other = await h.newUser('صاحبِ دکانِ دیگر');
   otherShop = (await h.post('/api/shop', { name: 'دکانِ دیگر' }, { token: other.accessToken })).body.shop.id;
+  await h.paidShop(otherShop);
   //  دستگاهِ زنجیره‌دار = سری‌ای که گزارشِ زنجیره داده (همان ردیفی که `doc-chain.report` می‌سازد)
   await query(
     `INSERT INTO device_chain_heads (shop_id, series, epoch, device_id, reported_at, created_at) VALUES ($1,'B1',1,$2,1,1)`,

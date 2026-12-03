@@ -155,6 +155,10 @@ await E.step('E2E-SYNC-12.6', 'جوابِ push گم می‌شود (سرور گر
 }, { needs: ['E2E-SYNC-12.5'] });
 
 await E.step('S26', 'S26 (کوچک‌شده): صدها op ِ آفلاین روی دو دستگاه ⇐ همه بی تکرار؛ مانده و موجودی همه‌جا برابر', async () => {
+  // This workload exceeds the introductory credit allowance on purpose.
+  E.ok(await E.post('/api/admin/subscriptions', {
+    shopId: owner.shopId, plan: 'pro', days: 30, reason: 'Offline sync workload fixture',
+  }, await E.adminToken(), { 'Idempotency-Key': E.key('sync-paid-workload') }), 'اشتراک دکان آزمون', [200, 201]);
   const rice = A.stockIn({ name: 'برنج', price: 100, cost: 70, units: 1000 });
   const debtor = A.addDebtor('احمد کریمی', '0791234567');
   await A.drain();

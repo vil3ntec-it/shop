@@ -7,3 +7,4 @@ ALTER TABLE shops DROP COLUMN IF EXISTS trial_started_at;
 DROP FUNCTION IF EXISTS shop_trial_key(text);
 DROP TABLE IF EXISTS shop_trial_claims;
 DROP TABLE IF EXISTS shop_trial_salt;
+DELETE FROM schema_migrations WHERE version = '971_shop_trial_identity.sql';

@@ -53,3 +53,17 @@ test('switching accounts on the same registered installation does not start a se
   assert.equal((await loginOnRegister(first)).source, 'trial');
   assert.equal((await loginOnRegister(second)).source, 'free');
 });
+
+test('an official app login carrying the installation in the header can start one trial', async () => {
+  const headers = { 'X-Device': 'qa-header-install' };
+  for (const expected of ['trial', 'free']) {
+    const user = await h.newUser('Header');
+    const login = await h.post('/api/auth/login', { identifier: user.email, password: user.password, app: 'shop' }, { headers });
+    assert.equal(login.status, 200);
+    const options = { token: login.body.accessToken };
+    assert.equal((await h.post('/api/shop', { name: 'Header shop' }, options)).status, 201);
+    const profile = await h.get('/api/me/subscription', options);
+    assert.equal(profile.status, 200);
+    assert.equal(profile.body.source, expected);
+  }
+});
