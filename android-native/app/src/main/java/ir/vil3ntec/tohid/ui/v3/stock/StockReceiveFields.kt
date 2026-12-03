@@ -4,8 +4,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.Jalali
@@ -25,7 +26,8 @@ internal fun StockReceiveFields(
   form: EntryForm,
   onForm: (EntryForm) -> Unit,
   errors: Map<EntryField, String>,
-  salePriceField: (@Composable (Modifier) -> Unit)? = null,
+  salePriceField: (@Composable (Modifier) -> Unit)?,
+  quantityFocus: FocusRequester,
 ) {
   val unit = form.unit
   val modes = listOf(StrStock.modeCartons, StrStock.modeUnits)
@@ -40,12 +42,12 @@ internal fun StockReceiveFields(
       ChoiceDropdown(StrStock.unitField, unit, data.productUnits, { onForm(form.copy(unit = it)) }, cell)
     }
     if (form.cartonMode) {
-      V3TextField(form.cartons, { onForm(form.copy(cartons = it)) }, StrStock.cartonCount, cell,
+      V3TextField(form.cartons, { onForm(form.copy(cartons = it)) }, StrStock.cartonCount, cell.focusRequester(quantityFocus),
         kind = V3FieldKind.NUMBER, error = errors[EntryField.QUANTITY])
       V3TextField(form.perCarton, { onForm(form.copy(perCarton = it)) }, StrStock.perCarton, cell,
         kind = V3FieldKind.NUMBER, suffix = unit.ifBlank { null }, helper = equals)
     } else {
-      V3TextField(form.units, { onForm(form.copy(units = it)) }, StrStock.unitCount, if (salePriceField == null) cell else full,
+      V3TextField(form.units, { onForm(form.copy(units = it)) }, StrStock.unitCount, (if (salePriceField == null) cell else full).focusRequester(quantityFocus),
         kind = V3FieldKind.NUMBER, suffix = unit.ifBlank { null }, error = errors[EntryField.QUANTITY], required = true)
     }
     V3TextField(form.price, { onForm(form.copy(price = it)) }, StrStock.priceField, if (form.cartonMode && salePriceField == null) full else cell,
@@ -54,7 +56,7 @@ internal fun StockReceiveFields(
     DateText(form.made, { onForm(form.copy(made = it)) }, StrStock.made, errors[EntryField.MADE], cell)
     DateText(form.expiry, { onForm(form.copy(expiry = it)) }, StrStock.expiry, errors[EntryField.EXPIRY], cell)
     V3TextField(form.batch, { onForm(form.copy(batch = it)) }, StrStock.batch, cell)
-    V3TextField(form.notes, { onForm(form.copy(notes = it)) }, StrStock.notes, cell, singleLine = false)
+    V3TextField(form.notes, { onForm(form.copy(notes = it)) }, StrStock.notes, cell, imeAction = ImeAction.Done, singleLine = false)
   }
 }
 

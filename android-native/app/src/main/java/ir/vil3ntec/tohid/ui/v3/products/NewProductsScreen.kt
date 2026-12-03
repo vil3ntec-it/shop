@@ -96,7 +96,6 @@ internal fun NewProductsScreen(
   val focus = remember { HashMap<String, FocusRequester>() }
   val readyCount = remember(rows) { rows.count(ProductFormModel::quickReady) }
   //  AI-06: پیشنهادِ دسته از نام و «افزودن از متن» (کلیدِ همین دستگاه؛ خاموش ⇒ همان فرمِ پیشین)
-  val suggest = rememberCategorySuggest(data)
   val pasteOn = rememberPasteOn()
   var pasting by remember { mutableStateOf(false) }
   //  «امروز» ِ دکان برای نمونهٔ تاریخ، «چند روز مانده» و تاریخِ ورودِ انبار
@@ -226,7 +225,7 @@ internal fun NewProductsScreen(
             modifier = modifier,
           ) {
             Spacer(Modifier.height(8.dp))
-            QuickProductFields(row, errors, data.productCategories, data.productUnits, hooks, today, suggest)
+            QuickProductFields(row, errors, data.productCategories, data.productUnits, hooks, today)
           }
         } }
       }

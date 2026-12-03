@@ -35,6 +35,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.unit.dp
@@ -113,6 +116,7 @@ fun StockReceiptScreen(
   }
   val stagger = rememberV3Stagger()
   var shake by remember { mutableIntStateOf(0) }
+  val firstInput = remember(expanded) { FocusRequester() }
   val ready = remember(state.rows) { state.ready }
 
   fun change(next: BulkEntryState) { state = next; failure = null }
@@ -160,11 +164,14 @@ fun StockReceiptScreen(
     dirty = state != initial,
   ) {
     Spacer(Modifier.height(8.dp))
-    V3DateField(state.date, { change(state.copy(date = it)) }, StrStock.bulkDate, Modifier.fillMaxWidth())
+    V3DateField(state.date, { change(state.copy(date = it)) }, StrStock.bulkDate, Modifier.fillMaxWidth().focusProperties {
+      if (state.rows.any { it.key == expanded }) next = firstInput
+    })
     state.rows.forEachIndexed { i, row -> key(row.key) {
       Spacer(Modifier.height(12.dp))
       RowCard(
         number = i + 1,
+        firstInput = if (expanded == row.key) firstInput else null,
         row = row,
         data = data,
         visibleErrors = showErrors && (!row.untouched || state.rows.size == 1),
@@ -225,6 +232,7 @@ fun StockReceiptScreen(
 @Composable
 private fun RowCard(
   number: Int,
+  firstInput: FocusRequester?,
   row: BulkRow,
   data: ShopData,
   visibleErrors: Boolean,
@@ -242,6 +250,8 @@ private fun RowCard(
   val broken = visibleErrors && !row.ready
   val ring = if (broken) Modifier.border(2.dp, PhoneV3Roles.errorText(c), RoundedCornerShape(V3Space.cardRadius)) else Modifier
   val product = data.products.find { it.id == row.productId }
+  val barcodeFocus = remember { FocusRequester() }
+  val quantityFocus = remember { FocusRequester() }
   var addCategory by remember { mutableStateOf(false) }
   V3Card(modifier.then(ring), radius = V3Space.cardRadius, padding = PaddingValues(14.dp)) {
     val heading = listOf(StrStock.rowN(money(number.toDouble())), product?.name ?: row.newName)
@@ -271,7 +281,8 @@ private fun RowCard(
             if (row.scanMiss) Text(StrStock.scanMiss, style = V3Type.footnote, color = c.inkMuted)
             V3FieldGrid { cellWidth, textWidth ->
               V3TextField(
-                row.newName, { onChange(row.copy(newName = it)) }, StrProducts.name, Modifier.width(cellWidth),
+                row.newName, { onChange(row.copy(newName = it)) }, StrProducts.name, Modifier.width(cellWidth).then(firstInput?.let { Modifier.focusRequester(it) } ?: Modifier),
+                onImeAction = { barcodeFocus.requestFocus() },
                 placeholder = StrProducts.namePlaceholder, required = true,
                 error = StrKit.required.takeIf { visibleErrors && row.newName.isBlank() },
               )
@@ -280,7 +291,8 @@ private fun RowCard(
                 addLabel = StrProducts.newCategory, onAdd = { addCategory = true },
               )
               V3TextField(
-                row.newBarcode, { onChange(row.copy(newBarcode = it)) }, StrStock.barcode, Modifier.width(textWidth),
+                row.newBarcode, { onChange(row.copy(newBarcode = it)) }, StrStock.barcode, Modifier.width(textWidth).focusRequester(barcodeFocus),
+                onImeAction = { quantityFocus.requestFocus() },
                 kind = V3FieldKind.BARCODE, onScan = onScanBarcode,
               )
             }
@@ -292,7 +304,8 @@ private fun RowCard(
             kind = V3FieldKind.MONEY, error = StrMoney.invalidNumber.takeIf { visibleErrors && !row.saleValid },
           )
         } else null
-        StockReceiveFields(data, row.entryForm, { onChange(row.withEntry(it)) }, errors, salePriceField)
+        StockReceiveFields(data, row.entryForm, { onChange(row.withEntry(it)) }, errors, salePriceField,
+          quantityFocus = if (row.newProduct) quantityFocus else firstInput ?: quantityFocus)
       }
     }
     V3Collapse(broken) {

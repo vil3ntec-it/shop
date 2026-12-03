@@ -1,6 +1,7 @@
 package ir.vil3ntec.tohid.ui.v3.products
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.Modifier
 import ir.vil3ntec.tohid.core.i18n.StrNewProduct
 import ir.vil3ntec.tohid.data.ExpiryEngine
@@ -26,6 +27,8 @@ internal fun DateBox(
   V3TextField(
     value, { v -> onValue(NewProductStock.dateDigits(v)) }, label, modifier.field(f, hooks),
     kind = V3FieldKind.DATE, placeholder = formatDate(today), helper = helper,
+    imeAction = if (f == Field.EXPIRY) ImeAction.Done else ImeAction.Next,
+    onImeAction = if (f == Field.MADE) ({ hooks.focus(Field.EXPIRY).requestFocus() }) else null,
     error = errors[f]?.let(::problemText), mask = DateMask,
   )
 }
