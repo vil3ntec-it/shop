@@ -357,7 +357,7 @@ test('۴) پول: دریافتِ وسطِ pull با دریافت و «اصلاح
 const P5 = { id: 'p-5', name: 'روغن', price: 100, unit: 'لیتر', barcodes: ['111'], category: 'خوراکی' };
 const S5 = { id: 's-5', total: 1000, finalTotal: 1000, paidAmount: 100, remaining: 900, note: '' };
 
-test('۵) ردیفی که دستگاهِ دیگر پس از حذف زنده کرد ⇒ با پرچم کامل و برابرِ سرور؛ بی پرچم نیمه‌ای (مرجع)', async () => {
+test('۵) ردیفی که دستگاهِ دیگر پس از حذف زنده کرد ⇒ با هر دو حالتِ پرچم کامل و برابر سرور', async () => {
   for (const flag of [true, false]) {
     const { acc, web } = await start(`kp-rev-${flag}`, { products: [P5], sales: [S5] }, { flags: flag ? [REVIVE] : [] });
     web.save((d) => { d.products = []; d.sales = []; });
@@ -371,15 +371,10 @@ test('۵) ردیفی که دستگاهِ دیگر پس از حذف زنده کر
     const { id: _id, ...body } = P5;
     assert.deepEqual(await serverRow(acc.shopId, 'products', 'p-5'), { data: { ...body, price: 250, unit: 'گالن' }, deleted: false },
       'سرور: دادهٔ پیش از حذف + ویرایش‌ها');
-    if (flag) {
-      await sameAsServer(web, acc, 'products', 'p-5', 'ویرایشِ پس از حذف');
-      await sameAsServer(web, acc, 'sales', 's-5', '$inc ِ پس از حذف (یک بار)');
-      assert.equal(web.row('sales', 's-5').paidAmount, 150);
-      assert.equal(web.save(() => { }), 0, 'هیچ op ِ پژواکی');
-    } else {
-      assert.deepEqual(web.row('products', 'p-5'), { id: 'p-5', price: 250, unit: 'گالن' }, 'مرجع: نیمه‌ای');
-      assert.equal(web.row('sales', 's-5').total, undefined, 'مرجع: فاکتورِ بی مبلغ');
-    }
+    await sameAsServer(web, acc, 'products', 'p-5', 'ویرایشِ پس از حذف');
+    await sameAsServer(web, acc, 'sales', 's-5', '$inc ِ پس از حذف (یک بار)');
+    assert.equal(web.row('sales', 's-5').paidAmount, 150);
+    assert.equal(web.save(() => { }), 0, 'هیچ op ِ پژواکی');
   }
 });
 

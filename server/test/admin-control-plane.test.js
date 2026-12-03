@@ -224,6 +224,7 @@ const MOUNTS = {
   'admin-system.js': '/admin/system',
   'admin-shop-chat.js': '/admin/shop-chat',
   'admin-image-bank.js': '/admin/image-bank',
+  'admin-business-catalog.js': '/admin/business-catalog',
   'admin-release.js': '/admin/release',
   'admin-trust.js': '/admin/trust',
   'admin-payments.js': '/admin/payments',
@@ -271,7 +272,7 @@ function adminRoutes() {
         out.push({
           method: m[1].toUpperCase(),
           path: MOUNTS[f] + (p === '/' ? '' : p),
-          superOnly: m[3].includes('requireSuperAdmin'),
+          superOnly: m[3].includes('requireSuperAdmin') || src.slice(0, m.index).includes('router.use(requireSuperAdmin)'),
         });
       }
     }

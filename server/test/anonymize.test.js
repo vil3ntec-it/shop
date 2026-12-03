@@ -77,6 +77,7 @@ test('قاعده‌ها: گونهٔ نام و جای‌گزینِ هم‌شکل 
   assert.deepEqual(['name', 'customerPhone', 'note', 'void_reason', 'slug', 'tg_id'].map(c), ['pii', 'pii', 'pii', 'pii', 'pii', 'pii']);
   assert.deepEqual(['id', 'saleId', 'table_name', 'status', 'email_status', 'field_hlc', 'unit', 'hash'].map(c), Array(8).fill('keep'));
   assert.deepEqual(['password_hash', 'access_code', 'token', 'secret_enc'].map(c), Array(4).fill('secret'));
+  for (const column of ['stable', 'preview']) assert.equal(anon.classify(column, 'business_catalog'), 'keep');
   assert.equal(c('lat'), 'geo');
   assert.equal(c('totalMinor'), 'neutral');
   assert.equal(anon.phoneish('0700123456'), true);
