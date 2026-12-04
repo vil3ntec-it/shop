@@ -328,6 +328,7 @@ jobs:
     timeout-minutes: 45
     environment: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.channel == 'stable' && 'bazaar-signing' || 'android-build-checks' }}
     env:
+      SHOP_WORKSPACE_CHANNEL: stable
       MARKET_SIGNING: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.channel == 'stable' }}
       TOHID_LICENSE_PUBLIC_KEY: ${{ vars.TOHID_LICENSE_PUBLIC_KEY }}
       TOHID_API_BASE: ${{ vars.TOHID_API_BASE }}
