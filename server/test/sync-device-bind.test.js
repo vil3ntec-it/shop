@@ -137,8 +137,14 @@ test('SEC-AUTH-14: کامپیوترِ پمپ (توکنِ دستگاه) هم فق
   const bound = await h.post('/api/pump/device/bind', { device: { uid: 'pc-1', name: 'کامپیوتر', platform: 'windows' } }, { token: p.accessToken });
   assert.equal(bound.status, 201, JSON.stringify(bound.body));
   const dev = bound.body.deviceToken;
-  await flag(st.body.station.id, true);
   const status = (id) => h.get(`/api/sync/v1/status?device_id=${id}`, { token: dev, headers: { 'X-App': 'pump' } });
+  await flag('shop', true);
+  try {
+    assert.equal((await status('pc-2')).status, 200);
+  } finally {
+    await query('DELETE FROM live_config WHERE scope=$1 AND key=$2', ['shop', 'sync.device_bind']);
+  }
+  await flag(st.body.station.id, true);
   assert.equal((await status('pc-1')).status, 200);
   const other = await status('pc-2');
   assert.equal(other.status, 403);
@@ -164,4 +170,18 @@ test('⛔ لاگِ «شناسهٔ دستگاهِ ناجور» (CodeQL log inject
   assert.ok(!/[\r\n]/.test(mine[0]), JSON.stringify(mine[0]));
   assert.match(mine[0], /claimed=evil\[sync\] account=fake bound=x claimed=y path=\/api\/sync\/v1\/push$/);
   assert.ok(!mine[0].includes('secret-q'));
+});
+
+test('a Daily Shop device policy applies to new shops and respects workspace overrides', async () => {
+  await flag('shop', true);
+  try {
+    const s = await shopWithStaff('policy');
+    const status = (device) => h.get('/api/sync/v1/status?device_id=' + device, { token: s.owner, headers: { 'X-App': 'shop' } });
+    assert.equal((await status(s.ownerDev)).status, 200);
+    assert.equal((await status('obsolete-install-id')).status, 403);
+    await flag(s.shopId, false);
+    assert.equal((await status('obsolete-install-id')).status, 200);
+  } finally {
+    await query('DELETE FROM live_config WHERE scope=$1 AND key=$2', ['shop', 'sync.device_bind']);
+  }
 });

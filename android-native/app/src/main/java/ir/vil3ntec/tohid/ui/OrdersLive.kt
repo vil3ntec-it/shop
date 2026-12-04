@@ -1,6 +1,7 @@
 package ir.vil3ntec.tohid.ui
 
 import android.content.Context
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -191,7 +192,9 @@ object OrdersLive {
    *  «بررسی شد» ِ صاحب یا مدیر: سرور آن را در دفترِ ممیزی می‌نشاند و ردیف از فهرستِ **همهٔ**
    *  دستگاه‌ها می‌رود (دیگر هیچ کارِ خودکاری برایش نیست). ⇒ null یا پیامِ خطا.
    */
-  suspend fun ackReview(context: Context, orderId: String): String? {
+  suspend fun ackReview(context: Context, orderId: String): String? = workspace.run { ackReviewActive(context, orderId) }
+
+  private suspend fun ackReviewActive(context: Context, orderId: String): String? {
     val row = review.value.firstOrNull { it.orderId == orderId } ?: return null
     return when (val r = repository(context).reviewAck(orderId, row.code.ifBlank { "before_floor" })) {
       is ApiResult.Failure -> r.error.userMessage
@@ -300,7 +303,9 @@ object OrdersLive {
   }
 
   /** «کالا به انبار برگشت؟» ِ بازپرداخت‌های همین سفارش — فقط [chosen] به موجودی ⇒ null یا پیامِ خطا */
-  suspend fun restock(context: Context, store: ShopStore, orderId: String, orderNo: Long, chosen: Set<Int>): String? = postLock.withLock {
+  suspend fun restock(context: Context, store: ShopStore, orderId: String, orderNo: Long, chosen: Set<Int>): String? = workspace.run { restockActive(context, store, orderId, orderNo, chosen) }
+
+  private suspend fun restockActive(context: Context, store: ShopStore, orderId: String, orderNo: Long, chosen: Set<Int>): String? = postLock.withLock {
     if (!store.loaded.value) return@withLock "دفترِ دکان هنوز باز نشده؛ کمی بعد دوباره بزنید"
     val by = runCatching { ir.vil3ntec.tohid.sync.SyncStore(context).accountName }.getOrDefault("")
     var error: String? = null
@@ -323,7 +328,9 @@ object OrdersLive {
    *  «وضعیت جای دیگری عوض شد»، و دکمهٔ «ثبتِ فروش» همه از همین در می‌روند.
    *  درِ ورود برای «میزِ تحویل» (`core/delivery/HandoverSale.hook`، #337).
    */
-  suspend fun postById(context: Context, store: ShopStore, orderId: String): Posted {
+  suspend fun postById(context: Context, store: ShopStore, orderId: String): Posted = workspace.run { postByIdActive(context, store, orderId) }
+
+  private suspend fun postByIdActive(context: Context, store: ShopStore, orderId: String): Posted {
     val cfg = config.value ?: return Posted.Skipped(SKIPPED_NOTE)
     if (!cfg.saleOnHandover) return Posted.Skipped(SKIPPED_NOTE)
     val since = cfg.handoverSince ?: return Posted.Skipped(NO_FLOOR_NOTE)
@@ -381,7 +388,9 @@ object OrdersLive {
    *  (پس حتی دستگاهی که هیچ فروشی نمی‌نویسد هم می‌پرسد). صفحه‌به‌صفحه (`after`) تا سفارشِ گیرکرده
    *  جلوی بقیه را نگیرد؛ بی تغییرِ صف کم‌پرسش. دورِ کامل ⇒ [waiting] ِ تازه (ثبت‌شده‌ها جای دیگر می‌روند).
    */
-  suspend fun reconcile(context: Context, store: ShopStore, force: Boolean = false) {
+  suspend fun reconcile(context: Context, store: ShopStore, force: Boolean = false) = workspace.run { reconcileActive(context, store, force) }
+
+  private suspend fun reconcileActive(context: Context, store: ShopStore, force: Boolean) {
     val cfg = config.value ?: return
     if (!cfg.permissions.manage || !cfg.saleOnHandover || !store.loaded.value) return
     val since = cfg.handoverSince ?: return
@@ -430,6 +439,21 @@ object OrdersLive {
     }
   }
 
+  private val workspace = OrderWorkspace()
+  internal suspend fun <T> changeWorkspace(block: suspend () -> T): T = workspace.change {
+    apply(null)
+    arrival.value = null
+    pendingOrderId.value = null
+    deferredOpen = null
+    slipMessage.value = null
+    repo = null
+    known = false
+    configAt = 0L
+    handoverRev = Long.MIN_VALUE
+    handoverAt = 0L
+    block()
+  }
+
   @Volatile private var known = false
   @Volatile private var configAt = 0L
   private val lock = Mutex()
@@ -438,7 +462,9 @@ object OrdersLive {
   fun repository(context: Context): OrdersRepository =
     repo ?: synchronized(this) { repo ?: OrdersRepository(Backend.api(context)).also { repo = it } }
 
-  suspend fun refreshConfig(context: Context) {
+  suspend fun refreshConfig(context: Context) = workspace.run { refreshConfigActive(context) }
+
+  private suspend fun refreshConfigActive(context: Context) {
     lock.withLock {
       configAt = System.currentTimeMillis()
       if (!Backend.isReady(context)) { apply(null); return@withLock }
@@ -465,7 +491,9 @@ object OrdersLive {
   /** ORD-10: آخرین پیامِ برگهٔ «قبولِ خودکار» (چاپ شد / چرا نه) برای صفحهٔ سفارش‌ها؛ null = هیچ */
   val slipMessage = mutableStateOf<String?>(null)
 
-  suspend fun pollSummary(context: Context) {
+  suspend fun pollSummary(context: Context) = workspace.run { pollSummaryActive(context) }
+
+  private suspend fun pollSummaryActive(context: Context) {
     if (!enabled) return
     repository(context).summary()
       .onSuccess {
@@ -508,19 +536,20 @@ object OrdersLive {
     var foreground by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { foreground = true }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { foreground = false }
-    LaunchedEffect(foreground) {
+    val workspaceRevision by workspace.revision.collectAsState()
+    LaunchedEffect(foreground, workspaceRevision) {
       if (!foreground) return@LaunchedEffect
       if (!known || System.currentTimeMillis() - configAt > 60_000) refreshConfig(context)
       pollSummary(context)
       reconcile(context, store, force = true)
       //  M6: رسیدِ «باز شد» ِ اعلان‌های لمس‌شده و اعلانِ سفارشِ تازه (پرچمِ `shop.order_notify`)
-      if (enabled) OrderNotify.tick(context)
+      if (enabled) workspace.run { OrderNotify.tick(context) }
       while (isActive) {
         delay(POLL_MS)
         if (System.currentTimeMillis() - configAt > CONFIG_MS) refreshConfig(context)
         pollSummary(context)
         reconcile(context, store)
-        if (enabled) OrderNotify.tick(context)
+        if (enabled) workspace.run { OrderNotify.tick(context) }
       }
     }
   }
