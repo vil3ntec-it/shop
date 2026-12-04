@@ -34,9 +34,9 @@ on:
   workflow_dispatch:
     inputs:
       channel:
-        description: 'کانال: beta (فقط دکان‌ها و دستگاه‌های آزمایشی) یا stable (همهٔ دکان‌ها)'
+        description: 'beta برای آزمایش، stable برای انتشار یا bazaar-candidate برای دریافت فایل کافه‌بازار'
         type: choice
-        options: [beta, stable]
+        options: [beta, stable, bazaar-candidate]
         default: beta
       #  پایدار همان کامیتی را بسازد که در آزمایشی آزموده شد: main با هر مرج جلو می‌رود و Run workflow همیشه
       #  سرِ main را می‌سازد. پر ⇒ اگر سرِ main این کامیت نیست، کار پیش از ساخت می‌ایستد (docs/RELEASE-STABLE-fa.md).
@@ -56,7 +56,7 @@ on:
 
 #  `TOHID_LEGACY_APP_ID` را `app/build.gradle.kts` (applicationId)، `apk-gates.sh` و گامِ Firebase می‌خوانند؛ push و PR همیشه «»
 env:
-  SHOP_WORKSPACE_CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel == 'stable' && 'stable' || 'beta' }}
+  SHOP_WORKSPACE_CHANNEL: ${{ github.event_name == 'workflow_dispatch' && (inputs.channel == 'stable' || inputs.channel == 'bazaar-candidate') && 'stable' || 'beta' }}
   TOHID_LEGACY_APP_ID: ${{ inputs.legacy_id && 'true' || '' }}
 
 concurrency:
@@ -72,6 +72,8 @@ permissions:
 
 jobs:
   build:
+    environment: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && 'android-direct-signing' || 'android-build-checks' }}
+    if: inputs.channel != 'bazaar-candidate'
     name: ساخت نسخهٔ بومی
     runs-on: ubuntu-latest
     #  معمولاً ۲۱ دقیقه (سنجشِ حساب‌ها ۵، APK ۸، کافه‌بازار ۸)؛ روی ماشینِ کندترِ GitHub همه ۴۵٪ کندتر شد و به سقفِ ۳۰ خورد (#1054)
@@ -143,7 +145,7 @@ jobs:
       # از مخزن برداشت و از آن لحظه کلید فقط اینجا باز می‌شود.
       - name: کلیدِ امضا
         env:
-          KEYSTORE_B64: ${{ secrets.TOHID_KEYSTORE_B64 }}
+          KEYSTORE_B64: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_KEYSTORE_B64 || '' }}
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/tohid-release.jks"
@@ -157,7 +159,7 @@ jobs:
       #  GOOGLE_SERVICES_JSON. ⛔ نبودِ secret (یا فایلِ نادرست) ساخت را نمی‌شکند — همان برنامهٔ بی‌پوش، با یک هشدار.
       - name: تنظیمِ Firebase (اختیاری)
         env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          GOOGLE_SERVICES_JSON: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.GOOGLE_SERVICES_JSON || '' }}
         run: bash android-native/tools/google-services.sh "$APP_ID"
 
       #  `:core:jvmTest` = همهٔ آزمون‌های core (`core/src/commonTest` و `core/src/jvmTest`: «تسویهٔ کامل»
@@ -177,11 +179,11 @@ jobs:
       - name: ساخت APK
         working-directory: android-native
         env:
-          TOHID_KEYSTORE_PASSWORD: ${{ secrets.TOHID_KEYSTORE_PASSWORD }}
+          TOHID_KEYSTORE_PASSWORD: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_KEYSTORE_PASSWORD || '' }}
           #  F0-09 گامِ ۳: اثرِ انگشت‌های پذیرفتهٔ دیگر برای چرخشِ کلید (متغیرِ مخزن، نه secret — اثرِ انگشت راز نیست)
           TOHID_SIGNING_SHA256_EXTRA: ${{ vars.TOHID_SIGNING_SHA256_EXTRA }}
-          TOHID_KEY_ALIAS: ${{ secrets.TOHID_KEY_ALIAS }}
-          TOHID_KEY_PASSWORD: ${{ secrets.TOHID_KEY_PASSWORD }}
+          TOHID_KEY_ALIAS: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_KEY_ALIAS || '' }}
+          TOHID_KEY_PASSWORD: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_KEY_PASSWORD || '' }}
           #  دامنهٔ عمومیِ API.
           #
           #  `vars` است نه `secrets`: این نشانی راز نیست — هر کسی که
@@ -254,42 +256,19 @@ jobs:
           #  امضای جدای فهرست — شرح سرِ `update/ReleaseSignature.kt` (امضا در کارِ «انتشار»).
           #  کلیدِ عمومی که در برنامه سنجاق شود ولی امضایش نیاید، یعنی
           #  هیچ گوشی‌ای به‌روز نمی‌شود؛ پس این حالت ساخت را می‌شکند.
-          if [ "$HAS_UPDATE_SIGNING_KEY" != true ] && [ -n "$TOHID_UPDATE_PUBLIC_KEY" ]; then
+          if [ "$PUBLISH" = true ] && [ "$HAS_UPDATE_SIGNING_KEY" != true ] && [ -n "$TOHID_UPDATE_PUBLIC_KEY" ]; then
             echo "::error::کلیدِ عمومیِ به‌روزرسانی سنجاق شده ولی secretِ SHOP_UPDATE_SIGNING_KEY نیست"
             exit 1
           fi
           echo "APK_MB=$(du -m "$(ls *.apk *.apk.beta 2>/dev/null | head -n1)" | cut -f1)" >> "$GITHUB_ENV"
 
-      #  نسخهٔ کافه‌بازار — همان کد با `-Pstore=bazaar`: بی به‌روزرسانیِ داخلی،
-      #  بی اجازهٔ نصبِ بسته و بی دکمهٔ خرید با واتساپ (قانونِ بازار). همان
-      #  کلید و همان بسته؛ فقط روی انتشار می‌نشیند تا صاحب در پنلِ بازار
-      #  بارش کند — به‌روزرسانیِ داخلیِ برنامه هرگز سراغش نمی‌رود.
-      - name: نسخهٔ کافه‌بازار
-        working-directory: android-native
-        env:
-          TOHID_KEYSTORE_PASSWORD: ${{ secrets.TOHID_KEYSTORE_PASSWORD }}
-          #  F0-09 گامِ ۳: اثرِ انگشت‌های پذیرفتهٔ دیگر برای چرخشِ کلید (متغیرِ مخزن، نه secret — اثرِ انگشت راز نیست)
-          TOHID_SIGNING_SHA256_EXTRA: ${{ vars.TOHID_SIGNING_SHA256_EXTRA }}
-          TOHID_KEY_ALIAS: ${{ secrets.TOHID_KEY_ALIAS }}
-          TOHID_KEY_PASSWORD: ${{ secrets.TOHID_KEY_PASSWORD }}
-          TOHID_API_BASE: ${{ vars.TOHID_API_BASE }}
-          TOHID_UPDATE_PUBLIC_KEY: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
-          TOHID_LICENSE_PUBLIC_KEY: ${{ vars.TOHID_LICENSE_PUBLIC_KEY }}
-        run: |
-          gradle --no-daemon assembleRelease -Pstore=bazaar -PbuildNumber=${{ github.run_number }}
-          cp app/build/outputs/apk/release/app-release.apk out/MyShop-Bazaar.apk
-          aapt=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort | tail -n1)
-          if [ -n "$aapt" ]; then
-            "$aapt" dump permissions out/MyShop-Bazaar.apk | tee "$RUNNER_TEMP/perms.txt"
-            if grep -q REQUEST_INSTALL_PACKAGES "$RUNNER_TEMP/perms.txt"; then
-              echo "::error::نسخهٔ بازار هنوز اجازهٔ نصبِ بسته دارد"; exit 1
-            fi
-          fi
       #  SEC-ART-01/05: خودِ محتوای هر APK (نه نامِ فایل) — بی کلیدِ خصوصی، انبارِ کلید، .env، پشتیبان،
       #  .git، سورسِ بک‌اند و رازِ شناخته؛ پیش از upload و انتشار. کلیدِ عمومیِ مجوز اگر در vars هست باید
       #  واقعاً در APK باشد (خالی ⇒ فقط هشدار). شرح و آزمون: tools/security/، docs/security/artifacts-fa.md
       - name: دروازهٔ محتوای APK
         env:
+          UPDATE_PIN: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
+          PUBLICATION: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
           TOHID_LICENSE_PUBLIC_KEY: ${{ vars.TOHID_LICENSE_PUBLIC_KEY }}
         run: |
           set -euo pipefail
@@ -298,8 +277,17 @@ jobs:
           apks=(android-native/out/*.apk android-native/out/*.apk.beta)
           [ ${#apks[@]} -gt 0 ] || { echo "::error::هیچ APKی برای سنجش نیست"; exit 1; }
           for f in "${apks[@]}"; do
-            node tools/security/artifact-gate.mjs --profile apk --license-pin "$license_pin" "$f"
+            update_args=()
+            if [[ "$PUBLICATION" == true ]]; then update_args=(--update-pin "$UPDATE_PIN"); fi
+            node tools/security/artifact-gate.mjs --profile apk --license-pin "$license_pin" "${update_args[@]}" "$f"
           done
+
+      - name: Verify beta update signing pair
+        if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && env.CHANNEL != 'stable' }}
+        env:
+          TOHID_UPDATE_PUBLIC_KEY: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
+          UPDATE_SIGNING_KEY: ${{ secrets.SHOP_UPDATE_SIGNING_KEY }}
+        run: node tools/security/stable-update-key.mjs
 
       - name: Verify stable APK signing identities
         if: ${{ env.CHANNEL == 'stable' }}
@@ -310,16 +298,9 @@ jobs:
         run: |
           set -euo pipefail
           node tools/security/stable-update-key.mjs
-          expected=${EXPECTED_CERT,,}
-          if [[ ! "$expected" =~ ^[0-9a-f]{64}$ || "$expected" == "e6f4df44b118356e63064bb4029e5c81f6f6ce6a02b77889d60f8c2f5dc1fe5f" ]]; then
-            echo "::error::Configure an independent release signing certificate before publishing."
-            exit 1
-          fi
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
           for apk in android-native/out/*.apk; do
-            report=$("$signer" verify --print-certs "$apk")
-            actual=$(sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' <<< "$report")
-            [[ "${actual,,}" == "$expected" ]] || { echo "::error::Unexpected stable APK signer"; exit 1; }
+            node tools/security/apk-signer.mjs "$signer" "$apk"
           done
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -341,11 +322,129 @@ jobs:
             echo "apk_mb=${APK_MB:-}"
           } >> "$GITHUB_OUTPUT"
 
+  bazaar:
+    name: APK کافه‌بازار
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.channel == 'stable' && 'bazaar-signing' || 'android-build-checks' }}
+    env:
+      SHOP_WORKSPACE_CHANNEL: stable
+      MARKET_SIGNING: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.channel == 'stable' }}
+      TOHID_LICENSE_PUBLIC_KEY: ${{ vars.TOHID_LICENSE_PUBLIC_KEY }}
+      TOHID_API_BASE: ${{ vars.TOHID_API_BASE }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate requested revision and application
+        env:
+          WANTED: ${{ inputs.sha }}
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          set -euo pipefail
+          if [[ "$CHANNEL" == bazaar-candidate ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main && "$TOHID_LEGACY_APP_ID" != true ]] || { echo "::error::Select main and the current application ID"; exit 1; }
+          fi
+          if [[ -n "$WANTED" ]]; then
+            [[ "$WANTED" =~ ^[[:xdigit:]]{7,40}$ && "$GITHUB_SHA" == "${WANTED,,}"* ]] || { echo "::error::Unexpected source revision"; exit 1; }
+          fi
+          echo "SHOP_VERSION=$(bash core/shop-version.sh)" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - name: Configure optional Firebase client
+        env:
+          GOOGLE_SERVICES_JSON: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.GOOGLE_SERVICES_JSON || '' }}
+        run: |
+          app_id=com.vill3n.dailyshop
+          if [[ "$TOHID_LEGACY_APP_ID" == true ]]; then app_id=ir.vil3ntec.tohid; fi
+          bash android-native/tools/google-services.sh "$app_id"
+      - name: Test application and shared logic before signing
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: android-native
+        run: gradle --no-daemon testReleaseUnitTest :core:jvmTest
+      - name: Verify the public license key of the live service
+        run: |
+          set -euo pipefail
+          base=${TOHID_API_BASE:-$(sed -n 's/^tohid\.apiBase=//p' android-native/gradle.properties)}
+          [[ "$base" == https://* ]]
+          actual=$(curl --proto '=https' --fail --silent --show-error --max-time 20 --retry 2 "${base%/}/api/v1/license/public-key" | jq -er '.publicKey')
+          pin=${TOHID_LICENSE_PUBLIC_KEY:-$(sed -n 's/^tohid\.licenseKey=//p' android-native/gradle.properties)}
+          [[ "$actual" == "$pin" ]] || { echo "::error::License pin differs from the production API"; exit 1; }
+      - name: Prepare stable store signer
+        if: env.MARKET_SIGNING == 'true'
+        env:
+          KEYSTORE_B64: ${{ env.MARKET_SIGNING == 'true' && secrets.BAZAAR_KEYSTORE_B64 || '' }}
+          EXPECTED_CERT: ${{ vars.BAZAAR_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          : "${KEYSTORE_B64:?Bazaar signing keystore required}" "${EXPECTED_CERT:?Bazaar certificate required}" "${TOHID_LICENSE_PUBLIC_KEY:?Set the public license pin}"
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/bazaar.jks"
+          echo "TOHID_KEYSTORE=$RUNNER_TEMP/bazaar.jks" >> "$GITHUB_ENV"
+      - name: Build Bazaar variant
+        working-directory: android-native
+        env:
+          TOHID_KEYSTORE_PASSWORD: ${{ env.MARKET_SIGNING == 'true' && secrets.BAZAAR_KEYSTORE_PASSWORD || '' }}
+          TOHID_KEY_ALIAS: ${{ env.MARKET_SIGNING == 'true' && secrets.BAZAAR_KEY_ALIAS || '' }}
+          TOHID_KEY_PASSWORD: ${{ env.MARKET_SIGNING == 'true' && secrets.BAZAAR_KEY_PASSWORD || '' }}
+        run: |
+          set -euo pipefail
+          if [[ "$MARKET_SIGNING" == true ]]; then
+            : "${TOHID_KEYSTORE_PASSWORD:?Bazaar store password required}" "${TOHID_KEY_ALIAS:?Bazaar key alias required}"
+          fi
+          gradle --no-daemon assembleRelease -Pstore=bazaar -PbazaarUnsigned="$([[ "$MARKET_SIGNING" == true ]] && echo false || echo true)" -PbuildNumber="$GITHUB_RUN_NUMBER"
+      - name: Verify APK identity, permissions and contents
+        env:
+          EXPECTED_CERT: ${{ vars.BAZAAR_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          artifact=MyShop-Bazaar-unsigned.apk
+          apk=android-native/app/build/outputs/apk/release/app-release-unsigned.apk
+          if [[ "$MARKET_SIGNING" == true ]]; then
+            artifact=MyShop-Bazaar.apk
+            apk=android-native/app/build/outputs/apk/release/app-release.apk
+          fi
+          bt=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -1)
+          badging=$("$bt/aapt" dump badging "$apk")
+          pkg=$(sed -n "1s/^package: name='\([^']*\)'.*/\1/p" <<< "$badging")
+          app_id=com.vill3n.dailyshop
+          if [[ "$TOHID_LEGACY_APP_ID" == true ]]; then app_id=ir.vil3ntec.tohid; fi
+          [[ "$pkg" == "$app_id" ]]
+          perms=$("$bt/aapt" dump permissions "$apk")
+          if grep -q REQUEST_INSTALL_PACKAGES <<< "$perms"; then echo "::error::Unexpected installer permission"; exit 1; fi
+          pin=${TOHID_LICENSE_PUBLIC_KEY:-$(sed -n 's/^tohid\.licenseKey=//p' android-native/gradle.properties)}
+          node tools/security/artifact-gate.mjs --profile apk --license-pin "$pin" "$apk"
+          expected=$(sed -n 's/^tohid\.bazaarCertificate=//p' android-native/gradle.properties)
+          python3 tools/security/bazaar-apk-pin.py "$apk" "$expected"
+          if [[ "$MARKET_SIGNING" == true ]]; then
+            [[ "${EXPECTED_CERT,,}" == "$expected" ]]
+            node tools/security/apk-signer.mjs "$bt/apksigner" "$apk"
+          fi
+          mkdir -p out-bazaar
+          cp "$apk" "out-bazaar/$artifact"
+          printf '%s\n' "$GITHUB_SHA" > out-bazaar/source-commit.txt
+          (cd out-bazaar && sha256sum "$artifact" > SHA256SUMS.txt)
+      - name: Remove temporary signing file
+        if: always() && env.MARKET_SIGNING == 'true'
+        run: rm -f -- "$RUNNER_TEMP/bazaar.jks"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: MyShop-Bazaar
+          path: out-bazaar/
+          if-no-files-found: error
+          retention-days: 30
+
   #  نسخهٔ Google Play (`-Pstore=play`، docs/GOOGLE-PLAY-fa.md): همان قاعدهٔ بازار (بی به‌روزرسانیِ داخلی، بی اجازهٔ
   #  نصبِ بسته، بی خرید با واتساپ) و targetSdk 36 ِ لازمِ Play. کارِ جدا و هم‌زمان تا زمانِ کارِ «ساخت» بالا نرود.
   #  فقط AAB را می‌سازد و می‌سنجد (targetSdk، اجازه‌ها، هم‌ترازیِ ۱۶KB ِ کتابخانه‌های بومی) و در artifact می‌گذارد —
   #  کلید بارگذاری Play و گواهی امضای نصب از Google Play جداگانه تنظیم می‌شوند.
   play:
+    environment: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && 'android-play-signing' || 'android-build-checks' }}
+    if: inputs.channel != 'bazaar-candidate'
     name: نسخهٔ Google Play (AAB)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -368,8 +467,8 @@ jobs:
 
       - name: کلید بارگذاری Google Play
         env:
-          KEYSTORE_B64: ${{ secrets.TOHID_PLAY_KEYSTORE_B64 }}
-          STORE_PASSWORD: ${{ secrets.TOHID_PLAY_KEYSTORE_PASSWORD }}
+          KEYSTORE_B64: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_PLAY_KEYSTORE_B64 || '' }}
+          STORE_PASSWORD: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_PLAY_KEYSTORE_PASSWORD || '' }}
           PLAY_CERT: ${{ vars.TOHID_PLAY_APP_SIGNING_SHA256 }}
           STABLE: ${{ github.event_name == 'workflow_dispatch' && inputs.channel == 'stable' }}
         run: |
@@ -391,7 +490,7 @@ jobs:
 
       - name: تنظیمِ Firebase برای Play
         env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          GOOGLE_SERVICES_JSON: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.GOOGLE_SERVICES_JSON || '' }}
         run: |
           app_id=com.vill3n.dailyshop
           if [[ "$TOHID_LEGACY_APP_ID" == true ]]; then app_id=ir.vil3ntec.tohid; fi
@@ -400,9 +499,9 @@ jobs:
       - name: ساختِ AAB ِ Play
         working-directory: android-native
         env:
-          TOHID_KEYSTORE_PASSWORD: ${{ secrets.TOHID_PLAY_KEYSTORE_PASSWORD }}
-          TOHID_KEY_ALIAS: ${{ secrets.TOHID_PLAY_KEY_ALIAS }}
-          TOHID_KEY_PASSWORD: ${{ secrets.TOHID_PLAY_KEY_PASSWORD }}
+          TOHID_KEYSTORE_PASSWORD: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_PLAY_KEYSTORE_PASSWORD || '' }}
+          TOHID_KEY_ALIAS: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_PLAY_KEY_ALIAS || '' }}
+          TOHID_KEY_PASSWORD: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_PLAY_KEY_PASSWORD || '' }}
           TOHID_PLAY_APP_SIGNING_SHA256: ${{ vars.TOHID_PLAY_APP_SIGNING_SHA256 }}
           TOHID_API_BASE: ${{ vars.TOHID_API_BASE }}
           TOHID_UPDATE_PUBLIC_KEY: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
@@ -446,6 +545,7 @@ jobs:
   #  (PGlite، `server/test/shopper-live.mjs` ⇐ `ShopperLiveTest`، و فاز ۲ ⇐ `ShopperStage2LiveTest`: نشانی، گفت‌وگو، نظر و
   #  تخفیف). پس از چند دورِ سبز، سد شدنش تصمیمِ بعد است.
   customer:
+    if: inputs.channel != 'bazaar-candidate'
     name: برنامهٔ خریدِ مشتری (گزارش)
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -485,8 +585,8 @@ jobs:
   #  در آن اجرا نمی‌شود؛ فقط همان فایل‌های artifactِ کارِ «ساخت» را می‌فرستد.
   publish:
     name: انتشار
-    needs: build
-    if: ${{ needs.build.outputs.publish == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    needs: [build, bazaar]
+    if: ${{ inputs.channel != 'bazaar-candidate' && needs.build.outputs.publish == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -503,6 +603,18 @@ jobs:
         with:
           name: Tohid-Native
           path: android-native/out
+
+      - name: دریافت APK امضاشدهٔ کافه‌بازار
+        if: env.CHANNEL == 'stable'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: MyShop-Bazaar
+          path: out-bazaar
+      - name: بررسی فایل بازار برای انتشار پایدار
+        if: env.CHANNEL == 'stable'
+        run: |
+          (cd out-bazaar && sha256sum --check SHA256SUMS.txt)
+          cp out-bazaar/MyShop-Bazaar.apk android-native/out/
 
       #  امضای جدای فهرست — شرح سرِ `update/ReleaseSignature.kt`. همان فهرستی که کارِ ساخت ساخت.
       - name: امضای فهرست

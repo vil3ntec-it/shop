@@ -244,16 +244,19 @@ test('بایگانیِ tar.gz باز می‌شود؛ بایگانیِ ناخوا
   assert.equal(zipEntries(zip({ a: 'b', c: 'd' })).length, 2);
 });
 
-test('کلیدِ عمومیِ سنجاق‌شدهٔ مجوز: باید در خروجی باشد؛ خالی فقط هشدار', () => {
+test('کلیدِ عمومیِ سنجاق‌شدهٔ مجوز: باید در خروجی باشد؛ کلید تهی انتشار را متوقف می‌کند', () => {
   const spki = crypto.createPublicKey(pem().privateKey).export({ type: 'spki', format: 'der' }).toString('base64');
   const dir = tmp('pin');
   const apk = put(dir, 'a.apk', zip({ 'classes.dex': Buffer.concat([Buffer.from([0, 1]), Buffer.from(spki), Buffer.from([0])]) }));
   assert.deepEqual(rules(gate(apk, { licensePin: spki })), []);
   const other = crypto.createPublicKey(pem().privateKey).export({ type: 'spki', format: 'der' }).toString('base64');
   assert.deepEqual(rules(gate(apk, { licensePin: other })), ['FAIL license-key-pin-missing (artifact)']);
-  assert.deepEqual(rules(gate(apk, { licensePin: '' })), ['WARN license-key-not-pinned (artifact)']);
+  assert.deepEqual(rules(gate(apk, { licensePin: '' })), ['FAIL license-key-not-pinned (artifact)']);
   const run = spawnSync(process.execPath, [GATE, '--license-pin', '', apk], { encoding: 'utf8' });
-  assert.equal(run.status, 0, 'هشدار کار را قرمز نمی‌کند');
+  assert.equal(run.status, 1);
+  assert.deepEqual(rules(gate(apk, { updatePin: '' })), ['FAIL update-key-not-pinned (artifact)']);
+  assert.deepEqual(rules(gate(apk, { licensePin: spki, updatePin: other })), ['FAIL update-key-pin-missing (artifact)']);
+  assert.deepEqual(rules(gate(apk, { updatePin: spki })), []);
 });
 
 test('خطِ فرمان: چیزی که نیست یا خالی است پاس نمی‌شود (خروجِ ۲)', () => {

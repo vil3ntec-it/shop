@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { checkWorkflow, walk, EXCLUDED, RELEASE_JOBS } from './workflow-guard.mjs';
 
 const SHA = 'a'.repeat(40);
@@ -177,7 +178,7 @@ test('release (S64): آزمونِ سرخ — زنجیرهٔ بی آزمون، al
 
 test('release (S64): هر کارِ انتشارِ فهرست در فایلِ خودش هست؛ پوستهٔ بازنشسته فقط از main', () => {
   assert.match(releaseMsgs(release().replace('  publish:', '  ship:'), 'tohid-admin.yml')[0], /در فایل نیست/);
-  const dir = path.join(path.dirname(new URL(import.meta.url).pathname), '../../.github/workflows');
+  const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../.github/workflows');
   for (const key of Object.keys(RELEASE_JOBS)) assert.ok(fs.existsSync(path.join(dir, key.split(':')[0])), key);
   const old = fs.readFileSync(path.join(dir, 'android-release.yml'), 'utf8');
   assert.deepEqual(releaseMsgs(old, 'android-release.yml'), []);
@@ -188,7 +189,7 @@ test('release (S64): هر کارِ انتشارِ فهرست در فایلِ خ�
 });
 
 test('release (OPS-01): انتشارِ مرحله‌ای فقط از main، پس از آزمون روی کپیِ موقت؛ بی‌اثر کردنش سد است', () => {
-  const dir = path.join(path.dirname(new URL(import.meta.url).pathname), '../../.github/workflows');
+  const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../.github/workflows');
   const yml = fs.readFileSync(path.join(dir, 'release-stage.yml'), 'utf8');
   assert.deepEqual(releaseMsgs(yml, 'release-stage.yml'), []);
   assert.deepEqual(checkWorkflow('release-stage.yml', yml), []);
@@ -208,7 +209,7 @@ test('walk: متنِ بلوکِ run کلید شمرده نمی‌شود', () => 
 });
 
 test('همهٔ ورک‌فلوهای مخزن (جز مستثناها) سدها را می‌گذرانند', () => {
-  const dir = path.join(path.dirname(new URL(import.meta.url).pathname), '../../.github/workflows');
+  const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../.github/workflows');
   const bad = [];
   for (const f of fs.readdirSync(dir).filter((x) => /\.ya?ml$/.test(x))) {
     if (EXCLUDED[f]) continue;

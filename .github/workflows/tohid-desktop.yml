@@ -305,6 +305,8 @@ jobs:
       - name: دروازهٔ محتوای نصاب
         shell: bash
         env:
+          UPDATE_PIN: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
+          PUBLICATION: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
           TOHID_LICENSE_PUBLIC_KEY: ${{ vars.TOHID_LICENSE_PUBLIC_KEY }}
           PKG_GLOB: ${{ matrix.glob }}
         run: |
@@ -316,7 +318,9 @@ jobs:
             *.msi) ;;
             *) view=desktop/build/compose/binaries/main/app ;;
           esac
-          node tools/security/artifact-gate.mjs --profile desktop --license-pin "$license_pin" "$view"
+          gate_args=(--profile desktop --license-pin "$license_pin")
+          if [[ "$PUBLICATION" == true ]]; then gate_args+=(--update-pin "$UPDATE_PIN"); fi
+          node tools/security/artifact-gate.mjs "${gate_args[@]}" "$view"
 
       #  یک نصابِ ویندوز (2.14.5): فقط نصابِ کامل (‎/DOffline‎) — هنگامِ نصب هیچ دانلودی نیست.
       #  همان فایل دو نام دارد: ‎Tohid-Windows-Offline.exe‎ (به‌روزرسانیِ درون‌برنامه، `UpdaterDesk.assetName`)
@@ -488,8 +492,7 @@ jobs:
           #  حجمِ تنها نصابِ ویندوز برای متنِ انتشار (همان ‎du -m‎ ِ «توحید بومی»)
           echo "WIN_MB=$(du -m out/Tohid-Windows-Offline.exe | cut -f1)" >> "$GITHUB_ENV"
 
-      - name: Verify stable update signature configuration
-        if: ${{ env.CHANNEL == 'stable' }}
+      - name: Verify update signature configuration
         env:
           TOHID_UPDATE_PUBLIC_KEY: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
           UPDATE_SIGNING_KEY: ${{ secrets.SHOP_UPDATE_SIGNING_KEY }}

@@ -25,6 +25,9 @@ plugins {
 val googleServices = file("google-services.json").isFile
 if (googleServices) apply(plugin = "com.google.gms.google-services")
 
+apply(from = rootProject.file("../tools/security/license-pin.gradle.kts"))
+val requireLicensePin: (String) -> Unit by extra
+
 android {
   namespace = "ir.vil3ntec.tohid"
   compileSdk = 35
@@ -244,7 +247,13 @@ android {
    *  بی آن ⇒ فقط همان کلیدِ ساخت (رفتارِ امروز). اگر کلیدِ ساخت خوانده نشد ⇒ خالی (بررسی خاموش، همان امروز).
    */
   val playAppCertificate = env("TOHID_PLAY_APP_SIGNING_SHA256")?.trim()?.replace(":", "")?.lowercase().orEmpty()
-  val signingAllowed: String = if (store == "play" && playAppCertificate.isNotEmpty()) {
+  val unsignedBazaar = providers.gradleProperty("bazaarUnsigned").orNull == "true"
+  require(!unsignedBazaar || store == "bazaar") { "Unsigned builds are restricted to Bazaar" }
+  val bazaarCertificate = (project.findProperty("tohid.bazaarCertificate") as String?).orEmpty()
+  val signingAllowed: String = if (store == "bazaar") {
+    require(Regex("^[0-9a-f]{64}$").matches(bazaarCertificate) && bazaarCertificate != "e6f4df44b118356e63064bb4029e5c81f6f6ce6a02b77889d60f8c2f5dc1fe5f") { "Invalid Bazaar certificate SHA-256" }
+    bazaarCertificate
+  } else if (store == "play" && playAppCertificate.isNotEmpty()) {
     require(Regex("^[0-9a-f]{64}$").matches(playAppCertificate)) { "Invalid Play app signing certificate SHA-256" }
     playAppCertificate
   } else if (signingFingerprint.isEmpty()) "" else
@@ -292,7 +301,7 @@ android {
       buildConfigField("String", "UPDATE_PUBLIC_KEY", "\"\"")
     }
     release {
-      signingConfig = signingConfigs.getByName("release")
+      signingConfig = if (unsignedBazaar) null else signingConfigs.getByName("release")
       buildConfigField("String", "SIGNING_SHA256", "\"$signingAllowed\"")
       /*
        *  نسخه‌ی دستِ کاربر: فقط دامنه‌ی عمومی.
@@ -320,18 +329,12 @@ android {
       buildConfigField("String", "APP_ID", "\"$appId\"")
 
       val pinnedKey = licenseKey()
-      if (pinnedKey.isBlank() && releaseBase.isNotBlank()) {
-        logger.warn(
-          "\n" +
-            "──────────────────────────────────────────────────────────────\n" +
-            "  هشدار: کلیدِ عمومیِ مجوز در این نسخه سنجاق نشده است.\n" +
-            "  برنامه ناچار کلید را از سرور می‌گیرد و روی گوشی نگه می‌دارد؛\n" +
-            "  کسی که به فایل‌های برنامه دست داشته باشد می‌تواند عوضش کند.\n" +
-            "  کلید را از GET /api/v1/license/public-key بگیرید و بگذارید در\n" +
-            "  android-native/gradle.properties:  tohid.licenseKey=…\n" +
-            "  یا در GitHub → Settings → Variables: TOHID_LICENSE_PUBLIC_KEY\n" +
-            "──────────────────────────────────────────────────────────────"
-        )
+      tasks.register("validateDistributionLicenseKey") {
+        inputs.property("licensePin", pinnedKey)
+        doLast { requireLicensePin(pinnedKey) }
+      }
+      tasks.matching { it.name == "preReleaseBuild" || it.name == "prePreviewBuild" }.configureEach {
+        dependsOn("validateDistributionLicenseKey")
       }
       buildConfigField("String", "LICENSE_PUBLIC_KEY", "\"$pinnedKey\"")
       buildConfigField("String", "UPDATE_PUBLIC_KEY", "\"${updateKey()}\"")

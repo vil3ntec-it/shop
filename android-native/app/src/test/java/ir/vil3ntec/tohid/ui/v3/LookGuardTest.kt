@@ -78,7 +78,7 @@ class LookGuardTest {
     "ui/v3/shell/HomeAccents.kt" to "661f1bb3f069b39a",
     "ui/v3/shell/HomeDrawerCard.kt" to "de7e6c9760f5bcb1", // پیوند پشتیبانی و نمایش بخش‌های مجاز
     "ui/v3/shell/HomeHero.kt" to "7d387b698015fed9",
-    "ui/v3/shell/HomeHeroAndroid.kt" to "6469048b81f553ba", //  #1088: انتخاب ارز گاوصندوق
+    "ui/v3/shell/HomeHeroAndroid.kt" to "f334fb683a01ddec", // #1133: گاوصندوق و مجوزهای دکان فعال
     "ui/v3/shell/HomeHeroCard.kt" to "b2cb6753922c4e6a", //  #1088: انتخاب ارز گاوصندوق
     "ui/v3/shell/HomeSalesCard.kt" to "4ba6b745c8b4805b",
     "ui/v3/shell/HomeScreen.kt" to "2053f8948f58e2d0",

@@ -56,11 +56,9 @@ class IosLicensePinTest {
     assertEquals(deskProps, propsOf(File("../ios/shared"), ios))
   }
 
-  @Test fun aNewKeyRebuildsTheIphoneConfigAndABlankKeyWarns() {
+  @Test fun aNewKeyRebuildsTheIphoneConfigAndDistributionRequiresAPin() {
     assertTrue(desk.contains("inputs.property(\"licenseKey\", licenseKey)"))
     assertTrue(Regex("inputs\\.property\\(\"licenseKey\", (licenseKey|pinnedKey)\\)").containsMatchIn(ios))
-    val warn = Regex("if \\(ios && !dev && licenseKey\\.isBlank\\(\\)\\) \\{\\s*logger\\.warn\\(").find(ios)
-    assertNotNull("هشدارِ ساخت برای کلیدِ تهی", warn)
-    assertTrue(ios.substring(warn!!.range.last).take(400).contains("سنجاق نشده"))
+    for (source in listOf(ios, desk)) assertTrue(source.contains("if (!dev) requireLicensePin(licenseKey)"))
   }
 }

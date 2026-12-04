@@ -2,6 +2,7 @@ package ir.vil3ntec.tohid.ui.v3.shell
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -13,6 +14,7 @@ import ir.vil3ntec.tohid.core.i18n.StrSafe
 import ir.vil3ntec.tohid.core.safe.SafeCore
 import ir.vil3ntec.tohid.core.safe.SafeCurrency
 import ir.vil3ntec.tohid.data.CashShift
+import ir.vil3ntec.tohid.data.BusinessDesks
 import ir.vil3ntec.tohid.data.PayFlow
 import ir.vil3ntec.tohid.data.SafeBook
 import ir.vil3ntec.tohid.data.SafeBookPref
@@ -64,10 +66,17 @@ private fun safeAllowed(context: android.content.Context): Boolean =
   SafeBookPref.on(context) && ShopRole.allows(context, "safe.move") && ShopRole.canWrite(context, "safeEntries")
 
 @Composable
+private fun rememberSafeAllowed(context: android.content.Context): Boolean {
+  val business by BusinessDesks.revision.collectAsState()
+  val policy by ShopRole.policyVersion.collectAsState()
+  return remember(context, business, policy) { safeAllowed(context) }
+}
+
+@Composable
 fun rememberHeroInput(d: ShopData): HeroInput {
   val context = LocalContext.current
   val today = todayIso()
-  val safeOn = remember { safeAllowed(context) }
+  val safeOn = rememberSafeAllowed(context)
   val blind = remember { ShopPolicy.payV2(context) && ShopPolicy.blindHere(context) }
   //  هر دقیقه یک تیک؛ ورودی فقط با عوض شدنِ ساعت (یا دفتر) از نو ساخته می‌شود
   val tick = ir.vil3ntec.tohid.ui.v3.rememberV3LiveClock(60_000) { System.currentTimeMillis() } // PERF-SCREEN: فقط وقتی دیده می‌شود
@@ -128,7 +137,7 @@ private fun tillError(p: PayFlow.Problem): String = when (p.code) {
 fun RouteScope.HeroMoneyRoute() {
   val context = LocalContext.current
   val page = if (args.query("page") == "safe") HomeHero.Page.SAFE else HomeHero.Page.TILL
-  val allowed = remember { page == HomeHero.Page.TILL || safeAllowed(context) }
+  val allowed = page == HomeHero.Page.TILL || rememberSafeAllowed(context)
   if (!allowed) {
     LaunchedEffect(Unit) { back() }
     return
@@ -148,6 +157,10 @@ fun RouteScope.HeroMoneyRoute() {
     error = error,
     onSubmit = submit@{ dir, text, reason, note ->
       if (busy) return@submit
+      if (page == HomeHero.Page.SAFE && !safeAllowed(context)) {
+        back()
+        return@submit
+      }
       val cur = if (page == HomeHero.Page.SAFE) currency.code else SafeCurrency.AFN
       val minor = when (val a = HeroMoney.amount(text, cur)) {
         is HeroMoney.Amount.Bad -> {

@@ -49,6 +49,7 @@ env:
 
 jobs:
   build:
+    environment: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ccr-3a0d593c-ac0jpj-phone-v3' || github.ref == 'refs/heads/ccr-3a0d593c-ac0jpj-v3-foundation') && github.event_name != 'pull_request' && 'android-direct-signing' || 'android-build-checks' }}
     name: ساخت و انتشارِ پیش‌نمایش
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -73,7 +74,7 @@ jobs:
       #  همان راهِ ورک‌فلوِ انتشار (`tohid-native.yml`)؛ هیچ رازی چاپ نمی‌شود
       - name: کلیدِ امضا
         env:
-          KEYSTORE_B64: ${{ secrets.TOHID_KEYSTORE_B64 }}
+          KEYSTORE_B64: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ccr-3a0d593c-ac0jpj-phone-v3' || github.ref == 'refs/heads/ccr-3a0d593c-ac0jpj-v3-foundation') && github.event_name != 'pull_request' && secrets.TOHID_KEYSTORE_B64 || '' }}
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
             printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/tohid-release.jks"
@@ -93,9 +94,9 @@ jobs:
       - name: ساختِ نسخهٔ پیش‌نمایش
         working-directory: android-native
         env:
-          TOHID_KEYSTORE_PASSWORD: ${{ secrets.TOHID_KEYSTORE_PASSWORD }}
-          TOHID_KEY_ALIAS: ${{ secrets.TOHID_KEY_ALIAS }}
-          TOHID_KEY_PASSWORD: ${{ secrets.TOHID_KEY_PASSWORD }}
+          TOHID_KEYSTORE_PASSWORD: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ccr-3a0d593c-ac0jpj-phone-v3' || github.ref == 'refs/heads/ccr-3a0d593c-ac0jpj-v3-foundation') && github.event_name != 'pull_request' && secrets.TOHID_KEYSTORE_PASSWORD || '' }}
+          TOHID_KEY_ALIAS: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ccr-3a0d593c-ac0jpj-phone-v3' || github.ref == 'refs/heads/ccr-3a0d593c-ac0jpj-v3-foundation') && github.event_name != 'pull_request' && secrets.TOHID_KEY_ALIAS || '' }}
+          TOHID_KEY_PASSWORD: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ccr-3a0d593c-ac0jpj-phone-v3' || github.ref == 'refs/heads/ccr-3a0d593c-ac0jpj-v3-foundation') && github.event_name != 'pull_request' && secrets.TOHID_KEY_PASSWORD || '' }}
           TOHID_API_BASE: ${{ vars.TOHID_API_BASE }}
           TOHID_UPDATE_PUBLIC_KEY: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
           TOHID_LICENSE_PUBLIC_KEY: ${{ vars.TOHID_LICENSE_PUBLIC_KEY }}
@@ -106,7 +107,9 @@ jobs:
       - name: سنجش و بسته‌بندی
         working-directory: android-native
         env:
-          UPDATE_SIGNING_KEY: ${{ secrets.SHOP_UPDATE_SIGNING_KEY }}
+          TOHID_LICENSE_PUBLIC_KEY: ${{ vars.TOHID_LICENSE_PUBLIC_KEY }}
+          PUBLICATION: ${{ github.event_name != 'pull_request' }}
+          UPDATE_SIGNING_KEY: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ccr-3a0d593c-ac0jpj-phone-v3' || github.ref == 'refs/heads/ccr-3a0d593c-ac0jpj-v3-foundation') && github.event_name != 'pull_request' && secrets.SHOP_UPDATE_SIGNING_KEY || '' }}
           TOHID_UPDATE_PUBLIC_KEY: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
         run: |
           set -euo pipefail
@@ -125,6 +128,11 @@ jobs:
           feed=$(cd "$GITHUB_WORKSPACE" && bash core/shop-version.sh --android-feed)
           echo "FEED_VERSION=$feed-preview" >> "$GITHUB_ENV"
 
+          if [[ "$PUBLICATION" == true ]]; then
+            node ../tools/security/stable-update-key.mjs
+            license_pin="${TOHID_LICENSE_PUBLIC_KEY:-$(sed -n 's/^tohid\.licenseKey=//p' gradle.properties | tr -d '\r')}"
+            node ../tools/security/artifact-gate.mjs --profile apk --license-pin "$license_pin" --update-pin "$TOHID_UPDATE_PUBLIC_KEY" "$apk"
+          fi
           rm -rf out && mkdir out && cd out
           cp "../$apk" tohid-preview.apk.preview
           #  نصبِ اولِ دستی: خودِ apk داخلِ zip (نامِ `.apk` فقط آن‌جا)
@@ -141,7 +149,7 @@ jobs:
             openssl dgst -sha256 -sign "$RUNNER_TEMP/update.pem" SHA256SUMS.txt | base64 -w0 > SHA256SUMS.txt.sig
             rm -f "$RUNNER_TEMP/update.pem"
             echo "فهرست امضا شد"
-          elif [ -n "$TOHID_UPDATE_PUBLIC_KEY" ]; then
+          elif [[ "$PUBLICATION" == true && -n "$TOHID_UPDATE_PUBLIC_KEY" ]]; then
             echo "::error::کلیدِ عمومیِ به‌روزرسانی سنجاق شده ولی secretِ SHOP_UPDATE_SIGNING_KEY نیست"
             exit 1
           fi
