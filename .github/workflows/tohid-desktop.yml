@@ -318,9 +318,9 @@ jobs:
             *.msi) ;;
             *) view=desktop/build/compose/binaries/main/app ;;
           esac
-          update_args=()
-          if [[ "$PUBLICATION" == true ]]; then update_args=(--update-pin "$UPDATE_PIN"); fi
-          node tools/security/artifact-gate.mjs --profile desktop --license-pin "$license_pin" "${update_args[@]}" "$view"
+          gate_args=(--profile desktop --license-pin "$license_pin")
+          if [[ "$PUBLICATION" == true ]]; then gate_args+=(--update-pin "$UPDATE_PIN"); fi
+          node tools/security/artifact-gate.mjs "${gate_args[@]}" "$view"
 
       #  یک نصابِ ویندوز (2.14.5): فقط نصابِ کامل (‎/DOffline‎) — هنگامِ نصب هیچ دانلودی نیست.
       #  همان فایل دو نام دارد: ‎Tohid-Windows-Offline.exe‎ (به‌روزرسانیِ درون‌برنامه، `UpdaterDesk.assetName`)
