@@ -326,10 +326,12 @@ jobs:
     name: APK کافه‌بازار
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    environment: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.channel == 'stable' && 'bazaar-signing' || 'android-build-checks' }}
+    outputs:
+      market_signed: ${{ steps.identity.outputs.market_signed }}
+    environment: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.channel == 'stable' && vars.BAZAAR_CI_SIGNING == 'true' && 'bazaar-signing' || 'android-build-checks' }}
     env:
       SHOP_WORKSPACE_CHANNEL: stable
-      MARKET_SIGNING: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.channel == 'stable' }}
+      MARKET_SIGNING: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.channel == 'stable' && vars.BAZAAR_CI_SIGNING == 'true' }}
       TOHID_LICENSE_PUBLIC_KEY: ${{ vars.TOHID_LICENSE_PUBLIC_KEY }}
       TOHID_API_BASE: ${{ vars.TOHID_API_BASE }}
     steps:
@@ -398,6 +400,7 @@ jobs:
           fi
           gradle --no-daemon assembleRelease -Pstore=bazaar -PbazaarUnsigned="$([[ "$MARKET_SIGNING" == true ]] && echo false || echo true)" -PbuildNumber="$GITHUB_RUN_NUMBER"
       - name: Verify APK identity, permissions and contents
+        id: identity
         env:
           EXPECTED_CERT: ${{ vars.BAZAAR_CERT_SHA256 }}
         run: |
@@ -424,6 +427,7 @@ jobs:
             [[ "${EXPECTED_CERT,,}" == "$expected" ]]
             node tools/security/apk-signer.mjs "$bt/apksigner" "$apk"
           fi
+          echo "market_signed=$MARKET_SIGNING" >> "$GITHUB_OUTPUT"
           mkdir -p out-bazaar
           cp "$apk" "out-bazaar/$artifact"
           printf '%s\n' "$GITHUB_SHA" > out-bazaar/source-commit.txt
@@ -594,6 +598,7 @@ jobs:
     env:
       PUBLISH: 'true'
       CHANNEL: ${{ needs.build.outputs.channel }}
+      BAZAAR_SIGNED: ${{ needs.bazaar.outputs.market_signed }}
       TAG: ${{ needs.build.outputs.tag }}
       SHOP_VERSION: ${{ needs.build.outputs.shop_version }}
       APK_NAME: ${{ needs.build.outputs.apk_name }}
@@ -605,13 +610,13 @@ jobs:
           path: android-native/out
 
       - name: دریافت APK امضاشدهٔ کافه‌بازار
-        if: env.CHANNEL == 'stable'
+        if: env.CHANNEL == 'stable' && env.BAZAAR_SIGNED == 'true'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: MyShop-Bazaar
           path: out-bazaar
       - name: بررسی فایل بازار برای انتشار پایدار
-        if: env.CHANNEL == 'stable'
+        if: env.CHANNEL == 'stable' && env.BAZAAR_SIGNED == 'true'
         run: |
           (cd out-bazaar && sha256sum --check SHA256SUMS.txt)
           cp out-bazaar/MyShop-Bazaar.apk android-native/out/
@@ -742,7 +747,7 @@ jobs:
           cp Tohid-Native.apk MyShop-Android.apk
           up MyShop-Android.apk
           #  نسخهٔ کافه‌بازار — برای بارگذاری در پنلِ بازار، نه برای به‌روزرسانیِ گوشی‌ها
-          up MyShop-Bazaar.apk
+          if [[ "$BAZAAR_SIGNED" == true ]]; then up MyShop-Bazaar.apk; fi
           up SHA256SUMS.txt
           if [ -f SHA256SUMS.txt.sig ]; then up SHA256SUMS.txt.sig; fi
           up app-id.txt

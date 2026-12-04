@@ -38,3 +38,10 @@ test('PR workflows mask direct and Play keystore secrets before passing them to 
     for (const line of refs) assert.match(line, /github\.event_name != 'pull_request' && secrets\./);
   }
 });
+test('locally held Bazaar keys do not block direct stable releases', () => {
+  assert.match(field('bazaar', 'environment'), /vars\.BAZAAR_CI_SIGNING == 'true'/);
+  assert.match(workflow, /MARKET_SIGNING: .*vars\.BAZAAR_CI_SIGNING == 'true'/);
+  assert.match(workflow, /BAZAAR_SIGNED: .*needs\.bazaar\.outputs\.market_signed/);
+  assert.equal(workflow.split("if: env.CHANNEL == 'stable' && env.BAZAAR_SIGNED == 'true'").length - 1, 2);
+  assert.match(workflow, /if \[\[ "\$BAZAAR_SIGNED" == true \]\]; then up MyShop-Bazaar\.apk; fi/);
+});
