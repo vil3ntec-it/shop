@@ -16,7 +16,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- *  تنظیماتِ کم (تصمیمِ صاحب‌کار، ۱۴۰۵/۰۸/۱۱): A روشن و پنهان (هیچ ردیفی ندارد)، B خاموش؛ نسخهٔ دوم «پیشرفته» را
+ *  تنظیماتِ کم (تصمیمِ صاحب‌کار، ۱۴۰۵/۰۸/۱۱): A روشن و پنهان (هیچ ردیفی ندارد)، B به‌جز گاوصندوق خاموش؛ نسخهٔ دوم «پیشرفته» را
  *  برداشت و هر ردیفِ دیدنی در بخشِ کوتاهِ دستهٔ خودش است (`SettingsLayout.visible`، `SettingsHomeTest`). هر ردیفِ
  *  دیده‌شده یک خطِ ساده و هر صفحهٔ دیده‌شده یک مثالِ «این چه می‌کند؟» در هر سه زبان دارد.
  *
@@ -87,13 +87,14 @@ class SettingsTiersTest {
   }
 
   @Test
-  fun `هیچ کلیدِ B پیش‌فرض روشن نیست`() {
+  fun `از تنظیمات B تنها گاوصندوق در دکان تازه روشن است`() {
     B_PREFS.forEach { (key, prefs) ->
       assertEquals(key, Tier.ADVANCED, SettingsTiers.tier(key))
       prefs.forEach { (file, const) ->
         val text = src(file)
-        assertTrue("$key: $file پیش‌فرضِ خاموشِ $const پیدا نشد", text.contains("getBoolean($const, false)"))
-        assertFalse("$key: $file پیش‌فرضِ $const روشن شده", text.contains("getBoolean($const, true)"))
+        val enabledByDefault = key == SettingsLayout.SAFE_BOOK
+        assertTrue("$key: $file", text.contains("getBoolean($const, $enabledByDefault)"))
+        assertFalse("$key: $file", text.contains("getBoolean($const, ${!enabledByDefault})"))
       }
     }
   }
@@ -208,7 +209,7 @@ class SettingsTiersTest {
       SettingsLayout.PRODUCT_SUGGEST to listOf("data/ProductSuggestPrefAndroid.kt" to "KEY"),
     )
 
-    /** B ⇐ کلیدهای روشن/خاموشِ هر بخش (پیش‌فرض باید `false` بماند) */
+    /** B ⇐ کلیدهای روشن/خاموشِ هر بخش (فقط گاوصندوق برای دکان تازه روشن است) */
     val B_PREFS: Map<String, List<Pair<String, String>>> = mapOf(
       SettingsLayout.TRAINING to listOf("data/TrainingLedgerAndroid.kt" to "ON", "data/TrainingLedgerAndroid.kt" to "STAFF"),
       SettingsLayout.ENCRYPTION to listOf("data/AtRest.kt" to "PREF_KEY"),

@@ -5,7 +5,7 @@ import ir.vil3ntec.tohid.core.ledger.AppendOnce
 
 /**
  *  PAY-18 — صفحهٔ گاوصندوق روی **همین دستگاه** (پروندهٔ `tohid-policy`، کلیدِ `safe_book`، کنارِ `SpecialOrderPref`).
- *  پیش‌فرض **خاموش**: نه کارتی در «تاریخچهٔ فروش»، نه ردیفی — همان امروز. خواندنِ دفترِ گاوصندوق و همگام‌سازیِ آن به این
+ *  گاوصندوق در هر صنف به‌صورت پیش‌فرض در دسترس است. خواندنِ دفترِ گاوصندوق و همگام‌سازیِ آن به این
  *  تنظیم بسته نیست (داده است؛ سرور پشتِ پرچمِ `sync.safe_entries`).
  */
 object SafeBookPref {
@@ -14,7 +14,7 @@ object SafeBookPref {
 
   private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("tohid-policy", Context.MODE_PRIVATE)
 
-  fun on(context: Context): Boolean = runCatching { prefs(context).getBoolean(KEY, false) }.getOrDefault(false)
+  fun on(context: Context): Boolean = runCatching { prefs(context).getBoolean(KEY, true) }.getOrDefault(false)
 
   fun set(context: Context, on: Boolean) {
     prefs(context).edit().putBoolean(KEY, on).apply()

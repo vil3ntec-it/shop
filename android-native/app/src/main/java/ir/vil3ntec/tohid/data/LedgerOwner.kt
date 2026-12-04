@@ -165,6 +165,13 @@ object LedgerOwner {
       return Result.SAME
     }
 
+    return ir.vil3ntec.tohid.ui.OrdersLive.changeWorkspace {
+      move(context, store, state, previousUser, previousShop, user, shop)
+    }
+  }
+
+  private suspend fun move(context: Context, store: ShopStore, state: SyncStore, previousUser: String,
+                           previousShop: String, user: String, shop: String): Result {
     /*
      *  سند خوردن، نه جابه‌جایی — دو حالت:
      *
