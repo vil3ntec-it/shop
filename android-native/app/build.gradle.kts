@@ -247,7 +247,13 @@ android {
    *  بی آن ⇒ فقط همان کلیدِ ساخت (رفتارِ امروز). اگر کلیدِ ساخت خوانده نشد ⇒ خالی (بررسی خاموش، همان امروز).
    */
   val playAppCertificate = env("TOHID_PLAY_APP_SIGNING_SHA256")?.trim()?.replace(":", "")?.lowercase().orEmpty()
-  val signingAllowed: String = if (store == "play" && playAppCertificate.isNotEmpty()) {
+  val unsignedBazaar = providers.gradleProperty("bazaarUnsigned").orNull == "true"
+  require(!unsignedBazaar || store == "bazaar") { "Unsigned builds are restricted to Bazaar" }
+  val bazaarCertificate = (project.findProperty("tohid.bazaarCertificate") as String?).orEmpty()
+  val signingAllowed: String = if (store == "bazaar") {
+    require(Regex("^[0-9a-f]{64}$").matches(bazaarCertificate) && bazaarCertificate != "e6f4df44b118356e63064bb4029e5c81f6f6ce6a02b77889d60f8c2f5dc1fe5f") { "Invalid Bazaar certificate SHA-256" }
+    bazaarCertificate
+  } else if (store == "play" && playAppCertificate.isNotEmpty()) {
     require(Regex("^[0-9a-f]{64}$").matches(playAppCertificate)) { "Invalid Play app signing certificate SHA-256" }
     playAppCertificate
   } else if (signingFingerprint.isEmpty()) "" else
@@ -295,7 +301,7 @@ android {
       buildConfigField("String", "UPDATE_PUBLIC_KEY", "\"\"")
     }
     release {
-      signingConfig = signingConfigs.getByName("release")
+      signingConfig = if (unsignedBazaar) null else signingConfigs.getByName("release")
       buildConfigField("String", "SIGNING_SHA256", "\"$signingAllowed\"")
       /*
        *  نسخه‌ی دستِ کاربر: فقط دامنه‌ی عمومی.

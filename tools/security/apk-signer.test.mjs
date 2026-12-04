@@ -23,7 +23,7 @@ const rows = walk(workflow);
 const field = (job, key) => rows.find(row => row.path.join('/') === 'jobs/' + job && row.key === key)?.value;
 test('candidate is artifact-only and production credentials are restricted to the main release job', () => {
   for (const job of ['build', 'play', 'customer', 'publish']) assert.match(field(job, 'if'), /inputs\.channel != 'bazaar-candidate'/);
-  assert.match(field('bazaar', 'environment'), /workflow_dispatch.*refs\/heads\/main.*bazaar-candidate.*'bazaar-signing'.*'android-build-checks'/);
+  assert.match(field('bazaar', 'environment'), /workflow_dispatch.*refs\/heads\/main.*'stable'.*'bazaar-signing'.*'android-build-checks'/);
   for (const row of rows.filter(row => row.line.includes('secrets.BAZAAR_'))) {
     assert.equal(row.path[1], 'bazaar');
     assert.match(row.line, /env\.MARKET_SIGNING == 'true'/);

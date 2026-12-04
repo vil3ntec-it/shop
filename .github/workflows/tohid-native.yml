@@ -326,9 +326,9 @@ jobs:
     name: APK کافه‌بازار
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    environment: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.channel == 'bazaar-candidate' || inputs.channel == 'stable') && 'bazaar-signing' || 'android-build-checks' }}
+    environment: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.channel == 'stable' && 'bazaar-signing' || 'android-build-checks' }}
     env:
-      MARKET_SIGNING: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.channel == 'bazaar-candidate' || inputs.channel == 'stable') }}
+      MARKET_SIGNING: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.channel == 'stable' }}
       TOHID_LICENSE_PUBLIC_KEY: ${{ vars.TOHID_LICENSE_PUBLIC_KEY }}
       TOHID_API_BASE: ${{ vars.TOHID_API_BASE }}
     steps:
@@ -343,7 +343,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$CHANNEL" == bazaar-candidate ]]; then
-            [[ "$MARKET_SIGNING" == true && "$TOHID_LEGACY_APP_ID" != true ]] || { echo "::error::Select main and the current application ID"; exit 1; }
+            [[ "$GITHUB_REF" == refs/heads/main && "$TOHID_LEGACY_APP_ID" != true ]] || { echo "::error::Select main and the current application ID"; exit 1; }
           fi
           if [[ -n "$WANTED" ]]; then
             [[ "$WANTED" =~ ^[[:xdigit:]]{7,40}$ && "$GITHUB_SHA" == "${WANTED,,}"* ]] || { echo "::error::Unexpected source revision"; exit 1; }
@@ -362,10 +362,18 @@ jobs:
           if [[ "$TOHID_LEGACY_APP_ID" == true ]]; then app_id=ir.vil3ntec.tohid; fi
           bash android-native/tools/google-services.sh "$app_id"
       - name: Test application and shared logic before signing
-        if: env.MARKET_SIGNING == 'true'
+        if: github.event_name == 'workflow_dispatch'
         working-directory: android-native
         run: gradle --no-daemon testReleaseUnitTest :core:jvmTest
-      - name: Validate production license pin and prepare store signer
+      - name: Verify the public license key of the live service
+        run: |
+          set -euo pipefail
+          base=${TOHID_API_BASE:-$(sed -n 's/^tohid\.apiBase=//p' android-native/gradle.properties)}
+          [[ "$base" == https://* ]]
+          actual=$(curl --proto '=https' --fail --silent --show-error --max-time 20 --retry 2 "${base%/}/api/v1/license/public-key" | jq -er '.publicKey')
+          pin=${TOHID_LICENSE_PUBLIC_KEY:-$(sed -n 's/^tohid\.licenseKey=//p' android-native/gradle.properties)}
+          [[ "$actual" == "$pin" ]] || { echo "::error::License pin differs from the production API"; exit 1; }
+      - name: Prepare stable store signer
         if: env.MARKET_SIGNING == 'true'
         env:
           KEYSTORE_B64: ${{ env.MARKET_SIGNING == 'true' && secrets.BAZAAR_KEYSTORE_B64 || '' }}
@@ -373,10 +381,6 @@ jobs:
         run: |
           set -euo pipefail
           : "${KEYSTORE_B64:?Bazaar signing keystore required}" "${EXPECTED_CERT:?Bazaar certificate required}" "${TOHID_LICENSE_PUBLIC_KEY:?Set the public license pin}"
-          base=${TOHID_API_BASE:-$(sed -n 's/^tohid\.apiBase=//p' android-native/gradle.properties)}
-          [[ "$base" == https://* ]]
-          actual=$(curl --proto '=https' --fail --silent --show-error --max-time 20 --retry 2 "${base%/}/api/v1/license/public-key" | jq -er '.publicKey')
-          [[ "$actual" == "$TOHID_LICENSE_PUBLIC_KEY" ]] || { echo "::error::License pin differs from the production API"; exit 1; }
           umask 077
           printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/bazaar.jks"
           echo "TOHID_KEYSTORE=$RUNNER_TEMP/bazaar.jks" >> "$GITHUB_ENV"
@@ -391,13 +395,18 @@ jobs:
           if [[ "$MARKET_SIGNING" == true ]]; then
             : "${TOHID_KEYSTORE_PASSWORD:?Bazaar store password required}" "${TOHID_KEY_ALIAS:?Bazaar key alias required}"
           fi
-          gradle --no-daemon assembleRelease -Pstore=bazaar -PbuildNumber="$GITHUB_RUN_NUMBER"
+          gradle --no-daemon assembleRelease -Pstore=bazaar -PbazaarUnsigned="$([[ "$MARKET_SIGNING" == true ]] && echo false || echo true)" -PbuildNumber="$GITHUB_RUN_NUMBER"
       - name: Verify APK identity, permissions and contents
         env:
           EXPECTED_CERT: ${{ vars.BAZAAR_CERT_SHA256 }}
         run: |
           set -euo pipefail
-          apk=android-native/app/build/outputs/apk/release/app-release.apk
+          artifact=MyShop-Bazaar-unsigned.apk
+          apk=android-native/app/build/outputs/apk/release/app-release-unsigned.apk
+          if [[ "$MARKET_SIGNING" == true ]]; then
+            artifact=MyShop-Bazaar.apk
+            apk=android-native/app/build/outputs/apk/release/app-release.apk
+          fi
           bt=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -1)
           badging=$("$bt/aapt" dump badging "$apk")
           pkg=$(sed -n "1s/^package: name='\([^']*\)'.*/\1/p" <<< "$badging")
@@ -408,12 +417,16 @@ jobs:
           if grep -q REQUEST_INSTALL_PACKAGES <<< "$perms"; then echo "::error::Unexpected installer permission"; exit 1; fi
           pin=${TOHID_LICENSE_PUBLIC_KEY:-$(sed -n 's/^tohid\.licenseKey=//p' android-native/gradle.properties)}
           node tools/security/artifact-gate.mjs --profile apk --license-pin "$pin" "$apk"
+          expected=$(sed -n 's/^tohid\.bazaarCertificate=//p' android-native/gradle.properties)
+          python3 tools/security/bazaar-apk-pin.py "$apk" "$expected"
           if [[ "$MARKET_SIGNING" == true ]]; then
+            [[ "${EXPECTED_CERT,,}" == "$expected" ]]
             node tools/security/apk-signer.mjs "$bt/apksigner" "$apk"
           fi
           mkdir -p out-bazaar
-          cp "$apk" out-bazaar/MyShop-Bazaar.apk
-          (cd out-bazaar && sha256sum MyShop-Bazaar.apk > SHA256SUMS.txt)
+          cp "$apk" "out-bazaar/$artifact"
+          printf '%s\n' "$GITHUB_SHA" > out-bazaar/source-commit.txt
+          (cd out-bazaar && sha256sum "$artifact" > SHA256SUMS.txt)
       - name: Remove temporary signing file
         if: always() && env.MARKET_SIGNING == 'true'
         run: rm -f -- "$RUNNER_TEMP/bazaar.jks"
