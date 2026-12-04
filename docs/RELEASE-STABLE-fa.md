@@ -121,3 +121,13 @@
 برای انتقال نصب مستقیم اندروید به فروشگاه، ابتدا ارتقای همان بسته و امضا را
 روی یک نصب آزمایشی با دفتر موجود بررسی کنید. سپس برای کانال `DIRECT` نیز
 نسخه‌ها و `SHOP_STORE_DIRECT_TARGET` را با مقدار `play` یا `bazaar` ثبت کنید.
+
+### ساخت کاندیدای کافه‌بازار
+
+در GitHub Actions گردش «توحید بومی» را روی شاخهٔ `main` با گزینهٔ `bazaar-candidate` و SHA نسخهٔ آزموده‌شده اجرا کنید. در artifact خصوصی `MyShop-Bazaar` سه فایل قرار می‌گیرند: بستهٔ بدون امضای `MyShop-Bazaar-unsigned.apk`، جمع کنترلی و `source-commit.txt`. این مسیر به کلید خصوصی در GitHub یا حساب Play نیاز ندارد. در PR نیز خروجی بررسی با همین اثرانگشت عمومی ساخته می‌شود. کاندید عرضه باید از کامیت تأییدشدهٔ نهایی گرفته شود.
+
+روی کامپیوتر نگهدارندهٔ کلید، SHA کامیت و جمع کنترلی بسته را با اجرای GitHub تطبیق دهید. اثرانگشت عمومی گواهی باید با `tohid.bazaarCertificate` در `android-native/gradle.properties` یکی باشد. با ابزار رسمی Android Build Tools امضا کنید. `apksigner sign --ks <keystore> --ks-key-alias <alias> --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --out MyShop-Bazaar.apk MyShop-Bazaar-unsigned.apk`. رمز را در درخواست ورودی خود ابزار بدهید. سپس `apksigner verify --verbose --print-certs MyShop-Bazaar.apk` و `python tools/security/bazaar-apk-pin.py MyShop-Bazaar.apk <SHA256>` را اجرا کنید. یک گواهی امضاکننده با اثرانگشت مورد انتظار و طرح‌های v2 و v3 باید تأیید شود.
+
+محیط محافظت‌شدهٔ `bazaar-signing` صرفاً برای انتشار قبلی `stable` با امضای میزبانی‌شده به کار می‌رود. در روش امضای محلی، متغیر مخزن `BAZAAR_CI_SIGNING` را خالی بگذارید. انتشار مستقیم اندروید مستقل ادامه می‌یابد و خروجی بازار به صورت artifact برای امضای محلی می‌ماند. برای فعال‌کردن امضای میزبانی‌شده، مقدار همین متغیر را `true` بگذارید. Secrets اختصاصی محیط آن `BAZAAR_KEYSTORE_B64`، `BAZAAR_KEYSTORE_PASSWORD`، `BAZAAR_KEY_ALIAS` و در صورت تفاوت رمز کلید `BAZAAR_KEY_PASSWORD` است. متغیر عمومی `BAZAAR_CERT_SHA256` باید با گواهی مرجع در مخزن برابر باشد. کاندید محلی با هیچ‌کدام از این Secrets کاری ندارد. اثرانگشت نسخهٔ قبلاً تحویل‌شده به فروشگاه را قبل از اولین ارتقا مقایسه کنید.
+
+برای حفاظت در برابر تغییر خود فایل گردش در یک PR، رمزهای امضای مستقیم را در محیط `android-direct-signing` و رمزهای `TOHID_PLAY_*` را در `android-play-signing` نگه دارید. دسترسی محیط Play را به `main` محدود کنید. در محیط مستقیم تنها `main` و دو شاخهٔ پیش‌نمایشِ مشخص‌شده در `tohid-native-preview.yml` مجاز باشند. در مهاجرت، همان keystore و رمز فعلی هر کانال را حفظ کنید، اثرانگشت ساخت را تأیید کنید و سپس نسخهٔ Secret سطح repository را بردارید. Secret در سطح repository با تغییر YAML توسط کسی که دسترسی نوشتن دارد قابل درخواست است.
