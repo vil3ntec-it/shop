@@ -210,11 +210,14 @@ class SyncStore(context: Context) {
    *  اشتراک بود. این عدد فقط جلو می‌رود؛ اگر ساعتِ گوشی از آن **عقب‌تر**
    *  بیفتد، معلوم است دست خورده.
    */
-  var clockSeen: Long
+  val clockSeen: Long
     get() = prefs.getLong(CLOCK, 0)
-    set(v) {
-      if (v > prefs.getLong(CLOCK, 0)) prefs.edit().putLong(CLOCK, v).apply()
-    }
+
+  internal fun advanceLicenseClock(now: Long): Long = synchronized(clockLock) {
+    val previous = clockSeen
+    if (now > previous) prefs.edit().putLong(CLOCK, now).apply()
+    maxOf(previous, now)
+  }
 
   var lastSyncAt: Long
     get() = prefs.getLong(LAST_SYNC, 0)
@@ -323,6 +326,7 @@ class SyncStore(context: Context) {
   }
 
   private companion object {
+    val clockLock = Any()
     /**
      *  کلیدِ عمومیِ سنجاق‌شده در خودِ نسخه — `null` یعنی سنجاق نشده.
      *

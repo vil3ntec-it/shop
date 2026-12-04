@@ -224,3 +224,14 @@ test('WebSocket: عضوِ معلق‌شده (نشستِ باطل) سوکتش ب�
   assert.equal(t.status, 401);
   desk.close();
 });
+
+test('account credentials cannot be cached on either API mount', async () => {
+  for (const mount of ['/api', '/api/v1']) {
+    const response = await fetch(base + mount + '/auth/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    assert.ok(response.status >= 400 && response.status < 500);
+    assert.match(response.headers.get('cache-control'), /no-store/);
+    const key = await fetch(base + mount + '/license/public-key');
+    assert.equal(key.status, 200);
+    assert.match(key.headers.get('cache-control'), /no-store/);
+  }
+});

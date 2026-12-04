@@ -142,6 +142,9 @@ val generated = layout.buildDirectory.dir("generated/tohid")
 /*
  *  `BuildConfig` و `R` — همان دو چیزی که گریدلِ اندروید می‌سازد.
  */
+apply(from = android.resolve("../tools/security/license-pin.gradle.kts"))
+val requireLicensePin: (String) -> Unit by extra
+
 val generateConfig by tasks.registering {
   val out = generated
   inputs.property("apiBase", apiBase)
@@ -155,6 +158,7 @@ val generateConfig by tasks.registering {
   inputs.property("dev", dev)
   outputs.dir(out)
   doLast {
+    if (!dev) requireLicensePin(licenseKey)
     val dir = out.get().asFile.resolve("ir/vil3ntec/tohid").apply { mkdirs() }
     fun q(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$") + "\""
     dir.resolve("BuildConfig.kt").writeText(

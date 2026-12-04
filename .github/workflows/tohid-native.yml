@@ -290,6 +290,8 @@ jobs:
       #  واقعاً در APK باشد (خالی ⇒ فقط هشدار). شرح و آزمون: tools/security/، docs/security/artifacts-fa.md
       - name: دروازهٔ محتوای APK
         env:
+          UPDATE_PIN: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
+          PUBLICATION: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
           TOHID_LICENSE_PUBLIC_KEY: ${{ vars.TOHID_LICENSE_PUBLIC_KEY }}
         run: |
           set -euo pipefail
@@ -298,8 +300,17 @@ jobs:
           apks=(android-native/out/*.apk android-native/out/*.apk.beta)
           [ ${#apks[@]} -gt 0 ] || { echo "::error::هیچ APKی برای سنجش نیست"; exit 1; }
           for f in "${apks[@]}"; do
-            node tools/security/artifact-gate.mjs --profile apk --license-pin "$license_pin" "$f"
+            update_args=()
+            if [[ "$PUBLICATION" == true && "$f" != *Bazaar.apk ]]; then update_args=(--update-pin "$UPDATE_PIN"); fi
+            node tools/security/artifact-gate.mjs --profile apk --license-pin "$license_pin" "${update_args[@]}" "$f"
           done
+
+      - name: Verify beta update signing pair
+        if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && env.CHANNEL != 'stable' }}
+        env:
+          TOHID_UPDATE_PUBLIC_KEY: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
+          UPDATE_SIGNING_KEY: ${{ secrets.SHOP_UPDATE_SIGNING_KEY }}
+        run: node tools/security/stable-update-key.mjs
 
       - name: Verify stable APK signing identities
         if: ${{ env.CHANNEL == 'stable' }}

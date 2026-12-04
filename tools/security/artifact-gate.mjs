@@ -31,7 +31,7 @@ const MAX_ENTRY = 512 << 20;
 const MAX_TOTAL = 6 * 1024 ** 3;
 
 /** یافته‌هایی که فقط هشدارند: کلیدِ API ِ گوگل برای کلاینت ساخته شده و با بسته/دامنه محدود می‌شود. */
-const WARN_ONLY = new Set(['google-api-key', 'license-key-not-pinned']);
+const WARN_ONLY = new Set(['google-api-key']);
 
 /** سورسِ بک‌اند و فایل‌های درونیِ مخزن — از روی مسیر */
 const PATH_RULES = [
@@ -153,12 +153,13 @@ function utf16View(buf) {
   return Buffer.from(`${a}\n${b}`, 'latin1');
 }
 
-export function createGate({ profile = 'any', allow = [], licensePin = null } = {}) {
+export function createGate({ profile = 'any', allow = [], licensePin = null, updatePin = null } = {}) {
   const compiled = compileAllow(allow);
   const findings = [];
   const stats = { files: 0, archives: 0, bytes: 0 };
-  let pinSeen = false;
-  const pinBytes = licensePin ? Buffer.from(licensePin, 'latin1') : null;
+  const pins = Object.entries({ license: licensePin, update: updatePin })
+    .filter(([, value]) => value != null)
+    .map(([name, value]) => ({ name, bytes: Buffer.from(value, 'latin1'), seen: false }));
 
   const add = (rule, where, line) => {
     if (isAllowed(compiled, rule, where)) return;
@@ -180,7 +181,9 @@ export function createGate({ profile = 'any', allow = [], licensePin = null } = 
     stats.bytes += buf.length;
     if (stats.bytes > MAX_TOTAL) throw new Error('artifact larger than the gate limit');
     scanPath(where);
-    if (pinBytes && !pinSeen && buf.includes(pinBytes)) pinSeen = true;
+    for (const pin of pins) {
+      if (!pin.seen && pin.bytes.length && buf.includes(pin.bytes)) pin.seen = true;
+    }
     const gz = buf.length > 2 && buf[0] === 0x1f && buf[1] === 0x8b;
     if (gz || TARLIKE.test(where)) {
       if (depth >= MAX_DEPTH) { add('uninspectable-archive', where); return; }
@@ -248,15 +251,17 @@ export function createGate({ profile = 'any', allow = [], licensePin = null } = 
     scanTarget,
     scanBuffer: (where, buf) => scanBuffer(where, buf, 0),
     finish() {
-      if (licensePin === '') add('license-key-not-pinned', '(artifact)');
-      else if (pinBytes && !pinSeen) add('license-key-pin-missing', '(artifact)');
+      for (const pin of pins) {
+        if (!pin.bytes.length) add(pin.name + '-key-not-pinned', '(artifact)');
+        else if (!pin.seen) add(pin.name + '-key-pin-missing', '(artifact)');
+      }
       return { findings, stats };
     },
   };
 }
 
 function usage() {
-  console.error('کاربرد: node tools/security/artifact-gate.mjs [--profile apk|desktop|web] [--allow <json>] [--license-pin <base64>] <path>...');
+  console.error('کاربرد: node tools/security/artifact-gate.mjs [--profile apk|desktop|web] [--allow <json>] [--license-pin <base64>] [--update-pin <base64>] <path>...');
   return 2;
 }
 
@@ -265,17 +270,19 @@ export function main(argv) {
   let profile = 'any';
   let allowFile = null;
   let licensePin = null;
+  let updatePin = null;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--profile') profile = argv[++i];
     else if (a === '--allow') allowFile = argv[++i];
+    else if (a === '--update-pin') updatePin = (argv[++i] ?? '').trim();
     else if (a === '--license-pin') licensePin = (argv[++i] ?? '').trim();
     else if (a.startsWith('--')) return usage();
     else rest.push(a);
   }
   if (!rest.length || !['any', 'apk', 'desktop', 'web'].includes(profile)) return usage();
   const allow = allowFile ? JSON.parse(fs.readFileSync(allowFile, 'utf8')).allow : [];
-  const gate = createGate({ profile, allow, licensePin });
+  const gate = createGate({ profile, allow, licensePin, updatePin });
   for (const t of rest) {
     if (!fs.existsSync(t)) { console.error(`artifact-gate: «${t}» نیست — چیزی که نیست سنجیده نمی‌شود`); return 2; }
     gate.scanTarget(t);
