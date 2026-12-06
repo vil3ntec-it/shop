@@ -32,7 +32,7 @@
  */
 const { createHash } = require('crypto');
 const zlib = require('zlib');
-const { one, many, tx, newId, now } = require('../db');
+const { one, many, tx, newId, now, isPglite } = require('../db');
 const { ApiError, badRequest, notFound } = require('../middleware/errors');
 const migrations = require('./sync-v1-migrations');
 const { can } = require('./permissions');
@@ -333,11 +333,14 @@ async function push(ctx, { deviceId, schemaVersion, ops, appVersion = '', queued
       [`sync-v1:${ctx.app}:${ctx.accountKind}:${ctx.accountId}`]);
     const dev = await deviceRow(c, ctx, deviceId);
     const deviceCursor = dev ? Number(dev.cursor) : 0;
-    const results = [];
-    let applied = 0;
-    let lastOpAt = null;
+    const bulk = isPglite() && ctx.app === 'shop' && ctx.accountKind === 'shop'
+      && !guard && !upgradeAvailable && ops.length >= 20
+      ? await insertFreshSaleBatch(c, ctx, deviceId, ops, current, t, deviceCursor) : null;
+    const results = bulk || [];
+    let applied = results.length;
+    let lastOpAt = applied ? t : null;
 
-    for (const raw of ops) {
+    for (const raw of bulk ? [] : ops) {
       const val = validateOp(ctx.app, raw);
       if (!val.ok) { results.push({ op_id: val.op_id, status: 'rejected', reason: val.reason }); continue; }
       let op = val.op;
@@ -432,6 +435,57 @@ async function push(ctx, { deviceId, schemaVersion, ops, appVersion = '', queued
 }
 
 // ---------- دسترسیِ هر op ----------
+
+// Embedded Postgres serializes writers. Check against the same transaction
+// snapshot before batching only new, independent cash-sale rows. Replays,
+// edits, credit and guarded documents take the normal per-operation path.
+async function insertFreshSaleBatch(c, ctx, deviceId, rawOps, schemaVersion, at, cursor) {
+  const { creditDocument } = require('./shop-trial-credit');
+  const ops = [];
+  const ids = new Set();
+  const rows = new Set();
+  for (const raw of rawOps) {
+    const { ok, op } = validateOp(ctx.app, raw);
+    if (!ok || op.type !== 'insert' || !['sales', 'saleItems', 'stockMovements'].includes(op.table)) return null;
+    const key = JSON.stringify([op.table, op.row_id]);
+    if (ids.has(op.op_id) || rows.has(key)) return null;
+    // validateOp accepts deltas only for updates. Fresh inserts retain these field values.
+    if (creditDocument(op.table, op.row_id, op.fields)) return null;
+    if (await authorizeOp(c, ctx, op, deviceId)) return null;
+    ids.add(op.op_id);
+    rows.add(key);
+    ops.push({ ...op, id: newId('op') });
+  }
+  const json = JSON.stringify(ops);
+  const existing = await c.query(
+    `WITH incoming AS (SELECT * FROM jsonb_to_recordset($4::jsonb) AS i(op_id text, "table" text, row_id text))
+     SELECT EXISTS(SELECT 1 FROM incoming i JOIN oplog l USING(op_id))
+         OR EXISTS(SELECT 1 FROM incoming i JOIN sync_rows r ON r.table_name=i."table" AND r.row_id=i.row_id
+                   WHERE r.app=$1 AND r.account_kind=$2 AND r.account_id=$3) AS found`,
+    [...accArgs(ctx), json]);
+  if (existing.rows[0].found) return null;
+  const inserted = await c.query(
+    `INSERT INTO oplog (id,app,account_kind,account_id,device_id,op_id,client_ts,table_name,row_id,
+                        op_type,fields,hash,schema_version,received_at)
+     SELECT item->>'id',$1,$2,$3,$4,item->>'op_id',(item->>'ts')::bigint,item->>'table',item->>'row_id',
+            'insert',item->'fields',COALESCE(item->>'hash',''),$5,$6
+       FROM jsonb_array_elements($7::jsonb) WITH ORDINALITY AS i(item,ord)
+       ORDER BY ord RETURNING op_id,server_seq`, [...accArgs(ctx), deviceId, schemaVersion, at, json]);
+  const seqById = new Map(inserted.rows.map(row => [row.op_id, Number(row.server_seq)]));
+  const freshRows = ops.map(op => {
+    const seq = seqById.get(op.op_id);
+    const { data, field_seq, field_src } = applyOp(null, op, seq, deviceId, at, cursor);
+    return { table_name: op.table, row_id: op.row_id, data, field_seq, field_src, updated_seq: seq };
+  });
+  await c.query(
+    `INSERT INTO sync_rows (app,account_kind,account_id,table_name,row_id,data,field_seq,field_src,
+                            deleted_at,updated_seq,created_at,updated_at)
+     SELECT $1,$2,$3,table_name,row_id,data,field_seq,field_src,NULL,updated_seq,$4,$4
+       FROM jsonb_to_recordset($5::jsonb) AS r(table_name text,row_id text,data jsonb,
+                                               field_seq jsonb,field_src jsonb,updated_seq bigint)`,
+    [...accArgs(ctx), at, JSON.stringify(freshRows)]);
+  return ops.map(op => ({ op_id: op.op_id, status: 'applied', server_seq: seqById.get(op.op_id), conflicts: 0 }));
+}
 
 /**
  * آنچه شاگردِ دکان نمی‌تواند — سنجیده روی **خودِ op**، نه دکمهٔ برنامه.

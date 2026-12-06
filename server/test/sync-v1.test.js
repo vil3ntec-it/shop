@@ -60,6 +60,38 @@ test.before(async () => {
 });
 test.after(async () => { await h.stop(); });
 
+test('fresh cash-sale batch preserves operation order, field clocks, and idempotent replay', async () => {
+  const tables = ['sales', 'saleItems', 'stockMovements'];
+  const ops = Array.from({ length: 24 }, (_, i) => op({
+    type: 'insert', table: tables[i % tables.length], row_id: 'cash-batch-' + i,
+    fields: { label: 'item ' + i, quantity: 2 },
+  }));
+  const body = { device_id: DEV_A, schema_version: require('../src/lib/sync-v1-migrations').currentVersion('shop'), ops };
+  const first = await push(owner.accessToken, body);
+  assert.equal(first.status, 200);
+  assert.equal(first.body.applied, ops.length);
+  const sequences = first.body.results.map(result => result.server_seq);
+  const { rows } = await query(
+    "SELECT * FROM sync_rows WHERE app='shop' AND account_kind='shop' AND account_id=$1 AND row_id LIKE 'cash-batch-%' ORDER BY updated_seq",
+    [shopId]);
+  assert.equal(rows.length, ops.length);
+  for (const [i, row] of rows.entries()) {
+    const item = ops[i];
+    assert.ok(i === 0 || sequences[i] > sequences[i - 1]);
+    assert.equal(row.row_id, item.row_id);
+    assert.equal(row.table_name, item.table);
+    assert.equal(Number(row.updated_seq), sequences[i]);
+    assert.deepEqual(row.data, { label: item.fields.label, quantity: 2 });
+    assert.equal(row.field_seq.quantity, sequences[i]);
+    assert.deepEqual(row.field_src.quantity, { d: DEV_A, o: item.op_id });
+  }
+  const replay = await push(owner.accessToken, body);
+  assert.equal(replay.status, 200);
+  assert.equal(replay.body.applied, 0);
+  assert.deepEqual(replay.body.results.map(result => result.status), ops.map(() => 'duplicate'));
+  assert.deepEqual(replay.body.results.map(result => result.server_seq), sequences);
+});
+
 /* ------------------------------------------------------- قانونِ طلایی */
 
 test('پاک کردنِ یک اسم = یک درخواستِ زیرِ یک کیلوبایت، و حذف نرم است', async () => {
