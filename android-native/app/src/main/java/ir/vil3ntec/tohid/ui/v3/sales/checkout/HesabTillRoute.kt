@@ -206,7 +206,7 @@ private fun QrBox(payload: String?, picture: androidx.compose.ui.graphics.ImageB
   val rows = remember(payload) { payload?.takeIf { it.isNotBlank() }?.let { runCatching { QrCode.encode(it, QrCode.LARGE_MAX_VERSION) }.getOrNull() } }
   //  کادرِ QR در هر دو تم روشن (QR ِ وارونه را بیشترِ دوربین‌ها نمی‌خوانند) — پالتِ روزِ Theme.kt، همان `HesabPaySheet`
   Box(
-    Modifier.size(if (picture != null) 280.dp else 240.dp).clip(RoundedCornerShape(16.dp)).background(LightColors.surface)
+    (if (picture != null) Modifier.fillMaxWidth().height(360.dp) else Modifier.size(240.dp)).clip(RoundedCornerShape(16.dp)).background(LightColors.surface)
       //  QR فقط رسم است — صفحه‌خوان بی این نام چیزی نمی‌شنید
       .semantics { contentDescription = StrA11y.payQr; role = Role.Image },
     contentAlignment = Alignment.Center,

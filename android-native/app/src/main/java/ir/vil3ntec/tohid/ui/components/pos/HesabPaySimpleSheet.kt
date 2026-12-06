@@ -183,7 +183,7 @@ private fun HesabPaySimpleSheet(
           Spacer(Modifier.height(12.dp))
           //  کادرِ QR همیشه روشن (QR ِ وارونه را بیشترِ دوربین‌ها نمی‌خوانند) — همان پالتِ روزِ `HesabPaySheet`
           Box(
-            Modifier.size(if (picture != null) 320.dp else 260.dp).clip(RoundedCornerShape(16.dp)).background(LightColors.surface),
+            (if (picture != null) Modifier.fillMaxWidth().height(360.dp) else Modifier.size(260.dp)).clip(RoundedCornerShape(16.dp)).background(LightColors.surface),
             contentAlignment = Alignment.Center,
           ) {
             //  عکسِ QR ِ خودِ دکان بزرگ؛ وگرنه همان QR ِ کشیده از متن

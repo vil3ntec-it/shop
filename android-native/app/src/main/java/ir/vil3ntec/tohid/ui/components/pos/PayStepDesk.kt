@@ -110,7 +110,6 @@ fun PayStepDialog(
   fun armed() = CashKeys.enterArmed(opened.elapsedNow().inWholeMilliseconds)
   var picking by remember { mutableStateOf(false) }
   var manual by remember { mutableStateOf(initial?.primary == false) }
-  var enlarged by remember { mutableStateOf(false) }
   val env = gateways?.env
   val till by androidx.compose.runtime.produceState<ir.vil3ntec.tohid.core.gateway.TillHesab?>(null, env) { value = env?.till() }
   val picture = if (env != null && tiles.any { it.kind == TillMethods.Kind.HESABPAY && it.enabled }) rememberShopQr(env, till?.simple) else null
@@ -153,20 +152,12 @@ fun PayStepDialog(
   val due = PayStep.dueMinor(state, total)
   val paid = PayStep.paid(state)
 
-  fun closePanel() { if (picking) picking = false else if (enlarged) enlarged = false else onDismiss() }
+  fun closePanel() { if (picking) picking = false else onDismiss() }
   Dialog(onDismissRequest = ::closePanel) {
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     Surface(color = Shop.colors.surfaceSolid, shape = RoundedCornerShape(14.dp), modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth().height(560.dp)) {
       if (picking && customerPicker != null) {
         customerPicker { picking = false }
-        return@Surface
-      }
-      if (enlarged && picture != null) {
-        Column(Modifier.fillMaxWidth().padding(16.dp)) {
-          ShopQrPicture(picture, Modifier.fillMaxWidth().weight(1f))
-          Button(onClick = { enlarged = false; tiles.firstOrNull { it.kind == TillMethods.Kind.HESABPAY }?.let(::pick) }) { Text(StrTillPay.title) }
-          TextButton(onClick = { enlarged = false }) { Text(ir.vil3ntec.tohid.core.i18n.Str.close) }
-        }
         return@Surface
       }
       Column(
@@ -204,7 +195,9 @@ fun PayStepDialog(
         if (due > 0) {
           Spacer(Modifier.height(10.dp))
           PanelTiles(tiles.filter { manual || it.primary }, entry.tile?.kind, busy, target, if (paid.isEmpty()) StrTillPay.methodsTitle else StrTillPay.otherForRest, ::pick)
-          if (picture != null) ShopQrThumbnail(picture) { enlarged = true }
+          if (picture != null) ShopQrThumbnail(picture) {
+            tiles.firstOrNull { it.kind == TillMethods.Kind.HESABPAY }?.let(::pick)
+          }
           if (tiles.any { !it.primary }) TextButton(onClick = { manual = !manual }) { Text(StrTillPay.manualReceipt) }
           DeskEntry(total, state, entry, customerName, target, cashFocus, ::armed, ::confirm)
           //  حساب‌پی: همان دکمه و برگهٔ درگاه برای باقیِ همین گام (کاشی خودش برگه را باز می‌کند)

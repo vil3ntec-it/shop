@@ -279,14 +279,15 @@ class PayStepShotsTest {
           tapText(StrTillPay.manualReceipt)
           tap(tile(StrTillPay.tileCard))
         }
-        phone(dark, "phone-paystep-credit", debtor = "c1") {
+        phone(dark, "phone-paystep-picker") {
           tapText(pay)
-
+          tap(tile(StrTillPay.tileCredit))
         }
+        phone(dark, "phone-paystep-credit", debtor = "c1") { tapText(pay) }
         phone(dark, "phone-hesab-qr-picture", till = till) {
           tapText(pay)
           settle(8)
-          tap(hasText(StrTillPay.tileHesab) and hasClickAction())
+          tapText(StrTillPay.shopQrImage)
           settle(24)
         }
         desk(dark, "desk-sale")

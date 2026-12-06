@@ -168,26 +168,14 @@ internal fun PayStepSheet(
   val c = PhoneV3.colors
   val due = PayStep.dueMinor(pay, total)
   val paid = PayStep.paid(pay)
-  var enlarged by remember(picture) { mutableStateOf(false) }
   var manual by remember { mutableStateOf(entry.tile?.primary == false) }
-  val dismiss = when {
-    picker != null -> closePicker
-    enlarged -> ({ enlarged = false })
-    else -> onBack
-  }
   V3Sheet(onDismiss = onBack, title = if (picker != null) StrSale.pickCustomer else StrTillPay.payTitle, dismissible = !busy, scroll = false, detents = false) {
-    ir.vil3ntec.tohid.ui.v3.V3SearchBack(enabled = picker != null || enlarged, onBack = dismiss)
+    ir.vil3ntec.tohid.ui.v3.V3SearchBack(enabled = picker != null, onBack = closePicker)
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
       Column(Modifier.fillMaxWidth().height(minOf(maxHeight, 530.dp))) {
         if (picker != null) {
           Column(Modifier.weight(1f)) { picker() }
           V3TextButton(ir.vil3ntec.tohid.core.i18n.Str.close, closePicker)
-          return@Column
-        }
-        if (enlarged && picture != null) {
-          ir.vil3ntec.tohid.ui.components.pos.ShopQrPicture(picture, Modifier.fillMaxWidth().weight(1f))
-          V3Button(StrTillPay.title, onHesab, Modifier.fillMaxWidth())
-          V3TextButton(ir.vil3ntec.tohid.core.i18n.Str.close, { enlarged = false })
           return@Column
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -233,7 +221,7 @@ internal fun PayStepSheet(
               tiles.filter { manual || it.primary }, { it.kind == entry.tile?.kind }, busy, onPick, onSetup,
               title = if (paid.isEmpty()) StrTillPay.methodsTitle else StrTillPay.otherForRest,
             )
-            if (picture != null) ir.vil3ntec.tohid.ui.components.pos.ShopQrThumbnail(picture) { enlarged = true }
+            if (picture != null) ir.vil3ntec.tohid.ui.components.pos.ShopQrThumbnail(picture, onHesab)
             if (tiles.any { !it.primary }) V3TextButton(StrTillPay.manualReceipt, { manual = !manual })
             Spacer(Modifier.height(4.dp))
             EntryPanel(total, pay, entry, customerName, onConfirm, onPickCustomer, ledger, customerId)
