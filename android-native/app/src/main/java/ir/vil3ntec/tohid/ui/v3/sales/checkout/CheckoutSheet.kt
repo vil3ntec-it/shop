@@ -172,7 +172,7 @@ private fun FormBody(v: CheckoutView, pay: PayPanelState, a: CheckoutActions) {
         )
         Spacer(Modifier.height(12.dp))
       }
-      CustomerRow(v, a)
+      if (v.payLabel == null) CustomerRow(v, a)
       v.points?.let { bar -> Spacer(Modifier.height(8.dp)); bar() }
 
       if (v.canDiscount) {

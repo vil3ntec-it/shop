@@ -26,7 +26,6 @@ import ir.vil3ntec.tohid.ui.v3.PickerTile
 import ir.vil3ntec.tohid.ui.v3.V3Chip
 import ir.vil3ntec.tohid.ui.v3.V3SearchField
 import ir.vil3ntec.tohid.ui.v3.V3Sheet
-import ir.vil3ntec.tohid.ui.v3.V3SheetCloser
 import ir.vil3ntec.tohid.ui.v3.V3Type
 
 /**
@@ -45,6 +44,18 @@ fun CustomerPickerSheet(
   onClose: () -> Unit,
   initialQuery: String = "",
 ) {
+  val chosen = remember { booleanArrayOf(false) }
+  V3Sheet(onDismiss = { if (!chosen[0]) onClose() }, title = StrSale.pickCustomer, scroll = false, detents = false) { closer ->
+    fun choose(action: () -> Unit) { chosen[0] = true; closer.close(action) }
+    CustomerPickerContent(d, selected, { id -> choose { onPick(id) } }, { choose(onNew) }, initialQuery, allowNone = true)
+  }
+}
+
+@Composable
+internal fun CustomerPickerContent(
+  d: ShopData, selected: String?, onPick: (String) -> Unit, onNew: (() -> Unit)?,
+  initialQuery: String = "", allowNone: Boolean = false,
+) {
   val c = PhoneV3.colors
   val contacts = ir.vil3ntec.tohid.ui.components.rememberCanSeeContacts() // CRM-15: شمارهٔ مشتری بی مجوز پوشیده
   var query by remember { mutableStateOf(initialQuery) }
@@ -52,35 +63,30 @@ fun CustomerPickerSheet(
   var filter by remember { mutableStateOf<BalanceTone?>(null) }
   val shown = remember(rows, filter) { rows.filter { filter == null || it.tone == filter } }
   val nameCounts = remember(rows) { rows.groupingBy { it.name.trim() }.eachCount() }
-  //  انتخاب ⇒ نتیجه با `nav.finish` می‌رود؛ بستنِ برگه پس از آن دیگر «برگشت» نیست
-  val chosen = remember { booleanArrayOf(false) }
-  fun choose(action: () -> Unit, closer: V3SheetCloser) { chosen[0] = true; closer.close(action) }
-  V3Sheet(onDismiss = { if (!chosen[0]) onClose() }, title = StrSale.pickCustomer, scroll = false, detents = false) { closer ->
-    V3SearchField(query, { query = it }, StrSale.debtorNameHint)
-    Spacer(Modifier.height(8.dp))
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-      item { V3Chip(Str.all, filter == null, { filter = null }) }
-      item { V3Chip(StrReceipt.owes, filter == BalanceTone.OWES, { filter = BalanceTone.OWES }) }
-      item { V3Chip(StrSale.creditBalanceFilter, filter == BalanceTone.CREDIT, { filter = BalanceTone.CREDIT }) }
-      item { V3Chip(StrReceipt.settled, filter == BalanceTone.SETTLED, { filter = BalanceTone.SETTLED }) }
+  V3SearchField(query, { query = it }, StrSale.debtorNameHint)
+  Spacer(Modifier.height(8.dp))
+  LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    item { V3Chip(Str.all, filter == null, { filter = null }) }
+    item { V3Chip(StrReceipt.owes, filter == BalanceTone.OWES, { filter = BalanceTone.OWES }) }
+    item { V3Chip(StrSale.creditBalanceFilter, filter == BalanceTone.CREDIT, { filter = BalanceTone.CREDIT }) }
+    item { V3Chip(StrReceipt.settled, filter == BalanceTone.SETTLED, { filter = BalanceTone.SETTLED }) }
+  }
+  Spacer(Modifier.height(8.dp))
+  PickerGrid(shown.size + 2) {
+    if (allowNone) item(key = "action:none") {
+      PickerTile(StrSale.noDebtor, selected.isNullOrEmpty()) { onPick(CustomerPickerModel.NONE) }
     }
-    Spacer(Modifier.height(8.dp))
-    PickerGrid(shown.size + 2) {
-      item(key = "action:none") {
-        PickerTile(StrSale.noDebtor, selected.isNullOrEmpty()) { choose({ onPick(CustomerPickerModel.NONE) }, closer) }
-      }
-      item(key = "action:new") { PickerTile(StrSale.newDebtor, false) { choose(onNew, closer) } }
-      items(shown, key = { "debtor:" + it.id }) { r ->
-        val detail = if ((nameCounts[r.name.trim()] ?: 0) > 1) {
-          r.phone.takeIf { it.isNotBlank() }?.let { ir.vil3ntec.tohid.ui.components.customerPhone(it, contacts) }
-            ?: CustomerPickerModel.label(r.balance)
-        } else null
-        PickerTile(r.name, selected == r.id, detail) { choose({ onPick(r.id) }, closer) }
-      }
-      if (shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-        Text(if (rows.isEmpty()) CustomerPickerModel.emptyText(d) else StrKit.nothingFound,
-          style = V3Type.callout, color = c.inkMuted, modifier = Modifier.padding(12.dp))
-      }
+    if (onNew != null) item(key = "action:new") { PickerTile(StrSale.newDebtor, false) { onNew() } }
+    items(shown, key = { "debtor:" + it.id }) { r ->
+      val detail = if ((nameCounts[r.name.trim()] ?: 0) > 1) {
+        r.phone.takeIf { it.isNotBlank() }?.let { ir.vil3ntec.tohid.ui.components.customerPhone(it, contacts) }
+          ?: CustomerPickerModel.label(r.balance)
+      } else null
+      PickerTile(r.name, selected == r.id, detail) { onPick(r.id) }
+    }
+    if (shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+      Text(if (rows.isEmpty()) CustomerPickerModel.emptyText(d) else StrKit.nothingFound,
+        style = V3Type.callout, color = c.inkMuted, modifier = Modifier.padding(12.dp))
     }
   }
 }

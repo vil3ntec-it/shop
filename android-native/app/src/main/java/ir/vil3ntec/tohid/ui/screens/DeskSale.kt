@@ -139,7 +139,6 @@ fun DeskSaleScreen(
   var hint by remember { mutableStateOf(0) }
   var selected by remember { mutableStateOf<String?>(null) }
   var pickDebtor by remember { mutableStateOf(false) }
-  var payAfterPick by remember { mutableStateOf(false) } // POS-41: F2 ِ پنلِ پرداخت ⇒ گزینشِ مشتری، سپس همان پنل دوباره
   //  POS-39: دریافت از مشتری (F7) — فقط با کلیدِ همین دستگاه (پیش‌فرض خاموش)
   val tillReceive = remember { ir.vil3ntec.tohid.data.TillReceivePref.on(context) }
   var receivePick by remember { mutableStateOf(false) }
@@ -686,10 +685,6 @@ fun DeskSaleScreen(
       customer = {
         //  مشتری و (با تنظیمِ روشن) یادداشتِ فاکتور و فروشندهٔ ردیف در یک ردیف — جای جدول را نمی‌گیرند
         Row(verticalAlignment = Alignment.CenterVertically) {
-          DeskCustomerPicker(
-            name = debtor?.name, detail = debtor?.let { debtStateText(d, it.id) }, pickHint = KeyMap.SALE_CUSTOMER.hint, tone = tone,
-            onPick = { pickDebtor = true }, onRemove = { cartStore.setDebtor(null); payment = SalesEngine.Payment.CASH; refocus() }, modifier = Modifier.weight(1f),
-          )
           Box(Modifier.widthIn(max = 200.dp)) { ir.vil3ntec.tohid.ui.components.pos.InvoiceNoteButton(cartStore.note.collectAsState().value, cart.isNotEmpty()) { cartStore.setNote(it).also { refocus() } } }
           ir.vil3ntec.tohid.ui.components.pos.LineSellerButton(cart.isNotEmpty()) { lineSellerFor = selected; lineSellerOpen = true } // POS-23 (Shift+F2)
         }
@@ -758,8 +753,8 @@ fun DeskSaleScreen(
       },
       methods = {
         //  e-paymethods/e-paystep: هر کاشی گامِ پرداخت را با همان روش باز می‌کند؛ ⛔ نسیه بی مشتری اول گزینشِ مشتری، سپس همان گام (POS-41)
-        DeskPayTiles(payTiles, enabled = cart.isNotEmpty() && !posting, tone = tone) { t ->
-          payInitial = t; if (t.kind == ir.vil3ntec.tohid.core.pay.TillMethods.Kind.CREDIT && cartDebtorId == null) { payAfterPick = true; pickDebtor = true } else payOpen = true
+        DeskPayTiles(payTiles.filter { it.primary }, enabled = cart.isNotEmpty() && !posting, tone = tone) { t ->
+          payInitial = t; payOpen = true
         }
         Text(StrPos.mixedPayHint, Modifier.padding(top = DeskSpace.x2), style = DeskType.secondary, color = dc.inkSecondary) // روش‌ها در گامِ پرداخت‌اند
       },
@@ -924,9 +919,9 @@ fun DeskSaleScreen(
     DebtReceiptDialog(data, debtorId, txId, onDismiss = { receiptOf = null; refocus() })
   }
   if (pickDebtor) { val limitRules = ir.vil3ntec.tohid.ui.components.rememberCreditLimitRules() // CRM-03 #۲۵: مشتریِ تازهٔ صندوق
-    DebtorPicker(d = d, selected = cartDebtorId, touch = touchExtras, onClose = { pickDebtor = false; refocus(); if (payAfterPick) { payAfterPick = false; payOpen = true } }, onPick = { id ->
-      cartStore.setDebtor(id); pickDebtor = false; refocus(); if (payAfterPick) { payAfterPick = false; payOpen = true }
-    }, onAdd = if (!touchExtras) null else { name -> tillNewCustomer(d, name, store, limitRules) { id -> cartStore.setDebtor(id); pickDebtor = false; refocus(); if (payAfterPick) { payAfterPick = false; payOpen = true } } }) // POS-31/S18 گامِ ۴
+    DebtorPicker(d = d, selected = cartDebtorId, touch = touchExtras, onClose = { pickDebtor = false; refocus() }, onPick = { id ->
+      cartStore.setDebtor(id); pickDebtor = false; refocus()
+    }, onAdd = if (!touchExtras) null else { name -> tillNewCustomer(d, name, store, limitRules) { id -> cartStore.setDebtor(id); pickDebtor = false; refocus() } }) // POS-31/S18 گامِ ۴
   }
   if (lineSellerOpen && lineSellerOn) ir.vil3ntec.tohid.ui.components.pos.LineSellerSheet(d, cart, seller, lineSellerFor, onClose = { lineSellerOpen = false; refocus() }) { next ->
     cartStore.set(next).also { if (!it) toast(StrPos.cartChangedRetry) } } // POS-23 — همان برگهٔ صندوقِ گوشی
@@ -1022,13 +1017,17 @@ fun DeskSaleScreen(
       target = target,
       onDismiss = { payOpen = false; payInitial = null; refocus() },
       onConfirm = { st -> payInitial = null; finish(st) }, tiles = payTiles, initial = payInitial, // e-paymethods: کاشی‌ها و روشِ زده‌شده
-      onPickCustomer = { payOpen = false; payAfterPick = true; pickDebtor = true }, // پس از گزینش، همان پنل (POS-41)
+      customerPicker = { close ->
+        val rules = ir.vil3ntec.tohid.ui.components.rememberCreditLimitRules()
+        DebtorPickerContent(d, cartDebtorId, close, { id -> cartStore.setDebtor(id); close() }, touchExtras,
+          { name -> tillNewCustomer(d, name, store, rules) { id -> cartStore.setDebtor(id); close() } }, allowNone = false)
+      },
       //  PAY-21: حساب‌پی برای باقی‌ماندهٔ پنل — نه با تخفیفِ تأییدنشده (پول گرفته و فروش رد نشود)
       gateways = gateways.takeIf { !discountBad && gate != DiscountGate.State.NEEDS_APPROVAL && gate != DiscountGate.State.DENIED },
       //  PAY-24: کارتِ هدیه و اعتبارِ فروشگاه فقط با تنظیمِ همین دستگاه (پیش‌فرض خاموش ⇒ همان پنل)
       ledger = d,
       stored = remember { ir.vil3ntec.tohid.data.GiftCardPref.on(context) }, offMethods = remember { ir.vil3ntec.tohid.data.PayMethodsPref.off(context) }, fxRates = remember { ir.vil3ntec.tohid.data.FxTillPref.tillRates(context) }, // PAY-06: روش‌های برداشته؛ PAY-10: ارز فقط با تنظیمِ دکان
-      cashRounding = cashStep, onCustomer = { payOpen = false; payAfterPick = true; pickDebtor = true }, print = cartStore.print.collectAsState().value.let { remember(it) { cartStore.printShown(it) } }, onTogglePrint = cartStore::togglePrint, // PAY-09؛ POS-41: F2 و Alt+P
+      cashRounding = cashStep, print = cartStore.print.collectAsState().value.let { remember(it) { cartStore.printShown(it) } }, onTogglePrint = cartStore::togglePrint, // PAY-09؛ POS-41: F2 و Alt+P
     )
   }
   if (priceCheck) ir.vil3ntec.tohid.ui.components.pos.PriceCheckDialog(

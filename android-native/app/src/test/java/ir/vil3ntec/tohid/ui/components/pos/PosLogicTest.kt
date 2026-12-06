@@ -436,10 +436,9 @@ class PosLogicTest {
     val src = listOf("src/main/java", "../android-native/app/src/main/java", "android-native/app/src/main/java")
       .map { java.io.File(it, "ir/vil3ntec/tohid/ui/screens/DeskSale.kt") }.firstOrNull { it.isFile }?.readText()
       ?: error("DeskSale.kt پیدا نشد")
-    assertTrue(src.contains("onCustomer = { payOpen = false; payAfterPick = true; pickDebtor = true }"))
-    val picker = src.substringAfter("if (pickDebtor) {").substringBefore("QuickTillDialog")
-    //  بستن، گزینش، و (POS-31/S18 گامِ ۴) ثبتِ «مشتریِ تازه» در صندوقِ لمسی — هر سه پنل را دوباره باز می‌کنند
-    assertEquals(3, Regex("if \\(payAfterPick\\) \\{ payAfterPick = false; payOpen = true \\}").findAll(picker).count())
+    assertTrue(src.contains("customerPicker = { close ->"))
+    assertTrue(src.contains("cartStore.setDebtor(id); close()"))
+    assertFalse(src.contains("payAfterPick"))
   }
 
   /**

@@ -36,7 +36,9 @@ object TillMethods {
   }
 
   /** یک کاشی: نوع، روشِ پیش‌فرضِ ردیفِ پنل (فقط کارت/کیف پول/حواله)، زدنی بودن و زمانِ فعال شدنِ حساب‌پی */
-  data class Tile(val kind: Kind, val method: String? = null, val enabled: Boolean = true, val until: Long? = null)
+  data class Tile(val kind: Kind, val method: String? = null, val enabled: Boolean = true, val until: Long? = null) {
+    val primary: Boolean get() = kind == Kind.CASH || kind == Kind.CREDIT || kind == Kind.HESABPAY
+  }
 
   fun hesab(t: TillHesab, now: Long): Hesab {
     if (t.tillNfc) return Hesab.Ready(t.gateway)

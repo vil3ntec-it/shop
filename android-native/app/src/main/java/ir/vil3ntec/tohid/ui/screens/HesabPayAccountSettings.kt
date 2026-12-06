@@ -210,7 +210,19 @@ fun HesabPayAccountSettings(ready: Boolean, toast: (String) -> Unit, onView: (He
             Button(
               onClick = {
                 if (newPin != newPin2) toast(StrPayPages.pinsDiffer)
-                else act({ env.account.setPin(null, newPin) }) { show(it); newPin = ""; newPin2 = ""; toast(StrPayPages.pinSet) }
+                else {
+                  val chosenPin = newPin
+                  act({
+                    val saved = env.account.setPin(null, chosenPin)
+                    if (saved is AccountCall.Ok) {
+                      show(saved.view)
+                      pin = chosenPin
+                      newPin = ""
+                      newPin2 = ""
+                      if (saved.view.opened) saved else env.account.open(chosenPin)
+                    } else saved
+                  }) { show(it); toast(StrPayPages.pinSet) }
+                }
               },
               enabled = !busy && newPin.isNotBlank(),
               modifier = Modifier.fillMaxWidth(),

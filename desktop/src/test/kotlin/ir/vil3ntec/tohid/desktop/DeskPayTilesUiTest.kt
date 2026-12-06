@@ -103,7 +103,7 @@ class DeskPayTilesUiTest {
         }
       }
     }
-    rule.waitUntil(15_000) { has(StrTillPay.tileCard) }
+    rule.waitUntil(15_000) { has(StrTillPay.tileCash) }
   }
 
   private fun has(text: String) = rule.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
@@ -119,14 +119,16 @@ class DeskPayTilesUiTest {
 
   /** کاشیِ «کارت» ⇒ گامِ پرداخت با کارت برای همهٔ فاکتور (۲ × ۴۵۰) */
   private fun cardStep() {
+    tap(hasText(StrTillPay.payAmount("${ir.vil3ntec.tohid.money(900.0)} ؋")) and hasClickAction())
+    tap(hasText(StrTillPay.manualReceipt) and hasClickAction())
     tap(hasText(StrTillPay.tileCard) and hasClickAction())
     rule.waitUntil(10_000) { has(StrTillPay.payTitle) && has(StrTillPay.cardCharge("${ir.vil3ntec.tohid.money(900.0)} ؋")) }
     assertTrue(store.data.value.sales.isEmpty())
   }
 
-  @Test fun everyMethodIsBesideTheCartAndTheTerminalsApprovalAloneRecordsTheCard() {
+  @Test fun manualCardReceiptRecordsACardTender() {
     open()
-    for (n in listOf(StrTillPay.tileCash, StrTillPay.tileCard, StrTillPay.tileWallet, StrTillPay.tileTransfer, StrTillPay.tileCredit)) {
+    for (n in listOf(StrTillPay.tileCash, StrTillPay.tileCredit)) {
       assertTrue("کاشیِ «$n» کنارِ سبد نیست", has(n))
     }
     cardStep()

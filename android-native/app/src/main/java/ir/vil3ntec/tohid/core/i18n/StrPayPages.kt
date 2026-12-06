@@ -53,9 +53,9 @@ object StrPayPages {
     "دا ننوتنه لا د حساب‌پې د بدلولو لپاره باوري نه ده (لږ تر لږه $days ورځې پر همدې وسیله له ننوتو وروسته، بې له وتلو). لیدل کېدای شي؛ د بدلون لپاره له خپل تل والا موبایل یا کمپیوټر څخه هڅه وکړئ.",
   )
   val setPinNote: String get() = t(
-    "برای این بخش یک رمزِ ۶ رقمیِ جدا بگذارید (غیر از رمزِ برنامه). بی این رمز هیچ‌کس حسابِ دکان را نمی‌بیند یا عوض نمی‌کند.",
-    "Set a separate 6-digit PIN for this section (not the app password). Without it no one can see or change the shop's account.",
-    "د دې برخې لپاره جلا ۶ رقمه رمز کېږدئ (د اپ له رمز پرته). بې له دې رمز هېڅوک د دوکان حساب نه ویني او نه یې بدلوي.",
+    "رمز ۶ رقمی برای تغییر حساب دریافت پول دکان است. بعد از آن، عکس QR حساب‌پی خود را اضافه کنید تا مشتری در صندوق اسکن کند.",
+    "This 6-digit PIN protects changes to the shop’s receiving account. Next, add your HesabPay QR image for customers to scan at checkout.",
+    "دا ۶ رقمه رمز د دوکان د پیسو اخیستلو حساب ساتي. بیا د خپل حساب‌پې QR انځور ورزیات کړئ چې پیرودونکي یې په صندوق کې سکین کړي.",
   )
   fun resetHold(minutes: Any?): String = t(
     "پس از بازنشانیِ رمز، تا ${asIs(minutes)} دقیقهٔ دیگر حسابِ تازه پذیرفته نمی‌شود.",
