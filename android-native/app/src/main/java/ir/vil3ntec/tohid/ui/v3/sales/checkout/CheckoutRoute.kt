@@ -269,24 +269,7 @@ fun RouteScope.CheckoutRoute(paymentStep: Boolean = false) {
       }
     }
 
-    //  تأییدِ سقفِ اعتبار تازه رسید ⇒ همان فاکتور همان دم ثبت می‌شود (مثلِ رابطِ امروز)؛ اگر در این میان سبد یا
-    //  مشتری عوض شده و تأیید دیگر نمی‌پوشاند، `submit` دوباره می‌پرسد
-    val freshCredit = CheckoutSession.creditApproval
-    LaunchedEffect(freshCredit) { if (!paymentStep && freshCredit != null && !submitted) submit() }
-    //  STF-03: تأییدِ سقفی که خودِ «ثبت» پرسید رسید ⇒ همان ثبت (برگهٔ بسته‌شده بی تأیید ⇒ هیچ)
-    val capTick = CheckoutSession.capSlips to CheckoutSession.approval
-    LaunchedEffect(capTick) {
-      if (!paymentStep && CheckoutSession.capPending && !submitted) { CheckoutSession.capPending = false; submit() }
-    }
-    //  حساب‌پی تأیید شد ⇒ همان دم ثبت با همان تسویه؛ ثبتِ ردشده (سبد عوض شد، موجودی) ⇒ همان ردیف «ثبتِ فروش» می‌شود
     val hesabPaid = CheckoutSession.hesabPaid
-    LaunchedEffect(hesabPaid) { if (hesabPaid != null && !submitted) { if (paymentStep) back() else submit(hesabPaid) } }
-    //  S22: تأییدِ منقضی که خودِ «ثبت» پرسید رسید ⇒ همان ثبت (با همان تسویهٔ حساب‌پی اگر پول گرفته شده بود)؛ انصراف ⇒ هیچ
-    val freshExpiry = CheckoutSession.expiryApproval
-    LaunchedEffect(freshExpiry) {
-      if (!paymentStep && freshExpiry != null && CheckoutSession.expiryPending && !submitted) { CheckoutSession.expiryPending = false; submit(CheckoutSession.hesabPaid) }
-    }
-
     /** «پرداخت با حساب‌پی (NFC/QR)» ⇐ `sale/checkout/hesabpay` برای باقیِ گامِ پرداخت (یا ثبتِ دوبارهٔ پرداختِ تأییدشده) */
     val hesabPay = {
       //  S22: منقضیِ نپوشیده ⇒ تأییدِ مدیر پیش از گرفتنِ پول (پیش‌سنجیِ زیر هم با همان `checkout` رد می‌کرد)
@@ -307,6 +290,7 @@ fun RouteScope.CheckoutRoute(paymentStep: Boolean = false) {
     }
 
     if (paymentStep) {
+      LaunchedEffect(hesabPaid) { if (hesabPaid != null) back() }
       PaymentContent(
         total = n.finalTotal, customerId = form.debtorId, customerName = debtor?.name,
         tiles = tiles, busy = busy, till = till, env = hesabEnv,
@@ -319,6 +303,23 @@ fun RouteScope.CheckoutRoute(paymentStep: Boolean = false) {
         },
       )
       return
+    }
+
+    //  تأییدِ سقفِ اعتبار تازه رسید ⇒ همان فاکتور همان دم ثبت می‌شود (مثلِ رابطِ امروز)؛ اگر در این میان سبد یا
+    //  مشتری عوض شده و تأیید دیگر نمی‌پوشاند، `submit` دوباره می‌پرسد
+    val freshCredit = CheckoutSession.creditApproval
+    LaunchedEffect(freshCredit) { if (freshCredit != null && !submitted) submit() }
+    //  STF-03: تأییدِ سقفی که خودِ «ثبت» پرسید رسید ⇒ همان ثبت (برگهٔ بسته‌شده بی تأیید ⇒ هیچ)
+    val capTick = CheckoutSession.capSlips to CheckoutSession.approval
+    LaunchedEffect(capTick) {
+      if (CheckoutSession.capPending && !submitted) { CheckoutSession.capPending = false; submit() }
+    }
+    //  حساب‌پی تأیید شد ⇒ همان دم ثبت با همان تسویه؛ ثبتِ ردشده (سبد عوض شد، موجودی) ⇒ همان ردیف «ثبتِ فروش» می‌شود
+    LaunchedEffect(hesabPaid) { if (hesabPaid != null && !submitted) submit(hesabPaid) }
+    //  S22: تأییدِ منقضی که خودِ «ثبت» پرسید رسید ⇒ همان ثبت (با همان تسویهٔ حساب‌پی اگر پول گرفته شده بود)؛ انصراف ⇒ هیچ
+    val freshExpiry = CheckoutSession.expiryApproval
+    LaunchedEffect(freshExpiry) {
+      if (freshExpiry != null && CheckoutSession.expiryPending && !submitted) { CheckoutSession.expiryPending = false; submit(CheckoutSession.hesabPaid) }
     }
 
     /**

@@ -233,12 +233,14 @@ class DeskSaleD3aUiTest {
     assertTrue(shown(milk.name))
     rule.onAllNodes(hasText(Str.cancel) and hasClickAction())[0].performClick(); rule.waitForIdle()
     //  مشتری ⇒ فهرستِ مشتری‌ها
-    tap(hasText(StrTillPay.tileCredit) and hasClickAction())
+    rule.onNode(hasText(StrTillPay.tileCredit) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+    rule.waitForIdle()
     assertTrue(shown(StrSalePages.chooseDebtor))
     rule.onAllNodes(hasText("مشتریِ آزمون", substring = true) and hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle()
     rule.waitUntil(5_000) { t.cart.debtorId.value == "d3-c1" }
     assertTrue(shown("${StrTillPay.toAccountButton} (Enter)"))
-    tap(hasText(StrPos.cancelEsc) and hasClickAction())
+    rule.onNode(hasText(StrPos.cancelEsc) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+    rule.waitForIdle()
     //  خالی کردنِ سبد ⇒ پرسشِ تأیید
     tap(clickLabel(StrPos.emptyCart))
     assertTrue(shown(StrSale.newCartQ))
