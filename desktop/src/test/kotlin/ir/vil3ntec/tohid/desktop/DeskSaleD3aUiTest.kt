@@ -212,7 +212,7 @@ class DeskSaleD3aUiTest {
     }
     //  دکمه‌های سبد، مشتری، روش‌ها، ثبت و چاپ — هر کدام با نامِ دسترسی و زدنی
     //  e-paystep: «ثبت فروش» ⇒ «پرداخت ‹مبلغ›» (گامِ پرداخت)؛ «نقدی | نسیه» ⇒ کاشی‌های همهٔ روش‌ها
-    for (label in listOf(StrSale.freeItemAlt, StrPos.emptyCart, StrTillPay.tileCredit, StrTillPay.payAmount("${ir.vil3ntec.tohid.money(2 * 45.0)} ؋"), StrPos.printLastInvoice, StrSale.oneMore(milk.name), StrSale.oneLess(milk.name), StrSale.editQtyPrice)) {
+    for (label in listOf(StrSale.freeItemAlt, StrPos.emptyCart, StrTillPay.payAmount("${ir.vil3ntec.tohid.money(2 * 45.0)} ؋"), StrPos.printLastInvoice, StrSale.oneMore(milk.name), StrSale.oneLess(milk.name), StrSale.editQtyPrice)) {
       assertTrue("«$label» زدنی نیست", count(clickLabel(label)) > 0)
     }
     assertTrue(shown(StrTillPay.tileCash) && shown(StrTillPay.tileCredit))
@@ -233,12 +233,12 @@ class DeskSaleD3aUiTest {
     assertTrue(shown(milk.name))
     rule.onAllNodes(hasText(Str.cancel) and hasClickAction())[0].performClick(); rule.waitForIdle()
     //  مشتری ⇒ فهرستِ مشتری‌ها
-    tap(clickLabel(StrPos.pickCustomer))
+    tap(hasText(StrTillPay.tileCredit) and hasClickAction())
     assertTrue(shown(StrSalePages.chooseDebtor))
     rule.onAllNodes(hasText("مشتریِ آزمون", substring = true) and hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle()
     rule.waitUntil(5_000) { t.cart.debtorId.value == "d3-c1" }
-    //  مشتریِ انتخاب‌شده ⇒ «برداشتنِ مشتری»
-    assertTrue(count(clickLabel(StrPos.removeCustomer)) > 0 || rule.onAllNodes(SemanticsMatcher("×") { n -> n.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(StrPos.removeCustomer) == true }).fetchSemanticsNodes().isNotEmpty())
+    assertTrue(shown("${StrTillPay.toAccountButton} (Enter)"))
+    tap(hasText(StrPos.cancelEsc) and hasClickAction())
     //  خالی کردنِ سبد ⇒ پرسشِ تأیید
     tap(clickLabel(StrPos.emptyCart))
     assertTrue(shown(StrSale.newCartQ))

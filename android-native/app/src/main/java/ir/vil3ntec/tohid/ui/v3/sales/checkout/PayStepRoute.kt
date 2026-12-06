@@ -175,7 +175,8 @@ internal fun PayStepSheet(
     enlarged -> ({ enlarged = false })
     else -> onBack
   }
-  V3Sheet(onDismiss = dismiss, title = if (picker != null) StrSale.pickCustomer else StrTillPay.payTitle, dismissible = !busy, scroll = false, detents = false) {
+  V3Sheet(onDismiss = onBack, title = if (picker != null) StrSale.pickCustomer else StrTillPay.payTitle, dismissible = !busy, scroll = false, detents = false) {
+    ir.vil3ntec.tohid.ui.v3.V3SearchBack(enabled = picker != null || enlarged, onBack = dismiss)
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
       Column(Modifier.fillMaxWidth().height(minOf(maxHeight, 530.dp))) {
         if (picker != null) {
