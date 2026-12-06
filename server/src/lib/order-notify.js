@@ -406,6 +406,7 @@ async function tick(at = now()) {
   }
 }
 
+const wake = require('./worker-wakeup')(() => tick().catch((err) => console.error('[order-notify]', err.message)), 300);
 let timer = null;
 function start() {
   if (timer) return;
@@ -415,14 +416,13 @@ function start() {
   if (timer.unref) timer.unref();
 }
 function stop() {
+  wake.cancel();
   if (timer) clearInterval(timer);
   timer = null;
 }
 /** سفارشِ تازه ⇒ زودتر از تیکِ بعدی؛ اگر تراکنش هنوز commit نشده، تیکِ بعدی برش می‌دارد. */
 function soon() {
-  if (!timer) return;
-  const t = setTimeout(() => tick().catch((err) => console.error('[order-notify]', err.message)), 300);
-  if (t.unref) t.unref();
+  if (timer) wake.schedule();
 }
 
 // ════════════════════════════════════════════════════════════════════

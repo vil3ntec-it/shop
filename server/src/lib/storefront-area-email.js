@@ -181,6 +181,7 @@ async function tick(at = now()) {
   }
 }
 
+const wake = require('./worker-wakeup')(() => tick().catch((err) => console.error('[storefront-area-email]', err.message)), 1000);
 let timer = null;
 function start() {
   if (timer) return;
@@ -188,14 +189,13 @@ function start() {
   if (timer.unref) timer.unref();
 }
 function stop() {
+  wake.cancel();
   if (timer) clearInterval(timer);
   timer = null;
 }
 /** پس از ذخیرهٔ ناحیه‌ها ⇒ یک دورِ زودتر از دورِ بعد (فقط وقتی کارگر روشن است؛ همان قفلِ `ticking`؛ هرگز استثنا) */
 function soon() {
-  if (!timer) return;
-  const t = setTimeout(() => tick().catch((err) => console.error('[storefront-area-email]', err.message)), 1000);
-  if (t.unref) t.unref();
+  if (timer) wake.schedule();
 }
 
 module.exports = {

@@ -248,6 +248,11 @@ async function tx(fn, { acquireBy = 0 } = {}) {
 }
 
 /** آیا همین کد درونِ `tx()` اجرا می‌شود (هر دو راه‌انداز). */
+// Delayed jobs use their own DB client and read from the primary.
+function outsideRequestScope(work) {
+  return txStore.exit(() => pgTxStore.exit(() => readScope.exit(work)));
+}
+
 function inTransaction() { return Boolean(txStore.getStore() || pgTxStore.getStore()); }
 
 async function healthy() {
@@ -318,5 +323,5 @@ function extraPool(max, url = config.db.url) {
 
 module.exports = {
   getPool, extraPool, query, one, many, tx, healthy, closeDb, newId, now, pruneExpired,
-  isPglite, pgliteDir, driverName, dumpPglite, inTransaction, readScope,
+  isPglite, pgliteDir, driverName, dumpPglite, inTransaction, readScope, outsideRequestScope,
 };
