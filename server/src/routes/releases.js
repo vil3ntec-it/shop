@@ -146,27 +146,46 @@ async function appIdOf(data) {
 router._release = release;
 router._versionOf = versionOf;
 
+const downloads = new Map();
+
 /** فایلِ یک دارایی روی دیسک — با شناسه و زمانِ به‌روزشدنش، پس نسخهٔ کهنه دوباره داده نمی‌شود */
 async function cached(tag, asset) {
   const dir = path.join(config.releases.dir, tag);
   const stamp = String(asset.updatedAt || '').replace(/[^0-9A-Za-z]/g, '');
   const file = path.join(dir, `${asset.id}-${stamp}-${asset.name}`);
   if (fs.existsSync(file)) return file;
+  if (downloads.has(file)) return downloads.get(file);
+  const work = downloadAsset(dir, file, asset, stamp).finally(() => downloads.delete(file));
+  downloads.set(file, work);
+  return work;
+}
+
+async function downloadAsset(dir, file, asset, stamp) {
   fs.mkdirSync(dir, { recursive: true });
   const res = await fetch(`${config.releases.apiBase}/repos/${config.releases.repo}/releases/assets/${asset.id}`, {
     headers: headers('application/octet-stream'), redirect: 'follow', signal: AbortSignal.timeout(10 * 60 * 1000),
   });
   if (!res.ok || !res.body) throw new Error(`github asset ${res.status}`);
   const tmp = `${file}.part-${process.pid}-${Date.now()}`;
-  await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(tmp));
-  if (asset.size && fs.statSync(tmp).size !== asset.size) {
+  try {
+    await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(tmp));
+    if (asset.size && fs.statSync(tmp).size !== asset.size) {
+      throw new Error('اندازهٔ فایل با انتشار نمی‌خواند');
+    }
+    fs.renameSync(tmp, file);
+  } finally {
     fs.rmSync(tmp, { force: true });
-    throw new Error('اندازهٔ فایل با انتشار نمی‌خواند');
   }
-  fs.renameSync(tmp, file);
   //  نسخه‌های کهنهٔ همین نام پاک شوند تا دیسک پر نشود
   for (const f of fs.readdirSync(dir)) {
-    if (f.endsWith(`-${asset.name}`) && path.join(dir, f) !== file) fs.rmSync(path.join(dir, f), { force: true });
+    const previous = /^(\d+)-([0-9A-Za-z]+)-(.+)$/.exec(f);
+    if (!previous || previous[3] !== asset.name || !stamp) continue;
+    if (previous[2] > stamp || (previous[2] === stamp && Number(previous[1]) >= asset.id)) continue;
+    try { fs.rmSync(path.join(dir, f), { force: true }); }
+    catch (err) {
+      // Windows may still have a reader on the previous version.
+      if (!['EBUSY', 'EPERM', 'EACCES'].includes(err.code)) throw err;
+    }
   }
   return file;
 }
