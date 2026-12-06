@@ -15,6 +15,7 @@ const path = require('node:path');
 
 let fake, h, hits = { release: 0, asset: 0, auth: '' };
 let betaDown = false, betaVersion = '3.2.60';
+let interruptAsset = false;
 const APK = Buffer.from('fake-apk-bytes-0123456789');
 
 test.before(async () => {
@@ -57,7 +58,14 @@ test.before(async () => {
     }
     if (req.url === '/repos/o/r/releases/assets/12') return res.end(betaVersion + '\n');
     if (req.url === '/repos/o/r/releases/assets/11') return res.end(APK);
-    if (req.url === '/repos/o/r/releases/assets/1') { hits.asset++; return res.end(APK); }
+    if (req.url === '/repos/o/r/releases/assets/1') {
+      hits.asset++;
+      if (interruptAsset) {
+        res.write(APK.subarray(0, 3));
+        return setTimeout(() => res.destroy(), 35);
+      }
+      return setTimeout(() => res.end(APK), 35);
+    }
     if (req.url === '/repos/o/r/releases/assets/2') return res.end('3.2.50\n');
     res.statusCode = 404; res.end('{}');
   });
@@ -83,12 +91,30 @@ test('آخرین نسخه از سرور، با توکنِ سرور به GitHub',
 });
 
 test('فایل یک بار از GitHub، بعد از دیسکِ سرور', async () => {
-  const a = await h.download('/api/releases/tohid-native/file/Tohid-Native-3.2.50.apk');
-  const b = await h.download('/api/releases/tohid-native/file/Tohid-Native-3.2.50.apk');
+  const file = '/api/releases/tohid-native/file/Tohid-Native-3.2.50.apk';
+  const [a, b] = await Promise.all([h.download(file), h.download(file)]);
+  const disk = await h.download(file);
   assert.equal(a.status, 200);
   assert.deepEqual(Buffer.from(a.buffer), APK);
   assert.deepEqual(Buffer.from(b.buffer), APK);
+  assert.deepEqual(Buffer.from(disk.buffer), APK);
   assert.equal(hits.asset, 1);
+});
+
+test('interrupted asset download leaves no partial file and the next request retries', async () => {
+  const route = '/api/releases/tohid-native/file/Tohid-Native-3.2.50.apk';
+  await h.download(route);
+  const dir = path.join(process.env.RELEASE_CACHE_PATH, 'tohid-native');
+  const entry = fs.readdirSync(dir).find(name => name.endsWith('-Tohid-Native-3.2.50.apk'));
+  fs.unlinkSync(path.join(dir, entry));
+  interruptAsset = true;
+  try { assert.notEqual((await h.download(route)).status, 200); }
+  finally { interruptAsset = false; }
+  assert.ok(!fs.readdirSync(dir).some(name => name.includes('.part-')));
+  const publishedLater = path.join(dir, '99-20261014T000000Z-Tohid-Native-3.2.50.apk');
+  fs.writeFileSync(publishedLater, 'new build');
+  assert.deepEqual(Buffer.from((await h.download(route)).buffer), APK);
+  assert.equal(fs.readFileSync(publishedLater, 'utf8'), 'new build');
 });
 
 test('برچسب و نامِ ناشناخته ۴۰۴', async () => {
