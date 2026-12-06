@@ -453,7 +453,7 @@ object StrAccount {
   val featScanner: String get() = t("اسکنر بارکد", "Barcode scanner", "د بارکوډ سکنر")
   val featMultiUser: String get() = t("چند کاربر روی یک دکان", "Several users on one shop", "په یوه دوکان څو کاروونکي")
   val buySignInTitle: String get() = t("برای خرید اشتراک اول وارد حساب شوید", "Sign in first to buy a subscription", "د ګډون د اخیستو لپاره لومړی ننوځئ")
-  val buySignInBody: String get() = t("کار رایگان با برنامه حساب نمی‌خواهد — فقط خرید اشتراک لازم دارد.", "Free use of the app needs no account — only buying a subscription does.", "د اپ وړیا کار حساب نه غواړي — یوازې د ګډون اخیستل یې غواړي.")
+  val buySignInBody: String get() = t("با حساب دکان وارد شوید تا اشتراک برای همان دکان ثبت شود.", "Sign in with your shop account to subscribe for that shop.", "د خپل دوکان په حساب ننوځئ چې ګډون مو د هماغه دوکان لپاره ثبت شي.")
   fun buyCta(plan: Any, price: Any): String = t("گرفتن اشتراک ${asIs(plan)} — ${asIs(price)}", "Get the $plan plan — $price", "د $plan ګډون اخیستل — $price")
   val buyFootnote: String get() = t("بدون قرارداد. بدون ریسک. هماهنگی و پرداخت از راه واتساپ انجام می‌شود.", "No contract. No risk. Arrangement and payment happen over WhatsApp.", "بې قرارداده. بې خطره. همغږي او تادیه د واټس اپ له لارې کېږي.")
   val bazaarNote: String get() = t("اشتراکِ حسابِ شما خودکار همین‌جا دیده می‌شود؛ کار با انبار، کالا، خرید و مصارف همیشه رایگان است.", "Your account's subscription shows up here automatically; warehouse, items, purchases and expenses are always free.", "ستاسو د حساب ګډون په خپله دلته ښکاري؛ ګدام، توکي، پېرود او لګښتونه تل وړیا دي.")
@@ -495,11 +495,11 @@ object StrAccount {
   // قفلِ بخشِ پولی
   fun lockedNeedAccount(label: Any): String = t("برای «${asIs(label)}» باید حساب بسازید", "“$label” needs an account", "«$label» حساب غواړي")
   fun lockedNeedPlan(label: Any): String = t("«${asIs(label)}» با اشتراک باز می‌شود", "“$label” opens with a subscription", "«$label» په ګډون پرانیستل کېږي")
-  val lockedAccountBody: String get() = t("ساختنِ حساب مجانی است و هفت روز آزمایشی دارد — با آن همه‌چیز باز می‌شود. بقیهٔ برنامه هم بدونِ حساب باز است: انبار، مصارف، خرید، گزارش‌ها و پشتیبان‌گیری.", "Creating an account is free and comes with a seven-day trial that opens everything. The rest of the app works without an account: warehouse, expenses, purchases, reports and backups.", "حساب جوړول وړیا دي او اوه ورځې ازمایښت لري — ټول شیان پرانیزي. پاتې اپ بې حسابه هم پرانیستی دی: ګدام، لګښتونه، پېرود، راپورونه او بیک اپ.")
-  val lockedPlanBody: String get() = t("بقیهٔ برنامه — انبار، مصارف، خرید، گزارش‌ها و پشتیبان‌گیری — باز است و همیشه باز می‌ماند.", "The rest of the app — warehouse, expenses, purchases, reports and backups — is open and always stays open.", "پاتې اپ — ګدام، لګښتونه، پېرود، راپورونه او بیک اپ — پرانیستی دی او تل پرانیستی پاتې کېږي.")
+  val lockedAccountBody: String get() = t("برای استفاده از برنامه حساب بسازید. حساب‌های واجد شرایط ۱۴ روز آزمایشی دارند و در این مدت می‌توانند ۱۰ سند نسیه ثبت کنند.", "Create an account to use the app. Eligible accounts get a 14-day trial with up to 10 credit entries.", "د اپ د کارولو لپاره حساب جوړ کړئ. وړ حسابونه ۱۴ ورځې ازمایښتي موده لري او په دې موده کې تر ۱۰ پورې د پور سندونه ثبتولی شي.")
+  val lockedPlanBody: String get() = t("در بخش اشتراک و قیمت‌ها، طرحی را انتخاب کنید که این امکان را دارد.", "Choose a plan that includes this feature in Plans and pricing.", "په ګډون او بیو کې داسې پلان وټاکئ چې دا ځانګړنه ولري.")
   //  O-09: اشتراک هست ولی جای دستگاه نیست (`device_limit`) — راه «دستگاه‌ها» است، نه خریدِ اشتراک
   fun lockedDeviceFull(label: Any): String = t("«${asIs(label)}» روی این دستگاه بسته است", "“$label” is closed on this device", "«$label» په دې وسیله تړل شوی")
-  val lockedDeviceBody: String get() = t("اشتراکِ دکان برای همهٔ دستگاه‌هایش پر است. صاحبِ دکان یک دستگاهِ کهنه را برمی‌دارد تا این‌جا باز شود؛ بقیهٔ برنامه همیشه باز است.", "The shop's plan has no free device slot. The shop owner removes an old device to open it here; the rest of the app always stays open.", "د دوکان ګډون د ټولو وسایلو لپاره ډک دی. د دوکان خاوند یوه زړه وسیله لرې کوي څو دلته پرانیستل شي؛ پاتې اپ تل پرانیستی دی.")
+  val lockedDeviceBody: String get() = t("ظرفیت دستگاه‌های این اشتراک پر است. صاحب دکان می‌تواند در بخش دستگاه‌ها، دسترسی یکی از دستگاه‌های قبلی را قطع کند.", "This plan has reached its device limit. The shop owner can free a slot by removing an old device under Devices.", "د دې ګډون د وسایلو شمېر بشپړ دی. د دوکان خاوند د وسایلو له لېست څخه یوه پخوانۍ وسیله لرې کولای شي.")
 
   // پشتیبانی
   val supportSubtitle: String get() = t("معمولاً همان روز جواب می‌گیرید", "You usually get an answer the same day", "معمولاً همدا ورځ ځواب ترلاسه کوئ")

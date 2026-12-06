@@ -47,7 +47,7 @@ import ir.vil3ntec.tohid.ui.v3.nav.LocalV3Nav
  *  بخشِ پولیِ بسته (`VipGate`، فروش و قرض‌داران) روی کیتِ نسخهٔ ۳ — بی طلا.
  *  «حساب ندارد» و «اشتراکش تمام شده» دو کارِ بعدیِ متفاوت دارند: اولی ⇐ ساختِ حساب
  *  (`auth?mode=signup`، چون سربرگِ قدیم با کلیدِ حسابش دیگر نیست)، دومی ⇐
- *  «اشتراک و قیمت‌ها». بقیهٔ برنامه همیشه باز است و متن همین را می‌گوید.
+ *  «اشتراک و قیمت‌ها».
  */
 @Composable
 internal fun LockedFeature(label: String, signedIn: Boolean, serverDenied: String? = null, feature: String? = null, expired: Boolean = false) {
