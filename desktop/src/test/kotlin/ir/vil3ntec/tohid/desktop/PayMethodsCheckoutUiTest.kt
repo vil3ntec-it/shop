@@ -188,6 +188,8 @@ class PayMethodsCheckoutUiTest {
     assertFalse("«ثبت فروش» دیگر در تسویه نیست", has(StrSale.recordSale))
     toPay()
     assertTrue(store.data.value.sales.isEmpty())
+    assertFalse(has(StrTillPay.tileCard))
+    tapText(StrTillPay.manualReceipt)
     for (n in listOf(StrTillPay.tileCash, StrTillPay.tileCard, StrTillPay.tileWallet, StrTillPay.tileTransfer, StrTillPay.tileCredit)) {
       assertTrue("کاشیِ «$n» نیست", rule.onAllNodes(tile(n)).fetchSemanticsNodes().isNotEmpty())
     }
@@ -231,6 +233,7 @@ class PayMethodsCheckoutUiTest {
     rule.waitUntil(5_000) { has(StrTillPay.remainingDue) && has(StrTillPay.otherForRest) }
     assertTrue(store.data.value.sales.isEmpty())
     assertTrue(has(PhoneSaleText.amount(580.0)))
+    tapText(StrTillPay.manualReceipt)
     tap(tile(StrTillPay.tileCard))
     tapText(StrTillPay.cardApproved)
     val sale = awaitSale()
@@ -241,6 +244,7 @@ class PayMethodsCheckoutUiTest {
   @Test fun cardWithTheOptionalApprovalNumberKeepsIt() {
     open()
     toPay()
+    tapText(StrTillPay.manualReceipt)
     tap(tile(StrTillPay.tileCard))
     type(StrTillPay.approvalOptional, "TRM-55120")
     tapText(StrTillPay.cardApproved)
@@ -252,10 +256,10 @@ class PayMethodsCheckoutUiTest {
     open()
     toPay()
     tap(tile(StrTillPay.tileCredit))
-    rule.waitUntil(5_000) { nav.current.startsWith("sale/checkout/customer") }
+    val name = store.data.value.debtors.single().name
+    rule.waitUntil(5_000) { nav.current == SalesPaths.PAY && has(name) }
     assertTrue(store.data.value.sales.isEmpty())
-    rule.runOnIdle { nav.finish("pm-c1") }
-    //  برگشت به تسویه (جمع با همان مشتری) و همان گام با «نسیه»
+    tapText(name)
     rule.waitUntil(10_000) { nav.current == SalesPaths.PAY && has(StrTillPay.toAccountButton) }
     tapText(StrTillPay.toAccountButton)
     val sale = awaitSale()

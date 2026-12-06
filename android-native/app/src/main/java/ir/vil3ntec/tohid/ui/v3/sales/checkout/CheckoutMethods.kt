@@ -71,7 +71,7 @@ internal fun CheckoutMethods(
       //  کاشی‌های یک سطر هم‌قد (با زیرنویس و بی آن)
       Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         line.forEach { t -> MethodTile(t, selected(t), enabled = t.enabled && !busy, Modifier.weight(1f).fillMaxHeight()) { onPick(t) } }
-        repeat(3 - line.size) { Spacer(Modifier.weight(1f)) }
+        if (tiles.size > 3) repeat(3 - line.size) { Spacer(Modifier.weight(1f)) }
       }
     }
     tiles.firstOrNull { it.kind == TillMethods.Kind.HESABPAY && it.until != null }?.until?.let { until ->

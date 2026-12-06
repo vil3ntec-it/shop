@@ -91,6 +91,7 @@ fun PayStepDialog(
   ledger: ShopData? = null,
   stored: Boolean = false,
   cashRounding: Long = 0L,
+  customerPicker: (@Composable (close: () -> Unit) -> Unit)? = null,
   onCustomer: (() -> Unit)? = null,
   onPickCustomer: (() -> Unit)? = null,
   print: Boolean? = null,
@@ -107,7 +108,13 @@ fun PayStepDialog(
   //  PAY-04: Enter ِ پنل تا ۴۰۰ میلی‌ثانیه پس از باز شدن خورده می‌شود (ساعتِ یکنواخت)
   val opened = remember { TimeSource.Monotonic.markNow() }
   fun armed() = CashKeys.enterArmed(opened.elapsedNow().inWholeMilliseconds)
-  val pickCustomer = onPickCustomer ?: onCustomer
+  var picking by remember { mutableStateOf(false) }
+  var manual by remember { mutableStateOf(initial?.primary == false) }
+  var enlarged by remember { mutableStateOf(false) }
+  val env = gateways?.env
+  val till by androidx.compose.runtime.produceState<ir.vil3ntec.tohid.core.gateway.TillHesab?>(null, env) { value = env?.till() }
+  val picture = if (env != null && tiles.any { it.kind == TillMethods.Kind.HESABPAY && it.enabled }) rememberShopQr(env, till?.simple) else null
+  val pickCustomer: (() -> Unit)? = if (customerPicker != null) ({ picking = true }) else onPickCustomer ?: onCustomer
   val cashTile = tiles.firstOrNull { it.kind == TillMethods.Kind.CASH }
 
   fun pick(t: TillMethods.Tile) {
@@ -115,7 +122,7 @@ fun PayStepDialog(
     error = null
     when (t.kind) {
       TillMethods.Kind.HESABPAY -> if (gateways != null && PayStep.dueMinor(state, total) > 0) { entry.tile = t; hesabAsk++ }
-      TillMethods.Kind.CREDIT -> { PayStep.open(entry, t, state, total); if (customerId == null) pickCustomer?.invoke() }
+      TillMethods.Kind.CREDIT -> { PayStep.open(entry, t, state, total); pickCustomer?.invoke() }
       else -> { PayStep.open(entry, t, state, total); if (t.kind == TillMethods.Kind.CASH) runCatching { cashFocus.requestFocus() } }
     }
   }
@@ -137,21 +144,37 @@ fun PayStepDialog(
   }
 
   LaunchedEffect(Unit) {
-    (initial?.takeIf { it.enabled } ?: cashTile)?.let(::pick)
+    val first = initial?.takeIf { it.enabled }
+      ?: tiles.firstOrNull { customerId != null && it.kind == TillMethods.Kind.CREDIT } ?: cashTile
+    if (first?.kind == TillMethods.Kind.CREDIT && customerId != null) PayStep.open(entry, first, state, total)
+    else first?.let(::pick)
     if (entry.tile?.kind == TillMethods.Kind.CASH || entry.tile == null) runCatching { cashFocus.requestFocus() }
   }
   val due = PayStep.dueMinor(state, total)
   val paid = PayStep.paid(state)
 
-  Dialog(onDismissRequest = onDismiss) {
+  fun closePanel() { if (picking) picking = false else if (enlarged) enlarged = false else onDismiss() }
+  Dialog(onDismissRequest = ::closePanel) {
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
-    Surface(color = Shop.colors.surfaceSolid, shape = RoundedCornerShape(14.dp), modifier = Modifier.widthIn(max = 680.dp)) {
+    Surface(color = Shop.colors.surfaceSolid, shape = RoundedCornerShape(14.dp), modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth().height(560.dp)) {
+      if (picking && customerPicker != null) {
+        customerPicker { picking = false }
+        return@Surface
+      }
+      if (enlarged && picture != null) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+          ShopQrPicture(picture, Modifier.fillMaxWidth().weight(1f))
+          Button(onClick = { enlarged = false; tiles.firstOrNull { it.kind == TillMethods.Kind.HESABPAY }?.let(::pick) }) { Text(StrTillPay.title) }
+          TextButton(onClick = { enlarged = false }) { Text(ir.vil3ntec.tohid.core.i18n.Str.close) }
+        }
+        return@Surface
+      }
       Column(
         Modifier.padding(18.dp).verticalScroll(rememberScrollState()).onPreviewKeyEvent { e ->
           if (e.matches(KeyMap.SALE_FINISH_EXACT) && !busy) { exactAndConfirm(); return@onPreviewKeyEvent true }
           when (payPanelKey({ e.matches(it) }, canCustomer = pickCustomer != null && !busy, canPrint = printToggle != null && !busy)) {
             PayPanelKey.BACK -> { onDismiss(); true }
-            PayPanelKey.CUSTOMER -> { pickCustomer?.invoke(); true }
+            PayPanelKey.CUSTOMER -> { tiles.firstOrNull { it.kind == TillMethods.Kind.CREDIT }?.let(::pick); true }
             PayPanelKey.TOGGLE_PRINT -> { printToggle?.invoke(); true }
             PayPanelKey.NEXT_FIELD -> focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Next)
             PayPanelKey.PREV_FIELD -> focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Previous)
@@ -180,7 +203,9 @@ fun PayStepDialog(
         }
         if (due > 0) {
           Spacer(Modifier.height(10.dp))
-          PanelTiles(tiles, entry.tile?.kind, busy, target, if (paid.isEmpty()) StrTillPay.methodsTitle else StrTillPay.otherForRest, ::pick)
+          PanelTiles(tiles.filter { manual || it.primary }, entry.tile?.kind, busy, target, if (paid.isEmpty()) StrTillPay.methodsTitle else StrTillPay.otherForRest, ::pick)
+          if (picture != null) ShopQrThumbnail(picture) { enlarged = true }
+          if (tiles.any { !it.primary }) TextButton(onClick = { manual = !manual }) { Text(StrTillPay.manualReceipt) }
           DeskEntry(total, state, entry, customerName, target, cashFocus, ::armed, ::confirm)
           //  حساب‌پی: همان دکمه و برگهٔ درگاه برای باقیِ همین گام (کاشی خودش برگه را باز می‌کند)
           if (gateways != null && entry.tile?.kind == TillMethods.Kind.HESABPAY) CheckoutGateways(

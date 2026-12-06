@@ -63,11 +63,12 @@ import kotlinx.coroutines.launch
  *  ثبت ⇒ لرزشِ موفقیت، خبرِ فروشِ سریع (`ShopNews.sale`، همان امروز) و رسید در همین برگه.
  */
 @Composable
-fun RouteScope.CheckoutRoute() {
+fun RouteScope.CheckoutRoute(paymentStep: Boolean = false) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val lines by cart.lines.collectAsState()
   val busy by cart.posting.collectAsState()
+  if (paymentStep && CheckoutSession.form == null) { LaunchedEffect(Unit) { back() }; return }
   val done = CheckoutSession.done
   val quick = args.query("from") == SalesPaths.FROM_QUICK
   //  ثبت شد و سبد پاک شد ولی رسید هنوز نرسیده: همان فرمِ آخر یک لحظه می‌ماند (نه «۰ ؋»)
@@ -271,19 +272,19 @@ fun RouteScope.CheckoutRoute() {
     //  تأییدِ سقفِ اعتبار تازه رسید ⇒ همان فاکتور همان دم ثبت می‌شود (مثلِ رابطِ امروز)؛ اگر در این میان سبد یا
     //  مشتری عوض شده و تأیید دیگر نمی‌پوشاند، `submit` دوباره می‌پرسد
     val freshCredit = CheckoutSession.creditApproval
-    LaunchedEffect(freshCredit) { if (freshCredit != null && !submitted) submit() }
+    LaunchedEffect(freshCredit) { if (!paymentStep && freshCredit != null && !submitted) submit() }
     //  STF-03: تأییدِ سقفی که خودِ «ثبت» پرسید رسید ⇒ همان ثبت (برگهٔ بسته‌شده بی تأیید ⇒ هیچ)
     val capTick = CheckoutSession.capSlips to CheckoutSession.approval
     LaunchedEffect(capTick) {
-      if (CheckoutSession.capPending && !submitted) { CheckoutSession.capPending = false; submit() }
+      if (!paymentStep && CheckoutSession.capPending && !submitted) { CheckoutSession.capPending = false; submit() }
     }
     //  حساب‌پی تأیید شد ⇒ همان دم ثبت با همان تسویه؛ ثبتِ ردشده (سبد عوض شد، موجودی) ⇒ همان ردیف «ثبتِ فروش» می‌شود
     val hesabPaid = CheckoutSession.hesabPaid
-    LaunchedEffect(hesabPaid) { if (hesabPaid != null && !submitted) submit(hesabPaid) }
+    LaunchedEffect(hesabPaid) { if (hesabPaid != null && !submitted) { if (paymentStep) back() else submit(hesabPaid) } }
     //  S22: تأییدِ منقضی که خودِ «ثبت» پرسید رسید ⇒ همان ثبت (با همان تسویهٔ حساب‌پی اگر پول گرفته شده بود)؛ انصراف ⇒ هیچ
     val freshExpiry = CheckoutSession.expiryApproval
     LaunchedEffect(freshExpiry) {
-      if (freshExpiry != null && CheckoutSession.expiryPending && !submitted) { CheckoutSession.expiryPending = false; submit(CheckoutSession.hesabPaid) }
+      if (!paymentStep && freshExpiry != null && CheckoutSession.expiryPending && !submitted) { CheckoutSession.expiryPending = false; submit(CheckoutSession.hesabPaid) }
     }
 
     /** «پرداخت با حساب‌پی (NFC/QR)» ⇐ `sale/checkout/hesabpay` برای باقیِ گامِ پرداخت (یا ثبتِ دوبارهٔ پرداختِ تأییدشده) */
@@ -305,34 +306,42 @@ fun RouteScope.CheckoutRoute() {
       Unit
     }
 
+    if (paymentStep) {
+      PaymentContent(
+        total = n.finalTotal, customerId = form.debtorId, customerName = debtor?.name,
+        tiles = tiles, busy = busy, till = till, env = hesabEnv,
+        needsCustomer = debtor == null && checkout.rules.customerFromMinor?.let { ir.vil3ntec.tohid.data.PayFlow.minor(n.finalTotal) >= it } == true,
+        onChoose = { id -> CheckoutSession.form = form.copy(debtorId = id) },
+        onHesab = hesabPay, setup = isOwner && hesabState == TillMethods.Hesab.Setup,
+        onValidate = {
+          discountError ?: if (!hesabOk) StrSale.discountApproval
+          else HesabTillModel.precheck(data, loyal, checkout, saleKey, todayIso())
+        },
+      )
+      return
+    }
+
     /**
      *  e-paystep — «پرداخت ‹مبلغ›»: هیچ چیز ثبت نمی‌شود؛ پیش از گرفتنِ پول همان سنجش‌های ثبت (منقضی، موجودی، تکرار) و سپس
      *  گامِ پرداخت (`sale/checkout/pay`). پرداختِ گرفته‌شده‌ای که ثبتش رد شد ([settled]) ⇒ همان ثبت، بی پرداختِ دوم.
      */
-    fun startPay(open: TillMethods.Kind? = null) {
+    fun startPay() {
       if (!CheckoutModel.canSubmit(busy, discountError, null, gate, null)) return
       val already = hesabPaid ?: settled
       if (already != null) { submit(already); return }
       if (!HeldRules.shownIsCurrent(lines, cart.lines.value)) { error = StrPos.cartChangedRetry; return }
       CheckoutExpiry.uncovered(data, loyal, checkout, todayIso())?.let { need -> askExpiry(need, resubmit = false); return }
-      HesabTillModel.precheck(data, loyal, checkout.copy(debtorId = form.debtorId), saleKey, todayIso())?.let { error = it; return }
+      // Customer-dependent rules are checked after the in-panel selection, before any tender.
+      val entryCheck = checkout.copy(rules = checkout.rules.copy(customerFromMinor = null))
+      HesabTillModel.precheck(data, loyal, entryCheck, saleKey, todayIso())?.let { error = it; return }
       error = null
       CheckoutSession.settled = null
       CheckoutSession.form = form
       CheckoutSession.hesabEnv = hesabEnv
-      CheckoutSession.payCtx = PayCtx(saleKey, n.finalTotal, form.debtorId, debtor?.name, tiles, isOwner && hesabState == TillMethods.Hesab.Setup, data, hesabPay) { t ->
-        val h = TillMethods.hesab(t, ir.vil3ntec.tohid.data.ReportBridge.nowMs())
-        tilesFor(h) to (isOwner && h == TillMethods.Hesab.Setup)
-      }
       val entry = CheckoutSession.entry
-      val want = open ?: entry.tile?.kind ?: TillMethods.Kind.CASH
-      tiles.firstOrNull { it.kind == want && it.enabled && it.kind != TillMethods.Kind.HESABPAY }?.let { PayStep.open(entry, it, CheckoutSession.pay, n.finalTotal) }
+      val want = entry.tile?.kind ?: if (debtor != null) TillMethods.Kind.CREDIT else TillMethods.Kind.CASH
+      tiles.firstOrNull { it.kind == want && it.enabled }?.let { PayStep.open(entry, it, CheckoutSession.pay, n.finalTotal) }
       nav.open(SalesPaths.PAY)
-    }
-    //  گامِ پرداخت با «نسیه» مشتری خواست ⇒ پس از گزینش (و جمعِ تازه با همان مشتری) همان گام با «نسیه»
-    val reopen = CheckoutSession.reopenPay
-    LaunchedEffect(reopen, form.debtorId) {
-      if (reopen != null && form.debtorId != null && !submitted) { CheckoutSession.reopenPay = null; startPay(reopen) }
     }
     //  گامِ پرداخت همهٔ فاکتور را گرفت ⇒ همان دم ثبت با همان تسویه
     val paidNow = CheckoutSession.settled

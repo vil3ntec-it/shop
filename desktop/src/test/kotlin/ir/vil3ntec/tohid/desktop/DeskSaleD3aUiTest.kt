@@ -212,7 +212,7 @@ class DeskSaleD3aUiTest {
     }
     //  دکمه‌های سبد، مشتری، روش‌ها، ثبت و چاپ — هر کدام با نامِ دسترسی و زدنی
     //  e-paystep: «ثبت فروش» ⇒ «پرداخت ‹مبلغ›» (گامِ پرداخت)؛ «نقدی | نسیه» ⇒ کاشی‌های همهٔ روش‌ها
-    for (label in listOf(StrSale.freeItemAlt, StrPos.emptyCart, StrPos.pickCustomer, StrTillPay.payAmount("${ir.vil3ntec.tohid.money(2 * 45.0)} ؋"), StrPos.printLastInvoice, StrSale.oneMore(milk.name), StrSale.oneLess(milk.name), StrSale.editQtyPrice)) {
+    for (label in listOf(StrSale.freeItemAlt, StrPos.emptyCart, StrTillPay.tileCredit, StrTillPay.payAmount("${ir.vil3ntec.tohid.money(2 * 45.0)} ؋"), StrPos.printLastInvoice, StrSale.oneMore(milk.name), StrSale.oneLess(milk.name), StrSale.editQtyPrice)) {
       assertTrue("«$label» زدنی نیست", count(clickLabel(label)) > 0)
     }
     assertTrue(shown(StrTillPay.tileCash) && shown(StrTillPay.tileCredit))

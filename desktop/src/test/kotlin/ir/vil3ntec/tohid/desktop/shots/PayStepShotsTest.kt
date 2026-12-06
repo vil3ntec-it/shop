@@ -276,11 +276,12 @@ class PayStepShotsTest {
           onAllNodes(hasSetTextAction() and (androidx.compose.ui.test.hasContentDescription(StrSale.cashReceived) or hasText(StrSale.cashReceived)))[0].performTextInput("1000")
           settle(4)
           tapText(StrTillPay.received)
+          tapText(StrTillPay.manualReceipt)
           tap(tile(StrTillPay.tileCard))
         }
         phone(dark, "phone-paystep-credit", debtor = "c1") {
           tapText(pay)
-          tap(tile(StrTillPay.tileCredit))
+
         }
         phone(dark, "phone-hesab-qr-picture", till = till) {
           tapText(pay)
@@ -291,7 +292,11 @@ class PayStepShotsTest {
         desk(dark, "desk-sale")
         desk(dark, "desk-paystep-cash") { tapText(StrTillPay.payAmount("${ir.vil3ntec.tohid.money(total)} ؋")) }
         //  کاشیِ «کارت» ِ کنارِ سبد خودش گامِ پرداخت را با کارت باز می‌کند
-        desk(dark, "desk-paystep-card") { tapText(StrTillPay.tileCard) }
+        desk(dark, "desk-paystep-card") {
+          tapText(StrTillPay.payAmount("${ir.vil3ntec.tohid.money(total)} ؋"))
+          tapText(StrTillPay.manualReceipt)
+          tapText(StrTillPay.tileCard)
+        }
       }
     } finally {
       DesktopContext.getSharedPreferences("tohid-policy", 0).edit().remove("pay_v2").commit()

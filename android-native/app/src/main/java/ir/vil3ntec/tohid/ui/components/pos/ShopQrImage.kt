@@ -1,5 +1,9 @@
 package ir.vil3ntec.tohid.ui.components.pos
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Text
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,12 +22,22 @@ import ir.vil3ntec.tohid.pay.platform.HesabPayEnv
  */
 @Composable
 fun rememberShopQr(env: HesabPayEnv, simple: SimpleAccount?): ImageBitmap? {
-  val img by produceState<ImageBitmap?>(null, env, simple?.qrImage, simple?.qrPayload) { value = env.qrPicture(simple) }
-  return img
+  return androidx.compose.runtime.key(env, simple?.qrImage, simple?.qrPayload) {
+    val img by produceState<ImageBitmap?>(null, env, simple?.qrImage, simple?.qrPayload) { value = env.qrPicture(simple) }
+    img
+  }
 }
 
 /** خودِ عکس در کادرِ روشنِ QR (نامِ دسترسیِ جدا از QR ِ کشیده) */
 @Composable
 fun ShopQrPicture(img: ImageBitmap, modifier: Modifier = Modifier) {
   Image(img, StrTillPay.shopQrImage, modifier, contentScale = ContentScale.Fit)
+}
+
+@Composable
+internal fun ShopQrThumbnail(picture: ImageBitmap, onClick: () -> Unit) {
+  TextButton(onClick = onClick) {
+    ShopQrPicture(picture, Modifier.size(56.dp))
+    Text(StrTillPay.shopQrImage)
+  }
 }

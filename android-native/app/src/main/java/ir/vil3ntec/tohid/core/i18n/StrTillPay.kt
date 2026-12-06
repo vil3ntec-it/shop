@@ -8,6 +8,8 @@ package ir.vil3ntec.tohid.core.i18n
  */
 @Suppress("unused")
 object StrTillPay {
+  val manualReceipt: String get() = t("ثبت دستی با رسید", "Record a receipt manually", "رسید په لاس ثبت کړئ")
+
 
   // نسیه فقط با مشتریِ موجود و فعال
   val creditNeedsCustomer: String get() = t(

@@ -14,11 +14,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,7 +51,6 @@ import ir.vil3ntec.tohid.ui.v3.V3TextButton
 import ir.vil3ntec.tohid.ui.v3.V3TextField
 import ir.vil3ntec.tohid.ui.v3.V3Type
 import ir.vil3ntec.tohid.ui.v3.nav.RouteScope
-import ir.vil3ntec.tohid.ui.v3.sales.SalesPaths
 
 /**
  *  `sale/checkout/pay` — «گامِ پرداخت» ِ صندوقِ گوشی (e-paystep): مبلغِ قابلِ پرداختِ درشت، پرداخت‌های تأییدشده، کاشی‌های روش‌ها و
@@ -63,23 +59,24 @@ import ir.vil3ntec.tohid.ui.v3.sales.SalesPaths
  *  دست‌نخورده (پرداخت‌های تأییدشده می‌مانند تا صندوقدار برگردد یا بردارد). حساب‌پی ⇒ همان برگهٔ `sale/checkout/hesabpay` برای باقی.
  */
 @Composable
-fun RouteScope.PayStepRoute() {
-  val ctx = CheckoutSession.payCtx
-  if (ctx == null || CheckoutSession.done != null) { LaunchedEffect(Unit) { back() }; return }
-  val busy by cart.posting.collectAsState()
+fun RouteScope.PayStepRoute() = CheckoutRoute(paymentStep = true)
+
+@Composable
+internal fun RouteScope.PaymentContent(
+  total: Double, customerId: String?, customerName: String?, tiles: List<TillMethods.Tile>, busy: Boolean,
+  till: TillHesab, env: ir.vil3ntec.tohid.pay.platform.HesabPayEnv, onChoose: (String) -> Unit,
+  onHesab: () -> Unit, setup: Boolean, needsCustomer: Boolean, onValidate: () -> String?,
+) {
   val pay = CheckoutSession.pay
   val entry = CheckoutSession.entry
-  val customerId = CheckoutSession.form?.debtorId ?: ctx.customerId
-  val customerName = customerId?.let { id -> data.debtors.find { it.id == id }?.name } ?: ctx.customerName
   var error by remember { mutableStateOf<String?>(null) }
-  //  حالِ حساب‌پیِ دکان زنده (یک دقیقه در حافظهٔ `HesabPayEnv`): پاسخی که پس از زدنِ «پرداخت» رسید کاشی را همین‌جا می‌آورد
-  val env = CheckoutSession.hesabEnv
-  val till by produceState<TillHesab?>(null, ctx.saleKey, env) { value = env?.till() }
-  val (tiles, hesabSetup) = remember(ctx, till) { till?.let(ctx.retile) ?: (ctx.tiles to ctx.hesabSetup) }
-  //  حساب‌پی (برگهٔ رویِ همین) پول را گرفت ⇒ برگشت به تسویه تا همان دم ثبت شود
-  val hesabPaid = CheckoutSession.hesabPaid
-  LaunchedEffect(hesabPaid) { if (hesabPaid != null) back() }
-
+  var picking by remember { mutableStateOf(needsCustomer) }
+  val picture = ir.vil3ntec.tohid.ui.components.pos.rememberShopQr(env, till.simple)
+  fun choose(id: String) {
+    onChoose(id)
+    error = null
+    picking = false
+  }
   fun paid(st: Settlement) {
     CheckoutSession.settledFor = customerId
     CheckoutSession.settled = st
@@ -87,29 +84,20 @@ fun RouteScope.PayStepRoute() {
     back()
   }
 
-  /** نسیه بی مشتری ⇒ گزینش؛ پس از گزینش برگشت به تسویه (جمع با همان مشتری دوباره) و همین گام با «نسیه» */
-  fun pickCustomer() {
-    nav.openForResult(SalesPaths.customer(customerId)) { picked ->
-      if (!picked.isNullOrEmpty()) {
-        CheckoutSession.form = CheckoutSession.form?.copy(debtorId = picked)
-        CheckoutSession.reopenPay = TillMethods.Kind.CREDIT
-        back()
-      }
-    }
-  }
-
   fun confirm() {
     if (busy || CheckoutSession.settled != null) return
-    when (val r = PayStep.confirm(entry, pay, ctx.total, customerId, ctx.ledger)) {
+    if (needsCustomer) { picking = true; return }
+    onValidate()?.let { error = it; return }
+    when (val r = PayStep.confirm(entry, pay, total, customerId, data)) {
       is PayStep.Result.Done -> { error = null; paid(r.settlement) }
       PayStep.Result.More -> {
         error = null
         //  باقی‌مانده: پیش‌فرضِ بعدی نقد
-        tiles.firstOrNull { it.kind == TillMethods.Kind.CASH }?.let { PayStep.open(entry, it, pay, ctx.total) }
+        tiles.firstOrNull { it.kind == TillMethods.Kind.CASH }?.let { PayStep.open(entry, it, pay, total) }
       }
       is PayStep.Result.Bad -> {
         error = r.message
-        if (r.needCustomer && entry.tile?.kind == TillMethods.Kind.CREDIT && customerId == null) pickCustomer()
+        if (r.needCustomer && entry.tile?.kind == TillMethods.Kind.CREDIT && customerId == null) picking = true
       }
     }
   }
@@ -119,14 +107,14 @@ fun RouteScope.PayStepRoute() {
     error = null
     when (t.kind) {
       //  حساب‌پی باقیِ همین گام را می‌گیرد (همان برگهٔ QR/NFC و «پول رسید» یا وب‌هوکِ رسمی)
-      TillMethods.Kind.HESABPAY -> if (PayStep.dueMinor(pay, ctx.total) > 0) ctx.startHesab()
-      TillMethods.Kind.CREDIT -> { PayStep.open(entry, t, pay, ctx.total); if (customerId == null) pickCustomer() }
-      else -> PayStep.open(entry, t, pay, ctx.total)
+      TillMethods.Kind.HESABPAY -> if (PayStep.dueMinor(pay, total) > 0) onHesab()
+      TillMethods.Kind.CREDIT -> { PayStep.open(entry, t, pay, total); picking = true }
+      else -> PayStep.open(entry, t, pay, total)
     }
   }
 
   PayStepSheet(
-    total = ctx.total,
+    total = total,
     tiles = tiles,
     pay = pay,
     entry = entry,
@@ -136,10 +124,20 @@ fun RouteScope.PayStepRoute() {
     onPick = ::pick,
     onConfirm = ::confirm,
     onRemove = { row -> PayStep.remove(pay, row); error = null },
-    onPickCustomer = ::pickCustomer,
-    onSetup = if (hesabSetup) ({ nav.open(ir.vil3ntec.tohid.ui.v3.settings.SettingsPaths.section(ir.vil3ntec.tohid.ui.screens.SettingsLayout.HESAB_SHOP)) }) else null,
+    onPickCustomer = { picking = true },
+    picker = if (picking) ({
+      CustomerPickerContent(data, customerId, ::choose, {
+        nav.openForResult(ir.vil3ntec.tohid.ui.v3.money.MoneyPaths.NEW_DEBTOR) { id ->
+          if (!id.isNullOrBlank()) choose(id)
+        }
+      })
+    }) else null,
+    closePicker = { picking = false },
+    picture = picture.takeIf { tiles.any { it.kind == TillMethods.Kind.HESABPAY && it.enabled } },
+    onHesab = onHesab,
+    onSetup = if (setup) ({ nav.open(ir.vil3ntec.tohid.ui.v3.settings.SettingsPaths.section(ir.vil3ntec.tohid.ui.screens.SettingsLayout.HESAB_SHOP)) }) else null,
     onBack = { back() },
-    ledger = ctx.ledger,
+    ledger = data,
     customerId = customerId,
   )
 }
@@ -162,80 +160,106 @@ internal fun PayStepSheet(
   onBack: () -> Unit,
   ledger: ir.vil3ntec.tohid.data.ShopData? = null,
   customerId: String? = null,
+  picker: (@Composable () -> Unit)? = null,
+  closePicker: () -> Unit = {},
+  picture: androidx.compose.ui.graphics.ImageBitmap? = null,
+  onHesab: () -> Unit = {},
 ) {
   val c = PhoneV3.colors
   val due = PayStep.dueMinor(pay, total)
   val paid = PayStep.paid(pay)
-  V3Sheet(onDismiss = onBack, title = StrTillPay.payTitle, dismissible = !busy, scroll = false, detents = false) {
-    Column(Modifier.fillMaxWidth()) {
-      Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-        //  مبلغِ قابلِ پرداخت (یا باقی‌مانده) درشت
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-          Text(if (paid.isEmpty()) StrTillPay.amountDue else StrTillPay.remainingDue, style = V3Type.subhead, color = c.inkMuted)
-          Text(
-            PhoneSaleText.amount(PayFlow.major(due)),
-            style = V3Type.figure.copy(fontSize = 34.sp, lineHeight = 42.sp),
-            color = c.ink, textAlign = TextAlign.Center, maxLines = 1,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-          )
-          if (paid.isNotEmpty()) {
-            Text(
-              StrTillPay.paidSummary(PhoneSaleText.amount(total), PhoneSaleText.amount(PayFlow.major(paid.sumOf { it.amountMinor }))),
-              style = V3Type.footnote, color = c.inkMuted, textAlign = TextAlign.Center,
-            )
-          }
+  var enlarged by remember(picture) { mutableStateOf(false) }
+  var manual by remember { mutableStateOf(entry.tile?.primary == false) }
+  val dismiss = when {
+    picker != null -> closePicker
+    enlarged -> ({ enlarged = false })
+    else -> onBack
+  }
+  V3Sheet(onDismiss = dismiss, title = if (picker != null) StrSale.pickCustomer else StrTillPay.payTitle, dismissible = !busy, scroll = false, detents = false) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+      Column(Modifier.fillMaxWidth().height(minOf(maxHeight, 530.dp))) {
+        if (picker != null) {
+          Column(Modifier.weight(1f)) { picker() }
+          V3TextButton(ir.vil3ntec.tohid.core.i18n.Str.close, closePicker)
+          return@Column
         }
-        if (paid.isNotEmpty()) {
-          Spacer(Modifier.height(12.dp))
-          Text(StrTillPay.paidTitle, style = V3Type.footnote, color = c.inkMuted, modifier = Modifier.padding(bottom = 6.dp))
-          V3Card(radius = 16.dp, padding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)) {
-            paid.forEach { p ->
-              Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                  Text(p.name, style = V3Type.callout, color = c.ink)
-                  if (p.ref.isNotEmpty()) Text(p.ref, style = V3Type.footnote, color = c.inkMuted)
+        if (enlarged && picture != null) {
+          ir.vil3ntec.tohid.ui.components.pos.ShopQrPicture(picture, Modifier.fillMaxWidth().weight(1f))
+          V3Button(StrTillPay.title, onHesab, Modifier.fillMaxWidth())
+          V3TextButton(ir.vil3ntec.tohid.core.i18n.Str.close, { enlarged = false })
+          return@Column
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+          //  مبلغِ قابلِ پرداخت (یا باقی‌مانده) درشت
+          Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(if (paid.isEmpty()) StrTillPay.amountDue else StrTillPay.remainingDue, style = V3Type.subhead, color = c.inkMuted)
+            Text(
+              PhoneSaleText.amount(PayFlow.major(due)),
+              style = V3Type.figure.copy(fontSize = 34.sp, lineHeight = 42.sp),
+              color = c.ink, textAlign = TextAlign.Center, maxLines = 1,
+              modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            if (paid.isNotEmpty()) {
+              Text(
+                StrTillPay.paidSummary(PhoneSaleText.amount(total), PhoneSaleText.amount(PayFlow.major(paid.sumOf { it.amountMinor }))),
+                style = V3Type.footnote, color = c.inkMuted, textAlign = TextAlign.Center,
+              )
+            }
+          }
+          if (paid.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            Text(StrTillPay.paidTitle, style = V3Type.footnote, color = c.inkMuted, modifier = Modifier.padding(bottom = 6.dp))
+            V3Card(radius = 16.dp, padding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)) {
+              paid.forEach { p ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                  Column(Modifier.weight(1f)) {
+                    Text(p.name, style = V3Type.callout, color = c.ink)
+                    if (p.ref.isNotEmpty()) Text(p.ref, style = V3Type.footnote, color = c.inkMuted)
+                  }
+                  Text(PhoneSaleText.amount(PayFlow.major(p.amountMinor)), style = V3Type.callout, color = c.ink)
+                  V3IconButton(Icons.Outlined.Close, StrTillPay.removePaid(p.name), onClick = { onRemove(p.row) })
                 }
-                Text(PhoneSaleText.amount(PayFlow.major(p.amountMinor)), style = V3Type.callout, color = c.ink)
-                V3IconButton(Icons.Outlined.Close, StrTillPay.removePaid(p.name), onClick = { onRemove(p.row) })
               }
             }
           }
-        }
-        error?.let {
+          error?.let {
+            Spacer(Modifier.height(12.dp))
+            V3Message(V3Tone.ERROR, it, Modifier.semantics { liveRegion = LiveRegionMode.Assertive })
+          }
+          if (due > 0) {
+            Spacer(Modifier.height(16.dp))
+            CheckoutMethods(
+              tiles.filter { manual || it.primary }, { it.kind == entry.tile?.kind }, busy, onPick, onSetup,
+              title = if (paid.isEmpty()) StrTillPay.methodsTitle else StrTillPay.otherForRest,
+            )
+            if (picture != null) ir.vil3ntec.tohid.ui.components.pos.ShopQrThumbnail(picture) { enlarged = true }
+            if (tiles.any { !it.primary }) V3TextButton(StrTillPay.manualReceipt, { manual = !manual })
+            Spacer(Modifier.height(4.dp))
+            EntryPanel(total, pay, entry, customerName, onConfirm, onPickCustomer, ledger, customerId)
+          }
           Spacer(Modifier.height(12.dp))
-          V3Message(V3Tone.ERROR, it, Modifier.semantics { liveRegion = LiveRegionMode.Assertive })
         }
         if (due > 0) {
-          Spacer(Modifier.height(16.dp))
-          CheckoutMethods(
-            tiles, { it.kind == entry.tile?.kind }, busy, onPick, onSetup,
-            title = if (paid.isEmpty()) StrTillPay.methodsTitle else StrTillPay.otherForRest,
-          )
-          Spacer(Modifier.height(4.dp))
-          EntryPanel(total, pay, entry, customerName, onConfirm, onPickCustomer, ledger, customerId)
-        }
-        Spacer(Modifier.height(12.dp))
-      }
-      if (due > 0) {
-        entry.tile?.let { t ->
-          val label = when (t.kind) {
-            TillMethods.Kind.CASH -> StrTillPay.received
-            TillMethods.Kind.CARD -> StrTillPay.cardApproved
-            TillMethods.Kind.CREDIT -> if (customerName == null) StrSale.pickCustomer else StrTillPay.toAccountButton
-            else -> StrTillPay.confirmPaid
+          entry.tile?.let { t ->
+            val label = when (t.kind) {
+              TillMethods.Kind.CASH -> StrTillPay.received
+              TillMethods.Kind.CARD -> StrTillPay.cardApproved
+              TillMethods.Kind.CREDIT -> if (customerName == null) StrSale.pickCustomer else StrTillPay.toAccountButton
+              else -> StrTillPay.confirmPaid
+            }
+            V3Button(
+              if (busy) StrSale.posting else label,
+              { if (t.kind == TillMethods.Kind.CREDIT && customerName == null) onPickCustomer() else onConfirm() },
+              Modifier.fillMaxWidth(), enabled = !busy && t.kind != TillMethods.Kind.HESABPAY, loading = busy, haptic = true,
+            )
           }
-          V3Button(
-            if (busy) StrSale.posting else label,
-            { if (t.kind == TillMethods.Kind.CREDIT && customerName == null) onPickCustomer() else onConfirm() },
-            Modifier.fillMaxWidth(), enabled = !busy && t.kind != TillMethods.Kind.HESABPAY, loading = busy, haptic = true,
-          )
+        } else {
+          //  همه پرداخت شد ولی ثبت نشد (مثلاً برگه دوباره باز شد) ⇒ همان تأییدِ نهایی
+          V3Button(StrTillPay.recordPaid, onConfirm, Modifier.fillMaxWidth(), enabled = !busy, loading = busy)
         }
-      } else {
-        //  همه پرداخت شد ولی ثبت نشد (مثلاً برگه دوباره باز شد) ⇒ همان تأییدِ نهایی
-        V3Button(StrTillPay.recordPaid, onConfirm, Modifier.fillMaxWidth(), enabled = !busy, loading = busy)
+        Spacer(Modifier.height(6.dp))
+        V3TextButton(StrTillPay.backToCart, onBack, Modifier.align(Alignment.CenterHorizontally))
       }
-      Spacer(Modifier.height(6.dp))
-      V3TextButton(StrTillPay.backToCart, onBack, Modifier.align(Alignment.CenterHorizontally))
     }
   }
 }
@@ -285,7 +309,7 @@ private fun EntryPanel(
       }
       TillMethods.Kind.CREDIT -> {
         val rest = PhoneSaleText.amount(PayFlow.major(PayStep.dueMinor(pay, total)))
-        if (customerName != null) Text(StrTillPay.toAccountLine(rest, customerName), style = V3Type.callout, color = c.ink)
+        if (customerName != null) V3TextButton(StrTillPay.toAccountLine(rest, customerName), onPickCustomer)
         else {
           Text(StrTillPay.creditPickFirst, style = V3Type.callout, color = c.inkMuted)
           V3Button(StrSale.pickCustomer, onPickCustomer, kind = V3ButtonKind.SECONDARY)
