@@ -288,6 +288,7 @@ class DeviceIdentityJvmTest {
     prefs["tohid-session"] = hashMapOf("access_token" to "t")
     prefs["tohid-staff-pins"] = hashMapOf("pin:1" to "h")
     prefs["tohid-doc-series"] = hashMapOf("userA" to "A1")
+    prefs["till-qr-images"] = hashMapOf("qr:shopA" to "previous-till-image")
     prefs["tohid-receipt"] = hashMapOf("receipt_footer" to "سپاس")
     keychain = Probe.Absent
     marker = Probe.Absent

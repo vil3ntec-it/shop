@@ -109,8 +109,10 @@ fun PayStepDialog(
   val opened = remember { TimeSource.Monotonic.markNow() }
   fun armed() = CashKeys.enterArmed(opened.elapsedNow().inWholeMilliseconds)
   var picking by remember { mutableStateOf(false) }
+  var configuringQr by remember { mutableStateOf(false) }
   var manual by remember { mutableStateOf(initial?.primary == false) }
   val env = gateways?.env
+  val readerAttached = env?.readerAttached() == true
   val till by androidx.compose.runtime.produceState<ir.vil3ntec.tohid.core.gateway.TillHesab?>(null, env) { value = env?.till() }
   val picture = if (env != null && tiles.any { it.kind == TillMethods.Kind.HESABPAY && it.enabled }) rememberShopQr(env, till?.simple) else null
   val pickCustomer: (() -> Unit)? = if (customerPicker != null) ({ picking = true }) else onPickCustomer ?: onCustomer
@@ -152,10 +154,17 @@ fun PayStepDialog(
   val due = PayStep.dueMinor(state, total)
   val paid = PayStep.paid(state)
 
-  fun closePanel() { if (picking) picking = false else onDismiss() }
+  fun closePanel() { if (configuringQr) configuringQr = false else if (picking) picking = false else onDismiss() }
   Dialog(onDismissRequest = ::closePanel) {
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     Surface(color = Shop.colors.surfaceSolid, shape = RoundedCornerShape(14.dp), modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth().height(560.dp)) {
+      if (configuringQr && env != null && env.localQr.canManage()) {
+        Column(Modifier.padding(18.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          ir.vil3ntec.tohid.ui.screens.LocalQrSettings(env.localQr)
+          OutlinedButton(onClick = { configuringQr = false }) { Text(StrTillPay.payTitle) }
+        }
+        return@Surface
+      }
       if (picking && customerPicker != null) {
         customerPicker { picking = false }
         return@Surface
@@ -194,7 +203,14 @@ fun PayStepDialog(
         }
         if (due > 0) {
           Spacer(Modifier.height(10.dp))
-          PanelTiles(tiles.filter { manual || it.primary }, entry.tile?.kind, busy, target, if (paid.isEmpty()) StrTillPay.methodsTitle else StrTillPay.otherForRest, ::pick)
+          PanelTiles(tiles.filter { manual || it.primary || (readerAttached && it.kind == TillMethods.Kind.CARD) }, entry.tile?.kind, busy, target, if (paid.isEmpty()) StrTillPay.methodsTitle else StrTillPay.otherForRest, ::pick)
+          if (env != null && env.localQr.canManage() && !env.localQr.configured() && till?.any != true) {
+            TextButton(onClick = { configuringQr = true }, enabled = !busy) { Text(StrTillPay.hesabSetup) }
+          }
+          gateways?.saleKey?.let { key ->
+            LocalQrTender(gateways.env, key, total, state, customerId, busy,
+              validate = { if (gateways.ready()) gateways.precheck() else ir.vil3ntec.tohid.core.i18n.StrPos.expiredSaleTitle }, onPaid = onConfirm)
+          }
           if (picture != null) ShopQrThumbnail(picture) {
             tiles.firstOrNull { it.kind == TillMethods.Kind.HESABPAY }?.let(::pick)
           }

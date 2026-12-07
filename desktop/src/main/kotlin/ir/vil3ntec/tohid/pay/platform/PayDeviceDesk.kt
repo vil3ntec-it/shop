@@ -9,6 +9,9 @@ import androidx.compose.runtime.Composable
  */
 object PayDevice {
 
+  @Suppress("UNUSED_PARAMETER")
+  fun hasCardReader(context: Context): Boolean = javax.smartcardio.TerminalFactory.getDefault().terminals().list().isNotEmpty()
+
   enum class Nfc { NONE, OFF, READY }
 
   @Suppress("UNUSED_PARAMETER")

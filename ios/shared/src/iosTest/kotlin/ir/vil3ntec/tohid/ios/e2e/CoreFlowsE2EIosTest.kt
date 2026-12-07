@@ -46,7 +46,6 @@ import kotlinx.coroutines.runBlocking
 import ir.vil3ntec.tohid.sync.SyncStore
 import ir.vil3ntec.tohid.ui.components.common.NavCatalog
 import ir.vil3ntec.tohid.ui.v3.modes.ModeState
-import ir.vil3ntec.tohid.ui.components.pos.PhoneSaleText
 import ir.vil3ntec.tohid.ui.v3.V3DataRowSpec
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.doubleOrNull
@@ -178,11 +177,6 @@ class CoreFlowsE2EIosTest {
         e.waitFor(Find.button(StrSale.pay), StrSale.pay)
         e.shot("04c-cart")
         e.tap(Find.button(StrSale.pay), StrSale.pay)
-        //  e-paystep (۱۴۰۵/۰۸/۲۶): تسویه فقط «پرداخت ‹مبلغ›» دارد و هیچ ثبت نمی‌کند ⇐ گامِ پرداخت ⇐ «دریافت شد» (نقدِ خالی = دقیق)
-        val payNow = Find.button(StrTillPay.payAmount(PhoneSaleText.amount(FREE_PRICE))) and isEnabled()
-        e.waitFor(payNow, "«پرداخت ‹مبلغ›»")
-        e.shot("04d-checkout")
-        e.tap(payNow, "«پرداخت ‹مبلغ›»")
         e.waitFor(Find.button(StrTillPay.received) and isEnabled(), StrTillPay.received)
         assertTrue(store.data.value.sales.none { it.id !in before }, "«پرداخت» پیش از تأییدِ پرداخت فروش ثبت کرد")
         e.shot("04d2-paystep")
@@ -267,10 +261,6 @@ class CoreFlowsE2EIosTest {
         e.gone(Find.field(StrSale.nameLabel), StrSale.freeItem)
         e.tap(Find.clickLabel(StrSale.openCart), StrSale.openCart)
         e.tap(Find.button(StrSale.pay), StrSale.pay)
-        //  e-paystep (۱۴۰۵/۰۸/۲۶): «پرداخت ‹مبلغ›» ⇐ گامِ پرداخت ⇐ کاشیِ «نسیه»
-        val payNow = Find.button(StrTillPay.payAmount(PhoneSaleText.amount(CREDIT_PRICE))) and isEnabled()
-        e.waitFor(payNow, "«پرداخت ‹مبلغ›»")
-        e.tap(payNow, "«پرداخت ‹مبلغ›»")
         e.waitFor(Find.clickLabel(StrTillPay.tileCredit), StrTillPay.tileCredit)
         //  ⛔ نسیه بی مشتری: کاشیِ «نسیه» هیچ ثبت نمی‌کند و اول «انتخابِ مشتری» را باز می‌کند (`CreditDebtor` در `PayStep` هم سد است)
         e.tap(Find.clickLabel(StrTillPay.tileCredit), StrTillPay.tileCredit)

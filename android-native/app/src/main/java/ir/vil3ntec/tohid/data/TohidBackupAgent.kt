@@ -59,7 +59,7 @@ class TohidBackupAgent : BackupAgent() {
      *  (`tohid-backup-device`، OPS-02: کلیدِ عبارت مالِ همین دستگاه است).
      */
     val EXCLUDED_PREFS = setOf("tohid-sync.xml", "tohid-session.xml", "tohid-session-secure.xml", "tohid-staff-pins.xml",
-      "tohid-doc-series.xml", "tohid-sync-v1.xml", "tohid-backup-device.xml")
+      "tohid-doc-series.xml", "tohid-sync-v1.xml", "tohid-backup-device.xml", "till-qr-images.xml")
 
     /**
      *  همان `exclude domain="file"` ِ XML: سایهٔ v1 در فایلِ خودش (`sync-shadow/`، `ShadowStore.DIR`) و حالِ Sync v3 (`sync-v3/`،

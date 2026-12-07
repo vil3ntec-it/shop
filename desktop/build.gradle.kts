@@ -325,6 +325,7 @@ java {
 kotlin {
   compilerOptions {
     jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    freeCompilerArgs.add("-Xadd-modules=java.smartcardio")
     //  همان هشدارهای اندروید؛ این‌جا خطا نمی‌شوند
     suppressWarnings.set(true)
     optIn.addAll(
@@ -358,7 +359,7 @@ compose.desktop {
       //  رمزنگاری (TLS با EC)، و `jdk.charsets`/`jdk.localedata` برای متنِ فارسی
       //  `jdk.httpserver`: هابِ محلیِ SYN-09 (‎desktop/hub/HubServer.kt‎) — فقط با پرچم و تنظیمِ روشن گوش می‌دهد
       modules(
-        "java.net.http", "java.desktop", "java.prefs", "java.naming", "java.instrument", "java.management",
+        "java.net.http", "java.desktop", "java.smartcardio", "java.prefs", "java.naming", "java.instrument", "java.management",
         "jdk.crypto.ec", "jdk.unsupported", "jdk.charsets", "jdk.localedata", "jdk.accessibility", "jdk.httpserver",
       )
       windows {

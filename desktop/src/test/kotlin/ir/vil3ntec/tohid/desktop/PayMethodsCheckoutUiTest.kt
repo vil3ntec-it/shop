@@ -153,7 +153,7 @@ class PayMethodsCheckoutUiTest {
         }
       }
     }
-    rule.waitUntil(15_000) { has(payLabel) }
+    rule.waitUntil(15_000) { has(StrTillPay.amountDue) && has(StrTillPay.received) }
   }
 
   private val payLabel get() = StrTillPay.payAmount(PhoneSaleText.amount(total))
@@ -175,18 +175,12 @@ class PayMethodsCheckoutUiTest {
     rule.waitForIdle()
   }
 
-  /** «پرداخت ‹مبلغ›» ⇒ گامِ پرداخت */
-  private fun toPay() {
-    tapText(payLabel)
-    rule.waitUntil(10_000) { nav.current == SalesPaths.PAY && has(StrTillPay.amountDue) }
-  }
-
   private fun awaitSale() = rule.waitUntil(15_000) { store.data.value.sales.isNotEmpty() }.let { store.data.value.sales.single() }
 
   @Test fun payRecordsNothingAndShowsEveryMethodAndBackKeepsTheCart() {
     open()
+    assertFalse(has(payLabel))
     assertFalse("«ثبت فروش» دیگر در تسویه نیست", has(StrSale.recordSale))
-    toPay()
     assertTrue(store.data.value.sales.isEmpty())
     assertFalse(has(StrTillPay.tileCard))
     tapText(StrTillPay.manualReceipt)
@@ -195,14 +189,13 @@ class PayMethodsCheckoutUiTest {
     }
     assertTrue(has(PhoneSaleText.amount(total)))
     tapText(StrTillPay.backToCart)
-    rule.waitUntil(10_000) { nav.current == SalesPaths.CHECKOUT && has(payLabel) }
+    rule.waitUntil(10_000) { nav.current != SalesPaths.CHECKOUT }
     assertTrue(store.data.value.sales.isEmpty())
     assertEquals(listOf(rice.id to 2.0, tea.id to 1.0), cart.lines.value.map { it.productId to it.quantity })
   }
 
   @Test fun cashReceivedRecordsExactlyOneSaleEvenOnADoubleTap() {
     open()
-    toPay()
     val button = rule.onAllNodes(hasText(StrTillPay.received) and hasClickAction())[0]
     button.performSemanticsAction(SemanticsActions.OnClick)
     runCatching { button.performSemanticsAction(SemanticsActions.OnClick) }
@@ -215,7 +208,6 @@ class PayMethodsCheckoutUiTest {
 
   @Test fun quickCashChipShowsChangeAndRecordsIt() {
     open()
-    toPay()
     tap(tile(StrTillPay.tileCash))
     tapText(PhoneSaleText.amount(1100.0))
     assertTrue(has(StrTillPay.changeDue(PhoneSaleText.amount(20.0))))
@@ -227,7 +219,6 @@ class PayMethodsCheckoutUiTest {
 
   @Test fun partCashThenTheCardTerminalApprovesTheRestWithoutAReference() {
     open()
-    toPay()
     type(StrSale.cashReceived, "500")
     tapText(StrTillPay.received)
     rule.waitUntil(5_000) { has(StrTillPay.remainingDue) && has(StrTillPay.otherForRest) }
@@ -243,7 +234,6 @@ class PayMethodsCheckoutUiTest {
 
   @Test fun cardWithTheOptionalApprovalNumberKeepsIt() {
     open()
-    toPay()
     tapText(StrTillPay.manualReceipt)
     tap(tile(StrTillPay.tileCard))
     type(StrTillPay.approvalOptional, "TRM-55120")
@@ -254,13 +244,12 @@ class PayMethodsCheckoutUiTest {
 
   @Test fun creditWithoutACustomerPicksOneThenPutsTheSaleOnTheAccount() {
     open()
-    toPay()
     tap(tile(StrTillPay.tileCredit))
     val name = store.data.value.debtors.single().name
-    rule.waitUntil(5_000) { nav.current == SalesPaths.PAY && has(name) }
+    rule.waitUntil(5_000) { nav.current == SalesPaths.CHECKOUT && has(name) }
     assertTrue(store.data.value.sales.isEmpty())
     tapText(name)
-    rule.waitUntil(10_000) { nav.current == SalesPaths.PAY && has(StrTillPay.toAccountButton) }
+    rule.waitUntil(10_000) { nav.current == SalesPaths.CHECKOUT && has(StrTillPay.toAccountButton) }
     tapText(StrTillPay.toAccountButton)
     val sale = awaitSale()
     assertEquals("credit", sale.paymentMethod)
@@ -272,7 +261,6 @@ class PayMethodsCheckoutUiTest {
     val until = System.currentTimeMillis() + 5 * 3_600_000L
     hesab(TillHesab(gateway = false, mode = HesabPayShop.OFF, simple = null, flag = true, pendingUntil = until))
     open()
-    toPay()
     rule.waitUntil(10_000) { has(StrTillPay.tileHesab) }
     val node = rule.onAllNodes(hasText(StrTillPay.tileHesab)).fetchSemanticsNodes().single()
     assertTrue("کاشیِ حساب‌پیِ در انتظار خاموش است", node.config.getOrNull(SemanticsProperties.Disabled) != null)
@@ -280,13 +268,12 @@ class PayMethodsCheckoutUiTest {
     runCatching { rule.onAllNodes(hasText(StrTillPay.tileHesab))[0].performSemanticsAction(SemanticsActions.OnClick) }
     rule.waitForIdle()
     assertNull(CheckoutSession.hesab)
-    assertEquals(SalesPaths.PAY, nav.current)
+    assertEquals(SalesPaths.CHECKOUT, nav.current)
   }
 
   @Test fun hesabPaySimpleShowsTheShopsQrAndTheManualConfirmRecordsTheSaleOnce() {
     hesab(TillHesab(false, HesabPayShop.SIMPLE, SimpleAccount("0700000000", ""), payee = Payee("دکانِ آزمون", "0000", "fp-pm"), flag = true))
     open()
-    toPay()
     rule.waitUntil(10_000) { has(StrTillPay.tileHesab) }
     tap(hasText(StrTillPay.tileHesab) and hasClickAction())
     rule.waitUntil(10_000) { nav.current == SalesPaths.HESAB && has(StrPay.moneyArrived) }
@@ -326,8 +313,7 @@ class PayMethodsCheckoutUiTest {
     try {
       hesab(TillHesab(false, HesabPayShop.SIMPLE, SimpleAccount("0700000000", payload, hash), payee = Payee("دکانِ آزمون", "0000", "fp-pm"), flag = true))
       open()
-      toPay()
-      rule.waitUntil(10_000) { has(StrTillPay.tileHesab) }
+        rule.waitUntil(10_000) { has(StrTillPay.tileHesab) }
       tap(hasText(StrTillPay.tileHesab) and hasClickAction())
       rule.waitUntil(10_000) { nav.current == SalesPaths.HESAB && has(StrPay.moneyArrived) }
       //  همان عکس (خوانده و سنجیده) بزرگ در برگه و روی نمایشگرِ مشتری، نه QR ِ کشیده
@@ -342,18 +328,49 @@ class PayMethodsCheckoutUiTest {
     }
   }
 
+  @Test fun localQrWithoutGatewayShowsTheWholePictureAndWaitsForCashier() {
+    val text = "https://example.test/shop/qr-110"
+    val hash = uploadedPicture(text)
+    val bytes = File(ctx.filesDir, "hesabpay-qr/$hash").readBytes()
+    val prepared = runBlocking { ir.vil3ntec.tohid.pay.platform.ShopQrPicture.prepare(bytes) } as ir.vil3ntec.tohid.pay.platform.ShopQrPicture.Prep.Ok
+    val shop = env.localQr.shopKey()
+    try {
+      cached.set(env, System.currentTimeMillis() to TillHesab.OFF)
+      assertTrue(runBlocking { env.localQr.save(shop, prepared) })
+      open()
+      val label = ir.vil3ntec.tohid.core.i18n.StrPayPages.deviceQr
+      rule.waitUntil(10_000) { has(label) }
+      tapText(label)
+      rule.waitUntil(10_000) { has(StrPay.moneyArrived) }
+      assertEquals(text, ir.vil3ntec.tohid.pay.CustomerPay.view.value?.qrPayload)
+      assertTrue(store.data.value.sales.isEmpty())
+      tapText(StrPay.moneyArrived)
+      val row = awaitSale().payments.orEmpty().single { it.amountMinor > 0 }
+      assertEquals(listOf("hesabpay", "cashier", 108_000L), listOf(row.method, row.verification, row.amountMinor))
+    } finally {
+      runBlocking { env.localQr.save(shop, null) }
+      File(ctx.filesDir, "hesabpay-qr/$hash").delete()
+    }
+  }
+
+  @Test fun localSetupOffersImagePickerBeforeAnyPinOrNetworkSetup() {
+    cached.set(env, System.currentTimeMillis() to TillHesab.OFF)
+    open()
+    tapText(StrTillPay.hesabSetup)
+    rule.waitUntil(10_000) { has(StrTillPay.pickQrImage) }
+    assertFalse(has(ir.vil3ntec.tohid.core.i18n.StrPayPages.pinField))
+  }
+
   @Test fun staffNeverSeesTheSetupLink() {
     ShopRole.remember(ctx, ShopRole.STAFF)
     hesab(TillHesab(gateway = false, mode = HesabPayShop.OFF, simple = null, flag = true))
     open()
-    toPay()
     assertFalse(has(StrTillPay.hesabSetup))
   }
 
   @Test fun ownerSeesTheSetupLinkWhenHesabPayIsNotSetUp() {
     hesab(TillHesab(gateway = false, mode = HesabPayShop.OFF, simple = null, flag = true))
     open()
-    toPay()
     rule.waitUntil(10_000) { has(StrTillPay.hesabSetup) }
     assertFalse(has(StrTillPay.tileHesab))
   }

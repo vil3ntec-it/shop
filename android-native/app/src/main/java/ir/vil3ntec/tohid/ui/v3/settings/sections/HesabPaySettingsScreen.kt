@@ -24,7 +24,7 @@ internal fun RouteScope.HesabPayAccountScreen(onBack: (() -> Unit)?) {
   var view by remember { mutableStateOf<HesabAccountView?>(null) }
   SettingsPageFrame(
     title = SettingsLayout.labelOf(SettingsLayout.HESAB_SHOP),
-    subtitle = if (api == null) null else hesabPayStatusLine(view),
+    subtitle = view?.let { hesabPayStatusLine(it) },
     onBack = onBack,
   ) {
     item(key = "hesabpay") {

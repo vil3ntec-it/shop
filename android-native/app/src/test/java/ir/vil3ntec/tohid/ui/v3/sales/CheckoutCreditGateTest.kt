@@ -97,7 +97,7 @@ class CheckoutCreditGateTest {
     val step = File(src, "components/pos/PayStep.kt").readText()
     assertTrue(step.contains("CreditDebtor.tillBlock(it, customerId, CreditDebtor.splitOwed(r.value), split = true)"))
     val phone = File(src, "v3/sales/checkout/CheckoutRoute.kt").readText()
-    assertTrue(phone.contains("canSubmit = CheckoutModel.canSubmit(busy, discountError, null, gate, null)") && phone.contains("if (paid == null) return"))
+    assertTrue(phone.contains("canSubmit = CheckoutModel.canSubmit(busy, discountError, null, gate, null)") && phone.contains("if (paid == null || submitted) return"))
     assertTrue(File(src, "components/pos/PayStepDesk.kt").readText().contains("PayStep.confirm(entry, state, total, customerId, ledger)"))
   }
 

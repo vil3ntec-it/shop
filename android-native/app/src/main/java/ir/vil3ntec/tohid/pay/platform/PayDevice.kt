@@ -43,6 +43,14 @@ object PayDevice {
     READY,
   }
 
+  fun hasCardReader(context: Context): Boolean {
+    val usb = context.getSystemService(Context.USB_SERVICE) as? android.hardware.usb.UsbManager ?: return false
+    val smartCard = android.hardware.usb.UsbConstants.USB_CLASS_CSCID
+    return usb.deviceList.values.any { device ->
+      device.deviceClass == smartCard || (0 until device.interfaceCount).any { device.getInterface(it).interfaceClass == smartCard }
+    }
+  }
+
   fun nfc(context: Context): Nfc {
     val hce = runCatching { context.packageManager.hasSystemFeature(PackageManager.FEATURE_NFC_HOST_CARD_EMULATION) }.getOrDefault(false)
     if (!hce) return Nfc.NONE

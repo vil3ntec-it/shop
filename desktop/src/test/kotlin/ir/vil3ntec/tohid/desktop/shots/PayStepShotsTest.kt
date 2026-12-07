@@ -209,7 +209,6 @@ class PayStepShotsTest {
       hesab(null)
     }
 
-  private val pay get() = StrTillPay.payAmount(PhoneSaleText.amount(total))
 
   @Composable
   private fun DeskWindow(store: ShopStore, cart: CartStore) {
@@ -268,11 +267,9 @@ class PayStepShotsTest {
       for (dark in listOf(false, true)) {
         phone(dark, "phone-checkout")
         phone(dark, "phone-paystep-cash") {
-          tapText(pay)
           tapText(PhoneSaleText.amount(2000.0))
         }
         phone(dark, "phone-paystep-split") {
-          tapText(pay)
           onAllNodes(hasSetTextAction() and (androidx.compose.ui.test.hasContentDescription(StrSale.cashReceived) or hasText(StrSale.cashReceived)))[0].performTextInput("1000")
           settle(4)
           tapText(StrTillPay.received)
@@ -280,12 +277,10 @@ class PayStepShotsTest {
           tap(tile(StrTillPay.tileCard))
         }
         phone(dark, "phone-paystep-picker") {
-          tapText(pay)
           tap(tile(StrTillPay.tileCredit))
         }
-        phone(dark, "phone-paystep-credit", debtor = "c1") { tapText(pay) }
+        phone(dark, "phone-paystep-credit", debtor = "c1")
         phone(dark, "phone-hesab-qr-picture", till = till) {
-          tapText(pay)
           settle(8)
           tapText(StrTillPay.shopQrImage)
           settle(24)

@@ -90,10 +90,10 @@ internal object DeviceIdentityKeys {
   const val REPLICA_SUFFIX = ".replica"
 
   /**
-   *  همان شش پروندهٔ بیرون از پشتیبانِ اندروید (`backup_rules.xml`؛ آزمون همین را با آن می‌سنجد). `tohid-backup-device`:
+   *  پرونده‌های بیرون از پشتیبانِ اندروید (`backup_rules.xml`؛ آزمون همین را با آن می‌سنجد). `tohid-backup-device`:
    *  پرچمِ «پشتیبانِ دستی و پوشه هم رمزدار» (OPS-02) تنظیمِ همین دستگاه است — کلیدِ عبارت روی گوشیِ تازه نیست، پس پرچم هم نرود.
    */
-  val DEVICE_ONLY: List<String> = listOf(SUITE, "tohid-session", "tohid-session-secure", "tohid-staff-pins", "tohid-doc-series", "tohid-backup-device")
+  val DEVICE_ONLY: List<String> = listOf(SUITE, "tohid-session", "tohid-session-secure", "tohid-staff-pins", "tohid-doc-series", "tohid-backup-device", "till-qr-images")
 
   /**
    *  کلیدهای `tohid-sync` که چرخش برنمی‌دارد: هویت (بازنویسی)، مالکِ شناسهٔ خام (با replicaها جابه‌جا می‌شود) و سایهٔ

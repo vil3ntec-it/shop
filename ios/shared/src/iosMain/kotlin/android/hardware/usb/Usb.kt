@@ -6,6 +6,7 @@ object UsbConstants {
   const val USB_DIR_OUT = 0
   const val USB_DIR_IN = 0x80
   const val USB_CLASS_PRINTER = 7
+  const val USB_CLASS_CSCID = 11
 }
 
 class UsbEndpoint internal constructor() {
