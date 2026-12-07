@@ -5,6 +5,7 @@ import ir.vil3ntec.tohid.ui.screens.SettingsHelp
 import ir.vil3ntec.tohid.ui.screens.SettingsLayout
 import ir.vil3ntec.tohid.ui.screens.SettingsSearchIndex
 import ir.vil3ntec.tohid.ui.screens.SettingsTiers
+import ir.vil3ntec.tohid.ui.v3.settings.SettingsPaths
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -185,7 +186,6 @@ class V3ReachabilityTest {
     Feature("HW صفِ چاپ، چاپگرِ برچسب، ترازو، نمایشگرِ مشتری و ابزارهای تازه", "devices", s("PrintQueuePanel"), s("LabelsPanel"), s("ScalePanel"), s("CustomerDisplayPanel"), s("HwToolsSwitch")),
     Feature("HW تنظیمِ چاپگر و کشو", "devices", s("PrinterSettingsDialog"), s("OpenDrawerDialog")),
     Feature("HW-12 راه‌اندازیِ آسانِ چاپگر و بارکدخوان", "devices", s("PrinterFinderDialog"), s("ScannerSetupTools")),
-    Feature("سرورهای دیگر", "settings/data/servers", s("ServersSettings"), pattern = "settings/{group}/{section}"),
     //  ── «تازه‌ها» (OPS-05، خواستِ صاحب‌کار ۱۴۰۵/۰۸/۱۲) ──
     Feature("OPS-05 تازه‌ها — همهٔ تغییرها از «حساب من»", "whats-new", s("WhatsNewScreen")),
     Feature("OPS-05 تازه‌ها — برگهٔ یک‌باره پس از به‌روزرسانی", "whats-new", s("WhatsNewOnUpdate"), s("WhatsNewSheet")),
@@ -283,17 +283,11 @@ class V3ReachabilityTest {
     assertTrue(out.startsWith("val a = ") && out.contains("fun b()"))
   }
 
-  @Test
-  fun `بخشِ «سرورها» در تنظیماتِ نسخهٔ ۳ جای ثابت و جست‌وجو دارد`() {
-    //  کلیدِ بخش همان `SettingsLayout.SERVERS` (= عنوانِ پیشینِ `SERVERS_SECTION_TITLE`)
-    val key = "سرورها"
-    assertEquals("data", SettingsLayout.partOf(key))
-    assertEquals("servers", SettingsLayout.SECTION_SLUGS[key])
-    assertTrue(SettingsSearchIndex.keywords(key).isNotEmpty())
-    //  کلاسِ B: تصمیمِ صاحب (وصل به سرورِ دیگر)، پیش‌فرض خاموش و دیدنی در دستهٔ خودش
-    assertEquals(SettingsTiers.Tier.ADVANCED, SettingsTiers.tier(key))
-    assertTrue(SettingsLayout.visible(key, desktop = false, serverOn = emptySet(), featuresOn = emptySet()))
-    assertTrue(SettingsLayout.visible(key, desktop = true, serverOn = emptySet(), featuresOn = emptySet()))
+  @Test fun serverSelectionIsAbsentFromSettingsAndSearch() {
+    assertEquals(null, SettingsLayout.partOf("سرورها"))
+    assertFalse("servers" in SettingsLayout.SECTION_SLUGS.values)
+    assertEquals(null, SettingsPaths.sectionOfSlug(SettingsLayout.DATA, "servers"))
+    assertTrue(SettingsSearchIndex.keywords("سرورها").isEmpty())
   }
 
   /**

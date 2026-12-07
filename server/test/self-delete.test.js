@@ -3,10 +3,11 @@
  * «حذفِ حساب» به دستِ خودِ کاربر (Google Play؛ `routes/account-deletion.js`، `lib/self-delete.js`).
  *
  * ⛔ پیش‌فرض خاموش (`account.self_delete`) ⇒ هیچ نوشتنی؛ روشن ⇒ فقط با تأییدِ دوبارهٔ هویت و تایپِ نشانیِ
- *    همان حساب، و همان حذفِ کاملِ `lib/user-delete.js`. حسابِ پمپ‌دار از این در حذف نمی‌شود (۴۰۹ `has_pump`).
+ *    همان حساب، و همان حذفِ کاملِ `lib/user-delete.js`. هر نشست فقط بخش خودش را باز می‌کند.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+process.env.BUSINESS_WORKSPACES_ENABLED = '1';
 const h = require('./helpers');
 const { query, one } = require('../src/db');
 const { hashToken } = require('../src/lib/tokens');
@@ -95,11 +96,9 @@ test('پورتالِ وب همان در است — و حسابِ پمپ‌دار
   const made = await h.post('/api/pump', { name: 'پمپِ پمپی' }, { token: p.accessToken });
   assert.equal(made.status, 201, JSON.stringify(made.body));
   const pp = await h.get('/api/portal/account/deletion', { token: p.accessToken });
-  assert.equal(pp.status, 200, JSON.stringify(pp.body));
-  assert.equal(pp.body.blocked, 'has_pump');
+  assert.equal(pp.status, 404, JSON.stringify(pp.body));
   const no = await h.post('/api/portal/account/deletion', { confirm: p.email }, { token: p.accessToken });
-  assert.equal(no.status, 409, JSON.stringify(no.body));
-  assert.equal(no.body.error.code, 'has_pump');
+  assert.equal(no.status, 404, JSON.stringify(no.body));
   assert.ok(await one('SELECT id FROM stations WHERE id=$1', [made.body.station.id]), 'پمپ سرِ جایش');
 
   const web = await h.post('/api/portal/account/deletion', { confirm: s.email }, { token: s.accessToken });
@@ -130,6 +129,49 @@ test('نشستِ بسته به دکانِ دیگری (شاگرد) ⇒ ۴۰۳ own
   assert.equal((await h.post('/api/shop/active', { shopId: b.shopId }, { token: b.accessToken })).status, 200);
   assert.equal((await h.get('/api/me/account/deletion', { token: b.accessToken })).status, 200);
   await flag(false);
+});
+
+test('shop deletion clears only its section for an identity active in both apps', async () => {
+  await flag(true);
+  const a = await shopOwner('shared');
+  const b = await shopOwner('neighbor');
+  await h.paidShop(a.shopId);
+  const second = await h.post('/api/shop/workspaces', { name: 'Second shop', businessType: 'retail', requestId: 'delete-second' }, { token: a.accessToken });
+  assert.equal(second.status, 201, JSON.stringify(second.body));
+  await query("UPDATE business_catalog SET preview='private',private_user_id=$1 WHERE business_type='mobile'", [a.user.id]);
+  const pump = await h.signIn(a, 'pump');
+  const station = await h.post('/api/pump', { name: 'station-only' }, { token: pump.accessToken });
+  assert.equal(station.status, 201, JSON.stringify(station.body));
+  const t = Date.now();
+  await query(`INSERT INTO shop_members (id,shop_id,user_id,role,status,created_at,updated_at)
+    VALUES ($1,$2,$3,'staff','active',$4,$4)`, ['shared-member', b.shopId, a.user.id, t]);
+  // An unrelated pump ledger can legitimately have the same opaque tenant ID.
+  for (const [app, kind] of [['shop', 'shop'], ['pump', 'station']]) {
+    await query(`INSERT INTO sync_devices (app, account_kind, account_id, device_id)
+      VALUES ($1,$2,$3,'shared-test')`, [app, kind, a.shopId]);
+  }
+  const preview = await h.get('/api/me/account/deletion', { token: a.accessToken });
+  assert.equal(preview.status, 200);
+  assert.equal(preview.body.blocked, null);
+  assert.deepEqual(preview.body.shops.map(s => s.name).sort(), ['Second shop', 'دکانِ shared'].sort());
+  const done = await h.post('/api/me/account/deletion', { confirm: a.email }, { token: a.accessToken });
+  assert.equal(done.status, 200, JSON.stringify(done.body));
+  assert.deepEqual(done.body, { ok: true, shops: 2 });
+  assert.equal((await h.get('/api/me', { token: a.accessToken })).status, 401);
+  assert.ok(await one('SELECT id FROM shops WHERE id=$1', [b.shopId]));
+  assert.equal(await one('SELECT id FROM shop_members WHERE user_id=$1', [a.user.id]), null);
+  assert.equal(await one('SELECT id FROM shops WHERE id=$1', [a.shopId]), null);
+  assert.equal(await one('SELECT id FROM shops WHERE id=$1', [second.body.workspace.id]), null);
+  assert.deepEqual(await one("SELECT preview,private_user_id FROM business_catalog WHERE business_type='mobile'"), { preview: 'hidden', private_user_id: null });
+  assert.equal(await one("SELECT 1 FROM user_apps WHERE user_id=$1 AND app='shop'", [a.user.id]), null);
+  assert.ok(await one("SELECT 1 FROM user_apps WHERE user_id=$1 AND app='pump'", [a.user.id]));
+  assert.equal(await one("SELECT 1 FROM sync_devices WHERE account_id=$1 AND app='shop'", [a.shopId]), null);
+  assert.ok(await one("SELECT 1 FROM sync_devices WHERE account_id=$1 AND app='pump'", [a.shopId]));
+  assert.ok(await one('SELECT id FROM stations WHERE id=$1', [station.body.station.id]));
+  const me = await h.get('/api/pump/me', { token: pump.accessToken });
+  assert.equal(me.status, 200, JSON.stringify(me.body));
+  assert.equal(me.body.station.id, station.body.station.id);
+  assert.equal((await h.post('/api/auth/refresh', { refreshToken: pump.refreshToken, app: 'pump' })).status, 200);
 });
 
 test('بی نشست ⇒ ۴۰۱', async () => {

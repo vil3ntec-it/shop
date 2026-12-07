@@ -156,12 +156,12 @@ async function newUser(name = 'کاربر', app = 'shop') {
    *  را **بدونِ تأییدِ ایمیل** می‌ساخت و حالا بسته شده. اگر تست‌ها از
    *  میان‌بر بروند، هیچ‌وقت معلوم نمی‌شود راهِ واقعی سالم است یا نه.
    */
-  const started = await post('/api/auth/register/start', { name, email, password });
+  const started = await post('/api/auth/register/start', { name, email, password, app });
   if (started.status >= 300) throw new Error(`پله‌ی یک نشد: ${JSON.stringify(started.body)}`);
   const code = started.body.devCode;
   if (!code) throw new Error('کدِ آزمایشی برنگشت — سرور در حالتِ log نیست؟');
 
-  const verified = await post('/api/auth/register/verify', { email, code });
+  const verified = await post('/api/auth/register/verify', { email, code, app });
   if (verified.status >= 300) throw new Error(`پله‌ی دو نشد: ${JSON.stringify(verified.body)}`);
 
   const done = await post('/api/auth/register/complete', {

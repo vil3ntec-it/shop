@@ -69,7 +69,7 @@ internal object LegalTextsEn : LegalTextSet {
         items = listOf(
           "**In the app:** “My account → Edit account & shop → Delete account”. After confirming your password again (or an email code) and typing that account’s email or number, the account and all of its data on the server are deleted.",
           "**Without the app, on the web:** sign in to the [“KARMOD3” web portal](/portal/#delete-account) with your email and a six-digit code and open the “Delete account” tab. You do not need to reinstall the app.",
-          "**Through support:** if deletion from the app itself is not turned on yet, or the account also has a pump, the same sheet sends a deletion request to “Support” and the system administrator deletes the account.",
+          "**Through support:** if deletion from the app itself is not turned on yet, the same sheet sends a deletion request to “Support” and the system administrator deletes the account.",
           "**What is deleted:** the account itself, its sessions and devices, and the shops you own with their goods, sales, customers, debts, sync ledger and backups on the server. Staff of those shops lose their access. Deletion cannot be undone.",
           "**What remains:** records of subscription payments (the system’s financial ledger), a record of the deletion itself without email or number, and full-server backups until the end of their retention period. Someone else’s shop that you were only a member of is not deleted; only your membership is.",
           "Data that is only on the device is deleted by uninstalling the app (or clearing the app’s data in Android settings).",

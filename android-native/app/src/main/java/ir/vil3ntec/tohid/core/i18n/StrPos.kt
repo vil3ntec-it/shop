@@ -33,7 +33,7 @@ object StrPos {
   val keysLineF1: String get() = t("Enter افزودن · ↑↓ ردیف · + − تعداد · Delete حذف · F3 قیمت/تعداد · F4 قلمِ آزاد · F2 مشتری · F9 ثبت · F8 چاپِ آخر · Esc پاک · F1 همهٔ کلیدها", "Enter add · ↑↓ row · + − qty · Delete remove · F3 price/qty · F4 custom item · F2 customer · F9 record · F8 print last · Esc clear · F1 all keys", "Enter اضافه · ↑↓ کرښه · + − شمېر · Delete لرې کول · F3 بیه/شمېر · F4 آزاد توکی · F2 پیرودونکی · F9 ثبت · F8 وروستی چاپ · Esc پاکول · F1 ټولې کیلي")
   val emptyCart: String get() = t("خالی", "Clear", "تش یې کړئ")
   val needsApproval: String get() = t("نیازمند تأیید", "Needs approval", "تایید ته اړتیا لري")
-  val requestApprovalF9: String get() = t("درخواستِ تأیید (F9)", "Request approval (F9)", "د تایید غوښتنه (F9)")
+  val requestApprovalF9: String get() = t("درخواستِ تأیید", "Request approval", "د تایید غوښتنه")
   val approved: String get() = t("تأیید شد", "Approved", "تایید شو")
   val mixedPayHint: String get() = t("پرداختِ ترکیبی: F9 پنلِ پرداخت (نقد، کیف پول، کارت، حواله، به حسابِ مشتری) — F12 نقدِ دقیق", "Mixed payment: F9 payment panel (cash, wallet, card, transfer, customer account) — F12 exact cash", "ګډه ورکړه: F9 د ورکړې پاڼه (نغد، بټوه، کارت، حواله، د پیرودونکي حساب) — F12 دقیق نغد")
   val paidNowShort: String get() = t("دریافتیِ همین حالا", "Received now", "همدا اوس ترلاسه شوې")
@@ -65,7 +65,7 @@ object StrPos {
   val customer: String get() = t("مشتری", "Customer", "پیرودونکی")
   val nonCashPending: String get() = t("غیرنقد: ثبتِ دستی، در انتظارِ تأیید", "Non-cash: manual entry, pending confirmation", "غیرنغد: لاسي ثبت، د تایید په تمه")
   fun customerRestToAccount(n: Any): String = t("مشتری: ${asIs(n)} — باقی‌مانده به حسابش می‌رود", "Customer: $n — the rest goes on their account", "پیرودونکی: $n — پاتې یې حساب ته ځي")
-  val noCustomerHint: String get() = t("بی مشتری — برای پرداختِ جزئی پیش از F9 با F2 مشتری بگذارید", "No customer — for a partial payment, add a customer with F2 before F9", "بې پیرودونکي — د برخه‌یي ورکړې لپاره له F9 مخکې په F2 پیرودونکی وټاکئ")
+  val noCustomerHint: String get() = t("برای پرداخت جزئی، مشتری را انتخاب کنید.", "Choose a customer for a partial payment.", "د برخې تادیې لپاره پېرودونکی وټاکئ.")
   val cancelEsc: String get() = t("انصراف (Esc)", "Cancel (Esc)", "لغوه (Esc)")
   val recordSaleEnter: String get() = t("ثبتِ فروش (Enter)", "Record sale (Enter)", "پلور ثبت کړئ (Enter)")
 
@@ -260,9 +260,5 @@ object StrPos {
   val priceListRetailChip: String get() = t("لیستِ قیمت: خرده", "Price list: retail", "د بیو لېست: پرچون")
   // لیستِ قیمت در صندوق (POS-18، همین دستگاه) — همان متنِ `PriceListSettingsWired`
   val priceListTitle: String get() = t("لیستِ قیمتِ خرده و عمده", "Retail and wholesale prices", "پرچون او عمده بیې")
-  val priceListNote: String get() = t(
-    "روشن ⇒ مشتریِ «عمده» قیمتِ عمده می‌گیرد و نشانِ «لیستِ قیمت» در صندوق لیستِ همین فاکتور را عوض می‌کند؛ فیِ دستی دست نمی‌خورد.",
-    "On ⇒ a “wholesale” customer gets wholesale prices and the “Price list” chip at the till switches this invoice's list; a manually typed price is left alone.",
-    "روښانه ⇒ «عمده» پیرودونکی عمده بیه اخلي او په صندوق کې د «د بیو لېست» نښه د همدې بل لېست بدلوي؛ په لاس لیکل شوې بیه نه بدلېږي.",
-  )
+  val priceListNote: String get() = t("برای مشتری عمده، قیمت عمدهٔ کالا در فاکتور می‌آید.", "Wholesale customers get the wholesale price on their invoice.", "عمده پېرودونکو ته په بل کې عمده بیه حسابېږي.")
 }

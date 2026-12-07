@@ -66,7 +66,7 @@ object StrSale {
   fun barcodeUnregistered(c: Any): String = t("بارکدِ «${asIs(c)}» ثبت نشده", "Barcode “$c” isn't registered", "«$c» بارکوډ نه دی ثبت شوی")
   val received: String get() = t("دریافتی", "Received", "ترلاسه شوې")
   fun badNumber(f: Any): String = t("عددِ «${asIs(f)}» درست نیست", "The “$f” number isn't valid", "د «$f» عدد سم نه دی")
-  val creditNeedsCustomer: String get() = t("فروشِ نسیه مشتری می‌خواهد — F2", "A credit sale needs a customer — F2", "د پور پلور پیرودونکي ته اړتیا لري — F2")
+  val creditNeedsCustomer: String get() = t("برای فروش نسیه مشتری را انتخاب کنید.", "Choose a customer for a credit sale.", "د پور پلور لپاره پېرودونکی وټاکئ.")
   fun saleRecordedF8(a: Any): String = t("فروش ${asIs(a)} ؋ ثبت شد — F8 چاپ", "Sale of $a ؋ recorded — F8 to print", "د $a ؋ پلور ثبت شو — F8 چاپ")
   val categories: String get() = t("دسته‌ها", "Categories", "ډلې")
   val deskSearchHint: String get() = t("بارکد را بخوانید یا نامِ کالا را بنویسید — ۳* پیش از آن یعنی سه تا", "Scan a barcode or type an item name — 3* before it means three", "بارکوډ ولولئ یا د توکي نوم ولیکئ — مخکې یې ۳* یعني درې دانې")

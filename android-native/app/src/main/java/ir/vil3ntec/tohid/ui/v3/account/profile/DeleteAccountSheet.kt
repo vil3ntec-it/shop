@@ -88,9 +88,9 @@ internal fun DeleteAccountContent(ui: DeleteAccountUi, actions: DeleteAccountAct
       AccountDeletion.Stage.OFFLINE -> Head(Icons.Outlined.WifiOff, V3Tone.WARNING, StrAccount.deleteAccount, StrAccount.deleteLoadFailed) {
         Buttons(closer, StrAccount.deleteRetry, V3ButtonKind.PRIMARY, enabled = true, busy = false, onAction = actions.retry)
       }
-      AccountDeletion.Stage.SUPPORT, AccountDeletion.Stage.PUMP -> Head(
+      AccountDeletion.Stage.SUPPORT -> Head(
         Icons.Outlined.SupportAgent, V3Tone.INFO, StrAccount.deleteSupportTitle,
-        if (ui.stage == AccountDeletion.Stage.PUMP) StrAccount.deletePumpBody else StrAccount.deleteSupportBody,
+        StrAccount.deleteSupportBody,
         ui.error,
       ) { Buttons(closer, StrAccount.deleteAskSupport, V3ButtonKind.PRIMARY, enabled = !ui.busy, busy = ui.busy, onAction = actions.askSupport) }
       AccountDeletion.Stage.CONFIRM -> {
@@ -164,7 +164,7 @@ private fun Buttons(closer: V3SheetCloser, action: String, kind: V3ButtonKind, e
 /**
  *  مسیرِ `profile/delete`: پیش‌نمایش از `GET /api/me/account/deletion`؛ حذف با `POST` (رمزِ دوباره را
  *  `ReauthGate` می‌پرسد)، بعد همان خروجِ محلیِ برگهٔ خروج (`SyncStore.signOut`) — دفترِ روی گوشی می‌ماند.
- *  پرچمِ خاموش یا پمپ ⇒ یک پیامِ «درخواستِ حذف» در رشتهٔ پشتیبانی و رفتن به همان صفحه.
+ *  حذفِ غیرفعال ⇒ یک پیامِ «درخواستِ حذف» در رشتهٔ پشتیبانی و رفتن به همان صفحه.
  */
 @Composable
 internal fun RouteScope.DeleteAccountRoute() {

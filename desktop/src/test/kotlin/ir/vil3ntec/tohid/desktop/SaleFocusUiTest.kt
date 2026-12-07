@@ -54,6 +54,9 @@ import ir.vil3ntec.tohid.ui.theme.TohidTheme
 import ir.vil3ntec.tohid.ui.v3.nav.ShellFrame
 import ir.vil3ntec.tohid.ui.v3.nav.V3Nav
 import ir.vil3ntec.tohid.ui.v3.sales.cart.TillSpec
+import ir.vil3ntec.tohid.data.LedgerOwner
+import ir.vil3ntec.tohid.core.server.DataPartition
+import ir.vil3ntec.tohid.platform.ServerSwitchAndroid
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -91,6 +94,19 @@ class SaleFocusUiTest {
   private lateinit var cart: CartStore
   private lateinit var nav: V3Nav
 
+  private val originalUser = LedgerOwner.currentUser(ctx)
+  private val originalShop = LedgerOwner.currentShop(ctx)
+  private var wholesaleTypeKey: String? = null
+
+  private fun useWholesaleWorkspace() {
+    val user = "sale-focus-owner"
+    val shop = "shp_w_sale_focus"
+    val key = "type:" + DataPartition.keyIn(ServerSwitchAndroid.scope(ctx), user, "") + ":" + shop
+    ctx.getSharedPreferences("daily-shop-business-desks", 0).edit().putString(key, "wholesale").commit()
+    wholesaleTypeKey = key
+    LedgerOwner.remember(ctx, user, shop)
+  }
+
   @Before fun up() {
     TillShellHarness.reset()
     ShopRole.remember(ctx, ShopRole.OWNER)
@@ -98,6 +114,10 @@ class SaleFocusUiTest {
   }
 
   @After fun down() {
+    wholesaleTypeKey?.let { key ->
+      LedgerOwner.remember(ctx, originalUser, originalShop)
+      ctx.getSharedPreferences("daily-shop-business-desks", 0).edit().remove(key).commit()
+    }
     runCatching { cart.clear() }
     TillShellHarness.reset()
   }
@@ -225,6 +245,7 @@ class SaleFocusUiTest {
 
   @Test
   fun `سبدِ باز پیش‌فرض دست‌بالا پنج چیزِ زدنی دارد و هیچ ابزاری رویش نیست`() {
+    useWholesaleWorkspace()
     TillShellHarness.allTools()
     show(three)
     click(openCart)
@@ -242,6 +263,7 @@ class SaleFocusUiTest {
 
   @Test
   fun `هر ابزارِ روشن در «…» هست و همان پنجره را باز می‌کند`() {
+    useWholesaleWorkspace()
     TillShellHarness.allTools()
     //  یک پیش‌فاکتورِ ذخیره‌شده ⇒ ردیفِ «پیش‌فاکتورها (۱)»
     QuoteStore.update(ctx) { b -> (Quotes.create(b, data, three, null, null, ir.vil3ntec.tohid.todayIso(), 7, 1L, "q-1", "آزمون") as Quotes.Result.Ok).book }
@@ -265,6 +287,7 @@ class SaleFocusUiTest {
 
   @Test
   fun `لیستِ قیمت از «…» عوض می‌شود و فقط آن‌وقت نشانِ کم‌رنگ کنارِ جمع می‌آید`() {
+    useWholesaleWorkspace()
     PriceListPrefs.set(ctx, true)
     show(three)
     click(openCart)

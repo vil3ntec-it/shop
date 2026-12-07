@@ -14,19 +14,19 @@ object StrPush {
     "د تلیفون خبرتیا فعاله ده: که برنامه تړلې هم وي، نوی فرمایش، تادیه او د پېرودونکي لغوه پر تلیفون خبر ورکول کېږي.",
   )
   val notBundled: String get() = t(
-    "این نسخهٔ برنامه هنوز به سرویسِ اعلانِ گوشی (Firebase) وصل نیست؛ پس از راه‌اندازی با یک به‌روزرسانی روشن می‌شود.",
-    "This app version isn't connected to the phone notification service (Firebase) yet; an update will switch it on once it is set up.",
-    "دا نسخه لا د تلیفون د خبرتیا له خدمت (Firebase) سره نه ده وصل؛ له جوړېدو وروسته به په یوه تازه نسخه فعاله شي.",
+    "برای دیدن سفارش‌های تازه در این نسخه، بخش سفارش‌ها را باز کنید.",
+    "Open Orders to check for new orders in this version.",
+    "په دې نسخه کې د نویو فرمایشونو د لیدلو لپاره د فرمایشونو برخه پرانیزئ.",
   )
   val flagOff: String get() = t(
-    "اعلانِ گوشی با برنامهٔ بسته برای این دکان هنوز روشن نشده؛ روشن کردنش با پشتیبانی است.",
-    "Phone notifications with the app closed aren't switched on for this shop yet; support switches them on.",
-    "د تړلې برنامې سره د تلیفون خبرتیا لا د دې دوکان لپاره نه ده فعاله شوې؛ فعالول یې د ملاتړ کار دی.",
+    "برای دیدن سفارش‌های تازهٔ این دکان، بخش سفارش‌ها را باز کنید.",
+    "Open Orders to check for new orders for this shop.",
+    "د دې دوکان د نویو فرمایشونو د لیدلو لپاره د فرمایشونو برخه پرانیزئ.",
   )
   val serverOff: String get() = t(
-    "این گوشی ثبت شد، ولی سرور هنوز برای فرستادنِ اعلانِ گوشی آماده نیست؛ این کارِ پشتیبانیِ سرور است.",
-    "This phone is registered, but the server isn't ready to send phone notifications yet; server support fixes this.",
-    "دا تلیفون ثبت شو، خو سرور لا د تلیفون د خبرتیا لېږلو ته چمتو نه دی؛ دا د سرور د ملاتړ کار دی.",
+    "اعلان‌ها فعلاً در دسترس نیستند. سفارش‌های تازه را در بخش سفارش‌ها ببینید.",
+    "Notifications are temporarily unavailable. Check Orders for new orders.",
+    "خبرتیاوې اوس نه رسېږي. نوي فرمایشونه د فرمایشونو په برخه کې وګورئ.",
   )
   val noToken: String get() = t(
     "این گوشی برای اعلان ثبت نشد؛ «خدماتِ Google Play» روشن و به‌روز باشد و اینترنت وصل.",

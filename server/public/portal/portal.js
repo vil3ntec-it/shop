@@ -366,7 +366,7 @@ async function loadDownloads() {
 /* ---------- حذفِ حساب (Google Play: راهِ وبِ حذف) — `/api/portal/account/deletion` ---------- */
 async function askSupportToDelete() {
   try {
-    await call('POST', '/portal/support/messages', { body: 'درخواستِ حذفِ حساب: لطفاً حسابِ من و داده‌هایش را از سرور پاک کنید.' });
+    await call('POST', '/portal/support/messages', { body: 'لطفاً حساب دیلی‌شاپ من و داده‌های دکان‌هایی را که مالکشان هستم حذف کنید.' });
     openTab('support');
   } catch (err) { msg($('account-msg'), err.message, 'bad'); }
 }
@@ -376,16 +376,14 @@ async function loadAccount() {
   box.innerHTML = '';
   msg($('account-msg'), '');
   const out = await call('GET', '/portal/account/deletion');
-  box.appendChild(el('p', null, 'با حذفِ حساب، خودِ حساب، دکان‌هایی که صاحبشان هستید با همهٔ دادهٔ روی سرورشان (کالا، فروش، مشتری، قرض، همگام‌سازی و پشتیبان) و همهٔ نشست‌ها و دستگاه‌ها برای همیشه پاک می‌شود. برگشت ندارد.'));
+  box.appendChild(el('p', null, 'با حذفِ حساب دیلی‌شاپ، دکان‌هایی که صاحبشان هستید با همهٔ دادهٔ روی سرورشان (کالا، فروش، مشتری، قرض، همگام‌سازی و پشتیبان) و دسترسی دستگاه‌ها به دیلی‌شاپ برای همیشه پاک می‌شود. برگشت ندارد.'));
   box.appendChild(el('p', 'muted', 'می‌ماند: سندِ پرداخت‌های اشتراک (دفترِ مالیِ سامانه)، سابقهٔ خودِ حذف بی ایمیل و شماره، و نسخه‌های پشتیبانِ کلِ سرور تا پایانِ دورهٔ نگه‌داری‌شان. داده‌ای که فقط روی گوشی است با پاک کردنِ برنامه پاک می‌شود.'));
   for (const s of out.shops || []) {
     const warn = s.otherMembers ? ` — ${fa(s.otherMembers)} کارمند دیگر هم دسترسی‌شان را از دست می‌دهند` : '';
     box.appendChild(el('div', 'msg msg-bad', `دکانِ «${s.name}» هم پاک می‌شود${warn}.`));
   }
   if (out.blocked || !out.enabled) {
-    box.appendChild(el('p', null, out.blocked === 'has_pump'
-      ? 'این حساب پمپ هم دارد؛ حذفش را پشتیبانی انجام می‌دهد تا دادهٔ پمپ بی‌خبر پاک نشود.'
-      : 'حذف از این صفحه هنوز روشن نشده است؛ درخواستتان را به پشتیبانی بفرستید تا حساب را پاک کنیم.'));
+    box.appendChild(el('p', null, 'برای حذف حساب دیلی‌شاپ و داده‌های دکان‌هایتان، درخواست را به پشتیبانی بفرستید.'));
     const b = el('button', 'btn', 'درخواستِ حذف از پشتیبانی');
     b.onclick = askSupportToDelete;
     box.appendChild(b);
@@ -400,7 +398,7 @@ async function loadAccount() {
   go.style.marginTop = '12px';
   go.onclick = async () => {
     if (!input.value.trim()) { msg($('account-msg'), `${what} حساب را بنویسید.`, 'bad'); return; }
-    if (!confirm('حساب و همهٔ داده‌هایش برای همیشه پاک شود؟')) return;
+    if (!confirm('حساب دیلی‌شاپ و داده‌های دکان‌هایی که مالکشان هستید برای همیشه پاک شود؟')) return;
     go.disabled = true;
     try {
       await call('POST', '/portal/account/deletion', { confirm: input.value.trim() });

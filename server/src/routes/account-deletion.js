@@ -16,7 +16,7 @@ const reauth = require('../lib/reauth');
 const selfDelete = require('../lib/self-delete');
 const shops = require('../lib/shops');
 const { rateLimit, clientIp } = require('../middleware/ratelimit');
-const { badRequest, forbidden, notFound, conflict, unauthorized } = require('../middleware/errors');
+const { badRequest, forbidden, notFound, unauthorized } = require('../middleware/errors');
 
 const router = express.Router();
 //  حذف کارِ کمیاب و سنگین است (یک تراکنشِ بزرگ) ⇒ سقفِ تنگ برای هر IP؛ پیش‌نمایش سبک‌تر
@@ -25,7 +25,6 @@ const runLimit = rateLimit({ max: 10, keyPrefix: 'self-delete' });
 
 const MESSAGES = {
   self_delete_disabled: 'حذفِ حساب از برنامه هنوز روشن نشده است؛ از «پشتیبانی» بخواهید تا حسابتان را پاک کنیم.',
-  has_pump: 'این حساب پمپ هم دارد؛ حذفِ آن از «پشتیبانی» انجام می‌شود تا دادهٔ پمپ بی‌خبر پاک نشود.',
   owner_session_required: 'این نشست به دکانِ دیگری بسته است؛ برای حذفِ حساب به دکانِ خودتان بروید یا از پورتالِ وب وارد شوید.',
 };
 
@@ -40,6 +39,11 @@ async function foreignSession(req) {
   const m = await shops.membershipOf(req.user.id, { shopId: bound });
   return m && m.role === 'owner' ? null : forbidden(MESSAGES.owner_session_required, 'owner_session_required');
 }
+
+router.use((req, res, next) => {
+  if (req.tokenRow?.app && req.tokenRow.app !== 'shop') return next(notFound());
+  next();
+});
 
 router.get('/', viewLimit, async (req, res, next) => {
   if (!req.user) return next(unauthorized());
@@ -60,7 +64,6 @@ router.post('/', runLimit, async (req, res, next) => {
   const out = await selfDelete.run(req.user.id, confirm);
   if (!out.ok) {
     if (out.code === 'self_delete_disabled') return next(forbidden(MESSAGES.self_delete_disabled, out.code));
-    if (out.code === 'has_pump') return next(conflict(MESSAGES.has_pump, out.code));
     if (out.code === 'not_found') return next(notFound('حساب پیدا نشد'));
     const what = { email: 'ایمیلِ', phone: 'شمارهٔ', id: 'شناسهٔ' }[out.confirmWith] || 'ایمیلِ';
     return next(badRequest(`برای حذف، ${what} همین حساب را دقیق بنویسید`, 'confirm_mismatch'));

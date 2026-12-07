@@ -58,10 +58,7 @@ private val platform: Platform by lazy {
   Platform(
     photo = { path, modifier -> ImagesIos.Photo(net, path, modifier) },
     call = { phone -> NSURL.URLWithString("tel:$phone")?.let { UIApplication.sharedApplication.openURL(it, options = emptyMap<Any?, Any>(), completionHandler = null) } },
-    server = server,
-    setServer = { store.put(SERVER_KEY, it.trim().takeIf { s -> s.isNotEmpty() }) },
     version = CustomerIosConfig.VERSION_NAME,
-    serverField = CustomerIosConfig.SERVER_FIELD,
     openMap = { geo ->
       //  «نمایش روی نقشه» ⇐ Apple Maps با همان مختصات (iOS طرحِ `geo:` ندارد)
       val p = geo.substringAfter("geo:").substringBefore('?')

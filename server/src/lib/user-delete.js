@@ -90,18 +90,20 @@ function confirmed(user, typed) {
  */
 const DELETED_CREATOR = '#deleted-user';
 
-async function scope(userId) {
-  const user = await one('SELECT id, email, phone, name, status FROM users WHERE id=$1', [userId]);
+async function scope(userId, c) {
+  const rows = c ? async (sql, args) => (await c.query(sql, args)).rows : many;
+  const first = c ? async (sql, args) => (await rows(sql, args))[0] : one;
+  const user = await first('SELECT id, email, phone, name, status FROM users WHERE id=$1' + (c ? ' FOR UPDATE' : ''), [userId]);
   if (!user) return null;
-  const stations = await many(
+  const stations = await rows(
     `SELECT s.id, s.name,
             (SELECT COUNT(*)::int FROM station_members m WHERE m.station_id=s.id AND m.status='active' AND m.user_id<>$1) AS others
-       FROM stations s WHERE s.owner_user_id=$1`, [userId]);
-  const shops = await many(
+       FROM stations s WHERE s.owner_user_id=$1 ${c ? 'FOR UPDATE OF s' : ''}`, [userId]);
+  const shops = await rows(
     `SELECT s.id, s.name,
             (SELECT COUNT(*)::int FROM shop_members m WHERE m.shop_id=s.id AND m.status='active' AND m.user_id<>$1) AS others
-       FROM shops s WHERE s.owner_user_id=$1`, [userId]);
-  const memberOf = await one(
+       FROM shops s WHERE s.owner_user_id=$1 ${c ? 'FOR UPDATE OF s' : ''}`, [userId]);
+  const memberOf = await first(
     `SELECT
        (SELECT COUNT(*)::int FROM station_members m JOIN stations s ON s.id=m.station_id
          WHERE m.user_id=$1 AND s.owner_user_id<>$1) AS stations,
@@ -128,22 +130,26 @@ async function preview(userId) {
  * حذف. ⚠️ `confirm` باید نشانیِ همان حساب باشد (بالا: ایمیل ⇐ شماره ⇐ شناسه).
  * `confirmEmail` نامِ دیروزِ همین فیلد است و هنوز پذیرفته می‌شود.
  */
-async function remove(userId, { confirm = '', confirmEmail = '' } = {}) {
-  const s = await scope(userId);
-  if (!s) return { ok: false, code: 'not_found' };
-  if (!confirmed(s.user, confirm || confirmEmail)) {
-    return { ok: false, code: 'confirm_mismatch', confirmWith: confirmWith(s.user) };
-  }
-  const email = String(s.user.email || '').trim().toLowerCase();
-  const phone = String(s.user.phone || '').trim();
-  const stationIds = s.stations.map((x) => x.id);
-  const shopIds = s.shops.map((x) => x.id);
-  const tenants = [...stationIds, ...shopIds];
-  const accounts = [userId, ...tenants];
-
+async function remove(userId, { confirm = '', confirmEmail = '', shopOnly = false } = {}) {
   const counts = {};
   const afterCommit = [];
-  await tx(async (c) => {
+  const result = await tx(async (c) => {
+    const s = await scope(userId, c);
+    if (!s) return { ok: false, code: 'not_found' };
+    if (!confirmed(s.user, confirm || confirmEmail)) {
+      return { ok: false, code: 'confirm_mismatch', confirmWith: confirmWith(s.user) };
+    }
+    const email = String(s.user.email || '').trim().toLowerCase();
+    const phone = String(s.user.phone || '').trim();
+    const stationIds = shopOnly ? [] : s.stations.map((x) => x.id);
+    const shopIds = s.shops.map((x) => x.id);
+    const tenants = [...stationIds, ...shopIds];
+    const accounts = [userId, ...tenants];
+
+    const sharesIdentity = shopOnly && (s.stations.length > 0 || Number(s.memberOf.stations) > 0 ||
+      (await c.query(`SELECT 1 FROM user_apps WHERE user_id=$1 AND app<>'shop'
+        UNION ALL SELECT 1 FROM tokens WHERE subject_id=$1 AND kind IN ('access','refresh') AND app<>'shop' LIMIT 1`, [userId])).rows.length > 0);
+    const inApp = shopOnly ? "app = 'shop' AND " : '';
     const q = async (label, sql, params) => {
       const r = await c.query(sql, params);
       counts[label] = (counts[label] || 0) + (r.rowCount || 0);
@@ -172,27 +178,34 @@ async function remove(userId, { confirm = '', confirmEmail = '' } = {}) {
     //  ۱) ردیف‌های بی‌کلیدِ خارجی که به همین حساب یا پمپ/دکان‌هایش اشاره دارند
     const devIds = (await c.query(
       'SELECT id FROM station_devices WHERE station_id = ANY($1::text[])', [stationIds])).rows.map((r) => r.id);
-    await q('tokens', 'DELETE FROM tokens WHERE subject_id = ANY($1::text[])', [[userId, ...devIds]]);
+    if (sharesIdentity) {
+      await q('devices', `DELETE FROM devices d WHERE d.user_id=$1 AND
+        EXISTS (SELECT 1 FROM tokens t WHERE t.subject_id=$1 AND t.device_id=d.id AND t.app='shop') AND
+        NOT EXISTS (SELECT 1 FROM tokens t WHERE t.subject_id=$1 AND t.device_id=d.id AND t.app<>'shop')`, [userId]);
+    }
+    await q('tokens', `DELETE FROM tokens WHERE ${inApp}(subject_id = ANY($1::text[]))`, [[userId, ...devIds]]);
     await q('support', `DELETE FROM support_messages WHERE thread_id IN (
-        SELECT id FROM support_threads WHERE user_id=$1 OR station_id = ANY($2::text[]) OR shop_id = ANY($3::text[]))`,
+        SELECT id FROM support_threads WHERE ${inApp}(user_id=$1 OR station_id = ANY($2::text[]) OR shop_id = ANY($3::text[])))`,
       [userId, stationIds, shopIds]);
-    await q('support', 'DELETE FROM support_threads WHERE user_id=$1 OR station_id = ANY($2::text[]) OR shop_id = ANY($3::text[])',
+    await q('support', `DELETE FROM support_threads WHERE ${inApp}(user_id=$1 OR station_id = ANY($2::text[]) OR shop_id = ANY($3::text[]))`,
       [userId, stationIds, shopIds]);
-    await q('push', 'DELETE FROM push_tokens WHERE user_id=$1 OR station_id = ANY($2::text[]) OR shop_id = ANY($3::text[])',
+    await q('push', `DELETE FROM push_tokens WHERE ${inApp}(user_id=$1 OR station_id = ANY($2::text[]) OR shop_id = ANY($3::text[]))`,
       [userId, stationIds, shopIds]);
-    await q('backups', 'DELETE FROM account_backups WHERE user_id=$1 OR tenant_id = ANY($2::text[])', [userId, tenants]);
-    await q('sync', 'DELETE FROM sync_rows WHERE account_id = ANY($1::text[])', [accounts]);
-    await q('sync', 'DELETE FROM oplog WHERE account_id = ANY($1::text[])', [accounts]);
+    await q('backups', `DELETE FROM account_backups WHERE ${inApp}(tenant_id = ANY($2::text[]) OR
+      (user_id=$1 AND ${shopOnly ? "tenant_id=''" : 'true'}))`, [userId, tenants]);
+    await q('sync', `DELETE FROM sync_rows WHERE ${inApp}(account_id = ANY($1::text[]))`, [accounts]);
+    await q('sync', `DELETE FROM oplog WHERE ${inApp}(account_id = ANY($1::text[]))`, [accounts]);
     //  A16: نویسندهٔ درجِ برگشت (مهاجرتِ ۱۲۳) — دفترِ حساب‌های خودش، و نامِ خودش در دکانِ دیگران
-    await q('sync', 'DELETE FROM sync_op_authors WHERE account_id = ANY($1::text[]) OR user_id = $2', [accounts, userId]);
-    await q('sync', 'DELETE FROM sync_devices WHERE account_id = ANY($1::text[])', [accounts]);
-    await q('sync', 'DELETE FROM sync_conflicts WHERE account_id = ANY($1::text[])', [accounts]);
-    await q('sync', 'DELETE FROM sync_operations WHERE user_id=$1 OR shop_id = ANY($2::text[])', [userId, shopIds]);
+    await q('sync', `DELETE FROM sync_op_authors WHERE ${inApp}(account_id = ANY($1::text[]) OR user_id = $2)`, [accounts, userId]);
+    await q('sync', `DELETE FROM sync_devices WHERE ${inApp}(account_id = ANY($1::text[]))`, [accounts]);
+    await q('sync', `DELETE FROM sync_conflicts WHERE ${inApp}(account_id = ANY($1::text[]))`, [accounts]);
+    if (shopOnly) await q('sync', 'DELETE FROM sync_operations WHERE shop_id = ANY($1::text[])', [shopIds]);
+    else await q('sync', 'DELETE FROM sync_operations WHERE user_id=$1 OR shop_id = ANY($2::text[])', [userId, shopIds]);
     //  Sync v3: دفترِ دکان‌های خودش؛ در دکانِ دیگران فقط نامِ خودش از «بستنِ تعارض»
     const v3 = await syncV3Tables(c);
-    for (const t of v3) await q('sync_v3', `DELETE FROM "${t}" WHERE account_id = ANY($1::text[])`, [accounts]);
+    for (const t of v3) await q('sync_v3', `DELETE FROM "${t}" WHERE ${inApp}account_id = ANY($1::text[])`, [accounts]);
     if (v3.includes('sync_v3_conflicts')) {
-      await q('sync_v3_anonymized', "UPDATE sync_v3_conflicts SET resolved_by='' WHERE resolved_by=$1", [userId]);
+      await q('sync_v3_anonymized', `UPDATE sync_v3_conflicts SET resolved_by='' WHERE ${inApp}resolved_by=$1`, [userId]);
     }
     if (v3.includes('sync_v3_rows')) {
       //  فقط دکان‌هایی که عضوش بود؛ دستگاهی که عضوِ دیگرِ همان دکان هم با آن وارد
@@ -212,26 +225,46 @@ async function remove(userId, { confirm = '', confirmEmail = '' } = {}) {
     await q('codes', 'DELETE FROM vip_codes WHERE shop_id = ANY($1::text[])', [shopIds]);
     //  کدهای ورود فقط با نشانیِ واقعیِ حساب — نشانیِ خالی هیچ ردیفی را نمی‌گیرد
     if (email) {
-      await q('codes', 'DELETE FROM otp_codes WHERE lower(destination)=$1', [email]);
-      await q('codes', 'DELETE FROM otp_outbox WHERE lower(email)=$1', [email]);
-      await q('codes', 'DELETE FROM login_requests WHERE lower(email)=$1', [email]);
-      await q('codes', 'DELETE FROM login_locks WHERE lower(email)=$1', [email]);
+      await q('codes', `DELETE FROM otp_codes WHERE ${inApp}(lower(destination)=$1)`, [email]);
+      await q('codes', `DELETE FROM otp_outbox WHERE ${inApp}(lower(email)=$1)`, [email]);
+      await q('codes', `DELETE FROM login_requests WHERE ${inApp}(lower(email)=$1)`, [email]);
+      await q('codes', `DELETE FROM login_locks WHERE ${inApp}(lower(email)=$1)`, [email]);
     }
-    if (phone) await q('codes', 'DELETE FROM otp_codes WHERE destination=$1', [phone]);
-    await q('other', 'DELETE FROM subscription_addons WHERE tenant_id = ANY($1::text[])', [tenants]);
+    if (phone) await q('codes', `DELETE FROM otp_codes WHERE ${inApp}(destination=$1)`, [phone]);
+    await q('other', `DELETE FROM subscription_addons WHERE ${inApp}(tenant_id = ANY($1::text[]))`, [tenants]);
     //  F0-14: پاسخِ ذخیره‌شدهٔ کلیدِ یکتایی رونوشتِ اشتراک است — با حساب می‌رود
-    await q('other', 'DELETE FROM idempotency_keys WHERE tenant_id = ANY($1::text[])', [tenants]);
-    await q('other', 'DELETE FROM notice_deliveries WHERE user_id=$1 OR tenant_id = ANY($2::text[])', [userId, tenants]);
-    await q('other', 'DELETE FROM discount_uses WHERE user_id=$1', [userId]);
-    await q('other', 'DELETE FROM client_errors WHERE user_id=$1 OR account_id = ANY($2::text[]) OR tenant_id = ANY($2::text[])', [userId, accounts]);
-    await q('other', 'DELETE FROM app_visitors WHERE user_id=$1 OR station_id = ANY($2::text[]) OR shop_id = ANY($3::text[])', [userId, stationIds, shopIds]);
-    await q('other', 'DELETE FROM device_locations WHERE user_id=$1', [userId]);
+    await q('other', `DELETE FROM idempotency_keys WHERE tenant_id = ANY($1::text[])
+      ${shopOnly ? "AND split_part(scope, ':', 2) = 'shop'" : ''}`, [tenants]);
+    await q('other', `DELETE FROM notice_deliveries WHERE ${inApp}(user_id=$1 OR tenant_id = ANY($2::text[]))`, [userId, tenants]);
+    await q('other', `DELETE FROM discount_uses WHERE ${inApp}(user_id=$1)`, [userId]);
+    await q('other', `DELETE FROM client_errors WHERE ${inApp}(user_id=$1 OR account_id = ANY($2::text[]) OR tenant_id = ANY($2::text[]))`, [userId, accounts]);
+    await q('other', `DELETE FROM app_visitors WHERE ${inApp}(user_id=$1 OR station_id = ANY($2::text[]) OR shop_id = ANY($3::text[]))`, [userId, stationIds, shopIds]);
+    if (!sharesIdentity) await q('other', 'DELETE FROM device_locations WHERE user_id=$1', [userId]);
     //  ۲) پمپ‌ها و دکان‌های خودش — بقیه با ON DELETE CASCADE می‌روند
     await q('stations', 'DELETE FROM stations WHERE id = ANY($1::text[])', [stationIds]);
     await q('shops', 'DELETE FROM shops WHERE id = ANY($1::text[])', [shopIds]);
+    // A private preview belongs to this shop account. Never widen it when its recipient leaves.
+    await q('private_catalog', `UPDATE business_catalog SET private_user_id=NULL,
+      stable=CASE WHEN stable='private' THEN 'hidden' ELSE stable END,
+      preview=CASE WHEN preview='private' THEN 'hidden' ELSE preview END,
+      revision=revision+1 WHERE private_user_id=$1`, [userId]);
     //  ۳) خودِ حساب — دستگاه، عضویت، راهِ ورود، تلگرام… با CASCADE
-    await q('users', 'DELETE FROM users WHERE id=$1', [userId]);
+    if (sharesIdentity) {
+      await q('members', 'DELETE FROM shop_members WHERE user_id=$1', [userId]);
+      await q('staff', 'DELETE FROM staff_code_uses WHERE user_id=$1', [userId]);
+      await q('staff', 'DELETE FROM staff_codes WHERE created_by=$1', [userId]);
+      await q('staff', 'DELETE FROM staff_device_keys WHERE user_id=$1', [userId]);
+      await q('staff', 'DELETE FROM shop_member_perms WHERE user_id=$1', [userId]);
+      await q('staff', 'DELETE FROM shop_approver_keys WHERE user_id=$1', [userId]);
+      await q('reps', "DELETE FROM sales_reps WHERE user_id=$1 AND app='shop'", [userId]);
+      await q('apps', "DELETE FROM user_apps WHERE user_id=$1 AND app='shop'", [userId]);
+    } else {
+      await q('users', 'DELETE FROM users WHERE id=$1', [userId]);
+    }
+    return { ok: true, user: s.user, shopIds, stationIds };
   });
+  if (!result.ok) return result;
+  const { user, shopIds, stationIds } = result;
 
   for (const fn of afterCommit) await fn();
   //  ⛔ S78: پس از تراکنش — سوکت‌های زندهٔ خودش و همهٔ دستگاه‌های دکان‌ها/پمپ‌های رفته همان لحظه بسته
@@ -250,7 +283,7 @@ async function remove(userId, { confirm = '', confirmEmail = '' } = {}) {
   }
   return {
     ok: true,
-    user: { id: s.user.id, email: s.user.email },
+    user: { id: user.id, email: user.email },
     stations: stationIds.length, shops: shopIds.length, backupFolders: files, rows: counts,
   };
 }

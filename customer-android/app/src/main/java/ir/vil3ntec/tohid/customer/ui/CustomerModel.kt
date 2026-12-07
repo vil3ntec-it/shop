@@ -747,16 +747,6 @@ class CustomerModel(
 
   fun setTheme(t: String) = persist(saved.copy(theme = t))
 
-  /** نشانیِ سرور عوض شد: هر چه از سرورِ پیشین آمده از نو بارگیری می‌شود (سبدها با تازه‌سازی سنجیده می‌شوند) */
-  fun serverChanged() {
-    store = Load.Idle
-    storeSlug = ""
-    market = Load.Idle
-    shopList = Load.Idle
-    order = Load.Idle
-    home()
-  }
-
   companion object {
     /** نمایشِ شمارهٔ ذخیره‌شده به شکلِ محلی (‎+93700… ⇐ 0700…)، مثلِ `K.localPhone` ِ وب */
     fun localPhone(e164: String): String = if (e164.startsWith("+93")) "0" + e164.removePrefix("+93") else e164

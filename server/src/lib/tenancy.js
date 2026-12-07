@@ -135,11 +135,11 @@ function sectionOf(raw) {
  * ⚠️ **نگفتن یعنی `shop`** — هر برنامه‌ای که امروز در دستِ کاربران است
  * و چیزی نمی‌گوید، مالِ بخشِ دکان است. پس هیچ‌کس بیرون نمی‌افتد.
  */
-function appOfRequest(req) {
+function appOfRequest(req, fallback = 'shop') {
   return sectionOf(req?.body?.app)
     || sectionOf(req?.headers?.['x-app-id'])
     || sectionOf(req?.query?.app)
-    || 'shop';
+    || fallback;
 }
 
 module.exports = {

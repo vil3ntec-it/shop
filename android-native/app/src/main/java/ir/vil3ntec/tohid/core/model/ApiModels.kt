@@ -90,7 +90,7 @@ data class UserWrapDto(val user: UserDto = UserDto())
 data class AccountDeletionDto(
   /** پرچمِ سراسریِ `account.self_delete` (پیش‌فرض خاموش ⇒ راهِ پشتیبانی) */
   val enabled: Boolean = false,
-  /** `has_pump` ⇒ فقط از پشتیبانی؛ null یعنی می‌شود */
+  /** مقدار غیرخالی ⇒ درخواست از پشتیبانی؛ null یعنی می‌شود */
   val blocked: String? = null,
   /** `email`، `phone` یا `id` — کدام نشانیِ حساب باید نوشته شود */
   val confirmWith: String = "email",

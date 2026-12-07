@@ -55,8 +55,8 @@ object StrCustomerPages {
   fun creditSaved(amount: Any?): String = t("قرضِ ${asIs(amount)} ؋ ثبت شد", "Credit of $amount ؋ saved", "د $amount ؋ پور ثبت شو")
   val backToCards: String get() = t("برگشت به کارت‌ها", "Back to cards", "کارتونو ته بېرته")
   val escBack: String get() = t("Esc برگشت", "Esc back", "Esc بېرته")
-  val receiveKey: String get() = t("دریافتِ وجه  F7", "Receive payment  F7", "پیسې ترلاسه کول  F7")
-  val creditKey: String get() = t("قرضِ دستی  F6", "Manual credit  F6", "لاسي پور  F6")
+  val receiveKey: String get() = t("دریافتِ وجه", "Receive payment", "پیسې ترلاسه کول")
+  val creditKey: String get() = t("قرضِ دستی", "Manual credit", "لاسي پور")
   val secondNumber: String get() = t("شمارهٔ دوم و برچسب", "Second number & tags", "دویمه شمېره او ټګونه")
   fun printTab(tab: Any?): String = t("چاپِ «${asIs(tab)}»  Ctrl+P", "Print “$tab”  Ctrl+P", "«$tab» چاپ  Ctrl+P")
   val colRow: String get() = t("ردیف", "Row", "قطار")
@@ -82,9 +82,9 @@ object StrCustomerPages {
   val receiptBtn: String get() = t("رسید", "Receipt", "رسید")
   val payable: String get() = t("قابلِ پرداخت", "Payable", "د ورکړې وړ")
   val invoicesEmpty: String get() = t(
-    "این مشتری هنوز فاکتوری ندارد. در صندوق با F2 مشتری را روی فاکتور بگذارید — نقدی هم ثبت می‌شود.",
-    "This customer has no invoices yet. At the till, press F2 to put the customer on the invoice — cash sales are recorded too.",
-    "دې پېرودونکي لا بل نه دی لرلی. په دخل کې د F2 په وسیله پېرودونکی پر بل کېږدئ — نغدې هم ثبتېږي.",
+    "این مشتری هنوز فاکتوری ندارد. در صندوق مشتری را روی فاکتور بگذارید — نقدی هم ثبت می‌شود.",
+    "This customer has no invoices yet. At the till, put the customer on the invoice — cash sales are recorded too.",
+    "دې پېرودونکي لا بل نه دی لرلی. په دخل کې پېرودونکی پر بل کېږدئ — نغدې هم ثبتېږي.",
   )
   val colReturned: String get() = t("برگشتی", "Returned", "بېرته راغلي")
   val itemsEmpty: String get() = t("هنوز کالایی نبرده.", "Hasn't taken any items yet.", "لا یې توکی نه دی وړی.")

@@ -90,10 +90,10 @@ object DeskMenu {
   ): List<Group> = listOf(
     Group(
       StrNav.groupMain,
-      listOf(
+      listOfNotNull(
         page("dashboard", null),
-        if (ordersLive) Item("orders", StrNav.onlineOrders) else off("orders", StrNav.onlineOrders),
-        if (ordersLive) Item("fulfil", StrNav.fulfilment, target = OnlinePaths.orders(FULFIL_TAB)) else off("fulfil", StrNav.fulfilment),
+        if (ordersLive) Item("orders", StrNav.onlineOrders) else null,
+        if (ordersLive) Item("fulfil", StrNav.fulfilment, target = OnlinePaths.orders(FULFIL_TAB)) else null,
         page("products", null),
         page("warehouse", null),
         page("debtors", null),
@@ -110,7 +110,7 @@ object DeskMenu {
         add(page("sale", Str.saleRegister))
         //  تخفیف‌ها (PRM) — صاحب و مدیر؛ کلیدِ دکان درونِ همان صفحه است
         if (canAdmin) add(Item("promos", StrShell.promos))
-        add(if (storefrontLive) Item("storefront", StrNav.storefrontMarket) else off("storefront", StrNav.storefrontMarket))
+        if (storefrontLive) add(Item("storefront", StrNav.storefrontMarket))
         add(if (deliveryLive) Item("delivery", StrNav.deliveryDeskCourier) else off("delivery", StrNav.deliveryDeskCourier))
       },
     ),
@@ -164,9 +164,9 @@ object DeskMenu {
       Group(
         ir.vil3ntec.tohid.core.i18n.StrDesk.groupOnline,
         buildList {
-          add(if (ordersLive) Item("orders", StrNav.onlineOrders) else off("orders", StrNav.onlineOrders))
-          add(if (ordersLive) Item("fulfil", StrNav.fulfilment, target = OnlinePaths.orders(FULFIL_TAB)) else off("fulfil", StrNav.fulfilment))
-          add(if (storefrontLive) Item("storefront", StrNav.storefrontMarket) else off("storefront", StrNav.storefrontMarket))
+          if (ordersLive) add(Item("orders", StrNav.onlineOrders))
+          if (ordersLive) add(Item("fulfil", StrNav.fulfilment, target = OnlinePaths.orders(FULFIL_TAB)))
+          if (storefrontLive) add(Item("storefront", StrNav.storefrontMarket))
           add(if (deliveryLive) Item("delivery", StrNav.deliveryDeskCourier) else off("delivery", StrNav.deliveryDeskCourier))
           if (chatLive) add(Item("chat", Str.customerChat, target = OnlinePaths.CHAT))
         },

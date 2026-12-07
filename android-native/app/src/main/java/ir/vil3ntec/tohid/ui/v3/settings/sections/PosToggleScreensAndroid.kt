@@ -52,9 +52,8 @@ internal fun RouteScope.PriceListSettingsScreen(onBack: (() -> Unit)?) {
     item(key = "choice") {
       SettingsBlock { V3Segmented(SWITCH, if (on) 1 else 0, { on = it == 1; PriceListPrefs.set(context, on) }) }
       SettingsNote(StrPos.priceListNote)
-      SettingsNote(StrShell.thisDeviceOnly)
     }
-    item(key = "special") {
+    if (on) item(key = "special") {
       SettingsNote(StrCustomerPrices.settingsTitle)
       SettingsBlock { V3Segmented(SWITCH, if (special) 1 else 0, { special = it == 1; CustomerPricePrefs.set(context, special) }) }
       SettingsNote(StrCustomerPrices.settingsNote)

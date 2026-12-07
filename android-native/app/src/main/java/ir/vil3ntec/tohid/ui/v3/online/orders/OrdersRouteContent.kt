@@ -123,7 +123,11 @@ private fun RouteScope.OrdersRouteBody(wide: Boolean) {
     e.label?.let { label -> V3MenuItem(queueIcon(e, queueMenu), label, onClick = e.open) }
   }
   //  تنها ردیفِ وضعیت: کارهای راه‌اندازیِ خودِ دکان یا «خاموش است ⇐ پشتیبانی» (`OrderSetupModel`)
-  val setup = OrderSetupModel.of(OrdersLive.arrival.value)
+  val storefrontVisible = ir.vil3ntec.tohid.ui.screens.StorefrontGate.visible &&
+    ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability.current.visible(OnlinePaths.STOREFRONT)
+  val setup = OrderSetupModel.of(OrdersLive.arrival.value?.let {
+    it.copy(blockers = OrderSetupModel.customerBlockers(it, storefrontVisible))
+  })
   var setupOpen by rememberSaveable { mutableStateOf(false) }
   val hosts: @Composable () -> Unit = {
     queueMenu.forEach { it.host() }

@@ -360,14 +360,14 @@ object StrPurchasePages {
     "To the supplier's account: $amount ؋",
     "د عرضه‌کوونکي حساب ته: $amount ؋",
   )
-  val saveInvoiceKey: String get() = t("ثبتِ فاکتور  F9", "Save invoice  F9", "بل ثبتول  F9")
+  val saveInvoiceKey: String get() = t("ثبتِ فاکتور", "Save invoice", "بل ثبتول")
   fun pickRow(name: Any?, qty: Any?, unit: Any?): String = t(
     "${asIs(name)}  ·  موجودی ${asIs(qty)} ${asIs(unit)}",
     "$name  ·  stock $qty $unit",
     "$name  ·  موجودي $qty $unit",
   )
   val newSupplierName: String get() = t("تأمین‌کنندهٔ تازه — نام", "New supplier — name", "نوی عرضه‌کوونکی — نوم")
-  val paySupplierKey: String get() = t("پرداخت به تأمین‌کننده  F7", "Pay supplier  F7", "عرضه‌کوونکي ته ورکړه  F7")
+  val paySupplierKey: String get() = t("پرداخت به تأمین‌کننده", "Pay supplier", "عرضه‌کوونکي ته ورکړه")
   val returnCredit: String get() = t("برگشت (سندِ کسر)", "Return (credit note)", "بېرته (د کسر سند)")
   val overdue: String get() = t("سررسیدگذشته", "Overdue", "نېټه تېره")
   val creditNoteReturn: String get() = t("سندِ کسر (برگشت)", "Credit note (return)", "د کسر سند (بېرته)")

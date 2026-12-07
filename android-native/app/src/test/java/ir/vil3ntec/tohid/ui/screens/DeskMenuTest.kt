@@ -18,7 +18,6 @@ import ir.vil3ntec.tohid.core.nav.RoutePaths
 import ir.vil3ntec.tohid.core.orders.OrderStates
 import ir.vil3ntec.tohid.ui.v3.account.AccountPaths
 import ir.vil3ntec.tohid.ui.v3.nav.V3Modules
-import ir.vil3ntec.tohid.ui.v3.shell.ShellTargets
 import java.io.File
 
 /**
@@ -80,7 +79,7 @@ class DeskMenuTest {
   @Test
   fun `ویترین فقط با روشن بودنِ بخش زنده است و به مسیرِ AppRoot می‌رود`() {
     val off = DeskMenu.groups(true, shortcuts()).flatMap { it.items }.map { it.id }
-    assertTrue("off:storefront" in off && "storefront" !in off)
+    assertTrue("off:storefront" !in off && "storefront" !in off)
     val on = DeskMenu.groups(true, shortcuts(), storefrontLive = true).flatMap { it.items }
     assertEquals(DeskMenu.State.LIVE, on.single { it.id == "storefront" }.state)
     assertTrue(routed("storefront"))
@@ -99,7 +98,7 @@ class DeskMenuTest {
   @Test
   fun `سفارش‌ها فقط با روشن بودنِ بخش زنده است و به مسیرِ AppRoot می‌رود`() {
     val off = DeskMenu.groups(true, shortcuts()).flatMap { it.items }.map { it.id }
-    assertTrue("off:orders" in off && "orders" !in off)
+    assertTrue("off:orders" !in off && "orders" !in off)
     val on = DeskMenu.groups(true, shortcuts(), ordersLive = true).flatMap { it.items }
     val orders = on.single { it.id == "orders" }
     assertEquals(DeskMenu.State.LIVE, orders.state)
@@ -120,7 +119,7 @@ class DeskMenuTest {
   @Test
   fun `بخشِ خاموش شناسهٔ off دارد، بی مسیر و کلید، و برگهٔ توضیحِ خودش را`() {
     val off = DeskMenu.groups(true, shortcuts()).flatMap { it.items }.filter { it.state == DeskMenu.State.OFF }
-    assertEquals(listOf("off:orders", "off:fulfil", "off:storefront", "off:delivery"), off.map { it.id })
+    assertEquals(listOf("off:delivery"), off.map { it.id })
     assertTrue(off.all { it.target.isEmpty() && it.key.isEmpty() })
     assertEquals(off.map { it.id }.toSet(), DeskOff.ids)
     for (o in off) assertNotNull(o.id, DeskOff.info(o.id, owner = false, canAdmin = false))
@@ -134,7 +133,7 @@ class DeskMenuTest {
   @Test
   fun `آماده‌سازی و تحویل با سفارش‌های روشن به برگهٔ آماده‌سازیِ صف می‌رود`() {
     val off = DeskMenu.groups(true, shortcuts()).flatMap { it.items }
-    assertEquals(DeskMenu.State.OFF, off.single { it.id == "off:fulfil" }.state)
+    assertTrue(off.none { it.id == "off:fulfil" })
     assertTrue("fulfil" !in off.map { it.id })
     val on = DeskMenu.groups(true, shortcuts(), ordersLive = true).flatMap { it.items }
     val fulfil = on.single { it.id == "fulfil" }
@@ -157,28 +156,22 @@ class DeskMenuTest {
   }
 
   @Test
-  fun `سفارش‌های خاموش ⇒ برگهٔ چه می‌کند — صاحب با پیام به پشتیبانی، بی گامِ پنل و نامِ پرچم`() {
-    val i = DeskOff.info("off:orders", owner = true, canAdmin = true)!!
-    assertEquals(StrNav.onlineOrders, i.title)
-    assertEquals(StrNav.ordersSub, i.what)
-    assertEquals(StrDeskOff.built, i.status)
-    assertNull(i.contact)
-    //  e-support: «از پشتیبانی بخواه» با درخواستِ ساخت‌یافتهٔ همین پرچم (یک لمس) به‌جای پیش‌نویسِ دستیِ پیشین
-    assertEquals(StrSupportAsk.button, i.actions[0].label)
-    assertTrue(i.actions[0].primary)
-    assertEquals(SupportAskModel.path("flag_off:shop.orders", mapOf("screen" to "desk:off:orders")), i.actions[0].target)
-    assertTrue(routed(i.actions[0].target))
-    val q = RoutePaths.parse(i.actions[0].target).second
-    assertEquals("flag_off:shop.orders", q["ask"])
-    assertEquals("desk:off:orders", q["f.screen"])
-    assertNull("پیش‌نویسِ دستی دیگر نیست", q["text"])
-    for (id in DeskOff.ids) {
-      val ask = RoutePaths.parse(DeskOff.info(id, owner = true, canAdmin = true)!!.actions[0].target).second["ask"]
-      assertNotNull(id, ask?.let { ir.vil3ntec.tohid.core.support.SupportProblem.parse(it) })
+  fun disabledOnlineFeaturesHaveNoActivationSheet() {
+    for (id in listOf("off:orders", "off:fulfil", "off:storefront")) {
+      for (owner in listOf(true, false)) for (admin in listOf(true, false)) {
+        assertNull(id, DeskOff.info(id, owner, admin))
+      }
     }
-    //  همان «چرا سفارشِ آنلاین نمی‌رسد» ِ کاشیِ خاموشِ خانه
-    assertEquals(ShellTargets.ORDERS_SETUP, i.actions[1].target)
-    assertTrue(routed(i.actions[1].target))
+    val delivery = DeskOff.info("off:delivery", owner = true, canAdmin = true)!!
+    assertEquals(StrNav.deliveryDeskCourier, delivery.title)
+    assertEquals(StrNav.deliverySub, delivery.what)
+    assertEquals(StrDeskOff.built, delivery.status)
+    assertNull(delivery.contact)
+    val action = delivery.actions.single()
+    assertEquals(StrSupportAsk.button, action.label)
+    assertTrue(action.primary)
+    assertEquals(SupportAskModel.path("flag_off:shop.delivery", mapOf("screen" to "desk:off:delivery")), action.target)
+    assertTrue(routed(action.target))
   }
 
   @Test
@@ -190,10 +183,6 @@ class DeskMenuTest {
       assertEquals(listOf(AccountPaths.SUPPORT), i.actions.map { it.target })
       assertEquals(Str.support, i.actions.single().label)
     }
-    //  مدیرِ نه‌صاحب: «چرا نمی‌رسد» دارد، نامِ پرچم نه
-    val m = DeskOff.info("off:fulfil", owner = false, canAdmin = true)!!
-    assertEquals(listOf(AccountPaths.SUPPORT, ShellTargets.ORDERS_SETUP), m.actions.map { it.target })
-    assertEquals(StrDeskOff.partOf(StrNav.onlineOrders), m.note)
     assertEquals(listOf(true), DeskOff.info("off:delivery", true, true)!!.actions.map { it.primary })
     assertNull(DeskOff.info("off:unknown", true, true))
   }

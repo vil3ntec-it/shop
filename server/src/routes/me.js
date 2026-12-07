@@ -237,7 +237,7 @@ router.put('/', async (req, res) => {
       });
     }
     //  ⛔ پیش از «این ایمیل گرفته شده»: فقط کسی که کدِ همان ایمیل را دارد آن را می‌فهمد
-    await require('../lib/otp').verify(email, code, { purpose: EMAIL_ADD(req.user.id) });
+    await require('../lib/otp').verify(email, code, { purpose: EMAIL_ADD(req.user.id), app: 'shop' });
     const taken = await one('SELECT id FROM users WHERE email=$1 AND id<>$2', [email, req.user.id]);
     if (taken) return emailTaken(res);
   }

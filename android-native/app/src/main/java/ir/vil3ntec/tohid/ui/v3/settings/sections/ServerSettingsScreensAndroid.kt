@@ -74,18 +74,28 @@ internal fun rememberSettingsApi(ownerOnly: Boolean): ApiClient? {
 internal fun rememberServerSections(): Set<String> {
   val report = ownerReportRow(rememberSettingsApi(ownerOnly = true))
   val api = rememberSettingsApi(ownerOnly = false)
-  val eta = storefrontEtaRow(api)
   val promo = promoGuardRow(api)
-  val online = onlineOrdersRow(api)
+  val online = rememberOnlineSections(api)
   return buildSet {
     if (report) add(SettingsLayout.OWNER_REPORT)
-    if (eta) add(SettingsLayout.STOREFRONT_ETA)
     if (promo) add(SettingsLayout.PROMO_GUARD)
+    addAll(online)
+  }
+}
+
+@Composable
+internal fun rememberOnlineSections(api: ApiClient? = rememberSettingsApi(ownerOnly = false)): Set<String> {
+  val availability = ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability.current
+  val storefront = api != null && ir.vil3ntec.tohid.ui.screens.StorefrontGate.visible && availability.visible("storefront")
+  val eta = storefront && storefrontEtaRow(api)
+  val online = availability.visible("orders") && onlineOrdersRow(api)
+  return buildSet {
     if (online) add(SettingsLayout.ONLINE_ORDERS)
-    //  نشانی و نقشهٔ دکان (ممیزیِ ویترین): همان درِ «سفارشِ آنلاین» — دکانِ بی ویترین این ردیف را نمی‌بیند
-    if (online) add(SettingsLayout.STORE_PLACE)
-    //  WEB-09: «کالای ناموجود در ویترین» — همان در؛ پیوند به «ویترین ⇐ تنظیمات»
-    if (online) add(SettingsLayout.STORE_STOCK)
+    if (eta) add(SettingsLayout.STOREFRONT_ETA)
+    if (storefront) {
+      add(SettingsLayout.STORE_PLACE)
+      add(SettingsLayout.STORE_STOCK)
+    }
   }
 }
 

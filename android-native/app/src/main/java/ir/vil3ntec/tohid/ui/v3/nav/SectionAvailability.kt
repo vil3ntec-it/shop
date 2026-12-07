@@ -17,7 +17,9 @@ import kotlinx.serialization.json.JsonPrimitive
 data class SectionAvailability(val states: Map<String, String> = emptyMap()) {
   private fun state(path: String): String? {
     val route = V3Modules.table.canonical(path).substringBefore('?')
-    return states[route.substringBefore('/')]
+    val section = route.substringBefore('/')
+    val value = states[section]
+    return if (value == "disabled" && section in setOf("orders", "storefront")) "hidden" else value
   }
 
   fun visible(path: String): Boolean = state(path) != "hidden"

@@ -43,9 +43,7 @@
   فقط متنِ `SyncModel.detailsText` (گره، کدِ ماشینی، متنِ خامِ خطا با میزبانِ پوشانده `SupportDiag.clean`، صف/ردشده، آخرین موفق)
   با «رونوشت» برای فرستادن به پشتیبانی؛ نسخهٔ سرور، Schema و راهِ API هرگز (آن‌ها فقط در گزارشِ فرستاده‌شده). بدنهٔ خودِ کارت
   همیشه جملهٔ ساده است؛ ردِ سرور با پیامِ سادهٔ فارسیِ خودش (`Problem.REFUSED`، `plain`). نگهبان: `SyncDiagnosisNewInstallTest`.
-- ⛔ «سرورها» (`app.multi_server`) فقط صاحبِ دکان (`SettingsLayout.OWNER_ONLY`، فهرست و جست‌وجو)؛ هیچ نشانیِ آموخته یا اعلام‌شده
-  (`publicUrls`) و هیچ نسخه‌ای فهرست نمی‌شود؛ نشانیِ دستی فقط در کادرِ ویرایشِ صاحب. اثرِ انگشت می‌ماند (سنجشِ هویت، نه راز).
-- ⛔ کادرِ نشانیِ سرورِ برنامهٔ خرید فقط با `tohid.serverField=true` (ساختِ آزمونِ دستی) و خالی.
+- نشانی سرویس در زمان ساخت تعیین می‌شود. تنظیمات دکان و برنامهٔ خرید ورودی نشانی یا انتخاب سرور ندارند. پروفایل‌های موجود و داده‌های محلی آن‌ها هنگام ارتقا حفظ می‌شوند.
 - ⛔ سرور: `/health`، `/ready` و `/api/v1/config/server` نسخه، مدتِ روشن بودن و حالِ کارگرِ ایمیل را فقط به میزبان/شبکهٔ درونیِ
   بی سرآیندِ پیش‌کش می‌دهند (`lib/public-detail.js`؛ `update.sh` و healthcheck همان پاسخِ کامل)؛ میدان‌های مسیریابی (`serverId`،
   `wire`، `features`، `publicUrls`) همیشه هستند. خطای ۵xx فقط «کدِ پیگیری» دارد، بی stack و نامِ میزبان (`middleware/errors.js`).
@@ -1817,7 +1815,7 @@
 | `shop.loyalty_rule` | دکان / `all` | خاموش | PRM-13، قاعدهٔ یکسانِ امتیازِ وفاداری برای همهٔ دستگاه‌های دکان (`lib/loyalty-rule.js`، مهاجرتِ ۲۰۲ `shop_loyalty_rules`): `GET /api/shop/loyalty` (خاموش ⇒ فقط `{enabled:false}`) و `PUT` (خاموش ⇒ ۴۰۳ `loyalty_rule_disabled`؛ فقط صاحب/مدیر با `settings.write`، هر عدد صحیح و در بازهٔ `Loyalty.Rule.valid`، `expectedVersion` ⇒ ۴۰۹). برنامه (`LoyaltyShop`، `LoyaltyRules.resolve`): قاعدهٔ ذخیره‌شدهٔ دکان (روشن/خاموش، قاعده، انقضا) بر تنظیمِ دستگاه (`LoyaltyPref`) برتر؛ بی‌اینترنت آخرین پاسخِ همان دکان، هرگز‌گرفته‌نشده یا `{enabled:false}` ⇒ قاعدهٔ دستگاه. با `shop.storefront.account_history` و قاعدهٔ روشن، «حسابِ من» کلیدِ `loyalty` (`points`، `tier`، `soon`، `soonAt`) را از ردیف‌های همگام‌شدهٔ `loyalty_*` ِ همان شماره (تطبیقِ دقیق) با انقضای FIFO ِ `lib/loyalty-balance.js` (همان `Loyalty.state`) می‌دهد؛ بی آن بایت‌به‌بایت همان پیشین | `claude/loyalty-complete` | باز |
 | `account.self_delete` | فقط `all` | خاموش | «حذفِ حساب» به دستِ خودِ کاربر (Google Play): `POST /api/me/account/deletion` و `POST /api/portal/account/deletion` (خاموش ⇒ ۴۰۳ `self_delete_disabled`؛ `GET` همیشه پیش‌نمایش با `enabled`)؛ برنامه و پورتال در خاموشی «درخواست از پشتیبانی» را می‌دهند. حذف همان `lib/user-delete.js`؛ تأییدِ دوباره در هر بخش و نوشتنِ نشانیِ حساب؛ حسابِ پمپ‌دار ⇒ ۴۰۹ `has_pump` | `claude/play-readiness` | باز |
 
-تنظیم‌های همین دستگاه (همگام نمی‌شوند): `app.multi_server` = بخشِ «سرورها» و پروفایلِ سرور (خاموش ⇒ فقط نشانیِ
+تنظیم‌های همین دستگاه (همگام نمی‌شوند): `app.multi_server` = استفاده از پروفایل سرورِ دستگاه (خاموش ⇒ فقط نشانیِ
 زمانِ ساخت، بی‌کم‌وکاست؛ بخشِ «🌐 هر سرور»)؛ `tohid-ledger-store-v1 = idb` دفترِ وب در IndexedDB (#228، main)؛ `tohid-pos-qty-prefix-v1 = 1` پیشوندِ شمار «۳*» در کادرِ بارکدِ صندوقِ وب (POS-03، `license/cart-query.js`، `claude/pos-2`)؛ `cashRounding = 0`
 در هستهٔ پرداخت (#237، main)؛ `view_mode:<کاربر>:<صفحه>` نمای کارتی/جدولی (#257، #261، main)؛ `SyncChoice` / `tohid-sync-engine`
 = `v1` (#250، باز)؛ `ShopPolicy.payV2` / `tohid-pay-v2` (#286، باز)؛ `report_fresh` / `tohid-report-fresh` (#279، باز)؛
@@ -2835,17 +2833,14 @@ Windows PowerShell 5.1 واقعاً اجرا می‌کند.
   باز، `docs/SERVERS-fa.md` §۲.۱).
 - آزمون: `core` ⇒ `ServerProfilesTest` (۱۶)؛ سرور ⇒ `test/server-info.test.js` (۶، با SUB-10: زیرِ `/config`،
   فقط GET، بی کلیدِ پولی)؛ برنامه ⇒ `ServerSwitchGateTest` (پرچمِ خاموش = همان `ApiConfig.reject`).
-- **برنامه** (`platform/ServerSwitchAndroid.kt`، مرزِ سکو؛ صفحه: `ui/screens/Servers.kt`، بخشِ «سرورها» ِ تنظیمات):
-  - ⛔ **عوض شدنِ سرور فقط در شروعِ فرآیند** (`applyPending`): صفحه فقط «سرورِ بعدی» را می‌نویسد و برنامه را
-    می‌بندد. هر درِ ورود — `MainActivity`، `main` ِ کامپیوتر و **هر** کارگرِ پس‌زمینه (`SyncV1Worker`، `AutoBackup`،
+- **برنامه** (`platform/ServerSwitchAndroid.kt`، مرزِ سکو):
+  - ⛔ **عوض شدنِ سرور فقط در شروعِ فرآیند** (`applyPending`): پروفایل در انتظار از نسخهٔ قبلی هنگام شروع اعمال می‌شود. هر درِ ورود — `MainActivity`، `main` ِ کامپیوتر و **هر** کارگرِ پس‌زمینه (`SyncV1Worker`، `AutoBackup`،
     `Watchman`، `Reminders`) — اول همین را صدا می‌زند. کارگرِ تازه ⇒ همین یک خط، وگرنه درخواستی که از دفترِ سرورِ
     اول ساخته شده با نشانی و توکنِ سرورِ دوم می‌رود.
   - ⛔ نامِ بایگانی از `DataPartition` (`LedgerOwner.key`، `SyncV1Engine.keyOf`)؛ نشست با `TokenStore.stashTo/openFrom`.
   - ⛔ `AppConfig.baseUrl` هرگز به شبکه نمی‌رود (از رشتهٔ اصلی هم صدا زده می‌شود)؛ سنجشِ نشانی‌ها و هویت در
     پس‌زمینه است و درخواستِ ناموفق فقط «دوباره بسنج» می‌گذارد.
   - ⛔ گواهیِ سنجاق‌شده فقط روی همان اتصال (`HttpEngine` و سوکتِ `LiveSocket`)؛ `network_security.xml` دست نخورد.
-  - ⚠️ فقط صاحبِ دکان (`ShopRole.OWNER`؛ بی حساب هم صاحب)، با رمزِ برنامه اگر روشن است؛ سابقهٔ محلی (۵۰ ردیف).
-    سرورِ پیش‌فرض سنجاقِ اجباری ندارد (نشانی‌اش در خودِ نسخه است)؛ با همگام‌سازیِ v3 ِ روشن عوض کردن بسته است.
 - **چند نشانی برای هر برنامه** (خواستهٔ ۱۴۰۵/۰۸/۲۲؛ `docs/SERVERS-fa.md` §۳، `FLAGS-ON-fa.md` §۴۱):
   - ⛔ **یک حلقه برای همه**: گزینشِ نشانی `ServerFailover.choose` (core) است — برنامهٔ دکان/پیک (`ServerSwitchAndroid.recheck`) و
     خریدِ مشتری (`ServerRouter`) هر دو همین را صدا می‌زنند. حلقهٔ دوم ننویسید.

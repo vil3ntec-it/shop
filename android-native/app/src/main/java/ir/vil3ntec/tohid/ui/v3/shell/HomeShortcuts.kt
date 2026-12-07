@@ -86,12 +86,11 @@ internal fun HomeShortcuts(onOpen: (String) -> Unit, modifier: Modifier = Modifi
     Shortcut(StrHome.stockEntry, Icons.Outlined.MoveToInbox, ShellTargets.STOCK_ENTRY, HomeAccents.STOCK_ENTRY),
     Shortcut(StrHome.history, Icons.Outlined.History, ShellTargets.HISTORY, HomeAccents.HISTORY),
   ).filter { availability.visible(it.route) }
-  val showOrders = availability.visible(ShellTargets.ORDERS) && (orders.off == false ||
-    ir.vil3ntec.tohid.data.BusinessDesks.type(androidx.compose.ui.platform.LocalContext.current) == "retail")
+  val showOrders = availability.visible(ShellTargets.ORDERS) && !orders.off
   if (items.isEmpty() && !showOrders) return
   Row(modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
     if (showOrders) HomeOrdersTile(orders, {
-      onOpen(if (orders.off && availability.enabled(ShellTargets.ORDERS)) ShellTargets.ORDERS_SETUP else ShellTargets.ORDERS)
+      onOpen(ShellTargets.ORDERS)
     }, Modifier.weight(1f))
     items.forEach { sc ->
       Column(

@@ -4,10 +4,10 @@ package ir.vil3ntec.tohid.core.account
  *  «حذفِ حساب» به دستِ خودِ کاربر (قاعدهٔ Google Play؛ `docs/GOOGLE-PLAY-fa.md`).
  *
  *  قراردادِ سرور (`server/src/routes/account-deletion.js`، پرچمِ سراسریِ `account.self_delete`، پیش‌فرض خاموش):
- *    • `GET /api/me/account/deletion` ⇒ `enabled`، `blocked` (`has_pump` یا null)، `confirmWith` (`email`/`phone`/`id`)،
+ *    • `GET /api/me/account/deletion` ⇒ `enabled`، `blocked` (مانعِ حذف یا null)، `confirmWith` (`email`/`phone`/`id`)،
  *      `confirmValue` (نشانیِ همان حساب) و دکان‌هایی که می‌روند؛
  *    • `POST … { confirm }` ⇒ حذف، یا ۴۰۳ `reauth_required` (پنجرهٔ رمز ِ `ReauthGate`)، ۴۰۳ `self_delete_disabled`،
- *      ۴۰۹ `has_pump`، ۴۰۰ `confirm_mismatch`.
+ *      ۴۰۰ `confirm_mismatch`.
  *
  *  این‌جا فقط دو چیز است، بی شبکه و بی رابط: برگه با کدام مرحله باز شود، و آیا نوشتهٔ کاربر همان نشانی است.
  *  داورِ نهایی سرور است؛ این سنجه فقط دکمه را تا نوشتنِ درست خاموش نگه می‌دارد.
@@ -27,9 +27,6 @@ object AccountDeletion {
     /** پرچمِ سرور خاموش ⇒ راهِ «از پشتیبانی بخواهید» */
     SUPPORT,
 
-    /** حسابِ پمپ‌دار ⇒ فقط از پشتیبانی */
-    PUMP,
-
     /** پیش‌نمایش و کادرِ نوشتنِ نشانی */
     CONFIRM,
   }
@@ -38,8 +35,7 @@ object AccountDeletion {
   fun stage(loaded: Boolean, failed: Boolean, enabled: Boolean, blocked: String?): Stage = when {
     failed -> Stage.OFFLINE
     !loaded -> Stage.LOADING
-    blocked == "has_pump" -> Stage.PUMP
-    !enabled -> Stage.SUPPORT
+    !enabled || !blocked.isNullOrBlank() -> Stage.SUPPORT
     else -> Stage.CONFIRM
   }
 

@@ -104,10 +104,7 @@ class MainActivity : ComponentActivity() {
     val platform = Platform(
       photo = { path, modifier -> ImagesAndroid.Photo(base().trimEnd('/') + path, modifier) },
       call = { phone -> startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))) },
-      server = server,
-      setServer = { kv.put(SERVER_KEY, it.trim().takeIf { s -> s.isNotEmpty() }) },
       version = BuildConfig.VERSION_NAME,
-      serverField = BuildConfig.SERVER_FIELD,
       openMap = { openMap(it) },
       canPickPhoto = true,
       pickPhoto = { done ->
