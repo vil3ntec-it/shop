@@ -56,6 +56,14 @@ test('راهِ سه‌پله: نام و ایمیل و رمز ⇒ کدِ ایمی
   assert.ok(ver.body.ticket, 'بلیتِ ثبت‌نام');
   assert.ok(ver.body.terms && ver.body.terms.version, 'متنِ شرایط همراهِ بلیت می‌آید');
 
+  // A verifier that omitted its app still gets a pump-only registration ticket.
+  const wrongProduct = await h.post('/api/auth/register/complete', {
+    ticket: ver.body.ticket, name: 'هارون یعقوبی', password: PASS,
+    terms: { accepted: true }, app: 'shop',
+  });
+  assert.equal(wrongProduct.status, 401);
+  assert.equal(wrongProduct.body.error.code, 'register_ticket_invalid');
+
   //  ⚠️ بی پذیرشِ شرایط حسابی ساخته نمی‌شود
   const noTerms = await h.post('/api/auth/register/complete', {
     ticket: ver.body.ticket, name: 'هارون یعقوبی', password: PASS, app: 'pump',
@@ -77,6 +85,24 @@ test('راهِ سه‌پله: نام و ایمیل و رمز ⇒ کدِ ایمی
   assert.equal(done.body.user.email, email);
   assert.equal(done.body.user.name, 'هارون یعقوبی');
   assert.equal(done.body.token, undefined, 'فیلدِ token وجود ندارد — برنامه نباید دنبالش باشد');
+});
+
+test('two active registrations for one address keep their own product', async () => {
+  const email = 'separate-registration@pump.com';
+  const shop = await h.post('/api/auth/register/start', { name: 'دکان', email, password: PASS, app: 'shop' });
+  const pump = await h.post('/api/auth/register/start', { name: 'پمپ', email, password: PASS, app: 'pump' });
+  assert.equal(shop.status, 201);
+  assert.equal(pump.status, 201);
+
+  const ambiguous = await h.post('/api/auth/register/verify', { email, code: pump.body.devCode });
+  assert.equal(ambiguous.status, 403);
+  assert.equal(ambiguous.body.error.code, 'otp_app_required');
+
+  for (const [app, challenge] of [['pump', pump], ['shop', shop]]) {
+    const verified = await h.post('/api/auth/register/verify', { email, code: challenge.body.devCode, app });
+    assert.equal(verified.status, 200);
+    assert.ok(verified.body.ticket);
+  }
 });
 
 test('ورود با همان ایمیل و رمز — و پیامِ روشن برای رمزِ غلط', async () => {

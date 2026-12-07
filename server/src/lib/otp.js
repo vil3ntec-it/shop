@@ -360,6 +360,19 @@ function productForChallenge(app, purpose) {
   return purpose === 'register' && app === '' ? '' : sectionOf(app) || 'shop';
 }
 
+// Some clients identify their product when requesting the code and omit it
+// when entering it. Bind the ticket to issuance, even on that older protocol.
+async function registrationProduct(email, requestedApp) {
+  if (requestedApp) return requestedApp;
+  const products = await many(
+    `SELECT DISTINCT app FROM otp_codes
+      WHERE destination=$1 AND purpose='register' AND consumed_at IS NULL
+        AND expires_at >= $2 AND via <> 'failed' LIMIT 2`, [email, now()]
+  );
+  if (products.length > 1) throw forbidden('نام برنامه برای تأیید این کد لازم است', 'otp_app_required');
+  return products[0]?.app || '';
+}
+
 /**
  * ساخت و فرستادن کد.
  * @param {string} destination ایمیل (هر چیزِ دیگر ⇒ ۴۰۰ ِ `email_only`)\n * @returns {{sent:boolean, expiresAt:number, resendAfter:number, devCode?:string}}
@@ -535,6 +548,6 @@ const { listRequests, requestById, reveal, resend } = require('./otp-desk')({
 });
 
 module.exports = {
-  request, verify, hashCode, senders, isEmail,
+  request, verify, registrationProduct, hashCode, senders, isEmail,
   listRequests, requestById, reveal, resend, mask,
 };

@@ -19,7 +19,16 @@
 const fs = require('fs');
 const path = require('path');
 
-const req = (p) => require(path.join(__dirname, p));
+function req(p) {
+  const lib = require(path.join(__dirname, p));
+  if (p !== './otp') return lib;
+  // The bundled pump bot also runs on older releases that omit app on verify.
+  return {
+    ...lib,
+    request: (email, options) => lib.request(email, { ...options, app: 'pump' }),
+    verify: (email, code, options) => lib.verify(email, code, { ...options, app: 'pump' }),
+  };
+}
 
 function pumpDir() {
   const list = [process.env.PUMP_BOT_DIR, path.join(__dirname, '..', '..', 'bots', 'pump')].filter(Boolean);

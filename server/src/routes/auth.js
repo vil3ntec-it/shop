@@ -456,8 +456,10 @@ router.post('/register/verify', verifyLimit, async (req, res, next) => {
   const email = v.email(req.body?.email, { required: true });
   await assertNotLocked('otp', email, clientIp(req));
 
+  let requestedApp;
   try {
-    await otp.verify(email, req.body?.code, { purpose: 'register', app: appOf(req, '') });
+    requestedApp = await otp.registrationProduct(email, appOf(req, ''));
+    await otp.verify(email, req.body?.code, { purpose: 'register', app: requestedApp });
   } catch (err) {
     await noteAttempt('otp', email, clientIp(req), false);
     return next(err);
@@ -467,7 +469,6 @@ router.post('/register/verify', verifyLimit, async (req, res, next) => {
   //  بی‌حساب یک خطا دارد
   await assertEmailFree(email);
 
-  const requestedApp = appOf(req, '');
   const ticket = await tokens.issue({
     kind: 'register',
     subjectId: requestedApp ? `email:${email}` : `unscoped-new-email:${email}`,
