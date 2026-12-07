@@ -325,6 +325,7 @@ java {
 kotlin {
   compilerOptions {
     jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    freeCompilerArgs.add("-Xadd-modules=java.smartcardio")
     //  همان هشدارهای اندروید؛ این‌جا خطا نمی‌شوند
     suppressWarnings.set(true)
     optIn.addAll(

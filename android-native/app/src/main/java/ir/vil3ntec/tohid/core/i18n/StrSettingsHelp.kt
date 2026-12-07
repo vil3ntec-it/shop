@@ -62,9 +62,9 @@ object StrSettingsHelp {
   val hesabShopTitle: String get() = t("حساب‌پیِ دکان", "Shop HesabPay", "د دوکان حساب‌پې")
   val hesabShopLine: String get() = t("پول یک‌راست به حسابِ خودتان", "Money straight to your account", "پیسې مستقیم ستاسو حساب ته")
   val hesabShopExample: String get() = t(
-    "مثلاً شمارهٔ حساب‌پیِ دکان را یک بار با رمزِ جدا بزنید؛ صندوق QR و مبلغ را نشان می‌دهد و پول مستقیم به همان حساب می‌رود.",
-    "For example, enter your shop's HesabPay number once with a separate PIN; the till shows the QR and amount and the money goes straight to that account.",
-    "د بېلګې په توګه، د دوکان د حساب‌پې شمېره یو ځل په جلا پاسورډ ولیکئ؛ صندوق QR او مبلغ ښيي او پیسې مستقیم همغه حساب ته ځي.",
+    "عکس QR حساب‌پی خود را انتخاب و ذخیره کنید. در بخش پرداخت روی عکس بزنید تا مشتری آن را اسکن کند. پس از دیدن واریز، «پول رسید» را بزنید.",
+    "Choose and save your HesabPay QR image. Tap it at checkout for the customer to scan. Confirm receipt after you see the payment.",
+    "د خپل حساب‌پې QR انځور وټاکئ او خوندي یې کړئ. په صندوق کې پر انځور ووهئ چې پېرودونکی یې سکین کړي. د پیسو له رسېدو وروسته ترلاسه کول تایید کړئ.",
   )
   val printerLine: String get() = t("وصل و آزمایشِ چاپگر", "Connect and test", "وصل او ازموینه")
   val cameraLine: String get() = t("بارکدخوانی با دوربینِ دستگاه", "Scan by camera", "په کمره بارکوډ لوستل")

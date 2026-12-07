@@ -52,12 +52,7 @@ import ir.vil3ntec.tohid.ui.v3.V3TextField
 import ir.vil3ntec.tohid.ui.v3.V3Type
 import ir.vil3ntec.tohid.ui.v3.nav.RouteScope
 
-/**
- *  `sale/checkout/pay` — «گامِ پرداخت» ِ صندوقِ گوشی (e-paystep): مبلغِ قابلِ پرداختِ درشت، پرداخت‌های تأییدشده، کاشی‌های روش‌ها و
- *  کادرِ همان روش. هر پرداخت جدا تأیید می‌شود (`PayStep.confirm`)؛ وقتی همهٔ فاکتور پرداخت یا به حسابِ مشتری رفت تسویه در
- *  `CheckoutSession.settled` می‌نشیند و برگه بسته می‌شود تا `CheckoutRoute` همان دم از راهِ همیشگی ثبت کند. «بازگشت» ⇒ تسویه با سبدِ
- *  دست‌نخورده (پرداخت‌های تأییدشده می‌مانند تا صندوقدار برگردد یا بردارد). حساب‌پی ⇒ همان برگهٔ `sale/checkout/hesabpay` برای باقی.
- */
+/** Older payment links open the same checkout as the cart. */
 @Composable
 fun RouteScope.PayStepRoute() = CheckoutRoute()
 
@@ -212,7 +207,7 @@ internal fun PayStepSheet(
                     if (p.ref.isNotEmpty()) Text(p.ref, style = V3Type.footnote, color = c.inkMuted)
                   }
                   Text(PhoneSaleText.amount(PayFlow.major(p.amountMinor)), style = V3Type.callout, color = c.ink)
-                  V3IconButton(Icons.Outlined.Close, StrTillPay.removePaid(p.name), onClick = { onRemove(p.row) })
+                  if (!recorded && !busy) V3IconButton(Icons.Outlined.Close, StrTillPay.removePaid(p.name), onClick = { onRemove(p.row) })
                 }
               }
             }

@@ -209,7 +209,6 @@ class PayStepShotsTest {
       hesab(null)
     }
 
-  private val pay get() = StrTillPay.payAmount(PhoneSaleText.amount(total))
 
   @Composable
   private fun DeskWindow(store: ShopStore, cart: CartStore) {
