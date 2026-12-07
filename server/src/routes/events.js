@@ -49,6 +49,12 @@ router.post('/', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+router.get('/subscriber-goal', async (req, res, next) => {
+  try {
+    res.set('Cache-Control', 'no-store').json({ goal: await require('../lib/subscriber-goal').read() });
+  } catch (err) { next(err); }
+});
+
 router.get('/', async (req, res, next) => {
   try {
     const since = v.integer(req.query?.since, { field: 'since', min: 0, max: Number.MAX_SAFE_INTEGER, def: 0 });

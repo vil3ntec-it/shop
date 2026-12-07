@@ -303,7 +303,7 @@ const senders = {
      */
     const custom = String(cfg.otpSubject || '').replace(/[:：\-–—]?\s*\{code\}\s*/g, ' ').replace(/\s+/g, ' ').trim();
     const subject = (purpose === 'reset' ? 'کد بازیابیِ رمز' : '')
-      || custom || templates.titleOf(app) || 'کد ورود Daily Shop';
+      || custom || templates.titleOf(app) || 'کد ورود KARMOD3';
     const text = cfg.otpTemplate
       ? cfg.otpTemplate.replace(/\{code\}/g, code)
       : `کد ورود شما در ادامه است.\n\n${code}\n\nاین کد تا ده دقیقه‌ی دیگر کار می‌کند. اگر شما درخواستش نکرده‌اید، همین ایمیل را نادیده بگیرید.`;

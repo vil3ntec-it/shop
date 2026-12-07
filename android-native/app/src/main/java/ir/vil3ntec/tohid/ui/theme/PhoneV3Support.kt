@@ -13,4 +13,5 @@ object PhoneV3Support {
   val teal = Color(0xFF14B8A6)
   /** آبیِ اطلاع/پیوند #2563EB */
   val blue = Color(0xFF2563EB)
+  val rose = Color(0xFFEC4899)
 }

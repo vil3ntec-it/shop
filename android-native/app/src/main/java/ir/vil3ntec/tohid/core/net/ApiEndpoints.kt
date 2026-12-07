@@ -288,6 +288,7 @@ object ApiEndpoints {
   object Events {
     const val ROOT = "/events"
     const val SEEN = "/events/seen"
+    const val SUBSCRIBER_GOAL = "/events/subscriber-goal"
   }
 
   /* ------------------------------ اشتراک ------------------------------ */

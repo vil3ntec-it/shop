@@ -117,7 +117,7 @@
 
   <section id="tab-navigation" class="hidden">
     <div class="panel nav-preview">
-      <div class="panel-head"><h2>نمایش بخش‌های دیلی‌شاپ</h2></div>
+      <div class="panel-head"><h2>نمایش بخش‌های KARMOD3</h2></div>
       <p class="muted">پنهان‌کردن روی همهٔ دکان‌ها اعمال می‌شود. دستگاه آفلاین بعد از وصل‌شدن تغییر را می‌گیرد.</p>
       <div id="navigation-status" role="status" aria-live="polite"></div>
       <div id="navigation-groups"></div>
@@ -599,6 +599,20 @@
       <div class="panel-head"><h2>درآمد</h2></div>
       <p class="muted">⛔ هر ارز جدا شمرده می‌شود — دالرِ پمپ با افغانیِ دکان جمع نمی‌شود.</p>
       <div class="stats" id="sales-stats"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>هدف مشترکان KARMOD3</h2></div>
+      <p id="goal-count" class="muted"></p>
+      <form id="subscriber-goal-form">
+        <fieldset id="goal-inputs" disabled>
+          <label><input id="goal-enabled" type="checkbox"> نمایش نوار زیر نمودار دخل فروشگاه</label>
+          <label>هدف (تعداد خریداران اشتراک) <input id="goal-target" type="number" min="1" max="10000000" required></label>
+          <label>توضیح هنگام لمس نوار <textarea id="goal-description" maxlength="500" rows="2"></textarea></label>
+          <button class="btn" type="submit">ذخیرهٔ هدف</button>
+        </fieldset>
+      </form>
+      <p id="goal-msg" role="status"></p>
     </div>
 
     <div class="panel">

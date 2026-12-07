@@ -29,7 +29,7 @@ const KEYS = SECTIONS.map(({ key }) => key);
 const STATES = Object.freeze(['available', 'disabled', 'hidden']);
 const known = SECTIONS.map(({ key, label }) => ({
   key, scope: 'shop', default: 'available',
-  what: `نمایش ${label} در دیلی‌شاپ • available فعال، disabled موقتاً غیرفعال، hidden پنهان`,
+  what: `نمایش ${label} در KARMOD3 • available فعال، disabled موقتاً غیرفعال، hidden پنهان`,
 }));
 
 function choicesFor(key) {

@@ -22,7 +22,7 @@ router.put('/:type', async (req, res) => {
       const byEmail = account.includes('@');
       const lookup = byEmail ? 'SELECT id FROM users WHERE email=$1' : 'SELECT id FROM users WHERE id=$1';
       userId = (await c.query(lookup, [byEmail ? account.toLowerCase() : account])).rows[0]?.id;
-      if (!userId) throw badRequest('حساب دیلی‌شاپ پیدا نشد', 'unknown_business_user');
+      if (!userId) throw badRequest('حساب KARMOD3 پیدا نشد', 'unknown_business_user');
     }
     const existing = (await c.query('SELECT revision FROM business_catalog WHERE business_type=$1 FOR UPDATE', [req.params.type])).rows[0];
     if (!existing) throw notFound('صنف پیدا نشد', 'unknown_business');

@@ -132,9 +132,8 @@ internal fun rememberHeroFaces(d: ShopData, view: HomeView, input: HeroInput, ra
   val till = HeroFace(
     page = HomeHero.Page.TILL,
     title = StrHome.drawer,
-    //  همان عددِ کادرِ پیشینِ «صندوق»: صندوقِ باز ⇐ «باید باشد» ِ همان صندوق؛ بسته ⇐ گردشِ نقدِ امروز (با همان برچسب)
-    label = if (view.shiftOpen) StrHero.tillBalance else StrHome.todayCashClosed,
-    amount = if (input.blind) null else view.cash,
+    label = StrHome.todaySales,
+    amount = if (input.blind) null else view.todaySales,
     series = sales,
     titles = listOf(StrHome.todaySales, StrHero.salesWeek, StrHero.salesMonth),
     empty = StrHero.emptySales,
@@ -276,7 +275,12 @@ private fun HeroCard(
       modifier = Modifier.fillMaxWidth().weight(1f), unit = face.unit, cents = face.cents,
     )
     Spacer(Modifier.height(8.dp))
-    HeroStats(face.first, face.second, hc, Modifier.height(62.dp * fs))
+    val footer = Modifier.fillMaxWidth().height(62.dp * fs)
+    if (face.page == HomeHero.Page.TILL) {
+      SubscriberGoalSlot(footer) { HeroStats(face.first, face.second, hc, Modifier.fillMaxSize()) }
+    } else {
+      HeroStats(face.first, face.second, hc, footer)
+    }
   }
 }
 

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <string name="app_name">Daily Shop</string>
+  <string name="app_name">KARMOD3</string>
   <!-- برچسبِ NFC ِ پرداختِ حساب‌پی (فهرستِ «پرداختِ لمسی»ِ تنظیماتِ اندروید) -->
   <string name="hesabpay_nfc">پرداخت با حساب‌پی</string>
 </resources>
