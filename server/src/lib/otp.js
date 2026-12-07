@@ -355,20 +355,27 @@ async function overDailyMax(destination, at) {
   return n >= config.otp.dailyMax;
 }
 
+// Older clients specify the product only when completing a new registration.
+function productForChallenge(app, purpose) {
+  return purpose === 'register' && app === '' ? '' : sectionOf(app) || 'shop';
+}
+
 /**
  * ساخت و فرستادن کد.
  * @param {string} destination ایمیل (هر چیزِ دیگر ⇒ ۴۰۰ ِ `email_only`)\n * @returns {{sent:boolean, expiresAt:number, resendAfter:number, devCode?:string}}
  */
-async function request(destination, { purpose = 'login', ip = '', app = '' } = {}) {
+async function request(destination, { purpose = 'login', ip = '', app = 'shop' } = {}) {
   //  ⛔ «فقط ایمیل»: شماره هرگز مقصدِ کد نیست — پیش از هر پرس‌وجو، ردیف یا ارسال
   if (!isEmail(destination)) throw badRequest('کد فقط به ایمیل فرستاده می‌شود', 'email_only');
   const t = now();
 
+  const product = productForChallenge(app, purpose);
+
   // فاصله‌ی ارسال دوباره
   const last = await one(
-    `SELECT created_at FROM otp_codes WHERE destination = $1 AND purpose=$2 AND via <> 'failed'
+    `SELECT created_at FROM otp_codes WHERE destination = $1 AND purpose=$2 AND app=$3 AND via <> 'failed'
       ORDER BY created_at DESC LIMIT 1`,
-    [destination, purpose]
+    [destination, purpose, product]
   );
   if (last && t - Number(last.created_at) < config.otp.resendMs) {
     const wait = Math.ceil((config.otp.resendMs - (t - Number(last.created_at))) / 1000);
@@ -390,7 +397,7 @@ async function request(destination, { purpose = 'login', ip = '', app = '' } = {
                             attempts, max_attempts, expires_at, created_at, ip)
      VALUES ($1,$2,$3,$4,$5,$6,0,$7,$8,$9,$10)`,
     [codeRow, purpose, destination, hashCode(destination, code), seal(code),
-     sectionOf(app) || '', config.otp.maxAttempts, expiresAt, t, ip]
+     product, config.otp.maxAttempts, expiresAt, t, ip]
   );
 
   //  متنِ ساده؛ قالبِ ایمیل از `mail-templates` (همان `senders.email`)
@@ -408,7 +415,7 @@ async function request(destination, { purpose = 'login', ip = '', app = '' } = {
    *  درست کند.
    */
   try {
-    const args = [destination, code, message, { app: sectionOf(app) || '', purpose }];
+    const args = [destination, code, message, { app: product || 'shop', purpose }];
     try {
       await send(...args);
     } catch (first) {
@@ -460,7 +467,8 @@ async function request(destination, { purpose = 'login', ip = '', app = '' } = {
 }
 
 /** بررسی کد. در صورت درستی، همان لحظه باطل می‌شود. */
-async function verify(destination, code, { purpose = 'login' } = {}) {
+async function verify(destination, code, { purpose = 'login', app = 'shop' } = {}) {
+  const product = productForChallenge(app, purpose);
   const clean = String(code || '').replace(/\D/g, '');
   if (!clean) throw badRequest('کد را وارد کنید', 'otp_required');
 
@@ -479,9 +487,9 @@ async function verify(destination, code, { purpose = 'login' } = {}) {
    */
   const live = await many(
     `SELECT * FROM otp_codes
-      WHERE destination=$1 AND purpose=$2 AND consumed_at IS NULL AND via <> 'failed'
+      WHERE destination=$1 AND purpose=$2 AND app=$3 AND consumed_at IS NULL AND via <> 'failed'
       ORDER BY created_at DESC LIMIT 3`,
-    [destination, purpose]
+    [destination, purpose, product]
   );
   const row = live[0];
   if (!row) throw forbidden('کدی برای این شماره صادر نشده است', 'otp_not_found');
@@ -515,8 +523,8 @@ async function verify(destination, code, { purpose = 'login' } = {}) {
   //  کدهای زندهٔ دیگرِ همین نشانی دیگر به کاری نمی‌آیند
   await query(
     `UPDATE otp_codes SET consumed_at=$3, code_sealed=NULL
-      WHERE destination=$1 AND purpose=$2 AND consumed_at IS NULL`,
-    [destination, purpose, now()]
+      WHERE destination=$1 AND purpose=$2 AND app=$4 AND consumed_at IS NULL`,
+    [destination, purpose, now(), product]
   );
   return true;
 }

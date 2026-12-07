@@ -304,7 +304,7 @@ test('۱۳) کدِ بازیابیِ رمز از میزِ مدیر می‌رود 
    */
   const shown = await h.post(`/api/admin/otp/${list.body.requests[0].id}/reveal`, {}, { token });
   const fresh = 'Tazeh!Ramz-1405';
-  const done = await h.post('/api/auth/password/reset', { email: u.email, code: shown.body.code, password: fresh });
+  const done = await h.post('/api/auth/password/reset', { email: u.email, code: shown.body.code, password: fresh, app: 'pump' });
   assert.equal(done.status, 200, JSON.stringify(done.body));
 
   //  و رمزِ تازه واقعاً کار می‌کند

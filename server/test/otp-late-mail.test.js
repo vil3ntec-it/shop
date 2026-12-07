@@ -32,14 +32,14 @@ async function twoCodes(email, purpose) {
 test('⛔ کدِ نخست (که دیرتر رسید) هنوز پذیرفته می‌شود، و بعدش هیچ کدی از همان نشانی نه', async () => {
   const [first, second] = await twoCodes('late@example.com', 'login');
   assert.notEqual(first, second);
-  assert.equal(await otp.verify('late@example.com', first, { purpose: 'login' }), true);
-  await assert.rejects(() => otp.verify('late@example.com', second, { purpose: 'login' }),
+  assert.equal(await otp.verify('late@example.com', first, { purpose: 'login', app: 'pump' }), true);
+  await assert.rejects(() => otp.verify('late@example.com', second, { purpose: 'login', app: 'pump' }),
     (e) => ['otp_not_found', 'otp_used'].includes(e.code), 'کدِ دوم هم باطل شد');
 });
 
 test('⛔ کدِ غلط همچنان رد می‌شود و سقفِ تلاش سرِ جایش است', async () => {
   await twoCodes('guess@example.com', 'login');
-  await assert.rejects(() => otp.verify('guess@example.com', '000000', { purpose: 'login' }), (e) => e.code === 'otp_wrong');
+  await assert.rejects(() => otp.verify('guess@example.com', '000000', { purpose: 'login', app: 'pump' }), (e) => e.code === 'otp_wrong');
   const { attempts } = await one(
     "SELECT attempts FROM otp_codes WHERE destination='guess@example.com' ORDER BY created_at DESC LIMIT 1");
   assert.equal(attempts, 1, 'یک خانه از سقف');
@@ -48,8 +48,23 @@ test('⛔ کدِ غلط همچنان رد می‌شود و سقفِ تلاش س�
 test('⛔ کدِ منقضی پذیرفته نمی‌شود، حتی اگر درست باشد', async () => {
   const [a, b] = await twoCodes('old@example.com', 'login');
   await query("UPDATE otp_codes SET expires_at = 1 WHERE destination='old@example.com'");
-  await assert.rejects(() => otp.verify('old@example.com', a, { purpose: 'login' }), (e) => e.code === 'otp_expired');
-  await assert.rejects(() => otp.verify('old@example.com', b, { purpose: 'login' }), (e) => e.code === 'otp_expired');
+  await assert.rejects(() => otp.verify('old@example.com', a, { purpose: 'login', app: 'pump' }), (e) => e.code === 'otp_expired');
+  await assert.rejects(() => otp.verify('old@example.com', b, { purpose: 'login', app: 'pump' }), (e) => e.code === 'otp_expired');
+});
+
+test('a shared inbox can complete an independent reset challenge for each product', async () => {
+  const email = 'two-products@example.com';
+  const purpose = 'reset';
+  const shop = await otp.request(email, { purpose, app: 'shop' });
+  const pump = await otp.request(email, { purpose, app: 'pump' });
+
+  assert.equal(await otp.verify(email, shop.devCode, { purpose, app: 'shop' }), true);
+  const remaining = await one(
+    "SELECT app FROM otp_codes WHERE destination=$1 AND purpose=$2 AND consumed_at IS NULL",
+    [email, purpose]
+  );
+  assert.equal(remaining.app, 'pump');
+  assert.equal(await otp.verify(email, pump.devCode, { purpose, app: 'pump' }), true);
 });
 
 test('کد ده دقیقه وقت دارد — همان که قالبِ ایمیل می‌گوید', () => {

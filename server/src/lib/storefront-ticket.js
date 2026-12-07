@@ -128,7 +128,7 @@ async function checkVerification(body) {
   const b = obj(body);
   const email = emailOf(b);
   tokenKey();
-  await require('./otp').verify(email, b.code, { purpose: OTP_PURPOSE });
+  await require('./otp').verify(email, b.code, { purpose: OTP_PURPOSE, app: 'shop' });
   const gen = await customers().ticketGen(email);
   return { email, ...ticketOf(email, now(), gen) };
 }

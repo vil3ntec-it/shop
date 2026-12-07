@@ -432,7 +432,7 @@ router.post('/register/start', probeLimit, otpLimit, async (req, res, next) => {
    */
   if (config.signupLegacyConflict) await assertEmailFree(email);
 
-  const out = await otp.request(email, { purpose: 'register', ip: clientIp(req), app: appOf(req) });
+  const out = await otp.request(email, { purpose: 'register', ip: clientIp(req), app: appOf(req, '') });
   res.status(201).json({
     ok: true,
     email,
@@ -457,7 +457,7 @@ router.post('/register/verify', verifyLimit, async (req, res, next) => {
   await assertNotLocked('otp', email, clientIp(req));
 
   try {
-    await otp.verify(email, req.body?.code, { purpose: 'register' });
+    await otp.verify(email, req.body?.code, { purpose: 'register', app: appOf(req, '') });
   } catch (err) {
     await noteAttempt('otp', email, clientIp(req), false);
     return next(err);
@@ -467,8 +467,11 @@ router.post('/register/verify', verifyLimit, async (req, res, next) => {
   //  بی‌حساب یک خطا دارد
   await assertEmailFree(email);
 
+  const requestedApp = appOf(req, '');
   const ticket = await tokens.issue({
-    kind: 'register', subjectId: `email:${email}`, ttlMs: REGISTER_TICKET_TTL_MS,
+    kind: 'register',
+    subjectId: requestedApp ? `email:${email}` : `unscoped-new-email:${email}`,
+    ttlMs: REGISTER_TICKET_TTL_MS, app: requestedApp || 'shop',
   });
   res.json({
     ok: true,
@@ -493,9 +496,13 @@ router.post('/register/verify', verifyLimit, async (req, res, next) => {
 router.post('/register/complete', authLimit, async (req, res, next) => {
   if (!config.allowRegistration) return next(forbidden('ثبت‌نام روی این سرور بسته است', 'registration_closed'));
 
-  const row = await tokens.verify(String(req.body?.ticket || ''), 'register');
-  if (!row) return next(unauthorized('مهلت ثبت‌نام تمام شد، از اول شروع کنید', 'register_ticket_invalid'));
-  const ticketEmail = String(row.subject_id || '').replace(/^email:/, '');
+  const row = await tokens.verify(String(req.body?.ticket || ''), 'register', null);
+  // A product-neutral ticket exists only after proving an unregistered email. Older
+  // clients name the product on this final step. A scoped ticket stays in its product.
+  const legacyNewEmail = row?.subject_id.startsWith('unscoped-new-email:');
+  const matchingProduct = row?.subject_id.startsWith('email:') && row.app === appOf(req);
+  if (!legacyNewEmail && !matchingProduct) return next(unauthorized('مهلت ثبت‌نام تمام شد، از اول شروع کنید', 'register_ticket_invalid'));
+  const ticketEmail = row.subject_id.slice(legacyNewEmail ? 'unscoped-new-email:'.length : 'email:'.length);
 
   const { email, password, name } = registrationInput({ ...req.body, email: ticketEmail });
   await assertEmailFree(email);
@@ -595,7 +602,7 @@ router.post('/otp/verify', verifyLimit, async (req, res, next) => {
   await assertNotLocked('otp', to.value, clientIp(req));
 
   try {
-    await otp.verify(to.value, req.body?.code, { purpose: 'login' });
+    await otp.verify(to.value, req.body?.code, { purpose: 'login', app: appOf(req) });
   } catch (err) {
     await noteAttempt('otp', to.value, clientIp(req), false);
     return next(err);
@@ -681,10 +688,10 @@ async function provePassword(user, password, lockId, ip, { message, clear = fals
   if (clear) await clearAttempts('user', lockId);
 }
 
-async function proveCode(to, code, ip, { purpose, clear = false }) {
+async function proveCode(to, code, ip, { purpose, app, clear = false }) {
   await assertNotLocked('otp', to, ip);
   try {
-    await otp.verify(to, code, { purpose });
+    await otp.verify(to, code, { purpose, app });
   } catch (err) {
     await noteAttempt('otp', to, ip, false);
     throw err;
@@ -698,7 +705,7 @@ async function proveCode(to, code, ip, { purpose, clear = false }) {
  *  ناموفقِ ورودِ عادی‌اند، پس این در راهِ تازه‌ای برای حدس زدنِ رمز نیست.
  *  @returns {Promise<'password'|'email_code'|null>} null ⇒ هیچ رازی نیامد (فراخوان ۴۰۹ ِ «اثبات لازم» می‌دهد)
  */
-async function proveExistingMethod(user, body, ip) {
+async function proveExistingMethod(user, body, ip, app) {
   const password = typeof body?.password === 'string' ? body.password : '';
   const code = String(body?.code || body?.emailCode || '').trim();
   if (password) {
@@ -706,7 +713,7 @@ async function proveExistingMethod(user, body, ip) {
     return 'password';
   }
   if (code) {
-    await proveCode(user.email, code, ip, { purpose: 'link', clear: true });
+    await proveCode(user.email, code, ip, { purpose: 'link', app, clear: true });
     return 'email_code';
   }
   return null;
@@ -743,7 +750,7 @@ const externalLogin = (p) => async (req, res, next) => {
       if (p.legacyEmailLink() && profile.emailVerified) {
         linkedVia = 'email_auto';
       } else {
-        linkedVia = await proveExistingMethod(existing, req.body, ip);
+        linkedVia = await proveExistingMethod(existing, req.body, ip, appOf(req));
         if (!linkedVia) return linkRequired(res, existing, p);
       }
       user = existing;
@@ -956,7 +963,7 @@ router.post('/reauth', requireAnyUser, sessionLimit, passwordSessionLimit, async
     await provePassword(user, password, user.email || user.phone || user.id, ip, { message: 'رمز درست نیست' });
     method = 'password';
   } else if (code && to) {
-    await proveCode(to, code, ip, { purpose: 'reauth' });
+    await proveCode(to, code, ip, { purpose: 'reauth', app: req.appSection || 'shop' });
     method = 'code';
   }
   if (!method) return next(badRequest('رمز یا کد لازم است', 'reauth_proof_required'));
@@ -1082,7 +1089,7 @@ router.post('/password/reset', verifyLimit, async (req, res, next) => {
 
   await assertNotLocked('otp', email, clientIp(req));
   try {
-    await otp.verify(email, req.body?.code, { purpose: 'reset' });
+    await otp.verify(email, req.body?.code, { purpose: 'reset', app: appOf(req) });
   } catch (err) {
     await noteAttempt('otp', email, clientIp(req), false);
     return next(err);
