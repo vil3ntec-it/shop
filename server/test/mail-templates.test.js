@@ -147,7 +147,7 @@ test('۶) ⛔ همهٔ فرستنده‌ها از همین قالب می‌گذ�
   const otp = read('lib/otp.js');
   assert.ok(/mail-templates'\)\.codeHtml|templates\.codeHtml\(/.test(otp), 'کدِ ثبت‌نام/ورود/بازیابی');
   assert.ok(/purpose === 'reset'/.test(otp), 'بازیابیِ رمز عنوانِ خودش را دارد');
-  assert.ok(/\{ app: sectionOf\(app\) \|\| '', purpose \}/.test(otp), 'برنامه و منظور به فرستنده می‌رسد');
+  assert.ok(/\{ app: product \|\| 'shop', purpose \}/.test(otp), 'برنامه و منظور به فرستنده می‌رسد');
   const outbox = read('lib/login-outbox.js');
   assert.ok(/mail-templates'\)\.codeHtml\(\{ app, code \}\)/.test(outbox), 'کدِ ورودِ برنامه‌ها — بی هیچ عنوانِ تازه');
   const vip = read('lib/vip-codes.js');
