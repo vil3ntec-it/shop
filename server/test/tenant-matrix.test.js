@@ -284,6 +284,7 @@ function casesFor(I) {
   //  خبرها
   add('POST /api/events', { url: '/api/events', body: { events: [{ kind: 'note', body: 'خبرِ دیگری' }] } });
   add('GET /api/events', { url: '/api/events?since=0', own: ['event'] });
+  add('GET /api/events/subscriber-goal', { url: '/api/events/subscriber-goal' });
   add('POST /api/events/seen', { url: '/api/events/seen', body: { at: Date.now() } });
 
   //  «من»
