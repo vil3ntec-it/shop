@@ -2,6 +2,7 @@ package ir.vil3ntec.tohid.desktop
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -28,6 +29,8 @@ import ir.vil3ntec.tohid.data.repo.StorefrontConfigDto
 import ir.vil3ntec.tohid.data.repo.StorefrontPermsDto
 import ir.vil3ntec.tohid.data.repo.StorefrontProductDto
 import ir.vil3ntec.tohid.desktop.shots.MoneyDemo
+import ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability
+import ir.vil3ntec.tohid.ui.v3.nav.SectionAvailability
 import ir.vil3ntec.tohid.ui.screens.StorefrontGate
 import ir.vil3ntec.tohid.ui.theme.ThemeChoice
 import ir.vil3ntec.tohid.ui.theme.TohidTheme
@@ -185,6 +188,29 @@ class ProductStorefrontUiTest {
       Thread.sleep(300)
       rule.waitForIdle()
       assertEquals(3, b.server.hits(path))
+    }
+  }
+
+  @Test fun productStorefrontFollowsOperatorChangesWithoutFetchingWhileHidden() {
+    TestBackend().use { b ->
+      synced = true
+      serve(b.server)
+      var policy by mutableStateOf(SectionAvailability(mapOf("storefront" to "disabled")))
+      rule.setContent {
+        CompositionLocalProvider(LocalContext provides DesktopContext, LocalSectionAvailability provides policy) {
+          TohidTheme(ThemeChoice.LIGHT) { ProductStorefrontSection(product.id, 0L, onSyncNow = {}, onDetails = {}, toast = {}) }
+        }
+      }
+      fun visible() = rule.onAllNodes(hasText(StrOnline.sfInStore)).fetchSemanticsNodes().isNotEmpty()
+      rule.waitForIdle()
+      assertFalse(visible())
+      assertEquals(0, b.server.hits(path))
+      rule.runOnIdle { policy = SectionAvailability() }
+      rule.waitUntil(15_000) { visible() && b.server.hits(path) == 1 }
+      rule.runOnIdle { policy = SectionAvailability(mapOf("storefront" to "hidden")) }
+      rule.waitForIdle()
+      assertFalse(visible())
+      assertEquals(1, b.server.hits(path))
     }
   }
 
