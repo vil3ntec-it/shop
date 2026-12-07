@@ -82,12 +82,12 @@ class LookGuardTest {
     "ui/v3/shell/HomeHeroCard.kt" to "43269da3434da45e", //  #1088: انتخاب ارز گاوصندوق
     "ui/v3/shell/HomeSalesCard.kt" to "4ba6b745c8b4805b",
     "ui/v3/shell/HomeScreen.kt" to "2053f8948f58e2d0",
-    "ui/v3/shell/HomeShortcuts.kt" to "e41901c48a2dd935", // پیوند پشتیبانی و نمایش بخش‌های مجاز
+    "ui/v3/shell/HomeShortcuts.kt" to "9504bb261baccee1", // پیوند پشتیبانی و نمایش بخش‌های مجاز
     "ui/v3/shell/HomeTiles.kt" to "8b1a8dd019fea541",
     "ui/v3/shell/HomeToday.kt" to "56d3f8fc29e5085a",
     "ui/v3/shell/HomeTrend.kt" to "57d139695c46830d",
     //  ۶۳k (خواستهٔ صاحب‌کار «هشدارِ انقضا»): فقط ورودیِ کاشیِ هشدار — «منقضی‌شده» جدا از «نزدیکِ انقضا» با نامِ کالا؛ ظاهرِ خانه همان
-    "ui/v3/shell/HomeView.kt" to "dc93f32e6db9e382",
+    "ui/v3/shell/HomeView.kt" to "613181c9cea21974",
     //  e-desk-d1 (خواستِ صاحب‌کار ۱۴۰۵/۰۸/۲۴ برای **کامپیوتر**: «طراحیِ موبایل رو نمی‌تونی روی کامپیوتر بیاری»): خانهٔ کامپیوتر
     //  داشبوردِ `ui/desk/DeskDashboard.kt` شد و این پرونده فقط به آن می‌رساند؛ هیچ پروندهٔ خانهٔ گوشی عوض نشد
     "ui/v3/shell/DeskHome.kt" to "9acb58dcdd66909f",

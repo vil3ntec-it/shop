@@ -49,7 +49,7 @@ object PriceListPrefs {
   private const val KEY = "price_lists"
   private fun prefs(context: Context) = context.getSharedPreferences("tohid-policy", Context.MODE_PRIVATE)
   fun available(context: Context): Boolean = ir.vil3ntec.tohid.data.BusinessProfile.current(context) == ir.vil3ntec.tohid.data.BusinessProfile.WHOLESALE
-  fun on(context: Context): Boolean = available(context) && prefs(context).getBoolean(KEY, true)
+  fun on(context: Context): Boolean = available(context) && prefs(context).let { if (it.contains(KEY)) it.getBoolean(KEY, false) else ir.vil3ntec.tohid.data.BusinessDesks.defaultPolicy(context, KEY) }
   fun set(context: Context, on: Boolean) { prefs(context).edit().putBoolean(KEY, on).apply() }
 }
 
