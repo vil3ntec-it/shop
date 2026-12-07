@@ -32,7 +32,7 @@ class DeviceOnlyPrefsTest {
     "tohid-sync-v1.xml",
     //  OPS-02: «پشتیبانِ دستی و پوشه هم رمزدار» و شکستِ پشتیبانِ پوشه (`BackupDevice`) — کلیدِ عبارت مالِ همین دستگاه است؛
     //  پرچمِ روشن روی گوشیِ تازهٔ بی‌کلید هر پشتیبانِ پوشه را بی‌صدا می‌شکست
-    "tohid-backup-device.xml",
+    "tohid-backup-device.xml", "till-qr-images.xml",
   )
 
   private fun excluded(xml: String): Set<String> =
