@@ -10,6 +10,12 @@ package ir.vil3ntec.tohid.core.i18n
 object StrPayPages {
   // ── `HesabPayAccountSettings.kt` ──
 
+  val deviceQr: String get() = t("عکس QR این صندوق", "This till’s QR image", "د دې صندوق QR انځور")
+  val deviceQrNote: String get() = t("عکس QR حساب‌پی دکان را از گالری انتخاب کنید. روی همین دستگاه آفلاین هم در پرداخت دیده می‌شود.", "Choose your shop’s HesabPay QR from the gallery. This till can show it at checkout even offline.", "د خپل دوکان د حساب‌پې QR انځور له ګالرۍ وټاکئ. په دې صندوق کې له انټرنېټ پرته هم د پیسو ورکولو پر مهال ښکاري.")
+  val onlineAccount: String get() = t("تنظیمات حساب آنلاین دکان", "Shop online account settings", "د دوکان د انلاین حساب امستنې")
+  val localQrSaved: String get() = t("عکس در این صندوق ذخیره شد.", "QR saved on this till.", "انځور په دې صندوق کې خوندي شو.")
+  val removeQr: String get() = t("برداشتن عکس QR", "Remove QR image", "د QR انځور لرې کول")
+
   // وضعیت و خطاها
   val connectedSimple: String get() = t("وصل است — ساده", "Connected — simple", "وصل دی — ساده")
   val connectedAuto: String get() = t("وصل است — خودکار", "Connected — automatic", "وصل دی — اتومات")

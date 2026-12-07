@@ -89,9 +89,11 @@ fun HesabPayAccountSettings(ready: Boolean, toast: (String) -> Unit, onView: (He
   val deps = rememberHesabPayDeps()
   val env = deps.env
   val scope = rememberCoroutineScope()
+  var onlineSettings by remember { mutableStateOf(false) }
   val c = Shop.colors
   var view by remember { mutableStateOf<HesabAccountView?>(null) }
-  var offline by remember { mutableStateOf(false) }
+  var statusError by remember { mutableStateOf<String?>(null) }
+  var attempt by remember { mutableStateOf(0) }
   var busy by remember { mutableStateOf(false) }
   var pin by remember { mutableStateOf("") }
   var newPin by remember { mutableStateOf("") }
@@ -172,19 +174,31 @@ fun HesabPayAccountSettings(ready: Boolean, toast: (String) -> Unit, onView: (He
     }
   }
 
-  LaunchedEffect(ready) {
-    if (!ready) return@LaunchedEffect
+  LaunchedEffect(ready, onlineSettings, attempt) {
+    if (!ready || !onlineSettings) return@LaunchedEffect
+    statusError = null
     when (val r = env.account.status()) {
-      is AccountCall.Ok -> { show(r.view); offline = false }
-      else -> offline = true
+      is AccountCall.Ok -> show(r.view)
+      is AccountCall.Refused -> statusError = hesabPayRefusal(r)
+      is AccountCall.Offline -> statusError = HP_OFFLINE
     }
   }
 
   Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    if (env.localQr.canManage()) {
+      LocalQrSettings(env.localQr)
+      OutlinedButton(onClick = { onlineSettings = !onlineSettings }, modifier = Modifier.fillMaxWidth()) {
+        Text(StrPayPages.onlineAccount)
+      }
+      if (!onlineSettings) return@Column
+    }
     val v = view
     when {
       !ready -> HpNote(StrPayPages.ownerOnline)
-      offline -> HpNote(HP_OFFLINE)
+      statusError != null -> {
+        HpNote(statusError.orEmpty())
+        TextButton(onClick = { attempt++ }) { Text(StrPay.retry) }
+      }
       v == null -> HpNote(StrReports.loading)
       else -> {
         Text(hesabPayStatusLine(v), fontWeight = FontWeight.SemiBold, color = if (v.connected) c.success else c.muted)
@@ -224,7 +238,7 @@ fun HesabPayAccountSettings(ready: Boolean, toast: (String) -> Unit, onView: (He
                   }) { show(it); toast(StrPayPages.pinSet) }
                 }
               },
-              enabled = !busy && newPin.isNotBlank(),
+              enabled = !busy && v.deviceTrusted != false && newPin.length == 6 && newPin2.length == 6,
               modifier = Modifier.fillMaxWidth(),
             ) { Text(StrPayPages.setPin) }
           }
@@ -478,7 +492,7 @@ private fun HpSecretField(value: String, onChange: (String) -> Unit, label: Stri
 }
 
 @Composable
-private fun HpNote(text: String) {
+internal fun HpNote(text: String) {
   Text(text, style = MaterialTheme.typography.bodySmall, color = Shop.colors.muted)
 }
 

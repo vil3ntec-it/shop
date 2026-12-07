@@ -4,6 +4,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import ir.vil3ntec.tohid.core.i18n.StrA11y
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -168,23 +170,25 @@ private fun HesabTillSheet(ask: HesabTillModel.Ask, env: HesabPayEnv, onPaid: (i
   }
 
   val live = s is HesabTill.State.Pending || s is HesabTill.State.Cancelling
-  V3Sheet(onDismiss = { if (live) cancel() else onClose() }, title = StrTillPay.title, dismissible = !live, detents = false) {
+  V3Sheet(onDismiss = { if (live) cancel() else onClose() }, title = StrTillPay.title, dismissible = !live, scroll = false, detents = false) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-      Text("${amountText(amount)} ؋", style = V3Type.figure.copy(fontSize = 34.sp, lineHeight = 42.sp), color = c.ink)
-      Spacer(Modifier.height(10.dp))
-      QrBox(qr.takeIf { s is HesabTill.State.Pending }, picture)
-      ask.payee?.let { p ->
-        Text(StrPay.payeeLine(p.name.ifBlank { "—" }, p.last4), style = V3Type.headline, color = c.ink, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+      Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("${amountText(amount)} ؋", style = V3Type.figure.copy(fontSize = 34.sp, lineHeight = 42.sp), color = c.ink)
+        Spacer(Modifier.height(10.dp))
+        QrBox(qr.takeIf { s is HesabTill.State.Pending }, picture)
+        ask.payee?.let { p ->
+          Text(StrPay.payeeLine(p.name.ifBlank { "—" }, p.last4), style = V3Type.headline, color = c.ink, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+        }
+        Text("${StrPay.invoiceCode}: ${ask.ref}", style = V3Type.callout, color = c.ink, modifier = Modifier.padding(top = 4.dp))
+        Spacer(Modifier.height(8.dp))
+        if (s is HesabTill.State.Pending) NfcLine(env)
+        Text(StrTillPay.customerNeeds, style = V3Type.footnote, color = c.inkMuted, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(10.dp))
+        Status(ask, s, stop, error)
+        Spacer(Modifier.height(12.dp))
+        Text(if (ask.mode == HesabTill.Mode.AUTO) StrTillPay.autoHonest else StrTillPay.simpleHonest, style = V3Type.footnote, color = c.inkMuted, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(14.dp))
       }
-      Text("${StrPay.invoiceCode}: ${ask.ref}", style = V3Type.callout, color = c.ink, modifier = Modifier.padding(top = 4.dp))
-      Spacer(Modifier.height(8.dp))
-      if (s is HesabTill.State.Pending) NfcLine(env)
-      Text(StrTillPay.customerNeeds, style = V3Type.footnote, color = c.inkMuted, textAlign = TextAlign.Center)
-      Spacer(Modifier.height(10.dp))
-      Status(ask, s, stop, error)
-      Spacer(Modifier.height(12.dp))
-      Text(if (ask.mode == HesabTill.Mode.AUTO) StrTillPay.autoHonest else StrTillPay.simpleHonest, style = V3Type.footnote, color = c.inkMuted, textAlign = TextAlign.Center)
-      Spacer(Modifier.height(14.dp))
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (live) {
           V3Button(StrPay.cancel, ::cancel, Modifier.weight(1f), kind = V3ButtonKind.SECONDARY, enabled = s is HesabTill.State.Pending)

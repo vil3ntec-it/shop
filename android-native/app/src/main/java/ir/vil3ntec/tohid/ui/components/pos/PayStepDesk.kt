@@ -111,6 +111,7 @@ fun PayStepDialog(
   var picking by remember { mutableStateOf(false) }
   var manual by remember { mutableStateOf(initial?.primary == false) }
   val env = gateways?.env
+  val readerAttached = env?.readerAttached() == true
   val till by androidx.compose.runtime.produceState<ir.vil3ntec.tohid.core.gateway.TillHesab?>(null, env) { value = env?.till() }
   val picture = if (env != null && tiles.any { it.kind == TillMethods.Kind.HESABPAY && it.enabled }) rememberShopQr(env, till?.simple) else null
   val pickCustomer: (() -> Unit)? = if (customerPicker != null) ({ picking = true }) else onPickCustomer ?: onCustomer
@@ -194,7 +195,11 @@ fun PayStepDialog(
         }
         if (due > 0) {
           Spacer(Modifier.height(10.dp))
-          PanelTiles(tiles.filter { manual || it.primary }, entry.tile?.kind, busy, target, if (paid.isEmpty()) StrTillPay.methodsTitle else StrTillPay.otherForRest, ::pick)
+          PanelTiles(tiles.filter { manual || it.primary || (readerAttached && it.kind == TillMethods.Kind.CARD) }, entry.tile?.kind, busy, target, if (paid.isEmpty()) StrTillPay.methodsTitle else StrTillPay.otherForRest, ::pick)
+          gateways?.saleKey?.let { key ->
+            LocalQrTender(gateways.env, key, total, state, customerId, busy,
+              validate = { if (gateways.ready()) gateways.precheck() else ir.vil3ntec.tohid.core.i18n.StrPos.expiredSaleTitle }, onPaid = onConfirm)
+          }
           if (picture != null) ShopQrThumbnail(picture) {
             tiles.firstOrNull { it.kind == TillMethods.Kind.HESABPAY }?.let(::pick)
           }

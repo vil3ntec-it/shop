@@ -59,12 +59,14 @@ import ir.vil3ntec.tohid.ui.v3.nav.RouteScope
  *  دست‌نخورده (پرداخت‌های تأییدشده می‌مانند تا صندوقدار برگردد یا بردارد). حساب‌پی ⇒ همان برگهٔ `sale/checkout/hesabpay` برای باقی.
  */
 @Composable
-fun RouteScope.PayStepRoute() = CheckoutRoute(paymentStep = true)
+fun RouteScope.PayStepRoute() = CheckoutRoute()
 
 @Composable
 internal fun RouteScope.PaymentContent(
   total: Double, customerId: String?, customerName: String?, tiles: List<TillMethods.Tile>, busy: Boolean,
   till: TillHesab, env: ir.vil3ntec.tohid.pay.platform.HesabPayEnv, onChoose: (String) -> Unit,
+  saleKey: String, postError: String?, recorded: Boolean, onPaid: (Settlement) -> Unit, onRetry: () -> Unit,
+  adjustments: @Composable () -> Unit,
   onHesab: () -> Unit, setup: Boolean, needsCustomer: Boolean, onValidate: () -> String?,
 ) {
   val pay = CheckoutSession.pay
@@ -77,19 +79,13 @@ internal fun RouteScope.PaymentContent(
     error = null
     picking = false
   }
-  fun paid(st: Settlement) {
-    CheckoutSession.settledFor = customerId
-    CheckoutSession.settled = st
-    entry.clear()
-    back()
-  }
-
   fun confirm() {
-    if (busy || CheckoutSession.settled != null) return
+    if (busy) return
+    if (recorded) { onRetry(); return }
     if (needsCustomer) { picking = true; return }
     onValidate()?.let { error = it; return }
     when (val r = PayStep.confirm(entry, pay, total, customerId, data)) {
-      is PayStep.Result.Done -> { error = null; paid(r.settlement) }
+      is PayStep.Result.Done -> { error = null; onPaid(r.settlement) }
       PayStep.Result.More -> {
         error = null
         //  باقی‌مانده: پیش‌فرضِ بعدی نقد
@@ -115,12 +111,18 @@ internal fun RouteScope.PaymentContent(
 
   PayStepSheet(
     total = total,
+    readerAttached = env.readerAttached(),
     tiles = tiles,
     pay = pay,
     entry = entry,
     customerName = customerName,
     busy = busy,
-    error = error,
+    error = postError ?: error, recorded = recorded,
+    adjustments = adjustments,
+    localQr = {
+      ir.vil3ntec.tohid.ui.components.pos.LocalQrTender(env, saleKey, total, pay, customerId, busy,
+        validate = { onValidate() }, onPaid = onPaid)
+    },
     onPick = ::pick,
     onConfirm = ::confirm,
     onRemove = { row -> PayStep.remove(pay, row); error = null },
@@ -162,6 +164,10 @@ internal fun PayStepSheet(
   customerId: String? = null,
   picker: (@Composable () -> Unit)? = null,
   closePicker: () -> Unit = {},
+  readerAttached: Boolean = false,
+  recorded: Boolean = false,
+  adjustments: @Composable () -> Unit = {},
+  localQr: @Composable () -> Unit = {},
   picture: androidx.compose.ui.graphics.ImageBitmap? = null,
   onHesab: () -> Unit = {},
 ) {
@@ -215,20 +221,22 @@ internal fun PayStepSheet(
             Spacer(Modifier.height(12.dp))
             V3Message(V3Tone.ERROR, it, Modifier.semantics { liveRegion = LiveRegionMode.Assertive })
           }
-          if (due > 0) {
+          if (due > 0 && !recorded) {
             Spacer(Modifier.height(16.dp))
             CheckoutMethods(
-              tiles.filter { manual || it.primary }, { it.kind == entry.tile?.kind }, busy, onPick, onSetup,
+              tiles.filter { manual || it.primary || (readerAttached && it.kind == TillMethods.Kind.CARD) }, { it.kind == entry.tile?.kind }, busy, onPick, onSetup,
               title = if (paid.isEmpty()) StrTillPay.methodsTitle else StrTillPay.otherForRest,
             )
+            localQr()
             if (picture != null) ir.vil3ntec.tohid.ui.components.pos.ShopQrThumbnail(picture, onHesab)
             if (tiles.any { !it.primary }) V3TextButton(StrTillPay.manualReceipt, { manual = !manual })
             Spacer(Modifier.height(4.dp))
             EntryPanel(total, pay, entry, customerName, onConfirm, onPickCustomer, ledger, customerId)
           }
+          if (!recorded && paid.isEmpty()) adjustments()
           Spacer(Modifier.height(12.dp))
         }
-        if (due > 0) {
+        if (due > 0 && !recorded) {
           entry.tile?.let { t ->
             val label = when (t.kind) {
               TillMethods.Kind.CASH -> StrTillPay.received

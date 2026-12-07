@@ -32,6 +32,8 @@ import kotlinx.serialization.json.JsonPrimitive
  */
 class HesabPayEnv private constructor(private val app: Context) {
 
+  val localQr = TillQrStore(app)
+
   val client: HesabPayClient = HesabPayClient(ApiTransport(Backend.api(app)))
 
   /** «حساب‌پیِ دکان» (فقط صاحب؛ رمز را سرور می‌سنجد) */
@@ -51,6 +53,16 @@ class HesabPayEnv private constructor(private val app: Context) {
 
   /** وضعیتِ NFC ِ همین دستگاه (کامپیوتر: همیشه «ندارد») */
   fun nfc(): PayDevice.Nfc = PayDevice.nfc(app)
+
+  @androidx.compose.runtime.Composable
+  fun readerAttached(): Boolean = androidx.compose.runtime.produceState(false, this) {
+    withContext(Dispatchers.IO) {
+      while (true) {
+        value = runCatching { PayDevice.hasCardReader(app) }.getOrDefault(false)
+        kotlinx.coroutines.delay(3_000L)
+      }
+    }
+  }.value
 
   fun openNfcSettings() = PayDevice.openNfcSettings(app)
 

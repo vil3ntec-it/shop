@@ -233,6 +233,14 @@ private fun FormBody(v: CheckoutView, pay: PayPanelState, a: CheckoutActions) {
   }
 }
 
+@Composable
+internal fun CheckoutAdjustments(v: CheckoutView, a: CheckoutActions) {
+  PromoApplied(v.promo?.applied.orEmpty())
+  if (v.showCodes) PromoCodeBox(v.promo?.codes.orEmpty(), v.coupons, a.addCoupon, a.removeCoupon)
+  v.points?.invoke()
+  if (v.canDiscount) DiscountBox(v, a)
+}
+
 /** «مبلغ نهایی» درشت با شمارش، و زیرش «جمع اقلام · تخفیف» */
 @Composable
 private fun Hero(v: CheckoutView) {

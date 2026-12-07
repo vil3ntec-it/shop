@@ -56,7 +56,7 @@ class CheckoutExpiryWiringTest {
     val hesab = route.substringAfter("hesabPay = {").substringBefore("nav.open(SalesPaths.HESAB)")
     assertTrue(hesab.contains("CheckoutExpiry.uncovered(data, loyal, checkout, todayIso())") && Regex("""askExpiry\(\w+, resubmit = false\)""").containsMatchIn(hesab))
     //  تأیید رسید ⇒ همان ثبت (با همان تسویهٔ حساب‌پی اگر بود)
-    assertTrue(route.contains("if (freshExpiry != null && CheckoutSession.expiryPending && !submitted) { CheckoutSession.expiryPending = false; submit(CheckoutSession.hesabPaid) }"))
+    assertTrue(route.contains("if (freshExpiry != null && CheckoutSession.expiryPending && !submitted) { CheckoutSession.expiryPending = false; submit() }"))
   }
 
   @Test
