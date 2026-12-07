@@ -184,7 +184,7 @@ internal fun PlansContent(ui: PlansUi, actions: PlansActions) {
 }
 
 //  پیام به فروشنده (دادهٔ گفت‌وگو، نه نوشتهٔ صفحه) — همان متنِ پیشین، با نامِ تازهٔ برنامه
-private const val BUY_MESSAGE = "سلام، می‌خواهم اشتراک برنامهٔ Daily Shop را بخرم."
+private const val BUY_MESSAGE = "سلام، می‌خواهم اشتراک برنامهٔ KARMOD3 را بخرم."
 
 /**
  *  مسیرِ `subscription/plans`: قیمت‌ها از سرور، خرید = ثبتِ درخواست (اگر وارد شده،

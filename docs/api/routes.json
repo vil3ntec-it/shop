@@ -20,18 +20,18 @@
     "shape": "extracted | empty | unresolved — شکلِ درخواست/پاسخ تقریبی است: فیلدی که به تابعِ کمکی می‌رود دیده نمی‌شود"
   },
   "counts": {
-    "routes": 1050,
+    "routes": 1053,
     "byAuth": {
       "none-detected": 202,
-      "admin": 303,
+      "admin": 305,
       "inline": 2,
-      "user": 500,
+      "user": 501,
       "device": 42,
       "optional": 1
     },
     "byShape": {
-      "extracted": 688,
-      "empty": 360,
+      "extracted": 690,
+      "empty": 361,
       "unresolved": 2
     }
   },
@@ -250,6 +250,8 @@
     {"method":"GET","path":"/api/admin/sales/debts","area":"admin","source":"server/src/routes/admin-sales.js","auth":"admin","guards":["requireAdmin"],"params":[],"query":["app"],"body":[],"response":{"statuses":[200],"keys":["debts","serverTime"]},"errors":[],"shape":"extracted"},
     {"method":"GET","path":"/api/admin/sales/expiring","area":"admin","source":"server/src/routes/admin-sales.js","auth":"admin","guards":["requireAdmin"],"params":[],"query":["app","days"],"body":[],"response":{"statuses":[200],"keys":["days","expiring","serverTime"]},"errors":[],"shape":"extracted"},
     {"method":"POST","path":"/api/admin/sales/expiring/remind","area":"admin","source":"server/src/routes/admin-sales.js","auth":"admin","guards":["requireAdmin"],"params":[],"query":[],"body":["app","channels","days"],"response":{"statuses":[200],"keys":["...","noticeId"]},"errors":[],"shape":"extracted"},
+    {"method":"GET","path":"/api/admin/sales/subscriber-goal","area":"admin","source":"server/src/routes/admin-sales.js","auth":"admin","guards":["requireAdmin"],"params":[],"query":[],"body":[],"response":{"statuses":[200],"keys":["canEdit","goal"]},"errors":[],"shape":"extracted"},
+    {"method":"PUT","path":"/api/admin/sales/subscriber-goal","area":"admin","source":"server/src/routes/admin-sales.js","auth":"admin","guards":["requireAdmin","requireSuperAdmin"],"params":[],"query":[],"body":["enabled","target"],"response":{"statuses":[200],"keys":["canEdit","goal"]},"errors":[],"shape":"extracted"},
     {"method":"GET","path":"/api/admin/sales/subscriptions","area":"admin","source":"server/src/routes/admin-sales.js","auth":"admin","guards":["requireAdmin"],"params":[],"query":["app","city","kind","limit","status"],"body":[],"response":{"statuses":[200],"keys":["serverTime","subscriptions"]},"errors":[],"shape":"extracted"},
     {"method":"GET","path":"/api/admin/sales/summary","area":"admin","source":"server/src/routes/admin-sales.js","auth":"admin","guards":["requireAdmin"],"params":[],"query":[],"body":[],"response":{"statuses":[200],"keys":["counts","revenue","series","serverTime"]},"errors":[],"shape":"extracted"},
     {"method":"GET","path":"/api/admin/search","area":"admin","source":"server/src/routes/admin-search.js","auth":"admin","guards":["requireAdmin"],"params":[],"query":["limit","q"],"body":[],"response":{"statuses":[200],"keys":["kinds","limit","q","results","serverTime"]},"errors":["400 query_too_short"],"shape":"extracted"},
@@ -403,6 +405,7 @@
     {"method":"GET","path":"/api/events","area":"events","source":"server/src/routes/events.js","auth":"user","guards":["requireUser","requireShop"],"params":[],"query":["limit","since"],"body":[],"response":{"statuses":[200],"keys":["events","seenAt","serverTime","unread"]},"errors":[],"shape":"extracted"},
     {"method":"POST","path":"/api/events","area":"events","source":"server/src/routes/events.js","auth":"user","guards":["requireUser","requireShop"],"params":[],"query":[],"body":["events","kind"],"response":{"statuses":[201],"keys":["...","serverTime"]},"errors":[],"shape":"extracted"},
     {"method":"POST","path":"/api/events/seen","area":"events","source":"server/src/routes/events.js","auth":"user","guards":["requireUser","requireShop"],"params":[],"query":[],"body":["at"],"response":{"statuses":[200],"keys":["ok","seenAt"]},"errors":[],"shape":"extracted"},
+    {"method":"GET","path":"/api/events/subscriber-goal","area":"events","source":"server/src/routes/events.js","auth":"user","guards":["requireUser","requireShop"],"params":[],"query":[],"body":[],"response":{"statuses":[],"keys":[]},"errors":[],"shape":"empty"},
     {"method":"GET","path":"/api/health","area":"health","source":"server/src/app.js","auth":"none-detected","guards":[],"params":[],"query":[],"body":[],"response":{"statuses":[200],"keys":["ok","server","service","time"]},"errors":[],"shape":"extracted"},
     {"method":"GET","path":"/api/license/public-key","area":"license","source":"server/src/routes/license.js","auth":"none-detected","guards":[],"params":[],"query":[],"body":[],"response":{"statuses":[200],"keys":["publicKey","serverTime"]},"errors":[],"shape":"extracted"},
     {"method":"POST","path":"/api/license/sync","area":"license","source":"server/src/routes/license.js","auth":"user","guards":["requireUser","optionalShop"],"params":[],"query":[],"body":["device","deviceName","deviceUid"],"response":{"statuses":[200],"keys":["expiresAt","features","license","maxDevices","message","publicKey","reason","serverTime","source","subscriptionEndsAt"]},"errors":[],"shape":"extracted"},

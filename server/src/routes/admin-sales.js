@@ -39,6 +39,23 @@ const shopNote = (app, t) => (app === tenancy.PUMP.app ? t : require('../lib/ops
 const router = express.Router();
 router.use(requireAdmin);
 
+const subscriberGoal = require('../lib/subscriber-goal');
+
+router.get('/sales/subscriber-goal', async (req, res, next) => {
+  try {
+    res.json({ goal: await subscriberGoal.read(true), canEdit: req.admin.role === 'superadmin' });
+  } catch (err) { next(err); }
+});
+
+router.put('/sales/subscriber-goal', requireSuperAdmin, async (req, res, next) => {
+  try {
+    await subscriberGoal.save(req.body);
+    await audit.log({ actorType: 'admin', userId: req.admin.id, action: 'admin.subscriber_goal_updated',
+      targetType: 'app', targetId: 'shop', detail: { enabled: req.body.enabled, target: req.body.target } });
+    res.json({ goal: await subscriberGoal.read(true), canEdit: true });
+  } catch (err) { next(err); }
+});
+
 const DAY = 24 * 60 * 60 * 1000;
 const PERMANENT_YEARS = 50;
 const CURRENCY_FA = { AFN: 'افغانی', USD: 'دالر' };

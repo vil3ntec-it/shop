@@ -124,6 +124,7 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   //  فروش · پرداخت · تخفیف · مرکزِ اعلان
+  $('subscriber-goal-form').onsubmit = saveSubscriberGoal;
   $('btn-sal-filter').onclick = () => loadSalesSubs().catch(err => msg($('sales-msg'), err.message, 'bad'));
   $('btn-exp-show').onclick = () => loadExpiring().catch(err => msg($('exp-msg'), err.message, 'bad'));
   $('btn-exp-remind').onclick = remindExpiring;

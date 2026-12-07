@@ -594,16 +594,16 @@ router.post('/email/test', rateLimit({ max: 10, keyPrefix: 'admin-email-test' })
     try {
       const out = await mailer.send({
         to,
-        subject: 'آزمایش ایمیل Daily Shop',
+        subject: 'آزمایش ایمیل KARMOD3',
         text: 'اگر این را می‌بینید، ایمیل سرور درست کار می‌کند.',
         //  همان مدلی که به مشتری می‌رود، تا مدیر همان را ببیند که مشتری می‌بیند
         html: require('../lib/mail-templates').messageHtml({
           app: String(req.body?.app || 'shop'),
           title: 'ایمیل کار می‌کند',
-          body: 'این یک پیام آزمایشی از سرورِ Daily Shop است.\n\nحالا کد ثبت‌نام و کد اشتراک هم به همین شکل برای کاربران می‌رود.',
+          body: 'این یک پیام آزمایشی از سرورِ KARMOD3 است.\n\nحالا کد ثبت‌نام و کد اشتراک هم به همین شکل برای کاربران می‌رود.',
         }) || mailer.card({
           title: 'ایمیل کار می‌کند',
-          lead: 'این یک پیام آزمایشی از سرورِ Daily Shop است.',
+          lead: 'این یک پیام آزمایشی از سرورِ KARMOD3 است.',
           body: 'حالا کد ثبت‌نام و کد اشتراک هم به همین شکل برای کاربران می‌رود.',
         }),
       });

@@ -20,6 +20,16 @@ import kotlinx.serialization.json.buildJsonObject
  */
 class EventsRepository(private val api: ApiClient) {
 
+  data class SubscriberGoal(val target: Int, val progress: Int, val description: String)
+
+  suspend fun subscriberGoal(): ApiResult<SubscriberGoal?> = result {
+    val row = api.get(ApiEndpoints.Events.SUBSCRIBER_GOAL)["goal"] as? JsonObject ?: return@result null
+    val target = ApiJson.long(row, "target", 0)
+    val progress = ApiJson.long(row, "progress", -1)
+    if (target !in 1L..10_000_000L || progress !in 0L..target) return@result null
+    SubscriberGoal(target.toInt(), progress.toInt(), ApiJson.text(row, "description"))
+  }
+
   data class Event(
     val id: String,
     val kind: String,

@@ -55,8 +55,8 @@ class LegalTest {
     //  «حفظ و محرمانگی اطلاعات» ⇐ «… معلومات»
     assertNotEquals(fa.sections[0].title, prs.sections[0].title)
     assertTrue(prs.sections[0].title.contains("معلومات"))
-    //  نامِ برنامه در دری هم همان است («Daily Shop»، لاتین؛ از ۱۴۰۵/۰۸/۲۵ به‌جای «فروشگاه من»)
-    assertTrue(Legal.doc(LegalKind.PRIVACY, "prs").title.contains("Daily Shop"))
+    //  نامِ برنامه در دری هم همان است («KARMOD3»، لاتین؛ از ۱۴۰۵/۰۸/۲۵ به‌جای «فروشگاه من»)
+    assertTrue(Legal.doc(LegalKind.PRIVACY, "prs").title.contains("KARMOD3"))
   }
 
   @Test fun unknown_language_falls_back_to_persian() {

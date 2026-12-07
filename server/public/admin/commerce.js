@@ -60,6 +60,28 @@ function emptyRow(body, cols, text) {
 // ---------- فروش ----------
 let salesCache = null;
 
+function showSubscriberGoal({ goal, canEdit }) {
+  $('goal-enabled').checked = goal.enabled;
+  $('goal-target').value = goal.target;
+  $('goal-description').value = goal.description;
+  $('goal-inputs').disabled = !canEdit;
+  $('goal-count').textContent = `${fa(goal.buyers)} خریدار یکتا · ${fa(goal.remaining)} نفر تا هدف`;
+}
+
+async function saveSubscriberGoal(event) {
+  event.preventDefault();
+  $('goal-inputs').disabled = true;
+  try {
+    showSubscriberGoal(await call('PUT', '/admin/sales/subscriber-goal', {
+      enabled: $('goal-enabled').checked, target: Number($('goal-target').value), description: $('goal-description').value,
+    }));
+    msg($('goal-msg'), 'هدف ذخیره شد.', 'ok');
+  } catch (err) {
+    $('goal-inputs').disabled = false;
+    msg($('goal-msg'), err.message, 'bad');
+  }
+}
+
 async function loadSales() {
   const out = await call('GET', '/admin/sales/summary');
   salesCache = out;
@@ -77,7 +99,7 @@ async function loadSales() {
   for (const m of out.series) {
     series.appendChild(tr([m.month, money(m.shop), money(m.pump), fa(m.payments)]));
   }
-  await Promise.all([loadSalesSubs(), loadExpiring(), loadDebts(), loadDownloads()]);
+  await Promise.all([call('GET', '/admin/sales/subscriber-goal').then(showSubscriberGoal).catch(err => msg($('goal-msg'), err.message, 'bad')), loadSalesSubs(), loadExpiring(), loadDebts(), loadDownloads()]);
 }
 
 async function loadSalesSubs() {

@@ -10,6 +10,12 @@ package ir.vil3ntec.tohid.core.i18n
 object StrHome {
 
   // کارت‌های بالا
+  val subscriberGoal get() = t("هدف KARMOD3", "KARMOD3 goal", "د KARMOD3 موخه")
+  fun subscriberTarget(n: Int) = t("${asIs(n)} مشترک", "$n subscribers", "${asIs(n)} ګډونوال")
+  fun subscribersLeft(n: Int) = t("فقط ${asIs(n)} مشترک مانده", "Only $n subscribers to go", "یوازې ${asIs(n)} ګډونوال پاتې دي")
+  val subscriberGoalReached get() = t("به هدف رسیدیم", "Goal reached", "موخې ته ورسېدو")
+  val subscriberGoalInfo get() = t("این نوار شمار خریداران اشتراک KARMOD3 را تا رسیدن به هدف نشان می‌دهد.",
+    "This tracks how many people have bought a KARMOD3 subscription.", "دا پټه د KARMOD3 د ګډون د پېرودونکو شمېر ښيي.")
   val yourShop: String get() = t("دکان شما", "Your shop", "ستاسو دوکان")
   val todaySales: String get() = t("فروشِ امروز", "Today's sales", "د نن پلور")
   val todayLoss: String get() = t("ضررِ امروز", "Today's loss", "د نن تاوان")

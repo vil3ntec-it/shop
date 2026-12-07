@@ -345,8 +345,9 @@ class CoreFlowsE2EIosTest {
         assertEquals(shift.open.id, row.refId, "ورودِ نقد روی همان صندوقِ باز")
         val after = CashShift.totalsOf(store.data.value, shift, System.currentTimeMillis()).expected
         assertEquals(before + CASH_IN, after, "موجودیِ صندوق پس از ورودِ نقد")
-        e.waitFor(Find.text(StrHero.tillBalance), StrHero.tillBalance)
-        e.until("موجودیِ تازهٔ ${money(after)} روی کادر", 10_000) { e.shown(Find.text(money(after))) }
+        val (salesLabel, salesTotal) = tillOnHero(store.data.value)
+        e.waitFor(Find.text(salesLabel), salesLabel)
+        e.until("فروش امروز پس از ورود نقد", 10_000) { e.shown(Find.text(money(salesTotal))) }
         e.shot("09c-till-after")
         e.until("ورودِ نقدِ $CASH_IN روی سرور (sync_rows)", 90_000) {
           env.serverRows("auditLog").any { str(it, "type") == "cash_in" && it["amount"]?.jsonPrimitive?.doubleOrNull == CASH_IN }
@@ -430,20 +431,8 @@ class CoreFlowsE2EIosTest {
 
   private fun str(row: JsonObject, key: String): String? = row[key]?.jsonPrimitive?.content
 
-  /**
-   *  برچسب و عددِ کادرِ «صندوق» ِ خانه — همان `rememberHomeView`: صندوقِ باز ⇐ «موجودیِ صندوق» = «باید باشد» ِ همان صندوق؛
-   *  بسته ⇐ «نقدِ امروز · صندوق بسته» = گردشِ نقدِ امروز (`CashShift`، همان موتور، بی حسابِ تازه)
-   */
-  private fun tillOnHero(d: ShopData): Pair<String, Double> {
-    val now = System.currentTimeMillis()
-    val shift = CashShift.current(d)
-    if (shift != null) return StrHero.tillBalance to CashShift.totalsOf(d, shift, now).expected
-    val start = java.util.Calendar.getInstance().apply {
-      set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
-      set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
-    }.timeInMillis
-    return StrHome.todayCashClosed to CashShift.totals(d, start, now, 0.0).expected
-  }
+  private fun tillOnHero(d: ShopData): Pair<String, Double> =
+    StrHome.todaySales to d.sales.filter { it.date == ir.vil3ntec.tohid.todayIso() && it.status != "cancelled" }.sumOf { it.finalTotal }
 
   /** دفترِ روی دیسکِ آیفون — نمونهٔ تازهٔ `ShopStore`، همان کاری که `SyncV1Worker` پیش از هر دور می‌کند */
   private fun diskLedger(): ShopData = runBlocking { ShopStore(IosContext).also { it.load() }.data.value }

@@ -3,7 +3,7 @@
   "generator": "node tools/api-contract/generate.cjs (--check)",
   "source": "docs/api/routes.json",
   "superadmin": "فقط نگهبانِ نام‌دارِ requireSuperAdmin روی همان در؛ سنجشِ نقشِ درونِ گرداننده (و lib/admin-roles.js) این‌جا دیده نمی‌شود",
-  "routesHash": "1080e73bb6d29e00",
+  "routesHash": "a9b18377c0971749",
   "routes": [
     {"method":"GET","path":"/api/admin/2fa","superadmin":false},
     {"method":"POST","path":"/api/admin/2fa/disable","superadmin":false},
@@ -208,6 +208,8 @@
     {"method":"GET","path":"/api/admin/sales/debts","superadmin":false},
     {"method":"GET","path":"/api/admin/sales/expiring","superadmin":false},
     {"method":"POST","path":"/api/admin/sales/expiring/remind","superadmin":false},
+    {"method":"GET","path":"/api/admin/sales/subscriber-goal","superadmin":false},
+    {"method":"PUT","path":"/api/admin/sales/subscriber-goal","superadmin":true},
     {"method":"GET","path":"/api/admin/sales/subscriptions","superadmin":false},
     {"method":"GET","path":"/api/admin/sales/summary","superadmin":false},
     {"method":"GET","path":"/api/admin/search","superadmin":false},

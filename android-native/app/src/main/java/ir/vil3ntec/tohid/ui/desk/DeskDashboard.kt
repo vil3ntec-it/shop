@@ -225,6 +225,12 @@ private fun kpiCards(view: ir.vil3ntec.tohid.ui.v3.shell.HomeView, nums: Dashboa
  */
 @Composable
 private fun KpiSlot(k: DeskKpi, index: Int, view: ir.vil3ntec.tohid.ui.v3.shell.HomeView, target: String, onOpen: (String) -> Unit, modifier: Modifier) {
+  if (index == 1) {
+    ir.vil3ntec.tohid.ui.v3.shell.SubscriberGoalSlot(modifier) {
+      DeskKpiCard(k, Modifier.fillMaxSize(), onClick = { onOpen(target) })
+    }
+    return
+  }
   if (index != 2) {
     DeskKpiCard(k, modifier, onClick = { onOpen(target) })
     return
