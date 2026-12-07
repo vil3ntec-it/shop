@@ -44,7 +44,8 @@ class HomeTilesTest {
     val repo = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "android-native").isDirectory }
     val src = File(repo, "android-native/app/src/main/java/ir/vil3ntec/tohid/ui/v3/shell/HomeShortcuts.kt").readText()
     assertFalse("کاشیِ «فروشِ تازه» برگشته است", src.contains("Shortcut(StrHome.newSale"))
-    assertTrue(src.contains("if (orders.off && availability.enabled(ShellTargets.ORDERS)) ShellTargets.ORDERS_SETUP else ShellTargets.ORDERS"))
+    assertTrue(src.contains("availability.visible(ShellTargets.ORDERS) && !orders.off"))
+    assertFalse(src.contains("ShellTargets.ORDERS_SETUP"))
     assertEquals("settings/sales/online-orders", V3Modules.table.resolve(ShellTargets.ORDERS_SETUP)!!.match.path.substringBefore('?'))
   }
 
@@ -108,7 +109,7 @@ class HomeTilesTest {
     //  بیاری») — کاشیِ گوشی نه، ولی همان چهار میان‌بر (سفارش‌ها/راه‌اندازیِ سفارش، دریافت، ورودِ کالا، تاریخچه) در «کارهای سریع»
     assertTrue("خانهٔ کامپیوتر ⇐ داشبوردِ کامپیوتر", "DeskDashboard(" in File(shell, "DeskHome.kt").readText())
     val desk = File(repo, "android-native/app/src/main/java/ir/vil3ntec/tohid/ui/desk/DeskDashboard.kt").readText()
-    for (t in listOf("ORDERS", "ORDERS_SETUP", "RECEIVE", "STOCK_ENTRY", "HISTORY")) {
+    for (t in listOf("ORDERS", "RECEIVE", "STOCK_ENTRY", "HISTORY")) {
       assertTrue("خانهٔ کامپیوتر همان میان‌برِ $t", Regex("""ShellTargets\.$t\b""").containsMatchIn(desk))
     }
     //  سفارش‌ها در «خانه» ِ ماژول‌ها هم هست

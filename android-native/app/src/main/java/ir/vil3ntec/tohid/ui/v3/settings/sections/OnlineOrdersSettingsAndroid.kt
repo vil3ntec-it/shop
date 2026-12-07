@@ -54,7 +54,7 @@ import kotlinx.serialization.json.put
 internal fun onlineOrdersRow(api: ApiClient?): Boolean {
   val context = LocalContext.current
   LaunchedEffect(api) { if (api != null && OrdersLive.arrival.value == null) OrdersLive.refreshConfig(context) }
-  return api != null && OrdersLive.arrival.value != null
+  return api != null && OrdersLive.enabled
 }
 
 /**
@@ -75,7 +75,11 @@ internal fun RouteScope.OnlineOrdersScreen(onBack: (() -> Unit)?) {
       sf = StorefrontRepository(api).config().valueOrNull()
     }
   }
-  val arrival = OrdersLive.arrival.value
+  val storefrontVisible = ir.vil3ntec.tohid.ui.screens.StorefrontGate.visible &&
+    ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability.current.visible("storefront")
+  val arrival = OrdersLive.arrival.value?.let {
+    it.copy(blockers = ir.vil3ntec.tohid.ui.v3.online.orders.OrderSetupModel.customerBlockers(it, storefrontVisible))
+  }
   var notificationsOff by remember { mutableStateOf(!OrderNotify.allowed(context)) }
   //  پوشِ گوشی: با هر باز شدنِ همین صفحه تازه (ورود، پرچم، کلیدِ سرور)؛ بازگشت از تنظیماتِ گوشی ⇒ اجازه دوباره
   val push by DevicePush.status.collectAsState()
@@ -87,7 +91,7 @@ internal fun RouteScope.OnlineOrdersScreen(onBack: (() -> Unit)?) {
   }
   SettingsPageFrame(
     title = SettingsLayout.labelOf(SettingsLayout.ONLINE_ORDERS),
-    subtitle = arrival?.let { if (it.ok) StrOrderFlow.settingsLine else StrOrderFlow.blocker(it.blockers.firstOrNull()?.code.orEmpty()) },
+    subtitle = arrival?.let { if (it.ok) StrOrderFlow.settingsLine else it.blockers.firstOrNull()?.let { blocker -> StrOrderFlow.blocker(blocker.code) } },
     onBack = onBack,
   ) {
     if (api == null || arrival == null) {
@@ -121,7 +125,7 @@ internal fun RouteScope.OnlineOrdersScreen(onBack: (() -> Unit)?) {
       }
     }
     val cfg = sf
-    if (cfg != null && cfg.flag && cfg.permissions.manage) {
+    if (storefrontVisible && cfg != null && cfg.flag && cfg.permissions.manage) {
       item(key = "pay") {
         val s = cfg.settings
         if (s == null) {

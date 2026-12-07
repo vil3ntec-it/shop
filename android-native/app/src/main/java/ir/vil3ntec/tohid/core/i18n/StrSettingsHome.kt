@@ -11,7 +11,7 @@ object StrSettingsHome {
   val shop: String get() = t("دکان و امنیت", "Shop & security", "دوکان او امنیت")
   val goods: String get() = t("کالا و انبار", "Items & stock", "توکي او ګدام")
   val data: String get() = t("داده و پشتیبان", "Data & backup", "معلومات او بیک اپ")
-  val showAdvanced: String get() = t("تنظیمات بیشتر", "More settings", "نور تنظیمات")
+  fun showAdvanced(count: Int): String = t("نمایش ${asIs(count)} تنظیم دیگر", "Show $count more settings", "${asIs(count)} نور تنظیمات وښایئ")
   val hideAdvanced: String get() = t("نمایش کمتر", "Show fewer settings", "لږ تنظیمات وښایئ")
   val look: String get() = t("ظاهر و زبان", "Look & language", "بڼه او ژبه")
 

@@ -199,8 +199,6 @@ object SettingsLayout {
   const val WEBCAM = "وب‌کم به‌عنوانِ بارکدخوان" // داده: کلیدِ بخشِ تنظیمات (نامِ صفحه با labelOf)
   /** حالتِ آموزشی (OPS-07، `TrainingPref` و `TrainingLedger`) */
   const val TRAINING = "حالتِ آموزشی" // داده: کلیدِ بخشِ تنظیمات (نامِ صفحه با labelOf)
-  /** سرورهای دیگر (`ServersSettings`، پرچمِ همین دستگاه `app.multi_server`؛ فقط صاحب؛ تصمیم ⇒ B) */
-  const val SERVERS = "سرورها" // داده: کلیدِ بخشِ تنظیمات (نامِ صفحه با labelOf)
 
   /** پیوند به «حسابِ من» (نام و عکسِ دکان) — ردیفِ نخستِ «دکان و امنیت» */
   const val PROFILE = "حساب من" // داده: کلیدِ بخشِ تنظیمات (نامِ صفحه با labelOf)
@@ -253,7 +251,7 @@ object SettingsLayout {
     Group(
       DATA,
       listOf(
-        Part("data", listOf("همگام‌سازی", "داده‌ها", ABOUT_APP, WHATS_NEW, CHAT_GUARD, SERVERS)), // داده: کلیدِ بخشِ تنظیمات (نامِ صفحه با labelOf)
+        Part("data", listOf("همگام‌سازی", "داده‌ها", ABOUT_APP, WHATS_NEW, CHAT_GUARD)), // داده: کلیدِ بخشِ تنظیمات (نامِ صفحه با labelOf)
         Part("reports", listOf(OWNER_REPORT, TAX_QUARTER, CRM_REPORTS, SIMPLE_ASK, REPORT_KEYS, DOC_GAPS)),
       ),
     ),
@@ -301,11 +299,7 @@ object SettingsLayout {
     GIFT_CARD, LAYAWAY, LOYALTY, SAFE_BOOK, SPECIAL_ORDER, QUOTE, PRICE_LIST, AUTO_FEES, DELIVER_LATER, TAX_QUARTER, HESAB_SHOP,
   )
 
-  /**
-   *  ردیف‌هایی که فقط صاحبِ دکان می‌بیند (نه مدیر، نه کارمند، نه پیک): «سرورها» با نشانی و هویتِ سرور سروکار دارد
-   *  («هیچ جزئیاتِ فنی/زیرساخت در صفحه»، `docs/RULES-fa.md`). خودِ کارها را `ServersController.canManage` هم می‌بندد.
-   */
-  val OWNER_ONLY: Set<String> = setOf(SERVERS, PRINT_PHONE)
+  val OWNER_ONLY: Set<String> = setOf(PRINT_PHONE)
 
   /** قابلیت‌هایی که ردیفشان فقط با «روشن» دیده می‌شود */
   val FEATURE_GATED: Set<String> get() = FEATURES.toSet() - HESAB_SHOP
@@ -414,7 +408,6 @@ object SettingsLayout {
     PRODUCT_TOOLS to "product-tools",
     FRAUD_TRAIL to "fraud-trail",
     CHAT_GUARD to "chat-storage",
-    SERVERS to "servers",
     CAMERA to "camera",
     "همگام‌سازی" to "sync", // داده: کلیدِ بخشِ تنظیمات (نامِ صفحه با labelOf)
     "داده‌ها" to "backup", // داده: کلیدِ بخشِ تنظیمات (نامِ صفحه با labelOf)
@@ -504,7 +497,6 @@ object SettingsLayout {
     PRODUCT_TOOLS -> StrShell.productTools
     FRAUD_TRAIL -> StrShell.fraudTrail
     CHAT_GUARD -> ir.vil3ntec.tohid.core.i18n.StrChat.guard
-    SERVERS -> ir.vil3ntec.tohid.core.i18n.StrReach.servers
     PRINTER -> StrSettings.printerRow
     CAMERA -> StrSettings.scannerRow
     PERIPHERALS -> StrSettings.peripheralsRow

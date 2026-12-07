@@ -99,16 +99,9 @@ object SubscriptionModel {
   /** یک ردیفِ فهرست (دستگاه، پرداخت، پیامِ مدیر): عنوان و مقدار */
   data class Line(val title: String, val value: String)
 
-  fun devices(list: List<JsonObject>): List<Line> = list.map {
-    Line(ApiJson.text(it, "name").ifBlank { ApiJson.text(it, "device_uid") }, AccountFormat.date(ApiJson.long(it, "last_seen_at")))
-  }
-
   /** ⛔ مبلغ همان برچسبِ سرور است؛ این‌جا هیچ قیمتی ساخته نمی‌شود */
   fun payments(list: List<JsonObject>): List<Line> = list.map {
     Line(ApiJson.text(it, "planTitle").ifBlank { ApiJson.text(it, "plan") }, ApiJson.text(it, "amountLabel").ifBlank { ApiJson.text(it, "amount") }.ifBlank { "—" })
   }
 
-  fun notices(list: List<JsonObject>): List<Line> = list.take(10).map {
-    Line(ApiJson.text(it, "title"), AccountFormat.date(ApiJson.long(it, "createdAt")))
-  }
 }

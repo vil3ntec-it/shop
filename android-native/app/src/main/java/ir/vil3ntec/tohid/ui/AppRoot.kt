@@ -474,7 +474,17 @@ private fun AppRootActive(
   val navReserve = PhoneNav.RESERVE + (if (renewDays != null) PhoneNav.RENEW_RESERVE else 0.dp)
 
   //  ویترین و میزِ تحویل: فقط وقتی سرور می‌گوید روشن است، بخششان دیده می‌شود
-  LaunchedEffect(Unit) { runCatching { StorefrontGate.refresh(context) } }
+  val storefrontShop = ir.vil3ntec.tohid.data.ShopRole.shopId(context)
+  androidx.compose.runtime.DisposableEffect(navUser, storefrontShop, hasAccount) {
+    onDispose {
+      StorefrontGate.config.value = null
+      ir.vil3ntec.tohid.ui.v3.online.storefront.StorefrontHub.products.value = null
+      ir.vil3ntec.tohid.ui.v3.online.storefront.StorefrontHub.error.value = null
+    }
+  }
+  LaunchedEffect(navUser, storefrontShop, hasAccount, navigationActive, availability.visible("storefront")) {
+    if (hasAccount && navigationActive && availability.visible("storefront")) runCatching { StorefrontGate.refresh(context) }
+  }
   LaunchedEffect(Unit) { runCatching { DeliveryGate.refresh(context) } }
   LaunchedEffect(Unit) {
     ir.vil3ntec.tohid.sync.PhoneScanner.load(context)

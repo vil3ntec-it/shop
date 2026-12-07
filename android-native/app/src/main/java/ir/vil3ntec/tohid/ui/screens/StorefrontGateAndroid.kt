@@ -19,11 +19,13 @@ object StorefrontGate {
 
   suspend fun refresh(context: android.content.Context): StorefrontConfigDto? {
     if (!Backend.isReady(context)) { config.value = null; return null }
-    val r = StorefrontRepository(Backend.api(context)).config().valueOrNull()
+    val result = StorefrontRepository(Backend.api(context)).config()
+    if (result is ir.vil3ntec.tohid.core.net.ApiResult.Failure && !result.error.retryable) config.value = null
+    val r = result.valueOrNull()
     if (r != null) {
       config.value = r
       //  هر ویرایشِ ویترین/بازار که بی اینترنت ماند، با باز شدنِ برنامه دوباره فرستاده می‌شود
-      if (r.flag) StorefrontQueue.flush(context)
+      if (r.flag && r.permissions.manage) StorefrontQueue.flush(context)
     }
     return r
   }

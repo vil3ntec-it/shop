@@ -33,7 +33,7 @@ object StrTillPay {
     "«$name» له «$keeper» سره یو شوی — د پور لپاره «$keeper» وټاکئ.",
   )
   /** صندوقِ کامپیوتر: همان «انتخابِ مشتری» با کلیدش */
-  val pickCustomerKey: String get() = t("انتخابِ مشتری (F2)", "Choose customer (F2)", "پیرودونکی وټاکئ (F2)")
+  val pickCustomerKey: String get() = t("انتخابِ مشتری", "Choose customer", "پیرودونکی وټاکئ")
 
   // حساب‌پی با NFC/QR در صندوقِ گوشی
   val entry: String get() = t("پرداخت با حساب‌پی (NFC/QR)", "Pay with HesabPay (NFC/QR)", "د حساب‌پې ورکړه (NFC/QR)")

@@ -60,11 +60,7 @@ object StrCustomerPrices {
   )
   fun specialLines(n: Int): String = t("${asIs(n)} ردیف با قیمتِ خاصِ مشتری", "$n lines at the customer's special price", "$n کرښې د پېرودونکي په ځانګړې بیه")
   val settingsTitle: String get() = t("قیمتِ خاصِ مشتری", "Customer special prices", "د پېرودونکي ځانګړې بیې")
-  val settingsNote: String get() = t(
-    "روشن ⇒ در پروندهٔ مشتری «قیمتِ خاصِ این مشتری» دیده می‌شود و صندوق آن قیمت را پیش از لیستِ مشتری و لیستِ فاکتور می‌نشاند (با «لیستِ قیمت در صندوق» ِ روشن). خاموش ⇒ همان رفتارِ پیشین.",
-    "On ⇒ the customer file shows “Special prices for this customer” and the till uses that price before the customer's and the invoice's price list (with “Price list at the till” on). Off ⇒ exactly as before.",
-    "روښانه ⇒ د پېرودونکي په دوسیه کې «د دې پېرودونکي ځانګړې بیې» ښکاري او صندوق هغه بیه د پېرودونکي او بل له لېست څخه مخکې ږدي (د «په صندوق کې د بیو لېست» سره). بند ⇒ لکه پخوا.",
-  )
+  val settingsNote: String get() = t("برای یک مشتری می‌توانید قیمت جداگانه تعیین کنید.", "You can set a different price for an individual customer.", "تاسو د هر پېرودونکي لپاره ځانګړې بیه ټاکلی شئ.")
   val auditSet: String get() = t("قیمتِ خاصِ مشتری", "Customer special price", "د پېرودونکي ځانګړې بیه")
   val auditRemoved: String get() = t("حذفِ قیمتِ خاصِ مشتری", "Customer special price removed", "د پېرودونکي ځانګړې بیه لرې شوه")
 }

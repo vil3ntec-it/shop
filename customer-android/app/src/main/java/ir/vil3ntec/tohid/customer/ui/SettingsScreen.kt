@@ -8,35 +8,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.core.shopper.ShopperLang
 import ir.vil3ntec.tohid.core.shopper.ShopperText
 
-/**
- *  تنظیمات: زبان، ظاهر، حساب، حریمِ خصوصی و شرایط (`LegalScreen.kt`). ⛔ نشانیِ سرور به خریدار نشان داده نمی‌شود («هیچ جزئیاتِ فنی/زیرساخت در صفحه»،
- *  `docs/RULES-fa.md`): کادرِ آزمونِ «نشانیِ سرور» فقط در ساختِ آزمونِ دستی (`Platform.serverField`) و **خالی** باز می‌شود —
- *  نه نشانیِ ساخت و نه نشانیِ آموخته در آن نیست؛ فقط همان که آزماینده خودش می‌نویسد (خالی ⇒ برگشت به نشانیِ ساخت).
- */
 @Composable
 fun SettingsScreen(model: CustomerModel) {
   val platform = LocalPlatform.current
-  var server by remember { mutableStateOf("") }
   Column(Modifier.fillMaxSize()) {
     TopBar(ShopperText.settings, onBack = { model.back() })
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -48,14 +34,6 @@ fun SettingsScreen(model: CustomerModel) {
       }
       AccountSettings(model)
       LegalLinks(model)   //  حریمِ خصوصی و شرایط درونِ برنامه (`LegalScreen.kt`)
-      if (platform.serverField) {
-        SectionTitle(ShopperText.server)
-        OutlinedTextField(
-          value = server, onValueChange = { server = it.trim() }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-        )
-        OutlinedButton(onClick = { platform.setServer(server); model.serverChanged() }, modifier = Modifier.fillMaxWidth()) { Text(ShopperText.save) }
-      }
       Text(platform.version, style = MaterialTheme.typography.bodySmall)
     }
   }

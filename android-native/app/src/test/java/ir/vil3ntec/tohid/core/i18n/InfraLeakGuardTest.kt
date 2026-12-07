@@ -140,19 +140,15 @@ class InfraLeakGuardTest {
     for (r in UI_RULES) for (a in r.allowed) assertTrue("پروندهٔ مجازِ «$a» دیگر نیست — فهرست را کوتاه کنید", a in files)
   }
 
-  @Test fun `برنامهٔ خرید نشانیِ سرور را فقط در کادرِ خالیِ ساختِ آزمون دارد`() {
-    val f = repo.resolve("customer-android/app/src/main/java/ir/vil3ntec/tohid/customer/ui/SettingsScreen.kt")
-    val src = code(f)
-    assertFalse("نشانیِ ساخت/آموخته در کادرِ تنظیماتِ خریدار", src.contains("platform.server()"))
-    assertTrue("کادرِ نشانی فقط با Platform.serverField", src.contains("if (platform.serverField)"))
-    val gradle = repo.resolve("customer-android/gradle.properties").readText()
-    assertTrue("کادرِ نشانیِ خریدار پیش‌فرض خاموش", Regex("""(?m)^tohid\.serverField=false$""").containsMatchIn(gradle))
+  @Test fun shopperSettingsHaveNoEditableServer() {
+    val src = code(repo.resolve("customer-android/app/src/main/java/ir/vil3ntec/tohid/customer/ui/SettingsScreen.kt"))
+    assertFalse(src.contains("setServer(") || src.contains("serverField") || src.contains("ShopperText.server"))
   }
 
-  @Test fun `«سرورها» فقط برای صاحبِ دکان در فهرست و جست‌وجو`() {
+  @Test fun `تنظیمات ویژهٔ صاحب دکان در فهرست و جست‌وجو`() {
     //  CRM-15 (۱۴۰۵/۰۸/۲۴): «شمارهٔ مشتری روی چاپ» هم فقط صاحب (تصمیمِ «فقط صاحب چاپِ شمارهٔ کامل را روشن می‌کند»)؛ هر بخشِ دیگر سرخ
     assertEquals(
-      setOf(ir.vil3ntec.tohid.ui.screens.SettingsLayout.SERVERS, ir.vil3ntec.tohid.ui.screens.SettingsLayout.PRINT_PHONE),
+      setOf(ir.vil3ntec.tohid.ui.screens.SettingsLayout.PRINT_PHONE),
       ir.vil3ntec.tohid.ui.screens.SettingsLayout.OWNER_ONLY,
     )
     val rows = code(repo.resolve("android-native/app/src/main/java/ir/vil3ntec/tohid/ui/v3/settings/SettingsRows.kt"))

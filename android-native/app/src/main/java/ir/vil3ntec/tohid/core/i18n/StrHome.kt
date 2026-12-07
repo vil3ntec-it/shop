@@ -132,7 +132,7 @@ object StrHome {
   val newItem: String get() = t("کالای تازه", "New item", "نوی توکی")
   val itemsTable: String get() = t("جدولِ کالاها", "Items table", "د توکو جدول")
   val receiveFromCustomer: String get() = t("دریافت از مشتری", "Receive from customer", "له پیرودونکي ترلاسه کول")
-  val statementF7: String get() = t("صورت‌حساب و F7", "Statement and F7", "صورت‌حساب او F7")
+  val statementF7: String get() = t("صورت‌حساب و دریافت", "Statement and payments", "حساب او تادیات")
   val stockInPurchase: String get() = t("ورودِ انبار و خرید", "Stock in & purchases", "ګدام ته داخلول او پېرود")
   fun activeItems(n: Any): String = t("${asIs(n)} کالای فعال", "$n active ${pl(n, "item", "items")}", "$n فعال ${pl(n, "توکی", "توکي")}")
   val excelPrint: String get() = t("اکسل و چاپ", "Excel and print", "اکسل او چاپ")

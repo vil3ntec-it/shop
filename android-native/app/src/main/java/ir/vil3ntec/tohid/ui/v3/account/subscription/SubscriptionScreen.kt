@@ -65,9 +65,7 @@ import kotlinx.serialization.json.JsonObject
 internal data class SubscriptionUi(
   val signedIn: Boolean,
   val sub: JsonObject?,
-  val devices: List<JsonObject> = emptyList(),
   val payments: List<JsonObject> = emptyList(),
-  val notices: List<JsonObject> = emptyList(),
   val note: String = "",
   val busy: Boolean = false,
 )
@@ -75,7 +73,7 @@ internal data class SubscriptionUi(
 /**
  *  «اشتراکِ من»: کارتِ وارونهٔ پلن (روزِ مانده / دائمی ✓ / تمام شده، نوارِ دوره،
  *  آغاز و پایان) و «تمدید» ⇐ `subscription/plans`؛ هشدارِ هفت‌روزه و تمام‌شده با
- *  همان متن‌های امروز (هیچ داده‌ای پاک نمی‌شود)؛ دستگاه‌ها، پرداخت‌ها و پیام‌های مدیر.
+ *  همان متن‌های امروز (هیچ داده‌ای پاک نمی‌شود)؛ تاریخچهٔ پرداخت‌های اشتراک.
  */
 @Composable
 internal fun SubscriptionContent(ui: SubscriptionUi, onBack: (() -> Unit)?, onRefresh: () -> Unit, onOpen: (String) -> Unit) {
@@ -109,9 +107,7 @@ internal fun SubscriptionContent(ui: SubscriptionUi, onBack: (() -> Unit)?, onRe
           }
         }
         if (ui.note.isNotBlank() && sub != null) { Spacer(Modifier.height(10.dp)); V3Message(V3Tone.ERROR, ui.note) }
-        Lines(StrAccount.activeDevices, SubscriptionModel.devices(ui.devices), StrAccount.noActiveDevices, Modifier.v3Stagger(stagger, "devices", 1))
-        Lines(StrAccount.payments, SubscriptionModel.payments(ui.payments), StrAccount.noPayments, Modifier.v3Stagger(stagger, "payments", 2))
-        Lines(StrAccount.adminNotices, SubscriptionModel.notices(ui.notices), StrAccount.noNotices, Modifier.v3Stagger(stagger, "notices", 3))
+        Lines(StrAccount.payments, SubscriptionModel.payments(ui.payments), StrAccount.noPayments, Modifier.v3Stagger(stagger, "payments", 1))
         Spacer(Modifier.height(24.dp))
       }
     }
@@ -162,8 +158,8 @@ private fun HeroCard(h: SubscriptionModel.Hero) {
 }
 
 /**
- *  مسیرِ `subscription`: تپشِ کش‌شده (آفلاین هم چیزی دارد)، بعد `heartbeat` و سه
- *  فهرستِ `/me/devices`، `/me/payments`، `/me/notices` — همان فراخوان‌های صفحهٔ پیشین. ورود با کدِ شش‌رقمی ⇐ `auth/code`.
+ *  مسیرِ `subscription`: تپشِ کش‌شده (آفلاین هم چیزی دارد)، بعد `heartbeat` و
+ *  فهرستِ `/me/payments` — همان فراخوان‌های صفحهٔ پیشین. ورود با کدِ شش‌رقمی ⇐ `auth/code`.
  */
 @Composable
 internal fun RouteScope.SubscriptionRoute() {
@@ -187,9 +183,7 @@ internal fun RouteScope.SubscriptionRoute() {
       .onFailure { ui = ui.copy(note = it.userMessage) }
     val api = Backend.api(context)
     fun list(body: JsonObject, key: String) = (body[key] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
-    runCatching { ui = ui.copy(devices = list(api.get(ApiEndpoints.Me.DEVICES), "devices")) }
     runCatching { ui = ui.copy(payments = list(api.get(ApiEndpoints.Me.PAYMENTS), "payments")) }
-    runCatching { ui = ui.copy(notices = list(api.get(ApiEndpoints.Me.NOTICES), "notices")) }
     ui = ui.copy(busy = false)
   }
 

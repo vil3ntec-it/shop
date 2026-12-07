@@ -106,6 +106,16 @@ object SettingsPaths {
 /** یک بخش روی گوشی صفحهٔ خودش است؛ روی صفحهٔ پهن (کامپیوتر، تبلتِ افقی) همان صفحه در ستونِ پایانِ دوستونه */
 @Composable
 private fun RouteScope.SettingsSection(key: String) {
+  if (key == SettingsLayout.PRICE_LIST && !ir.vil3ntec.tohid.ui.components.pos.PriceListPrefs.available(androidx.compose.ui.platform.LocalContext.current)) {
+    LandOn(SettingsPaths.ROOT)
+    return
+  }
+  if (key in setOf(SettingsLayout.ONLINE_ORDERS, SettingsLayout.STOREFRONT_ETA, SettingsLayout.STORE_PLACE, SettingsLayout.STORE_STOCK) &&
+    key !in ir.vil3ntec.tohid.ui.v3.settings.sections.rememberOnlineSections()
+  ) {
+    LandOn(SettingsPaths.ROOT)
+    return
+  }
   if (desk) DeskSettingsScreen(section = key)
   //  «این چه می‌کند؟» بالای صفحه (`SettingsPageFrame` از همین کلید می‌خواند)
   else CompositionLocalProvider(LocalSettingsKey provides key) { SettingsPages.of(key)?.content?.invoke(this, backOrNull) }

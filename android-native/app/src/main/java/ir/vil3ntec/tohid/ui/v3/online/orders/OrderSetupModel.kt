@@ -26,6 +26,14 @@ object OrderSetupModel {
   /** کارهایی که خودِ دکان در برنامه انجام می‌دهد */
   private val OWN = setOf(OrderFlow.Fix.STOREFRONT, OrderFlow.Fix.PRODUCTS, OrderFlow.Fix.SUBSCRIBE)
 
+  fun customerBlockers(arrival: OrderArrivalDto, storefrontVisible: Boolean): List<ir.vil3ntec.tohid.core.model.OrderArrivalItemDto> {
+    if (arrival.blockers.any { it.code == "orders_off" }) return emptyList()
+    val canOpenStorefront = storefrontVisible && arrival.blockers.none { it.code == "storefront_off" }
+    return arrival.blockers.filterNot { item ->
+      !canOpenStorefront && (item.code.startsWith("storefront_") || item.fix == "storefront" || item.fix == "products")
+    }
+  }
+
   fun of(arrival: OrderArrivalDto?): Status {
     val a = arrival ?: return Status.Ready
     val blockers = a.blockers.map { Task(it.code, OrderFlow.fixOf(it.fix)) }

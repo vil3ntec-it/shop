@@ -81,7 +81,8 @@ internal fun RouteScope.CategoryBody(
   val lockToggle = rememberLockToggle()
   var expanded by rememberSaveable(group) { mutableStateOf(false) }
   val common = parts.map(CategoryPart::commonOnly).filter { it.rows.isNotEmpty() }
-  val canExpand = common.isNotEmpty() && parts.any(CategoryPart::hasAdvanced)
+  val extraCount = parts.sumOf(CategoryPart::advancedCount)
+  val canExpand = common.isNotEmpty() && extraCount > 1
   val shown = if (canExpand && !expanded) common else parts
   SettingsPageFrame(title = SettingsLayout.groupLabel(group), onBack = onBack) {
     shown.forEach { p ->
@@ -94,7 +95,7 @@ internal fun RouteScope.CategoryBody(
     }
     if (canExpand) {
       item(key = "advanced-settings") {
-        V3TextButton(if (expanded) StrSettingsHome.hideAdvanced else StrSettingsHome.showAdvanced, { expanded = !expanded })
+        V3TextButton(if (expanded) StrSettingsHome.hideAdvanced else StrSettingsHome.showAdvanced(extraCount), { expanded = !expanded })
       }
     }
   }
@@ -138,8 +139,9 @@ internal fun FeaturesLink(onOpen: () -> Unit) {
 internal fun RouteScope.rememberSearchDocs(facts: SettingsFacts): List<SettingsSearchIndex.Doc> {
   val entries = remember(access) { V3Modules.settingsEntries(access) }
   val extras = entries.filter { it.shown() }.map { SettingsSearchIndex.Extra(it.route, it.label(), it.subtitle(), it.group) }
-  //  ردیفِ فقط‌صاحب («سرورها») در جست‌وجوی دیگران هم نیست
-  return SettingsSearchIndex.docs(Platform.DESKTOP, facts.serverOn, extras).filter { facts.owner || it.key !in SettingsLayout.OWNER_ONLY }
+  //  ردیفِ فقط‌صاحب در جست‌وجوی دیگران هم نیست
+  val wholesale = ir.vil3ntec.tohid.ui.components.pos.PriceListPrefs.available(androidx.compose.ui.platform.LocalContext.current)
+  return SettingsSearchIndex.docs(Platform.DESKTOP, facts.serverOn, extras).filter { wholesale || it.key != SettingsLayout.PRICE_LIST }.filter { facts.owner || it.key !in SettingsLayout.OWNER_ONLY }
 }
 
 /** نتیجه‌های جست‌وجو: هر ردیف نام، جایش در تنظیمات («فروش و پرداخت · پرداخت») و برچسبِ «آزمایشی» اگر باشد */

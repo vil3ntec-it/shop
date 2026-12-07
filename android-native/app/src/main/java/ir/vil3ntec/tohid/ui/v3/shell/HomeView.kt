@@ -101,7 +101,7 @@ fun rememberHomeView(d: ShopData): HomeView {
   val locked by ir.vil3ntec.tohid.sync.v1.SoftLock.locked.collectAsState()
   LaunchedEffect(Unit) { runCatching { ir.vil3ntec.tohid.sync.v1.SoftLock.refresh(context) } }
   val warnDays = remember(locked) { runCatching { ir.vil3ntec.tohid.sync.v1.SoftLock.warnDays(context) }.getOrNull() }
-  val ordersLive = OrdersLive.enabled
+  val ordersLive = OrdersLive.enabled && ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability.current.visible(ShellTargets.ORDERS)
   val newOrders = OrdersLive.newCount
   //  یک هشدار برای هر محموله، «منقضی‌شده» جدا از «نزدیکِ انقضا» — از همان محموله‌های `DashboardNumbers`
   val expiry = remember(nums) { ir.vil3ntec.tohid.data.ExpiryAlerts.counts(ir.vil3ntec.tohid.data.ExpiryAlerts.of(nums.expiring)) }

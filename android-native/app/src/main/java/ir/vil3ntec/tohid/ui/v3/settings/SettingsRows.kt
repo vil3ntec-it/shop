@@ -93,7 +93,7 @@ internal fun cameraGranted(context: android.content.Context): Boolean =
 
 /** یک بخشِ کوتاهِ صفحهٔ دسته: ردیف‌های دیدنیِ `SettingsLayout` و ردیف‌هایی که ماژول‌ها همین‌جا گذاشته‌اند */
 internal class CategoryPart(val id: String, val rows: List<String>, val extra: List<SettingsEntry>) {
-  fun hasAdvanced() = extra.isNotEmpty() || rows.any { !SettingsLayout.isCommon(it) }
+  fun advancedCount() = extra.size + rows.count { !SettingsLayout.isCommon(it) }
 
   fun commonOnly() = CategoryPart(id, rows.filter(SettingsLayout::isCommon), emptyList())
 }
@@ -108,9 +108,10 @@ internal fun RouteScope.rememberCategoryParts(group: String, facts: SettingsFact
   val entries = remember(access) { V3Modules.settingsEntries(access).filter { it.group == group } }
   val shown = entries.filter { it.shown() }
   val all = SettingsLayout.GROUPS.firstOrNull { it.title == group }?.parts.orEmpty()
+  val wholesale = ir.vil3ntec.tohid.ui.components.pos.PriceListPrefs.available(androidx.compose.ui.platform.LocalContext.current)
   val visible = SettingsLayout.visibleParts(group, Platform.DESKTOP, facts.serverOn, featuresOn).associateBy { it.id }
   return all.map { p ->
-    val rows = visible[p.id]?.rows.orEmpty().filter { facts.owner || it !in SettingsLayout.OWNER_ONLY }
+    val rows = visible[p.id]?.rows.orEmpty().filter { wholesale || it != SettingsLayout.PRICE_LIST }.filter { facts.owner || it !in SettingsLayout.OWNER_ONLY }
     CategoryPart(p.id, rows, shown.filter { (it.part ?: all.last().id) == p.id })
   }.filter { it.rows.isNotEmpty() || it.extra.isNotEmpty() }
 }

@@ -350,7 +350,7 @@ class DariCoverageTest {
   /** پرونده‌های `ui/screens` که دورِ ۴ همهٔ نوشتهٔ صفحه‌شان را به جدول برد؛ متنِ خام فقط در سطرِ «// داده:» (کلید، نامِ ذخیره‌شده، خروجی) */
   private val movedScreens4 = listOf(
     "BankPhotoSource.kt", "BulkPriceDialog.kt", "BulkSheets.kt", "CrmProfileUi.kt", "EasySetupAndroid.kt", "ImageBankPicker.kt",
-    "ImageBulkImport.kt", "ProductImportDialog.kt", "ProductListModel.kt", "PromoText.kt", "Servers.kt", "StorefrontCampaigns.kt",
+    "ImageBulkImport.kt", "ProductImportDialog.kt", "ProductListModel.kt", "PromoText.kt", "StorefrontCampaigns.kt",
     "SupplierExtras.kt", "TeamStaff.kt",
   )
 

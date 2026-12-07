@@ -76,44 +76,44 @@ class DeskRailOffUiTest {
     rule.waitForIdle()
   }
 
-  @Test fun ordersOffShowOffAndTheOwnerSheetOffersSupportWithoutPanelDetails() {
-    ShopRole.remember(ctx, ShopRole.OWNER)
-    show()
-    rule.waitUntil(5_000) { count(StrNav.onlineOrders) > 0 }
-    //  چهار بخشِ ساخته‌شده (سفارش، آماده‌سازی، ویترین، میزِ تحویل) «خاموش» اند و هیچ «در دست ساخت»ی نیست
-    assertEquals(4, count(StrDeskOff.badge))
-    assertEquals(0, count(StrNav.soon, substring = true))
-    click(StrNav.onlineOrders)
-    rule.waitUntil(5_000) { count(StrDeskOff.whatTitle) > 0 }
-    assertEquals(1, count(StrDeskOff.built))
-    assertEquals(1, count(StrNav.ordersSub))
-    //  نه نامِ پرچم، نه گامِ پنل — صاحبِ هر دکانی این برگه را می‌بیند (تصمیمِ ۱۴۰۵/۰۸/۲۴)
-    assertEquals(0, count("shop.", substring = true))
-    assertEquals(0, count("پنل", substring = true))
-    //  e-support: «از پشتیبانی بخواه» ⇒ گفت‌وگوی پشتیبانی با درخواستِ ساخت‌یافتهٔ همین پرچم (نه پیش‌نویسِ دستی)
-    click(StrSupportAsk.button)
-    rule.waitUntil(5_000) { picks.isNotEmpty() }
-    assertEquals(listOf(SupportAskModel.path("flag_off:shop.orders", mapOf("screen" to "desk:off:orders"))), picks)
-    //  برگه با رفتن بسته می‌شود
-    rule.waitUntil(5_000) { count(StrDeskOff.whatTitle) == 0 }
+  @Test fun operatorPolicyHidesNestedOnlineRoutesOnly() {
+    val policy = ir.vil3ntec.tohid.ui.v3.nav.SectionAvailability(
+      mapOf("orders" to "disabled", "storefront" to "disabled", "reports" to "disabled"),
+    )
+    for (path in listOf("orders", "orders/123/pick", "storefront?tab=settings", "storefront/products/7")) {
+      assertEquals(path, false, policy.visible(path))
+      assertEquals(path, false, policy.enabled(path))
+    }
+    assertEquals(true, policy.visible("reports"))
+    assertEquals(false, policy.enabled("reports"))
   }
 
-  @Test fun staffSeeNoFlagNameAndAreSentToSupport() {
-    ShopRole.remember(ctx, ShopRole.STAFF)
-    show()
-    rule.waitUntil(5_000) { count(StrNav.fulfilment) > 0 }
-    click(StrNav.fulfilment)
-    rule.waitUntil(5_000) { count(StrDeskOff.whatTitle) > 0 }
-    assertEquals(1, count(StrDeskOff.builtStaff))
-    assertEquals(1, count(StrDeskOff.callSupport))
-    assertEquals(1, count(StrDeskOff.partOf(StrNav.onlineOrders)))
-    assertEquals(0, count("shop.", substring = true))
-    assertEquals(0, count(StrDeskOff.askSupport))
-    assertEquals(0, count(StrSupportAsk.button))
-    click(Str.support)
-    rule.waitUntil(5_000) { picks.isNotEmpty() }
-    assertEquals(listOf(AccountPaths.SUPPORT), picks)
+  @Test fun disabledStorefrontDoesNotAdvertiseActivationOrSuggestOpeningItsSettings() {
+    val closed = ir.vil3ntec.tohid.core.model.OrderArrivalItemDto("storefront_off", "support")
+    val setup = ir.vil3ntec.tohid.core.model.OrderArrivalItemDto("storefront_missing", "storefront")
+    val alert = ir.vil3ntec.tohid.core.model.OrderArrivalItemDto("server_not_ready", "server")
+    val arrival = ir.vil3ntec.tohid.core.model.OrderArrivalDto(ok = false, blockers = listOf(closed, setup, alert))
+    val model = ir.vil3ntec.tohid.ui.v3.online.orders.OrderSetupModel
+    assertEquals(listOf(alert), model.customerBlockers(arrival, storefrontVisible = true))
+    val opened = arrival.copy(blockers = listOf(setup, alert))
+    assertEquals(listOf(alert), model.customerBlockers(opened, storefrontVisible = false))
+    assertEquals(opened.blockers, model.customerBlockers(opened, storefrontVisible = true))
   }
+
+  private fun checkHidden(shopRole: String) {
+    ShopRole.remember(ctx, shopRole)
+    show()
+    rule.waitUntil(5_000) { count(StrNav.deliveryDeskCourier) > 0 }
+    assertEquals(0, count(StrNav.onlineOrders))
+    assertEquals(0, count(StrNav.fulfilment))
+    assertEquals(0, count(StrNav.storefrontMarket))
+    assertEquals(0, count(StrSupportAsk.button))
+    assertEquals(1, count(StrDeskOff.badge))
+  }
+
+  @Test fun disabledOnlineFeaturesAreHiddenForOwners() = checkHidden(ShopRole.OWNER)
+
+  @Test fun disabledOnlineFeaturesAreHiddenForStaff() = checkHidden(ShopRole.STAFF)
 
   @Test fun ordersOnOpenFulfilmentOnTheQueuePreparingTab() {
     ShopRole.remember(ctx, ShopRole.OWNER)
@@ -121,7 +121,7 @@ class DeskRailOffUiTest {
     show()
     rule.waitUntil(5_000) { count(StrNav.fulfilment) > 0 }
     //  فقط ویترین و میزِ تحویل خاموش مانده‌اند
-    assertEquals(2, count(StrDeskOff.badge))
+    assertEquals(1, count(StrDeskOff.badge))
     assertEquals(0, count(StrNav.soon, substring = true))
     click(StrNav.fulfilment)
     rule.waitUntil(5_000) { picks.isNotEmpty() }

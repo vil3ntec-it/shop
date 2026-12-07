@@ -88,7 +88,7 @@
           "items": [
             "**در برنامه:** «حساب من ← ویرایش حساب ← حذفِ حساب». پس از تأییدِ دوبارهٔ رمز (یا کدِ ایمیل) و نوشتنِ ایمیل یا شمارهٔ همان حساب، حساب و همهٔ دادهٔ روی سرورش پاک می‌شود.",
             "**بی برنامه، از وب:** در [پورتالِ وبِ «KARMOD3»](/portal/#delete-account) با ایمیل و کدِ شش‌رقمی وارد شوید و برگهٔ «حذفِ حساب» را بزنید. لازم نیست برنامه را دوباره نصب کنید.",
-            "**از پشتیبانی:** اگر حذف از خودِ برنامه هنوز روشن نشده یا حساب پمپ هم دارد، همان برگه درخواستِ حذف را به «پشتیبانی» می‌فرستد و حساب به دستِ مدیرِ سامانه پاک می‌شود.",
+            "**از پشتیبانی:** اگر حذف از خودِ برنامه هنوز روشن نشده، همان برگه درخواستِ حذف را به «پشتیبانی» می‌فرستد و حساب به دستِ مدیرِ سامانه پاک می‌شود.",
             "**چه پاک می‌شود:** خودِ حساب، نشست‌ها و دستگاه‌ها، و دکان‌هایی که صاحبشان هستید با کالا، فروش، مشتری، قرض، دفترِ همگام‌سازی و پشتیبان‌های روی سرورشان. کارمندانِ آن دکان‌ها دسترسی‌شان را از دست می‌دهند. حذف برگشت‌پذیر نیست.",
             "**چه می‌ماند:** سندِ پرداخت‌های اشتراک (دفترِ مالیِ سامانه)، سابقهٔ خودِ حذف بی ایمیل و شماره، و نسخه‌های پشتیبانِ کلِ سرور تا پایانِ دورهٔ نگه‌داری‌شان. دکانِ کسِ دیگری که فقط عضوش بودید پاک نمی‌شود؛ فقط عضویتِ شما.",
             "داده‌هایی که فقط روی دستگاه است با پاک کردنِ برنامه (یا دادهٔ برنامه در تنظیماتِ اندروید) پاک می‌شود.",
@@ -191,7 +191,7 @@
           "items": [
             "**In the app:** “My account → Edit account & shop → Delete account”. After confirming your password again (or an email code) and typing that account’s email or number, the account and all of its data on the server are deleted.",
             "**Without the app, on the web:** sign in to the [“KARMOD3” web portal](/portal/#delete-account) with your email and a six-digit code and open the “Delete account” tab. You do not need to reinstall the app.",
-            "**Through support:** if deletion from the app itself is not turned on yet, or the account also has a pump, the same sheet sends a deletion request to “Support” and the system administrator deletes the account.",
+            "**Through support:** if deletion from the app itself is not turned on yet, the same sheet sends a deletion request to “Support” and the system administrator deletes the account.",
             "**What is deleted:** the account itself, its sessions and devices, and the shops you own with their goods, sales, customers, debts, sync ledger and backups on the server. Staff of those shops lose their access. Deletion cannot be undone.",
             "**What remains:** records of subscription payments (the system’s financial ledger), a record of the deletion itself without email or number, and full-server backups until the end of their retention period. Someone else’s shop that you were only a member of is not deleted; only your membership is.",
             "Data that is only on the device is deleted by uninstalling the app (or clearing the app’s data in Android settings).",
@@ -294,7 +294,7 @@
           "items": [
             "**په اپ کې:** «زما حساب ← حساب او دوکان سمول ← حساب ړنګول». د پټنوم (یا د برېښنالیک کوډ) له بیا تایید او د همغه حساب د برېښنالیک یا شمېرې له لیکلو وروسته، حساب او په سرور کې د هغه ټول معلومات پاکېږي.",
             "**له اپ پرته، له وېب څخه:** د [«KARMOD3» وېب پورټال](/portal/#delete-account) ته په برېښنالیک او شپږ عددي کوډ ننوځئ او د «حساب ړنګول» پاڼه ووهئ. اړتیا نشته چې اپ بیا نصب کړئ.",
-            "**له ملاتړ څخه:** که له پخپله اپ څخه ړنګول لا فعال شوي نه وي یا حساب پمپ هم ولري، همغه پاڼه د ړنګولو غوښتنه «ملاتړ» ته لېږي او حساب د سیسټم مدیر له خوا پاکېږي.",
+            "**له ملاتړ څخه:** که له پخپله اپ څخه ړنګول لا فعال شوي نه وي، همغه پاڼه د ړنګولو غوښتنه «ملاتړ» ته لېږي او حساب د سیسټم مدیر له خوا پاکېږي.",
             "**څه پاکېږي:** پخپله حساب، ناستې او وسیلې، او هغه دوکانونه چې تاسو یې خاوند یاست د هغوی له توکو، پلور، پېرودونکو، پور، د همغږۍ دفتر او په سرور کې له بیک‌اپونو سره. د هغو دوکانونو کارکوونکي خپل لاسرسی له لاسه ورکوي. ړنګول بېرته نه ګرځي.",
             "**څه پاتې کېږي:** د ګډون د تادیو سندونه (د سیسټم مالي دفتر)، پخپله د ړنګولو مخینه له برېښنالیک او شمېرې پرته، او د ټول سرور بیک‌اپ نسخې د هغوی د ساتنې د مودې تر پایه. د بل چا دوکان چې تاسو یوازې غړی یې وئ نه پاکېږي؛ یوازې ستاسو غړیتوب.",
             "هغه معلومات چې یوازې په وسیله کې دي، د اپ په لرې کولو (یا د اندروید په امستنو کې د اپ د معلوماتو په پاکولو) پاکېږي.",

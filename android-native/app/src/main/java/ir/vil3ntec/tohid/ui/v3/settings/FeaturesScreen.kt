@@ -39,9 +39,10 @@ import ir.vil3ntec.tohid.ui.v3.nav.RouteScope
 @Composable
 internal fun RouteScope.FeaturesScreen(onBack: (() -> Unit)?, onOptions: (String) -> Unit) {
   val states = rememberFeatureStates()
+  val wholesale = ir.vil3ntec.tohid.ui.components.pos.PriceListPrefs.available(androidx.compose.ui.platform.LocalContext.current)
   SettingsPageFrame(title = StrSettingsHome.features, onBack = onBack) {
     item(key = "intro") { SettingsNote(StrSettingsHome.featuresIntro) }
-    SettingsLayout.FEATURES.forEach { key ->
+    SettingsLayout.FEATURES.filter { wholesale || it != SettingsLayout.PRICE_LIST }.forEach { key ->
       item(key = key) {
         FeatureCard(
           key = key,

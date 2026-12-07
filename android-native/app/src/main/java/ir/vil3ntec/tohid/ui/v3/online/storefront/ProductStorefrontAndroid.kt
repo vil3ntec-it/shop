@@ -55,7 +55,7 @@ internal fun ProductStorefrontSection(
   onDetails: () -> Unit,
   toast: (String) -> Unit,
 ) {
-  if (!StorefrontGate.visible) return
+  if (!StorefrontGate.visible || !ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability.current.visible("storefront")) return
   val context = LocalContext.current
   val repo = remember(context) { StorefrontRepository(Backend.api(context)) }
   val scope = rememberCoroutineScope()

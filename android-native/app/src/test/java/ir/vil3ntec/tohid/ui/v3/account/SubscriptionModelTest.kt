@@ -68,7 +68,6 @@ class SubscriptionModelTest {
   fun `فهرست‌ها برچسبِ سرور را نشان می‌دهند`() {
     val p = SubscriptionModel.payments(listOf(sub("plan" to "m6", "amountLabel" to "2,500 افغانی")))
     assertEquals(SubscriptionModel.Line("m6", "2,500 افغانی"), p.single())
-    assertEquals(10, SubscriptionModel.notices(List(14) { sub("title" to "t$it") }).size)
   }
 
   @Test

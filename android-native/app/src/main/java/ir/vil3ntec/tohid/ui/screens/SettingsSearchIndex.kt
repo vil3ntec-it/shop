@@ -194,7 +194,6 @@ object SettingsSearchIndex {
     L.ABOUT_APP to kw("نسخه به‌روزرسانی آپدیت حریم خصوصی", "version update privacy policy", "نسخه تازه کول محرمیت"), // داده: واژه‌های جست‌وجوی تنظیمات در سه زبان
     L.CHAT_GUARD to kw("گفت‌وگو چت جا", "chat storage", "خبرې اترې"), // داده: واژه‌های جست‌وجوی تنظیمات در سه زبان
     L.WHATS_NEW to kw("تازه‌ها چه چیزی تازه است تغییرها به‌روزرسانی", "what's new changes update", "څه نوي دي بدلونونه"), // داده: واژه‌های جست‌وجوی تنظیمات در سه زبان
-    L.SERVERS to kw("سرور دیگر شبکه دکان خانه نشانی", "server other network address home", "سرور شبکه پته"), // داده: واژه‌های جست‌وجوی تنظیمات در سه زبان
     L.OWNER_REPORT to kw("گزارش خودکار صاحب", "owner report", "د خاوند راپور"), // داده: واژه‌های جست‌وجوی تنظیمات در سه زبان
     L.TAX_QUARTER to kw("مالیات سه ماهه", "quarterly tax", "درې میاشتنۍ مالیه"), // داده: واژه‌های جست‌وجوی تنظیمات در سه زبان
     L.CRM_REPORTS to kw(

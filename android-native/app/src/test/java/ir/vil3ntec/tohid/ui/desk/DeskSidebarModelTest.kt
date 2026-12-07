@@ -92,7 +92,7 @@ class DeskSidebarModelTest {
       assertEquals("پیوندِ مرده", emptyList<String>(), dead.map { it.id })
       assertTrue("در دست ساخت", items.none { it.state == DeskMenu.State.SOON })
       val off = items.filter { it.state == DeskMenu.State.OFF }.map { it.id }
-      assertEquals(if (c.on) emptyList() else listOf("off:orders", "off:fulfil", "off:storefront", "off:delivery"), off)
+      assertEquals(if (c.on) emptyList() else listOf("off:delivery"), off)
     }
   }
 

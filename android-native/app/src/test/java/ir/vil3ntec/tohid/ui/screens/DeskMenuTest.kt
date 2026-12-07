@@ -80,7 +80,7 @@ class DeskMenuTest {
   @Test
   fun `ویترین فقط با روشن بودنِ بخش زنده است و به مسیرِ AppRoot می‌رود`() {
     val off = DeskMenu.groups(true, shortcuts()).flatMap { it.items }.map { it.id }
-    assertTrue("off:storefront" in off && "storefront" !in off)
+    assertTrue("off:storefront" !in off && "storefront" !in off)
     val on = DeskMenu.groups(true, shortcuts(), storefrontLive = true).flatMap { it.items }
     assertEquals(DeskMenu.State.LIVE, on.single { it.id == "storefront" }.state)
     assertTrue(routed("storefront"))
@@ -99,7 +99,7 @@ class DeskMenuTest {
   @Test
   fun `سفارش‌ها فقط با روشن بودنِ بخش زنده است و به مسیرِ AppRoot می‌رود`() {
     val off = DeskMenu.groups(true, shortcuts()).flatMap { it.items }.map { it.id }
-    assertTrue("off:orders" in off && "orders" !in off)
+    assertTrue("off:orders" !in off && "orders" !in off)
     val on = DeskMenu.groups(true, shortcuts(), ordersLive = true).flatMap { it.items }
     val orders = on.single { it.id == "orders" }
     assertEquals(DeskMenu.State.LIVE, orders.state)
@@ -120,7 +120,7 @@ class DeskMenuTest {
   @Test
   fun `بخشِ خاموش شناسهٔ off دارد، بی مسیر و کلید، و برگهٔ توضیحِ خودش را`() {
     val off = DeskMenu.groups(true, shortcuts()).flatMap { it.items }.filter { it.state == DeskMenu.State.OFF }
-    assertEquals(listOf("off:orders", "off:fulfil", "off:storefront", "off:delivery"), off.map { it.id })
+    assertEquals(listOf("off:delivery"), off.map { it.id })
     assertTrue(off.all { it.target.isEmpty() && it.key.isEmpty() })
     assertEquals(off.map { it.id }.toSet(), DeskOff.ids)
     for (o in off) assertNotNull(o.id, DeskOff.info(o.id, owner = false, canAdmin = false))
@@ -134,7 +134,7 @@ class DeskMenuTest {
   @Test
   fun `آماده‌سازی و تحویل با سفارش‌های روشن به برگهٔ آماده‌سازیِ صف می‌رود`() {
     val off = DeskMenu.groups(true, shortcuts()).flatMap { it.items }
-    assertEquals(DeskMenu.State.OFF, off.single { it.id == "off:fulfil" }.state)
+    assertTrue(off.none { it.id == "off:fulfil" })
     assertTrue("fulfil" !in off.map { it.id })
     val on = DeskMenu.groups(true, shortcuts(), ordersLive = true).flatMap { it.items }
     val fulfil = on.single { it.id == "fulfil" }

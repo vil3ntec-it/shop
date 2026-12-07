@@ -36,7 +36,7 @@ internal data class SettingsFacts(
   val version: String = "",
   /** بخش‌های پشتِ پرچمِ سرور که سرور همین لحظه «روشن» گفته (`SettingsLayout.SERVER_GATED`)؛ تا پاسخ، هیچ */
   val serverOn: Set<String> = emptySet(),
-  /** صاحبِ دکان؟ — ردیفِ «سرورها» فقط برای او (`SettingsLayout.OWNER_ONLY`)؛ مدیر، کارمند و پیک آن را نمی‌بینند */
+  /** صاحبِ دکان؟ — ردیف‌های ویژهٔ صاحب (`SettingsLayout.OWNER_ONLY`)؛ مدیر، کارمند و پیک آن را نمی‌بینند */
   val owner: Boolean = false,
 )
 

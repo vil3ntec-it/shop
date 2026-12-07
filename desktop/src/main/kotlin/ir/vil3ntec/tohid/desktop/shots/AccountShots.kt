@@ -199,9 +199,7 @@ private fun Subscription(days: Int, active: Boolean, color: String, progress: In
   SubscriptionContent(
     SubscriptionUi(
       signedIn = true, sub = sub,
-      devices = listOf(json("name" to "Galaxy A52", "last_seen_at" to now - DAY), json("name" to "Desktop", "last_seen_at" to now)),
       payments = listOf(json("planTitle" to "۶ ماهه", "amountLabel" to "2,500 افغانی")),
-      notices = emptyList(),
     ),
     {}, {}, {},
   )

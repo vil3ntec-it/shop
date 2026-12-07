@@ -534,10 +534,10 @@ private fun QuickActions(onOpen: (String) -> Unit) {
       if (availability.visible(support)) {
         DeskButton(Str.support, { onOpen(support) }, Modifier.fillMaxWidth(), icon = Icons.Outlined.SupportAgent)
       }
-      if (availability.visible(ShellTargets.ORDERS)) Box {
+      if (orders && availability.visible(ShellTargets.ORDERS)) Box {
         DeskButton(
           StrNav.onlineOrders,
-          onClick = { onOpen(if (orders || !availability.enabled(ShellTargets.ORDERS)) ShellTargets.ORDERS else ShellTargets.ORDERS_SETUP) },
+          onClick = { onOpen(ShellTargets.ORDERS) },
           modifier = Modifier.fillMaxWidth(),
           icon = Icons.Outlined.ShoppingBasket,
         )
