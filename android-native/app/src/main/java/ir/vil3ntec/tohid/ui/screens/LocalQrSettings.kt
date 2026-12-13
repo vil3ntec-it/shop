@@ -20,18 +20,18 @@ import ir.vil3ntec.tohid.ui.components.pos.ShopQrPicture as DisplayQr
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun LocalQrSettings(store: TillQrStore) {
-  val shop = store.shopKey()
-  key(shop) { LocalQrEditor(store, shop) }
+internal fun LocalQrSettings(qrStore: TillQrStore) {
+  val shop = qrStore.shopKey()
+  key(shop) { LocalQrEditor(qrStore, shop) }
 }
 
 @Composable
-private fun LocalQrEditor(store: TillQrStore, shop: String) {
+private fun LocalQrEditor(qrStore: TillQrStore, shop: String) {
   val scope = rememberCoroutineScope()
   var draft by remember(shop) { mutableStateOf<ShopQrPicture.Prep.Ok?>(null) }
   var message by remember(shop) { mutableStateOf<String?>(null) }
   var busy by remember(shop) { mutableStateOf(false) }
-  val saved = store.saved()
+  val saved = qrStore.saved()
   val current = saved?.image
   var editedName by remember { mutableStateOf<String?>(null) }
   val name = editedName ?: saved?.name.orEmpty()
@@ -43,9 +43,9 @@ private fun LocalQrEditor(store: TillQrStore, shop: String) {
     scope.launch {
       try {
         val ok = when {
-          remove -> store.save(shop, null)
-          draft != null -> store.save(shop, draft, name)
-          else -> store.rename(shop, name)
+          remove -> qrStore.save(shop, null)
+          draft != null -> qrStore.save(shop, draft, name)
+          else -> qrStore.rename(shop, name)
         }
         if (ok) {
           draft = null
