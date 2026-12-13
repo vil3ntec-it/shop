@@ -39,12 +39,12 @@ internal fun LocalQrTender(
     showing = error == null
   }) {
     ShopQrPicture(image, Modifier.size(56.dp))
-    Text(StrPayPages.deviceQr)
+    Text(saved.name.ifBlank { StrPayPages.deviceQr })
   }
   if (!showing) error?.let { Text(it) }
   if (!showing) return
   val ref = HesabPayShop.invoiceRef(saleKey)
-  val customerScreen = remember(saved, due) { CustomerPay.View(due, saved.payload, CustomerPay.Stage.WAITING, image) }
+  val customerScreen = remember(saved, due) { CustomerPay.View(due, saved.payload, CustomerPay.Stage.WAITING, image, saved.name) }
   val tag = remember(saved, due, ref) {
     saved.payload.takeIf(Ndef::linkOk)?.let { PayTag.file(it, PayTag.Info(due, ref, env.storeName(), "")) }
   }
@@ -61,7 +61,7 @@ internal fun LocalQrTender(
     Surface(shape = MaterialTheme.shapes.large) {
       Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(StrPayPages.deviceQr, style = MaterialTheme.typography.titleMedium)
+        Text(saved.name.ifBlank { StrPayPages.deviceQr }, style = MaterialTheme.typography.titleMedium)
         Text("${amountText(due)} ؋", style = MaterialTheme.typography.headlineMedium)
         ShopQrPicture(image, Modifier.fillMaxWidth().weight(1f))
         error?.let { Text(it) }

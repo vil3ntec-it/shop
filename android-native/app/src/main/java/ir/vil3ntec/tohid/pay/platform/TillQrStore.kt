@@ -18,19 +18,26 @@ import kotlinx.coroutines.withContext
 /** Device-only QR for a manually acknowledged payment. Never changes the online merchant account. */
 @OptIn(ExperimentalEncodingApi::class)
 class TillQrStore(private val app: Context) {
-  data class Saved(val image: ImageBitmap, val payload: String)
+  data class Saved(val image: ImageBitmap, val payload: String, val name: String = "")
 
   private val prefs = app.getSharedPreferences("till-qr-images", Context.MODE_PRIVATE)
   private val revision = MutableStateFlow(0)
   fun shopKey(): String = "qr:" + ShopRole.shopId(app)
   fun canManage(): Boolean = ShopRole.current(app) == ShopRole.OWNER
 
-  suspend fun save(shop: String, picture: ShopQrPicture.Prep.Ok?): Boolean = withContext(Dispatchers.IO) {
+  suspend fun save(shop: String, picture: ShopQrPicture.Prep.Ok?, name: String = ""): Boolean = withContext(Dispatchers.IO) {
     if (shop != shopKey() || !canManage()) return@withContext false
     val edit = prefs.edit()
-    if (picture == null) edit.remove(shop)
-    else edit.putString(shop, picture.payload + "\n" + Base64.encode(picture.jpeg))
+    if (picture == null) edit.remove(shop).remove("name:$shop")
+    else edit.putString(shop, picture.payload + "\n" + Base64.encode(picture.jpeg)).putString("name:$shop", name.trim().take(60))
     val ok = edit.commit()
+    if (ok) revision.update { it + 1 }
+    ok
+  }
+
+  suspend fun rename(shop: String, name: String): Boolean = withContext(Dispatchers.IO) {
+    if (shop != shopKey() || !canManage() || !prefs.contains(shop)) return@withContext false
+    val ok = prefs.edit().putString("name:$shop", name.trim().take(60)).commit()
     if (ok) revision.update { it + 1 }
     ok
   }
@@ -48,7 +55,7 @@ class TillQrStore(private val app: Context) {
           val split = record.lastIndexOf('\n')
           if (split < 1) return@withContext null
           runCatching {
-            ShopQrPicture.bitmap(Base64.decode(record.substring(split + 1)))?.let { Saved(it, record.substring(0, split)) }
+            ShopQrPicture.bitmap(Base64.decode(record.substring(split + 1)))?.let { Saved(it, record.substring(0, split), prefs.getString("name:$shop", "").orEmpty()) }
           }.getOrNull()
         }
       }.value

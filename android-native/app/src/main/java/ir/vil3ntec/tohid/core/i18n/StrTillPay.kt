@@ -90,6 +90,11 @@ object StrTillPay {
   )
 
   //  عکسِ QR ِ حساب‌پیِ دکان (صاحب‌کار ۱۴۰۵/۰۸/۲۶ — «عکسِ QR ِ حساب‌پیم را بار می‌کنم»)
+  val cropQr: String get() = t("انتخاب بخش QR", "Select QR area", "د QR برخه وټاکئ")
+  val cropQrHint: String get() = t("کادر را روی QR ببرید و اندازه‌اش را تنظیم کنید. کمی حاشیهٔ سفید دور کد بماند.", "Move the frame over the QR and adjust its size. Leave a little white space around the code.", "چوکاټ پر QR کېږدئ او اندازه یې سمه کړئ. د کوډ شاوخوا لږه سپینه څنډه پرېږدئ.")
+  val cropSize: String get() = t("اندازهٔ کادر", "Frame size", "د چوکاټ اندازه")
+  val useCrop: String get() = t("انتخاب این بخش", "Use this area", "دا برخه وکاروئ")
+  val qrAccountName: String get() = t("نام حساب", "Account name", "د حساب نوم")
   val pickQrImage: String get() = t("انتخابِ عکسِ QR", "Choose QR picture", "د QR انځور وټاکئ")
   val shopQrImage: String get() = t("عکسِ QR ِ حساب‌پیِ دکان", "The shop's HesabPay QR picture", "د دوکان د حساب‌پې QR انځور")
   val qrImageReady: String get() = t(

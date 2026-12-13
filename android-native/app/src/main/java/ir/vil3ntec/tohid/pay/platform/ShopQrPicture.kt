@@ -49,29 +49,33 @@ object ShopQrPicture {
     data object NoQr : Prep
   }
 
-  suspend fun prepare(bytes: ByteArray): Prep = withContext(Dispatchers.Default) {
-    if (bytes.size > MAX_INPUT_BYTES) return@withContext Prep.TooBig
+  suspend fun prepare(bytes: ByteArray): Prep = prepareQr(bytes, null)
+
+  internal suspend fun render(bytes: ByteArray, crop: QrCrop?, limit: Int): QrRaster = withContext(Dispatchers.Default) {
+    if (bytes.size > MAX_INPUT_BYTES) return@withContext QrRaster.TooBig
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext Prep.NotImage
-    if (ImagePrep.tooManyPixels(bounds.outWidth, bounds.outHeight)) return@withContext Prep.TooBig
-    val opts = BitmapFactory.Options().apply { inSampleSize = ImagePrep.sampleSize(bounds.outWidth, bounds.outHeight, MAX_SIDE) }
-    val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return@withContext Prep.NotImage
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext QrRaster.Invalid
+    if (ImagePrep.tooManyPixels(bounds.outWidth, bounds.outHeight)) return@withContext QrRaster.TooBig
+    val decodeSide = if (crop == null) limit else maxOf(limit, 3072)
+    val opts = BitmapFactory.Options().apply { inSampleSize = ImagePrep.sampleSize(bounds.outWidth, bounds.outHeight, decodeSide) }
+    val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return@withContext QrRaster.Invalid
     val orientation = if (JpegMeta.isJpeg(bytes)) JpegMeta.orientation(bytes) else 1
     val straight = try { ImageBank.upright(decoded, orientation) } finally { decoded.recycle() }
-    val k = minOf(1f, MAX_SIDE.toFloat() / maxOf(straight.width, straight.height))
-    val w = maxOf(1, (straight.width * k).toInt())
-    val h = maxOf(1, (straight.height * k).toInt())
+    val region = crop?.bounds(straight.width, straight.height)?.let { Rect(it.left, it.top, it.right, it.bottom) }
+      ?: Rect(0, 0, straight.width, straight.height)
+    val k = minOf(1f, limit.toFloat() / maxOf(region.width(), region.height()))
+    val w = maxOf(1, (region.width() * k).toInt())
+    val h = maxOf(1, (region.height() * k).toInt())
     val flat = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     Canvas(flat).apply {
       drawColor(Color.WHITE)
-      drawBitmap(straight, null, Rect(0, 0, w, h), Paint(Paint.FILTER_BITMAP_FLAG))
+      drawBitmap(straight, region, Rect(0, 0, w, h), Paint(Paint.FILTER_BITMAP_FLAG))
     }
     straight.recycle()
     val jpeg = ByteArrayOutputStream().use { out -> flat.compress(Bitmap.CompressFormat.JPEG, QUALITY, out); out.toByteArray() }
     flat.recycle()
-    val payload = read(jpeg) ?: return@withContext Prep.NoQr
-    Prep.Ok(jpeg, payload)
+    QrRaster.Image(jpeg)
   }
 
   /** متنِ نخستین QR ِ عکس (ML Kit ِ درونِ برنامه)؛ هیچ ⇒ null */

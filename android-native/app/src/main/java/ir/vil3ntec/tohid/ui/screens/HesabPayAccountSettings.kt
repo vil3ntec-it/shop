@@ -126,19 +126,17 @@ fun HesabPayAccountSettings(ready: Boolean, toast: (String) -> Unit, onView: (He
     }
     return false
   }
-  val pickImage = ir.vil3ntec.tohid.pay.platform.ShopQrPicture.picker { bytes ->
-    if (bytes == null) { toast(ir.vil3ntec.tohid.core.i18n.StrGoods.notImage); return@picker }
-    scope.launch {
-      when (val r = ir.vil3ntec.tohid.pay.platform.ShopQrPicture.prepare(bytes)) {
-        is ir.vil3ntec.tohid.pay.platform.ShopQrPicture.Prep.Ok -> if (takeQr(r.payload)) {
-          pickedJpeg = r.jpeg; pickedPayload = qr; pickedPreview = ir.vil3ntec.tohid.pay.platform.ShopQrPicture.bitmap(r.jpeg)
-          toast(ir.vil3ntec.tohid.core.i18n.StrTillPay.qrImageReady)
-        }
-        ir.vil3ntec.tohid.pay.platform.ShopQrPicture.Prep.NoQr -> toast(ir.vil3ntec.tohid.core.i18n.StrTillPay.qrImageNoQr)
-        ir.vil3ntec.tohid.pay.platform.ShopQrPicture.Prep.TooBig -> toast(ir.vil3ntec.tohid.core.i18n.StrGoods.imageTooBig)
-        ir.vil3ntec.tohid.pay.platform.ShopQrPicture.Prep.NotImage -> toast(ir.vil3ntec.tohid.core.i18n.StrGoods.notImage)
+  val pickImage = androidx.compose.runtime.key(env.localQr.shopKey()) {
+    rememberShopQrCropPicker(onSelected = { image ->
+      val accepted = takeQr(image.payload)
+      if (accepted) {
+        pickedJpeg = image.jpeg
+        pickedPayload = qr
+        pickedPreview = ir.vil3ntec.tohid.pay.platform.ShopQrPicture.bitmap(image.jpeg)
+        toast(ir.vil3ntec.tohid.core.i18n.StrTillPay.qrImageReady)
       }
-    }
+      accepted
+    }, onError = toast)
   }
 
   fun show(v: HesabAccountView?) {
@@ -390,7 +388,7 @@ private fun HpOpened(
     }
   }
   OutlinedTextField(
-    value = holder, onValueChange = { onHolder(it.take(60)) }, label = { Text(StrPayPages.holderField) },
+    value = holder, onValueChange = { onHolder(it.take(60)) }, label = { Text(if (mode == HesabPayShop.SIMPLE) ir.vil3ntec.tohid.core.i18n.StrTillPay.qrAccountName else StrPayPages.holderField) },
     singleLine = true, modifier = Modifier.fillMaxWidth(),
   )
   if (v.connected) HpNote(StrPayPages.newAccountNote)

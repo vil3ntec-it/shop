@@ -42,27 +42,31 @@ object ShopQrPicture {
     data object NoQr : Prep
   }
 
-  suspend fun prepare(bytes: ByteArray): Prep = withContext(Dispatchers.Default) {
-    if (bytes.size > MAX_INPUT_BYTES) return@withContext Prep.TooBig
-    val image = UIImage.imageWithData(bytes.toNSData()) ?: return@withContext Prep.NotImage
+  suspend fun prepare(bytes: ByteArray): Prep = prepareQr(bytes, null)
+
+  internal suspend fun render(bytes: ByteArray, crop: QrCrop?, limit: Int): QrRaster = withContext(Dispatchers.Default) {
+    if (bytes.size > MAX_INPUT_BYTES) return@withContext QrRaster.TooBig
+    val image = UIImage.imageWithData(bytes.toNSData()) ?: return@withContext QrRaster.Invalid
     val (w, h) = image.size.useContents { width * image.scale to height * image.scale }
-    if (w < 1 || h < 1) return@withContext Prep.NotImage
-    if (ImagePrep.tooManyPixels(w.toInt(), h.toInt())) return@withContext Prep.TooBig
-    val scale = minOf(1.0, MAX_SIDE / maxOf(w, h))
-    val width = (w * scale).toInt().coerceAtLeast(1).toDouble()
-    val height = (h * scale).toInt().coerceAtLeast(1).toDouble()
+    if (w < 1 || h < 1) return@withContext QrRaster.Invalid
+    if (ImagePrep.tooManyPixels(w.toInt(), h.toInt())) return@withContext QrRaster.TooBig
+    val region = crop?.bounds(w.toInt(), h.toInt()) ?: androidx.compose.ui.unit.IntRect(0, 0, w.toInt(), h.toInt())
+    val scale = minOf(1.0, limit.toDouble() / maxOf(region.width, region.height))
+    val width = (region.width * scale).toInt().coerceAtLeast(1).toDouble()
+    val height = (region.height * scale).toInt().coerceAtLeast(1).toDouble()
     val rect = CGRectMake(0.0, 0.0, width, height)
     UIGraphicsBeginImageContextWithOptions(CGSizeMake(width, height), true, 1.0)
     val jpeg = try {
       UIColor.whiteColor.setFill()
       UIRectFill(rect)
-      image.drawInRect(rect)
+      val sx = width / region.width
+      val sy = height / region.height
+      image.drawInRect(CGRectMake(-region.left * sx, -region.top * sy, w * sx, h * sy))
       UIGraphicsGetImageFromCurrentImageContext()?.let { UIImageJPEGRepresentation(it, 0.92)?.toByteArray() }
     } finally {
       UIGraphicsEndImageContext()
-    } ?: return@withContext Prep.NotImage
-    val payload = read(jpeg) ?: return@withContext Prep.NoQr
-    Prep.Ok(jpeg, payload)
+    } ?: return@withContext QrRaster.Invalid
+    QrRaster.Image(jpeg)
   }
 
   suspend fun read(bytes: ByteArray): String? = withContext(Dispatchers.Default) {
