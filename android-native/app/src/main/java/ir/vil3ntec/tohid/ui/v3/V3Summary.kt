@@ -94,9 +94,10 @@ fun V3Summary(
   section: V3Section? = null,
   /** گوشهٔ مقابلِ پیکان (کادرِ کشوییِ دوره)؛ با بستن پنهان */
   corner: (@Composable () -> Unit)? = null,
+  centerCollapsedValue: Boolean = false,
 ) {
   val sc = summaryColors(section)
-  V3SummaryFrame(label, value, modifier, collapseKey = collapseKey, section = section, corner = corner, bottom = if (actions.isEmpty()) 16.dp else 8.dp) {
+  V3SummaryFrame(label, value, modifier, collapseKey = collapseKey, section = section, corner = corner, centerCollapsedValue = centerCollapsedValue, bottom = if (actions.isEmpty()) 16.dp else 8.dp) {
     Text(
       value,
       style = v3Text(if (value.length > 14) 24 else 28, FontWeight.SemiBold, 36),
@@ -150,6 +151,7 @@ fun V3SummaryFrame(
   bottom: Dp = 16.dp,
   section: V3Section? = null,
   corner: (@Composable () -> Unit)? = null,
+  centerCollapsedValue: Boolean = false,
   body: @Composable ColumnScope.() -> Unit,
 ) {
   val sc = summaryColors(section)
@@ -187,7 +189,7 @@ fun V3SummaryFrame(
       )
       Spacer(Modifier.height(4.dp))
     } else {
-      SummaryHeader(label, value, open, labelColor ?: sc.label, valueColor ?: sc.strong, sc.chevron, inLanguage, fold::toggle)
+      SummaryHeader(label, value, open, labelColor ?: sc.label, valueColor ?: sc.strong, sc.chevron, inLanguage, centerCollapsedValue, fold::toggle)
     }
     if (open) body()
   }
@@ -208,6 +210,7 @@ private fun SummaryHeader(
   valueColor: Color,
   chevron: Color,
   corner: (@Composable () -> Unit)?,
+  centerCollapsedValue: Boolean,
   onToggle: () -> Unit,
 ) {
   val turn by animateFloatAsState(if (open) 180f else 0f, MotionSpec.sheet(), label = "summaryChevron")
@@ -234,16 +237,17 @@ private fun SummaryHeader(
     return
   }
   if (!open) {
-    //  p0r3 (صاحب‌کار): بسته ⇒ بی برچسبِ «جمعِ …» (فقط باز نشانش می‌دهد) و مبلغ نه وسط — در سوی پایان، کنارِ پیکان، نوارِ فشرده.
-    //  برچسب برای صفحه‌خوان در توضیحِ همان دکمه می‌ماند.
-    Row(
+    Box(
       press.heightIn(min = 44.dp).semantics { contentDescription = "$label: $value" },
-      verticalAlignment = Alignment.CenterVertically,
+      contentAlignment = if (centerCollapsedValue) Alignment.Center else Alignment.CenterEnd,
     ) {
-      Spacer(Modifier.weight(1f))
-      Text(value, style = v3Text(15, FontWeight.SemiBold, 22).copy(fontFeatureSettings = "tnum"), color = valueColor, maxLines = 1)
-      Spacer(Modifier.size(6.dp))
-      arrow(Modifier)
+      Text(
+        value,
+        modifier = Modifier.padding(start = if (centerCollapsedValue) 28.dp else 0.dp, end = 28.dp),
+        style = v3Text(15, FontWeight.SemiBold, 22).copy(fontFeatureSettings = "tnum"),
+        color = valueColor, maxLines = 1, overflow = TextOverflow.Ellipsis,
+      )
+      arrow(Modifier.align(Alignment.CenterEnd))
     }
     return
   }

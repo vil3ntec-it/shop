@@ -103,7 +103,7 @@ class SummaryCardUiTest {
 
   private val picked = mutableListOf<String>()
 
-  private fun show(key: String?, section: V3Section? = null, corner: Boolean = false, bars: List<V3Bar> = emptyList()) {
+  private fun show(key: String?, section: V3Section? = null, corner: Boolean = false, bars: List<V3Bar> = emptyList(), centerCollapsedValue: Boolean = false) {
     rule.setContent {
       CompositionLocalProvider(LocalContext provides ctx) {
         TohidTheme(ThemeChoice.LIGHT) {
@@ -115,6 +115,7 @@ class SummaryCardUiTest {
                   caption = caption,
                   actions = listOf(V3SummaryAction(action) {}),
                   collapseKey = key,
+                  centerCollapsedValue = centerCollapsedValue,
                   section = section,
                   corner = if (!corner) null else ({
                     V3Dropdown(MONTH, listOf(V3Choice("m", MONTH), V3Choice("n", "میزان 1405")), "m", {}, label = "ماه")
@@ -180,7 +181,19 @@ class SummaryCardUiTest {
     assertEquals("پیش‌فرض باز است", StrA11y.expanded, state())
   }
 
-  @Test fun tapCollapsesToOneCentredLineAndTapAgainExpands() {
+  @Test fun receiptTotalStaysCentredWhenCollapsedAndReopened() {
+    show("test65s/b", centerCollapsedValue = true)
+    assertCentred("expanded", textNode(value).boundsInRoot)
+    rule.onNode(header).performClick()
+    rule.waitForIdle()
+    assertEquals(StrA11y.collapsed, state())
+    assertCentred("collapsed", textNode(value).boundsInRoot)
+    rule.onNode(header).performClick()
+    rule.waitForIdle()
+    assertCentred("reopened", textNode(value).boundsInRoot)
+  }
+
+  @Test fun tapCollapsesToOneCompactLineAndTapAgainExpands() {
     show("test65s/b")
     val open = card().height
     rule.onNode(header).performClick()

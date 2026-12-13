@@ -127,6 +127,7 @@ internal fun ReceiptsScreen(
             value = MoneyText.afn(ReceiptsModel.total(shown)),
             caption = StrMoney.rows(shown.size),
             collapseKey = MoneyPaths.RECEIPTS,
+            centerCollapsedValue = true,
             section = if (tab == ReceiptsModel.Tab.DEBTORS) V3Section.RECEIPTS else V3Section.EXPENSES,
           )
           Spacer(Modifier.height(16.dp))
