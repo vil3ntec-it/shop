@@ -44,7 +44,8 @@ fun CustomerPayScreen(storeName: String, v: CustomerPay.View) {
     val side = (if (wide) minOf(maxHeight - 48.dp, maxWidth / 2) else minOf(maxWidth, maxHeight * 0.55f)).coerceAtMost(460.dp)
     val text: @Composable () -> Unit = {
       Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        if (storeName.isNotBlank()) Text(storeName, style = MaterialTheme.typography.titleLarge, color = c.muted)
+        if (v.accountName.isNotBlank()) Text(v.accountName, style = MaterialTheme.typography.titleLarge, color = c.text)
+        if (storeName.isNotBlank() && storeName != v.accountName) Text(storeName, style = MaterialTheme.typography.titleLarge, color = c.muted)
         Spacer(Modifier.height(8.dp))
         Text(StrPay.customerAmount, style = MaterialTheme.typography.titleMedium, color = c.text)
         Text("${amountText(v.amountMinor)} ؋", fontSize = 56.sp, color = c.primary, fontWeight = FontWeight.Bold)

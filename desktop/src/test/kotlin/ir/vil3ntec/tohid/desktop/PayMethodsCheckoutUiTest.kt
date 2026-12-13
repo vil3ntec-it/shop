@@ -336,12 +336,14 @@ class PayMethodsCheckoutUiTest {
     val shop = env.localQr.shopKey()
     try {
       cached.set(env, System.currentTimeMillis() to TillHesab.OFF)
-      assertTrue(runBlocking { env.localQr.save(shop, prepared) })
+      val label = "Shop account"
+      assertTrue(runBlocking { env.localQr.save(shop, prepared, "First name") })
+      assertTrue(runBlocking { env.localQr.rename(shop, label) })
       open()
-      val label = ir.vil3ntec.tohid.core.i18n.StrPayPages.deviceQr
       rule.waitUntil(10_000) { has(label) }
       tapText(label)
       rule.waitUntil(10_000) { has(StrPay.moneyArrived) }
+      assertEquals(label, ir.vil3ntec.tohid.pay.CustomerPay.view.value?.accountName)
       assertEquals(text, ir.vil3ntec.tohid.pay.CustomerPay.view.value?.qrPayload)
       assertTrue(store.data.value.sales.isEmpty())
       tapText(StrPay.moneyArrived)

@@ -57,6 +57,31 @@ class ShopQrPictureTest {
     assertTrue(Color(out.getRGB(2, 2)).red > 200)
   }
 
+  @Test fun selectingOneOfTwoCodesSavesOnlyThatSquareAndItsPayload() = runBlocking {
+    val other = "HP|+93700999888|other"
+    val left = ImageIO.read(shot(cell = 8, alpha = false).inputStream())
+    val right = ImageIO.read(shot(other, cell = 8, alpha = false).inputStream())
+    val side = left.width
+    val screenshot = BufferedImage(3 * side, side, BufferedImage.TYPE_INT_RGB)
+    val g = screenshot.createGraphics()
+    try {
+      g.color = Color.WHITE
+      g.fillRect(0, 0, screenshot.width, side)
+      g.drawImage(left, 0, 0, side, side, null)
+      g.drawImage(right, 2 * side, 0, side, side, null)
+    } finally { g.dispose() }
+    val bytes = ByteArrayOutputStream().use { ImageIO.write(screenshot, "png", it); it.toByteArray() }
+    suspend fun select(x: Float) = ir.vil3ntec.tohid.pay.platform.prepareQr(bytes, ir.vil3ntec.tohid.pay.platform.QrCrop(x = x))
+    for ((x, expected) in listOf(0f to payload, 1f to other)) {
+      val result = select(x) as ShopQrPicture.Prep.Ok
+      val cropped = ImageIO.read(result.jpeg.inputStream())
+      assertEquals(side, cropped.width)
+      assertEquals(side, cropped.height)
+      assertEquals(expected, result.payload)
+    }
+    assertEquals(ShopQrPicture.Prep.NoQr, select(.5f))
+  }
+
   @Test fun aPictureWithoutAQrOrNotAPictureIsRefused() = runBlocking {
     val blank = BufferedImage(300, 300, BufferedImage.TYPE_INT_RGB).also { val g = it.createGraphics(); g.color = Color.WHITE; g.fillRect(0, 0, 300, 300); g.dispose() }
     val png = ByteArrayOutputStream().use { ImageIO.write(blank, "png", it); it.toByteArray() }

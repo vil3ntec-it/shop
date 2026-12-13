@@ -163,7 +163,7 @@ private fun HesabPaySimpleSheet(
   }
 
   //  نمایشگرِ رو به مشتری (HW-10): همان QR و مبلغ
-  LaunchedEffect(qrText, amountMinor, picture) { CustomerPay.view.value = CustomerPay.View(amountMinor, qrText, CustomerPay.Stage.WAITING, picture) }
+  LaunchedEffect(qrText, amountMinor, picture, payee?.name) { CustomerPay.view.value = CustomerPay.View(amountMinor, qrText, CustomerPay.Stage.WAITING, picture, payee?.name.orEmpty()) }
   DisposableEffect(Unit) { onDispose { CustomerPay.view.value = null } }
   val shop = remember { storeName() }
   PayDevice.CustomerScreen(active = true) {
@@ -181,6 +181,7 @@ private fun HesabPaySimpleSheet(
           Spacer(Modifier.height(4.dp))
           Text("${amountText(amountMinor)} ؋", fontSize = 44.sp, color = c.primary, fontWeight = FontWeight.Bold)
           Spacer(Modifier.height(12.dp))
+          payee?.let { PayeeLine(it) }
           //  کادرِ QR همیشه روشن (QR ِ وارونه را بیشترِ دوربین‌ها نمی‌خوانند) — همان پالتِ روزِ `HesabPaySheet`
           Box(
             (if (picture != null) Modifier.fillMaxWidth().height(360.dp) else Modifier.size(260.dp)).clip(RoundedCornerShape(16.dp)).background(LightColors.surface),
@@ -191,7 +192,6 @@ private fun HesabPaySimpleSheet(
             else if (rows != null) QrImage(rows, Modifier.fillMaxSize().padding(8.dp))
             else Text(simple.account, fontSize = 28.sp, color = LightColors.textPrimary)
           }
-          payee?.let { PayeeLine(it) }
           Spacer(Modifier.height(12.dp))
           Text("${StrPay.invoiceCode}: $ref", style = MaterialTheme.typography.titleMedium, color = c.text, fontWeight = FontWeight.Bold)
           Spacer(Modifier.height(8.dp))
