@@ -27,6 +27,7 @@ import ir.vil3ntec.tohid.core.i18n.Str
 import ir.vil3ntec.tohid.core.i18n.StrGoods
 import ir.vil3ntec.tohid.core.i18n.StrTillPay
 import ir.vil3ntec.tohid.pay.platform.*
+import ir.vil3ntec.tohid.ui.v3.V3LiveSpinner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -71,7 +72,7 @@ internal fun rememberShopQrCropPicker(onSelected: (ShopQrPicture.Prep.Ok) -> Boo
               Slider(value = crop.fraction, onValueChange = { crop = crop.copy(fraction = it); error = null },
                 enabled = !applying, valueRange = .05f..1f, modifier = Modifier.semantics { contentDescription = StrTillPay.cropSize })
             }
-            if (preview == null || applying) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (preview == null || applying) V3LiveSpinner(Modifier.size(24.dp))
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
           }
         },
