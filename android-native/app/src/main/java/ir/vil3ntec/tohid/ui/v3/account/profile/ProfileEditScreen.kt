@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AlternateEmail
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PhotoCamera
@@ -26,7 +25,6 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,11 +37,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.core.account.EmailClaimForm
@@ -168,7 +166,7 @@ internal fun ProfileEditContent(
           )
         }
       } else {
-        LockedField(Icons.Outlined.AlternateEmail, StrAccount.email, ui.email, ProfileEditModel.emailNote(ui.email), ltr = true)
+        LockedEmail(ui.email, ProfileEditModel.emailNote(ui.email))
       }
       Spacer(Modifier.height(14.dp))
       //  شمارهٔ تماس: راهِ ورود نیست ⇒ همیشه آزاد، بی کد
@@ -213,20 +211,21 @@ internal fun ProfileEditContent(
 
 /** چیزی که هست ولی عوض نمی‌شود: سطحِ درونی، قفل، و راهنمای زیرش */
 @Composable
-private fun LockedField(icon: ImageVector, label: String, value: String, note: String, ltr: Boolean) {
+private fun LockedEmail(value: String, note: String) {
   val c = PhoneV3.colors
   val shape = RoundedCornerShape(10.dp)
   Column {
-    Text(label, style = V3Type.subhead, color = c.inkMuted, modifier = Modifier.padding(start = 2.dp, bottom = 6.dp))
+    Text(StrAccount.email, style = V3Type.subhead, color = c.inkMuted, modifier = Modifier.padding(start = 2.dp, bottom = 6.dp))
     Row(
       Modifier.fillMaxWidth().clip(shape).background(c.tile).border(1.dp, c.hairline, shape).padding(horizontal = 14.dp, vertical = 13.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Icon(icon, contentDescription = null, tint = c.icon, modifier = Modifier.size(18.dp))
+      Text(
+        value, modifier = Modifier.weight(1f), color = c.ink,
+        style = V3Type.body.copy(textDirection = TextDirection.Ltr),
+        textAlign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left,
+      )
       Spacer(Modifier.width(10.dp))
-      CompositionLocalProvider(LocalLayoutDirection provides if (ltr) LayoutDirection.Ltr else LocalLayoutDirection.current) {
-        Text(value, style = V3Type.body, color = c.ink, modifier = Modifier.weight(1f))
-      }
       Icon(Icons.Outlined.Lock, contentDescription = StrAccount.notEditable, tint = c.inkMuted, modifier = Modifier.size(15.dp))
     }
     Text(note, style = V3Type.footnote, color = c.inkMuted, modifier = Modifier.padding(start = 2.dp, top = 6.dp))
