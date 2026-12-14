@@ -35,7 +35,7 @@ fun KarmodLaunch(showOnEntry: Boolean = true, content: @Composable () -> Unit) {
       Canvas(Modifier.fillMaxSize().graphicsLayer {
         alpha = KarmodMark.opacity(progress.value)
       }.background(Brand.logoBackdrop)) {
-        with(mark) { frame(progress.value, (size.minDimension * .40f).coerceAtMost(192.dp.toPx())) }
+        with(mark) { frame(progress.value, (size.minDimension * .46f).coerceAtMost(208.dp.toPx())) }
       }
     }
   }
