@@ -77,7 +77,9 @@ fun IosRoot() {
       LocalHapticFeedback provides IosHapticFeedback,
     ) {
       //  همان بدنهٔ `setContent` ِ `MainActivity`؛ اجازهٔ اعلان (سفارشِ تازه، دیدبان، یادآور) هنگامِ نخستین نمایشِ دکان
-      AppShell(IosContext, store, onShopShown = { IosNotifications.askOnce() })
+      ir.vil3ntec.tohid.ui.KarmodLaunch {
+        AppShell(IosContext, store, onShopShown = { IosNotifications.askOnce() })
+      }
     }
   }
 }
