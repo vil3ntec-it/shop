@@ -16,6 +16,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.R
+import ir.vil3ntec.tohid.ui.theme.Brand
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
 
 @Composable
@@ -27,7 +28,7 @@ internal fun BrandMark(size: Dp = 56.dp) {
       .size(size)
       .shadow(6.dp, shape, clip = false, ambientColor = c.ink.copy(alpha = 0.10f), spotColor = c.ink.copy(alpha = 0.10f))
       .clip(shape)
-      .background(androidx.compose.ui.graphics.Color.White)
+      .background(Brand.logoBackdrop)
       .border(1.dp, c.hairline, shape),
     contentAlignment = Alignment.Center,
   ) {

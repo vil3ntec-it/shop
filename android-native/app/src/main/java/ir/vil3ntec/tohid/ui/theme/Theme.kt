@@ -254,6 +254,7 @@ data class ShopColors(
  *  از THEME-V2 همان «آسمان» (پیش‌فرض)؛ جای سبزآبیِ VILL3N. صفحه‌های تازه از `Shop.colors` می‌خوانند.
  */
 object Brand {
+  val logoBackdrop = Color.White
   val primary = Color(0xFF2563EB)
   val deep = Color(0xFF1D4ED8)
   val successSurface = Color(0xFFDDF5EF)
