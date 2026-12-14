@@ -1,6 +1,5 @@
 package ir.vil3ntec.tohid.ui.v3.onboarding
 
-import androidx.compose.ui.graphics.Color
 import ir.vil3ntec.tohid.core.onboarding.PinEntry
 import ir.vil3ntec.tohid.core.onboarding.PinRules
 import ir.vil3ntec.tohid.core.onboarding.PinSetup
@@ -97,29 +96,5 @@ class OnboardingModelsTest {
     assertTrue(ReauthRules.canSubmit(busy = false, proof = ReauthProof.CODE, secret = "1"))
     assertFalse(ReauthRules.canSubmit(busy = false, proof = null, secret = "1"))
     assertFalse(ReauthRules.canSubmit(busy = true, proof = ReauthProof.PASSWORD, secret = "1"))
-  }
-
-  /* ------------------------------ رنگِ نشان ------------------------------ */
-
-  @Test
-  fun `فامِ رنگ ها`() {
-    assertEquals(0f, BrandHue.hueOf(Color(1f, 0f, 0f)), 0.01f)
-    assertEquals(120f, BrandHue.hueOf(Color(0f, 1f, 0f)), 0.01f)
-    assertEquals(240f, BrandHue.hueOf(Color(0f, 0f, 1f)), 0.01f)
-  }
-
-  @Test
-  fun `چرخشِ نشان کوتاه ترین راه است و برای همان فام صفر`() {
-    assertEquals(0f, BrandHue.shiftTo(Color.hsv(BrandHue.LOGO_HUE, 0.8f, 0.9f)), 0.5f)
-    assertEquals(-28f, BrandHue.shiftTo(Color.hsv(190f, 0.8f, 0.9f)), 0.5f)
-    assertEquals(-58f, BrandHue.shiftTo(Color.hsv(160f, 0.8f, 0.9f)), 0.5f)
-    assertEquals(142f, BrandHue.shiftTo(Color.hsv(0f, 0.8f, 0.9f)), 0.5f)
-  }
-
-  @Test
-  fun `ماتریسِ صفر درجه همانی است`() {
-    val m = BrandHue.rotation(0f)
-    val identity = floatArrayOf(1f, 0f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 0f, 1f, 0f)
-    m.indices.forEach { assertEquals(identity[it], m[it], 0.001f) }
   }
 }

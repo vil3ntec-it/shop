@@ -356,6 +356,7 @@ fun main() {
         }
 
         //  PERF-SCREEN: چیزهای زنده (`V3Live`) فقط با پنجرهٔ RESUMED
+        ir.vil3ntec.tohid.ui.KarmodLaunch(showOnEntry = !shotRun) {
         ir.vil3ntec.tohid.ui.v3.ProvideV3Foreground { TohidTheme(theme) {
           //  زبان و جهت: فارسی و پشتو راست‌به‌چپ، انگلیسی چپ‌به‌راست
           ir.vil3ntec.tohid.ui.ProvideLang {
@@ -379,6 +380,7 @@ fun main() {
             SessionLostNotice(context)
           }
         } }
+        }
       }
     }
   }

@@ -81,7 +81,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     ir.vil3ntec.tohid.data.ShopRole.courierMode.value = ir.vil3ntec.tohid.data.ShopRole.isCourier(applicationContext)
     live = AppStart.startSync(applicationContext)
 
-    setContent { ir.vil3ntec.tohid.ui.v3.ProvideV3Foreground { AppShell(applicationContext, store) } }
+    setContent {
+      ir.vil3ntec.tohid.ui.v3.ProvideV3Foreground {
+        ir.vil3ntec.tohid.ui.KarmodLaunch(showOnEntry = savedInstanceState == null) {
+          AppShell(applicationContext, store)
+        }
+      }
+    }
     handleLink(intent)
   }
 
