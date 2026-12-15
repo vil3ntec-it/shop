@@ -44,8 +44,8 @@ import ir.vil3ntec.tohid.ui.theme.PhoneV3Colors
 object V3DataRowSpec {
   val TILE: Dp = V3NavRowSpec.TILE
   val GAP: Dp = V3NavRowSpec.GAP
-  val PAD_START: Dp = MoreListStyle.inset
-  val PAD_END: Dp = MoreListStyle.inset
+  val PAD_START: Dp = V3NavRowSpec.PAD_START
+  val PAD_END: Dp = V3NavRowSpec.PAD_END
   /** بالا و پایین — آرام، همهٔ ردیف‌ها یک‌اندازه */
   val PAD_V: Dp = 12.dp
   /**

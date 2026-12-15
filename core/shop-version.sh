@@ -17,6 +17,10 @@ line=${BASH_REMATCH[1]}
 first=${BASH_REMATCH[2]}
 distance=$(git rev-list --first-parent --count "$anchor..HEAD")
 patch=$((10#$first + distance))
+# Release 3.2.248 was withdrawn. Reserve that number after the 247 rollback.
+if [[ $line == 3.2 && $first == 247 ]] && (( distance > 0 )); then
+  patch=$((patch + 1))
+fi
 if (( patch > 65535 )); then
   echo 'Choose a new version line before exceeding the Windows installer limit.' >&2
   exit 1

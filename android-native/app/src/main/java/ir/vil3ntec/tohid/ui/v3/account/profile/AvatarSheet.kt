@@ -29,7 +29,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import ir.vil3ntec.tohid.core.i18n.StrAccount
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
-import ir.vil3ntec.tohid.ui.v3.V3Section
+import ir.vil3ntec.tohid.ui.v3.V3Card
 import ir.vil3ntec.tohid.ui.v3.V3Divider
 import ir.vil3ntec.tohid.ui.v3.V3Hue
 import ir.vil3ntec.tohid.ui.v3.V3Sheet
@@ -92,7 +92,7 @@ internal fun AvatarSourceSheet(picker: AvatarPicker, onDismiss: () -> Unit) {
       textAlign = TextAlign.Center,
       modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
     )
-    V3Section(null) {
+    V3Card(padding = PaddingValues(vertical = 4.dp)) {
       V3NavRow(StrAccount.camera, icon = Icons.Outlined.PhotoCamera, hue = V3Hue.BRAND, help = StrAccount.cameraBody, onClick = { closer.close(picker.camera) })
       V3Divider(start = 64.dp)
       V3NavRow(StrAccount.gallery, icon = Icons.Outlined.PhotoLibrary, hue = V3Hue.BLUE, help = StrAccount.galleryBody, onClick = { closer.close(picker.gallery) })
