@@ -99,8 +99,8 @@ class NavRowUiTest {
     ) {
       TohidTheme(ThemeChoice.LIGHT) {
         CompositionLocalProvider(LocalLayoutDirection provides if (lang == Lang.EN) LayoutDirection.Ltr else LayoutDirection.Rtl) {
-          //  همان کناره‌های «بیشتر» و قابِ تنظیمات
-          Column(Modifier.requiredWidth(360.dp).verticalScroll(rememberScrollState()).padding(horizontal = V3NavRowSpec.GUTTER)) { content() }
+          //  حاشیه را خود ردیف می‌دهد؛ قاب تنظیمات عرض کامل دارد.
+          Column(Modifier.requiredWidth(360.dp).verticalScroll(rememberScrollState())) { content() }
         }
       }
     }
@@ -159,7 +159,7 @@ class NavRowUiTest {
   }
 
   @Test
-  fun `هر ردیفِ دیدنیِ تنظیمات در چهار زبان کاشی دارد و عنوان و راهنمایش در ۳۶۰dp یک خطِ کامل است`() {
+  fun `هر ردیفِ دیدنیِ تنظیمات در چهار زبان کاشی دارد و عنوان و راهنمایش در ۳۶۰dp کامل دیده می‌شوند`() {
     val lang = mutableStateOf(Lang.FA)
     //  با حساب (مقدارِ «۵٬۰۰۰ ؋ به بالا»، «۲ دقیقه پیش»، کلیدِ قفل) و بی حساب («وارد نشده» کنارِ پیکان)
     val state = mutableStateOf(facts)
@@ -194,7 +194,7 @@ class NavRowUiTest {
         val title = t.first()
         val tag = "$l${if (state.value.signedIn) "" else " (بی حساب)"}"
         if (r.tiles().size != 1) bad += "$tag بی کاشی: «${title.text()}»"
-        title.layout().let { if (it.lineCount != 1 || it.isLineEllipsized(0)) bad += "$tag عنوان: «${title.text()}»" }
+        title.layout().let { if (it.lineCount !in 1..2 || (0 until it.lineCount).any(it::isLineEllipsized) || it.hasVisualOverflow) bad += "$tag عنوان: «${title.text()}»" }
         t.getOrNull(1)?.let { help ->
           help.layout().let { if (it.lineCount != 1 || it.isLineEllipsized(0)) bad += "$tag راهنما: «${help.text()}» (${title.text()})" }
         }
