@@ -177,7 +177,7 @@ private fun ManagementRow(label: String, icon: ImageVector, tint: Color, count: 
   }
 }
 
-private fun currentLots(d: ShopData, today: String) =
+internal fun currentLots(d: ShopData, today: String) =
   ExpiryEngine.lots(d, today).filter { it.product.active }.groupBy { it.product.id }
 
 @Composable
