@@ -33,6 +33,7 @@ import ir.vil3ntec.tohid.displayDate
 import ir.vil3ntec.tohid.qty
 import ir.vil3ntec.tohid.ui.screens.rememberOffMain
 import ir.vil3ntec.tohid.ui.platform.rememberPurchaseOrderHost
+import ir.vil3ntec.tohid.ui.theme.ManagementPalette
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
 import ir.vil3ntec.tohid.ui.v3.*
 import ir.vil3ntec.tohid.ui.v3.products.ProductsListModel
@@ -40,21 +41,21 @@ import ir.vil3ntec.tohid.ui.v3.products.ProductsListModel.Filter
 import ir.vil3ntec.tohid.ui.v3.products.ProductsPaths
 
 internal const val EXPIRY_REGISTER = "ALL_EXPIRIES"
-internal val expiryTitle get() = t("تاریخ انقضای کالاها", "Product expiry dates", "د توکو د پای نېټې")
-private val blue = Color(0xFF2563EB)
-private val amber = Color(0xFFF59E0B)
-private val red = Color(0xFFEF4444)
+internal val expiryTitle get() = StrStockDecisions.expiryRegister
+private val blue = ManagementPalette.blue
+private val amber = ManagementPalette.amber
+private val red = ManagementPalette.red
 private data class Entry(val group: StockGroup, val icon: ImageVector, val color: Color)
-private val inventory = listOf(Entry(StockGroup.STOCK, Icons.Outlined.Storefront, Color(0xFF0D9488)),
+private val inventory = listOf(Entry(StockGroup.STOCK, Icons.Outlined.Storefront, ManagementPalette.teal),
   Entry(StockGroup.LOW, Icons.Outlined.WarningAmber, red), Entry(StockGroup.UNSOLD, Icons.Outlined.Inventory2, amber),
-  Entry(StockGroup.IDLE, Icons.Outlined.History, Color(0xFF64748B)))
-private val sales = listOf(Entry(StockGroup.FAST, Icons.Outlined.TrendingUp, Color(0xFF10B981)),
-  Entry(StockGroup.SLOW, Icons.Outlined.TrendingDown, Color(0xFFF97316)), Entry(StockGroup.SOLD, Icons.Outlined.Receipt, Color(0xFF8B5CF6)))
+  Entry(StockGroup.IDLE, Icons.Outlined.History, ManagementPalette.slate))
+private val sales = listOf(Entry(StockGroup.FAST, Icons.Outlined.TrendingUp, ManagementPalette.green),
+  Entry(StockGroup.SLOW, Icons.Outlined.TrendingDown, ManagementPalette.orange), Entry(StockGroup.SOLD, Icons.Outlined.Receipt, ManagementPalette.purple))
 private val buying = listOf(Entry(StockGroup.BUY, Icons.Outlined.ShoppingCart, blue))
 internal val managementPaper @Composable get() = if (PhoneV3.colors.bg.luminance() > 0.5f) Color.White else PhoneV3.colors.card
-private val background @Composable get() = if (PhoneV3.colors.bg.luminance() > 0.5f) Color(0xFFF5F7FC) else PhoneV3.colors.bg
-private val ink @Composable get() = if (managementPaper == Color.White) Color(0xFF121827) else PhoneV3.colors.ink
-private val muted @Composable get() = if (managementPaper == Color.White) Color(0xFF64748B) else PhoneV3.colors.inkMuted
+private val background @Composable get() = if (PhoneV3.colors.bg.luminance() > 0.5f) ManagementPalette.background else PhoneV3.colors.bg
+private val ink @Composable get() = if (managementPaper == Color.White) ManagementPalette.ink else PhoneV3.colors.ink
+private val muted @Composable get() = if (managementPaper == Color.White) ManagementPalette.slate else PhoneV3.colors.inkMuted
 
 @Composable
 internal fun ManagementOverview(d: ShopData, today: String, dated: Boolean, groups: Map<StockGroup, List<StockDecision>>?,
@@ -84,16 +85,16 @@ internal fun ManagementOverview(d: ShopData, today: String, dated: Boolean, grou
     val due = if (orders == null) null else rememberOffMain(d, today, orders) {
       PurchaseSuggest.rows(d, orders, today, smart = true).count { it.due }
     }
-    val sections = listOf(t("مدیریت موجودی", "Inventory management", "د زېرمې مدیریت") to inventory,
-      t("تحلیل فروش", "Sales analysis", "د پلور شننه") to sales, t("خرید", "Purchasing", "پېرود") to buying)
+    val sections = listOf(StrStockDecisions.inventoryManagement to inventory,
+      StrStockDecisions.salesAnalysis to sales, StrStockDecisions.purchasing to buying)
     Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
       LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
           Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Summary(t("کل کالاها", "All products", "ټول توکي"), Icons.Outlined.Widgets, blue, Color(0xFFEAF2FF), counts?.get(Filter.ALL), Modifier.weight(1f)) { open(ProductsPaths.list()) }
-            Summary(StrSheets.lowStock, Icons.Outlined.WarningAmber, amber, Color(0xFFFFF5E6), counts?.get(Filter.LOW), Modifier.weight(1f)) { open(ProductsPaths.list(Filter.LOW.id)) }
-            Summary(StrSheets.outOfStock, Icons.Outlined.Inventory2, red, Color(0xFFFFEEF2), counts?.get(Filter.OUT), Modifier.weight(1f)) { open(ProductsPaths.list(Filter.OUT.id)) }
+            Summary(StrStockDecisions.allProducts, Icons.Outlined.Widgets, blue, ManagementPalette.blueSurface, counts?.get(Filter.ALL), Modifier.weight(1f)) { open(ProductsPaths.list()) }
+            Summary(StrSheets.lowStock, Icons.Outlined.WarningAmber, amber, ManagementPalette.amberSurface, counts?.get(Filter.LOW), Modifier.weight(1f)) { open(ProductsPaths.list(Filter.LOW.id)) }
+            Summary(StrSheets.outOfStock, Icons.Outlined.Inventory2, red, ManagementPalette.redSurface, counts?.get(Filter.OUT), Modifier.weight(1f)) { open(ProductsPaths.list(Filter.OUT.id)) }
           }
         }
         sections.forEach { (label, entries) -> item(key = entries.first().group.name) {

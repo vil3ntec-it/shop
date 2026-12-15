@@ -24,11 +24,12 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.core.calendar.CivilDays
 import ir.vil3ntec.tohid.core.i18n.StrReports
-import ir.vil3ntec.tohid.core.i18n.t
+import ir.vil3ntec.tohid.core.i18n.StrStockDecisions
 import ir.vil3ntec.tohid.data.Sale
 import ir.vil3ntec.tohid.data.ShopData
 import ir.vil3ntec.tohid.displayDate
 import ir.vil3ntec.tohid.ui.screens.rememberOffMain
+import ir.vil3ntec.tohid.ui.theme.ManagementPalette
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
 import ir.vil3ntec.tohid.ui.v3.V3Type
 
@@ -51,7 +52,7 @@ internal fun ManagementWeek(data: ShopData, today: String) {
   val c = PhoneV3.colors
   Surface(shape = RoundedCornerShape(18.dp), color = managementPaper, shadowElevation = 1.dp) {
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      Text(t("فروش هفتگی", "Weekly sales", "اوونیز پلور"), Modifier.semantics { heading() }, style = V3Type.headline, color = c.ink)
+      Text(StrStockDecisions.weeklySales, Modifier.semantics { heading() }, style = V3Type.headline, color = c.ink)
       when {
         days == null -> Text(StrReports.loading, color = c.inkMuted)
         days.none { it.hasSales } -> Text(StrReports.noSalesInRange, color = c.inkMuted)
@@ -65,7 +66,7 @@ internal fun ManagementWeek(data: ShopData, today: String) {
 private fun WeekPlot(days: List<ManagementDay>) {
   var selected by rememberSaveable(days.first().date) { mutableIntStateOf(days.lastIndex) }
   val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-  val blue = Color(0xFF2563EB)
+  val blue = ManagementPalette.blue
   val labels = days.map { displayDate(it.date) + " · " + afn(it.amount) }
   Text(labels[selected], style = V3Type.callout, color = PhoneV3.colors.inkMuted)
   Box(Modifier.fillMaxWidth().height(88.dp)) {
