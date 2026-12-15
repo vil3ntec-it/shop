@@ -34,7 +34,6 @@ internal fun <T> PersonalSectionList(
   modifier: Modifier = Modifier,
   scrollToEnd: Boolean = false,
   showOrderMenu: Boolean = true,
-  groupedRows: Boolean = true,
   content: @Composable (T) -> Unit,
 ) {
   val context = LocalContext.current
@@ -62,8 +61,7 @@ internal fun <T> PersonalSectionList(
   }
   Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     val colors = PhoneV3.colors
-    val surface = if (groupedRows) Modifier.background(MoreListStyle.surface) else Modifier.padding(horizontal = 16.dp)
-    Column(Modifier.widthIn(max = 560.dp).fillMaxSize().then(surface)) {
+    Column(Modifier.widthIn(max = 560.dp).fillMaxSize().background(MoreListStyle.surface)) {
       if (editing || showOrderMenu) Box(Modifier.align(Alignment.End).height(48.dp), contentAlignment = Alignment.Center) {
         var menu by remember { mutableStateOf(false) }
         if (editing) TextButton(onClick = { editing = false }) { Text(StrKit.done, color = PhoneV3.colors.accentDeep) }
@@ -78,7 +76,7 @@ internal fun <T> PersonalSectionList(
         val top = it.positionInRoot().y
         bounds = top..(top + it.size.height)
       }.verticalScroll(scroll).padding(bottom = 16.dp)) {
-        SectionDragColumn(groupIds, { byGroup.getValue(it).title }, if (groupedRows) 0.dp else 20.dp, scroll, viewport, startEditing, ::moveGroup) { groupId, groupHandle ->
+        SectionDragColumn(groupIds, { byGroup.getValue(it).title }, 0.dp, scroll, viewport, startEditing, ::moveGroup) { groupId, groupHandle ->
           val group = byGroup.getValue(groupId)
           val entries = group.items.associateBy(id)
           val ordered = SectionOrder.visible(saved, entries.keys.toList())
@@ -87,21 +85,20 @@ internal fun <T> PersonalSectionList(
             prefs.edit().putString(prefKey, saved.joinToString("\n")).apply()
           }
           Column {
-            if (groupedRows && groupId != groupIds.first()) {
+            if (groupId != groupIds.first()) {
               Spacer(Modifier.fillMaxWidth().height(MoreListStyle.divider).background(colors.hairline))
             }
             if (group.title.isNotEmpty()) {
               MoveMenu(groupIds, groupId, editing, ::moveGroup) { open ->
-                val inset = if (groupedRows) Modifier.padding(start = MoreListStyle.inset, end = MoreListStyle.inset, top = 14.dp, bottom = 8.dp)
-                  else Modifier.padding(start = 4.dp, bottom = 6.dp)
+                val inset = Modifier.padding(start = MoreListStyle.inset, end = MoreListStyle.inset, top = 14.dp, bottom = 8.dp)
                 Box(groupHandle.then(if (editing) Modifier.clickable(onClick = open) else Modifier)
                   .fillMaxWidth().semantics { heading() }.then(inset)) {
-                  Text(group.title, style = if (groupedRows) V3Type.subhead else V3Type.callout,
-                    color = if (groupedRows) colors.inkMuted else colors.ink)
+                  Text(group.title, style = V3Type.subhead,
+                    color = colors.inkMuted)
                 }
               }
             }
-            SectionDragColumn(ordered, { title(entries.getValue(it)) }, if (groupedRows) 0.dp else 8.dp, scroll, viewport, startEditing, ::moveCard) { key, handle ->
+            SectionDragColumn(ordered, { title(entries.getValue(it)) }, 0.dp, scroll, viewport, startEditing, ::moveCard) { key, handle ->
               val entry = entries.getValue(key)
               val row: @Composable () -> Unit = {
                 MoveMenu(ordered, key, editing, ::moveCard) { open ->
@@ -109,8 +106,7 @@ internal fun <T> PersonalSectionList(
                   else content(entry)
                 }
               }
-              if (groupedRows) Box(handle) { row() }
-              else V3Card(modifier = handle, padding = PaddingValues(0.dp)) { row() }
+              Box(handle) { row() }
             }
           }
         }

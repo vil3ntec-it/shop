@@ -45,7 +45,6 @@ import ir.vil3ntec.tohid.ui.screens.frosted
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
 import ir.vil3ntec.tohid.ui.screens.rememberAlerts
 import ir.vil3ntec.tohid.ui.v3.V3Action
-import ir.vil3ntec.tohid.ui.v3.V3Card
 import ir.vil3ntec.tohid.ui.v3.V3Divider
 import ir.vil3ntec.tohid.ui.v3.V3NavRow
 import ir.vil3ntec.tohid.ui.v3.V3NavRowSpec

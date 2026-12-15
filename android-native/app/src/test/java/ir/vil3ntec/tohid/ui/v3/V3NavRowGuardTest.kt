@@ -22,7 +22,7 @@ import java.io.File
  *   • هیچ ردیفِ تنظیمات آیکنِ خطیِ بی‌کاشی ندارد (`tile = false` نیست و `NAV` کاشی را همیشه می‌کشد)؛
  *   • عنوانِ صفحه‌های تنظیمات در سربرگ است، نه درشت در بدنه؛
  *   • کاشیِ ناوبری همیشه خنثی است؛ نقشهٔ رنگ برای نشان‌های دیگر باقی می‌ماند؛
- *   • اندازه‌ها: عنوان ≥ ۱۶، راهنما ≥ ۱۳، ردیف ≥ ۵۶، کاشی ۴۰؛ نوشته‌ها در همهٔ تم‌ها، روز و شب، AA.
+ *   • اندازه‌ها: عنوان ≥ ۱۶، راهنما ≥ ۱۳، ردیف ۴۸، کاشی ۴۰؛ نوشته‌ها در همهٔ تم‌ها، روز و شب، AA.
  *  همان اندازه در گره‌های واقعی: `NavRowUiTest` ِ کامپیوتر.
  */
 class V3NavRowGuardTest {
@@ -35,7 +35,7 @@ class V3NavRowGuardTest {
 
   private fun body(src: String, head: String): String = src.substringAfter(head).substringBefore("\n}\n")
 
-  @Test fun navigationTilesUseTheThemeNeutralColor() {
+  @Test fun navigationIconsUseTheThemeTextColor() {
     val row = text("ui/v3/V3ListRow.kt")
     assertTrue(row.contains("if (nav) c.ink else c.icon"))
     assertTrue(row.contains("icon != null && tiled"))
@@ -110,7 +110,7 @@ class V3NavRowGuardTest {
   fun `اندازه‌ها همان «بیشتر» و خوانا`() {
     assertTrue("عنوان ≥ ۱۶", V3NavRowSpec.TITLE_SP >= 16)
     assertTrue("راهنما ≥ ۱۳", V3NavRowSpec.HELP_SP >= 13)
-    assertTrue("ردیف ≥ ۵۶", V3NavRowSpec.MIN_HEIGHT == 48.dp)
+    assertTrue("ردیف ۴۸", V3NavRowSpec.MIN_HEIGHT == 48.dp)
     assertEquals(40.dp, V3NavRowSpec.TILE)
     assertEquals(MoreListStyle.inset + MoreListStyle.icon + MoreListStyle.iconGap, V3NavRowSpec.DIVIDER_START)
     val base = text("ui/v3/V3Base.kt")
