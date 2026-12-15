@@ -66,7 +66,7 @@ fun PhoneMoreScreen(
   androidx.compose.runtime.CompositionLocalProvider(ir.vil3ntec.tohid.ui.v3.LocalHeaderDivider provides false) {
     V3Scaffold(title = Str.more, largeTitle = false, bottomReserve = bottomReserve,
       backdrop = Modifier.background(ir.vil3ntec.tohid.ui.v3.MoreListStyle.surface), titleAtStart = true) { pad ->
-      PersonalSectionList("more", sections, { it.id }, { it.label }, Modifier.padding(pad), MoreShot.scrollToEnd.value, showOrderMenu = false, groupedRows = true) { item ->
+      PersonalSectionList("more", sections, { it.id }, { it.label }, Modifier.padding(pad), MoreShot.scrollToEnd.value, showOrderMenu = false) { item ->
         MoreRow(item) { onOpen(item.route) }
       }
     }

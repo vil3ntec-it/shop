@@ -1,5 +1,7 @@
 package ir.vil3ntec.tohid.ui.v3.settings
 
+import androidx.compose.foundation.background
+import ir.vil3ntec.tohid.ui.v3.MoreListStyle
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -77,12 +79,12 @@ internal fun SettingsPageFrame(
   ) {
     //  ۶۵s: عنوان **فقط** در سربرگ است (یک منبع، هرگز دوبار): سربرگِ `V3Scaffold` جای عنوان را از شمارِ واقعیِ دکمه‌ها می‌سنجد و
     //  کارِ اضافه را به «…» می‌برد تا عنوان کامل وسط جا شود (`V3HeaderActions.visibleFor`، `V3HeaderBar`)
-    V3Scaffold(title = title, subtitle = subtitle.takeIf { largeTitle }, onBack = onBack, actions = actions, largeTitle = largeTitle, bottomBar = bottomBar, search = search) { pad ->
+    V3Scaffold(title = title, subtitle = subtitle.takeIf { largeTitle }, onBack = onBack, actions = actions, largeTitle = largeTitle, bottomBar = bottomBar, search = search, titleAtStart = true, backdrop = Modifier.background(MoreListStyle.surface)) { pad ->
       Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
-          Modifier.widthIn(max = 720.dp).fillMaxSize(),
+          Modifier.widthIn(max = 560.dp).fillMaxSize(),
           state = state,
-          contentPadding = PaddingValues(start = V3NavRowSpec.GUTTER, end = V3NavRowSpec.GUTTER, top = 4.dp, bottom = pad.calculateBottomPadding()),
+          contentPadding = PaddingValues(bottom = pad.calculateBottomPadding()),
         ) {
           val list = StaggeredList(this, stagger)
           //  عنوان در سربرگ است (نه درشت در بدنه)؛ زیرعنوانِ صفحه («روشن»، «آخرین پشتیبان …») یک خطِ کم‌رنگِ وسط زیرِ آن

@@ -35,7 +35,7 @@ import java.util.UUID
 @Composable
 internal fun BusinessSelectorRow(onOpen: () -> Unit) {
   Spacer(Modifier.height(8.dp))
-  V3Card(padding = PaddingValues(vertical = 4.dp)) {
+  Column(Modifier.fillMaxWidth()) {
     V3NavRow(StrBusiness.mine, Icons.Outlined.Store, hue = null, onClick = onOpen)
   }
 }
@@ -113,7 +113,7 @@ internal fun BusinessPage(store: ShopStore, maintenance: Boolean = false, back: 
             Text("✓  " + name)
           }
           book.workspaces.filter { it.role == "owner" && it.businessType in choices }.forEach { desk ->
-            V3Card(padding = PaddingValues(vertical = 4.dp)) {
+            Column(Modifier.fillMaxWidth()) {
               V3NavRow(desk.name, Icons.Outlined.Store, hue = null, help = labels[desk.businessType],
                 selected = desk.id == selected, chevron = desk.id != selected,
                 onClick = if (busy || desk.id == selected) null else ({ open(desk.id) }))

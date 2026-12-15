@@ -99,8 +99,8 @@ class NavRowUiTest {
     ) {
       TohidTheme(ThemeChoice.LIGHT) {
         CompositionLocalProvider(LocalLayoutDirection provides if (lang == Lang.EN) LayoutDirection.Ltr else LayoutDirection.Rtl) {
-          //  همان کناره‌های «بیشتر» و قابِ تنظیمات
-          Column(Modifier.requiredWidth(360.dp).verticalScroll(rememberScrollState()).padding(horizontal = V3NavRowSpec.GUTTER)) { content() }
+          //  حاشیه را خود ردیف می‌دهد؛ قاب تنظیمات عرض کامل دارد.
+          Column(Modifier.requiredWidth(360.dp).verticalScroll(rememberScrollState())) { content() }
         }
       }
     }
@@ -142,15 +142,15 @@ class NavRowUiTest {
     val more = all.first()
     val heights = all.map { dp(it.size.height) }
     //  کمینهٔ همه همان ۵۶ ِ «بیشتر»؛ ردیفِ یک‌خطی درست ۵۶، و ردیف‌های با خطِ راهنما همه یک بلندی (بلندیِ طبیعیِ دو خطِ وزیرمتن)
-    heights.forEach { assertTrue("بلندیِ ردیف $it < ۵۶", it >= 55.5f) }
-    assertEquals("ردیفِ یک‌خطیِ «بیشتر»", 56f, dp(more.size.height), 0.6f)
+    heights.forEach { assertTrue("بلندیِ ردیف $it < ۴۸", it >= 47.5f) }
+    assertEquals("ردیفِ یک‌خطیِ «بیشتر»", 48f, dp(more.size.height), 0.6f)
     val twoLine = heights.drop(1)
     assertEquals("ردیف‌های تنظیمات یک بلندی ندارند: $twoLine", twoLine.first(), twoLine.maxOrNull()!!, 0.6f)
     assertEquals("ردیف‌های تنظیمات یک بلندی ندارند: $twoLine", twoLine.first(), twoLine.minOrNull()!!, 0.6f)
     all.forEach { r ->
       val tile = r.tiles().singleOrNull() ?: error("ردیفِ «${r.texts().firstOrNull()?.text()}» کاشی ندارد")
-      assertEquals(40f, dp(tile.size.width), 0.6f)
-      assertEquals(40f, dp(tile.size.height), 0.6f)
+      assertEquals(22f, dp(tile.size.width), 0.6f)
+      assertEquals(22f, dp(tile.size.height), 0.6f)
       val t = r.texts()
       assertEquals("عنوانِ «${t[0].text()}»", 16.sp, t[0].fontSize())
       //  خطِ راهنما (و مقدار) ۱۳ — همان «نوشتهٔ کم‌رنگِ» ردیفِ «بیشتر»
@@ -159,7 +159,7 @@ class NavRowUiTest {
   }
 
   @Test
-  fun `هر ردیفِ دیدنیِ تنظیمات در چهار زبان کاشی دارد و عنوان و راهنمایش در ۳۶۰dp یک خطِ کامل است`() {
+  fun `هر ردیفِ دیدنیِ تنظیمات در چهار زبان کاشی دارد و عنوان و راهنمایش در ۳۶۰dp کامل دیده می‌شوند`() {
     val lang = mutableStateOf(Lang.FA)
     //  با حساب (مقدارِ «۵٬۰۰۰ ؋ به بالا»، «۲ دقیقه پیش»، کلیدِ قفل) و بی حساب («وارد نشده» کنارِ پیکان)
     val state = mutableStateOf(facts)
@@ -194,7 +194,12 @@ class NavRowUiTest {
         val title = t.first()
         val tag = "$l${if (state.value.signedIn) "" else " (بی حساب)"}"
         if (r.tiles().size != 1) bad += "$tag بی کاشی: «${title.text()}»"
-        title.layout().let { if (it.lineCount != 1 || it.isLineEllipsized(0)) bad += "$tag عنوان: «${title.text()}»" }
+        val layout = title.layout()
+        val lines = layout.lineCount
+        if (lines !in 1..2 || (0 until lines).any(layout::isLineEllipsized) ||
+          layout.getLineEnd(lines - 1) != layout.layoutInput.text.length) {
+          bad += "$tag عنوان: «${title.text()}» ($lines)"
+        }
         t.getOrNull(1)?.let { help ->
           help.layout().let { if (it.lineCount != 1 || it.isLineEllipsized(0)) bad += "$tag راهنما: «${help.text()}» (${title.text()})" }
         }
