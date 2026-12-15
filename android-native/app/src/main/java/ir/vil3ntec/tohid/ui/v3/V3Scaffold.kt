@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
@@ -169,6 +170,7 @@ fun V3Scaffold(
   bottomBar: (@Composable () -> Unit)? = null,
   /** زمینهٔ ویژه به‌جای `bg` (مثلاً `Modifier.frosted(PhoneV3.colors)` در «حساب من»)؛ سربرگ و عنوانِ درشت شفاف می‌شوند */
   backdrop: Modifier? = null,
+  titleAtStart: Boolean = false,
   content: @Composable (PaddingValues) -> Unit,
 ) {
   //  گوشی و تبلت: جست‌وجوی بخش با دکمهٔ نوار (یا ذره‌بینِ سربرگ)؛ کامپیوتر: کادرِ همیشگیِ زیرِ عنوان
@@ -239,7 +241,7 @@ fun V3Scaffold(
   Box((if (backdrop != null) modifier.fillMaxSize().then(backdrop) else modifier.fillMaxSize().background(c.bg)).v3ClearFocusOnTap().testTag(V3Anatomy.PAGE)) {
     Column(Modifier.fillMaxSize().nestedScroll(connection)) {
       if (searching && search != null) V3SearchBar(search, finder.close, transparent = backdrop != null)
-      else V3HeaderBar(title, onBack, headerActions, showTitle = showTitle, divider = { if (!headerDivider) 0f else if (large) state.fraction else 1f }, transparent = backdrop != null, heading = !large)
+      else V3HeaderBar(title, onBack, headerActions, showTitle = showTitle, divider = { if (!headerDivider) 0f else if (large) state.fraction else 1f }, transparent = backdrop != null, heading = !large, titleAtStart = titleAtStart)
       //  عنوانِ درشت، پیام‌ها، جست‌وجو (کامپیوتر) و تراشه‌ها با هم جمع می‌شوند تا فهرست جا بگیرد (S3);
       //  بلندی با درشتیِ نوشته اندازه گرفته می‌شود، نه عددِ ثابت (S4)
       V3Collapsing(state, transparent = backdrop != null) {
@@ -339,6 +341,7 @@ internal fun V3HeaderBar(
   transparent: Boolean = false,
   /** عنوانِ نوار تنها عنوانِ صفحه است (بی عنوانِ درشت) ⇒ سرخطِ صفحه‌خوان */
   heading: Boolean = false,
+  titleAtStart: Boolean = false,
 ) {
   val c = PhoneV3.colors
   val alpha by animateFloatAsState(if (showTitle) 1f else 0f, MotionSpec.tweenOf(150), label = "barTitle")
@@ -348,7 +351,8 @@ internal fun V3HeaderBar(
     //  چپ، عنوان وسط — جهتِ چیدمان ثابتِ راست‌به‌چپ؛ جهتِ خودِ نوشته از محتوایش (انگلیسی همان چپ‌به‌راست خوانده می‌شود)
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
     androidx.compose.ui.layout.Layout(
-      modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp),
+      modifier = Modifier.align(Alignment.CenterHorizontally).then(if (titleAtStart) Modifier.widthIn(max = 560.dp) else Modifier)
+        .fillMaxWidth().heightIn(min = if (titleAtStart) 52.dp else 56.dp).padding(horizontal = if (titleAtStart) MoreListStyle.inset else 16.dp),
       content = {
         Box(Modifier.layoutId(BAR_BACK)) { if (onBack != null) V3BackButton(onBack) }
         Text(
@@ -377,7 +381,8 @@ internal fun V3HeaderBar(
       val title = measurables.first { it.layoutId == BAR_TITLE }.measure(loose.copy(maxWidth = free))
       val h = maxOf(constraints.minHeight, back.height, acts.height, title.height)
       val centred = (w - title.width) / 2
-      val x = if (centred >= back.width + gap && centred + title.width <= w - acts.width - gap) centred else back.width + gap + (free - title.width) / 2
+      val x = if (titleAtStart) (if (back.width > 0) back.width + gap else 0)
+        else if (centred >= back.width + gap && centred + title.width <= w - acts.width - gap) centred else back.width + gap + (free - title.width) / 2
       layout(w, h) {
         back.placeRelative(0, (h - back.height) / 2)
         title.placeRelative(x, (h - title.height) / 2)

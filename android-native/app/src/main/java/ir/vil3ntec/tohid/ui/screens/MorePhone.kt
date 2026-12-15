@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -63,8 +64,9 @@ fun PhoneMoreScreen(
   )
   val sections = MoreLayout.withSettings(groups, canManage, availability).map { PersonalGroup(it.id, it.title, it.items) }
   androidx.compose.runtime.CompositionLocalProvider(ir.vil3ntec.tohid.ui.v3.LocalHeaderDivider provides false) {
-    V3Scaffold(title = Str.more, largeTitle = false, bottomReserve = bottomReserve) { pad ->
-      PersonalSectionList("more", sections, { it.id }, { it.label }, Modifier.padding(pad).padding(top = 6.dp), MoreShot.scrollToEnd.value, showOrderMenu = false) { item ->
+    V3Scaffold(title = Str.more, largeTitle = false, bottomReserve = bottomReserve,
+      backdrop = Modifier.background(ir.vil3ntec.tohid.ui.v3.MoreListStyle.surface), titleAtStart = true) { pad ->
+      PersonalSectionList("more", sections, { it.id }, { it.label }, Modifier.padding(pad), MoreShot.scrollToEnd.value, showOrderMenu = false, groupedRows = true) { item ->
         MoreRow(item) { onOpen(item.route) }
       }
     }

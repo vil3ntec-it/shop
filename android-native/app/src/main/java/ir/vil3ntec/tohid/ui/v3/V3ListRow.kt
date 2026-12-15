@@ -83,6 +83,8 @@ import kotlin.math.roundToInt
 /** رنگِ نشانهٔ کاشی (VILL3N r7: برند، سبزآبی، آبی، نارنجی، بنفش) — `null` یعنی خاکستریِ r5 */
 typealias V3Hue = PhoneV3Palette.Hue
 
+internal val LocalSectionNavRow = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /** کارِ کشیدنی روی ردیف (ویرایش، حذف، بیشتر) */
 data class V3SwipeAction(
   val icon: ImageVector,
@@ -265,15 +267,18 @@ fun V3ListRow(
   //  ردیفِ داده (۶۸c): همان اندازه‌های «بیشتر» با سه خطِ کالبد — `V3DataRow`
   val data = shownLook == V3RowLook.DATA
   //  ردیفِ ناوبری و داده آیکنِ بی‌کاشی ندارد (۶۵r)؛ رنگِ نگفته ⇐ رنگِ بخشِ صفحه
+  val sectionRow = nav && LocalSectionNavRow.current
   val tiled = icon != null && (tile || nav || data)
   val tileHue = if (nav) null else hue
   val minH = when {
+    sectionRow -> MoreListStyle.rowHeight
     nav -> maxOf(minHeight, V3NavRowSpec.MIN_HEIGHT)
     data -> maxOf(minHeight, if (dense) V3DataRowSpec.DENSE_MIN_HEIGHT else V3DataRowSpec.MIN_HEIGHT)
     else -> minHeight
   }
   val padV = if (data) (if (dense) V3DataRowSpec.DENSE_PAD_V else V3DataRowSpec.PAD_V) else V3NavRowSpec.PAD_V
   val startPad = when {
+    sectionRow -> MoreListStyle.inset
     tile && !nav || leading != null || selected != null || tiled -> V3NavRowSpec.PAD_START
     nav -> V3NavRowSpec.PAD_START_PLAIN
     else -> 22.dp
@@ -283,14 +288,14 @@ fun V3ListRow(
       m
         .fillMaxWidth()
         .heightIn(min = minH)
-        .background(if (selected == true) PhoneV3Palette.selected(c) else c.card)
+        .background(if (selected == true) PhoneV3Palette.selected(c) else if (sectionRow) MoreListStyle.surface else c.card)
         .then(
           if (onClick != null || onLongClick != null) Modifier.rowClick(c.pressed, title, role, onClick ?: {}, onLongClick?.let { l -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); l() } })
           else Modifier,
         )
         .semantics { if (selected != null) this.selected = selected }
         .then(if (nav) Modifier.testTag(V3NavRowSpec.ROW_TAG) else if (data) Modifier.testTag(V3DataRowSpec.ROW_TAG) else Modifier.testTag(V3Anatomy.LIST_ROW))
-        .padding(start = startPad, end = V3NavRowSpec.PAD_END, top = padV, bottom = padV),
+        .padding(start = startPad, end = if (sectionRow) MoreListStyle.inset else V3NavRowSpec.PAD_END, top = padV, bottom = padV),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       AnimatedVisibility(selected != null, enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
@@ -298,18 +303,19 @@ fun V3ListRow(
       }
       when {
         leading != null -> { leading(); Spacer(Modifier.width(12.dp)) }
-        icon != null && tiled -> {
+        icon != null && tiled && !sectionRow -> {
           V3IconTile(icon, tileHue, danger, V3NavRowSpec.TILE, if (nav) Modifier.testTag(V3NavRowSpec.TILE_TAG) else Modifier)
           Spacer(Modifier.width(V3NavRowSpec.GAP))
         }
         icon != null -> {
-          Icon(icon, contentDescription = null, tint = if (danger) c.negative else c.icon, modifier = Modifier.size(24.dp))
-          Spacer(Modifier.width(14.dp))
+          Icon(icon, contentDescription = null, tint = if (danger) c.negative else if (sectionRow) c.ink else c.icon, modifier = Modifier.size(if (sectionRow) MoreListStyle.icon else 24.dp))
+          Spacer(Modifier.width(if (sectionRow) MoreListStyle.iconGap else 14.dp))
         }
       }
       Column(Modifier.weight(1f)) {
         if (titleEnd == null) {
-          Text(title, style = if (nav || data) V3Type.rowTitle else V3Type.body, color = if (danger) c.negative else c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          Text(title, style = if (sectionRow) V3Type.rowTitle.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Normal) else if (nav || data) V3Type.rowTitle else V3Type.body,
+            color = if (danger) c.negative else c.ink, maxLines = if (sectionRow) 2 else 1, overflow = TextOverflow.Ellipsis)
         } else {
           //  صاحب‌کار (p0r3، «مثلِ برنامه‌های مالیِ حرفه‌ای»): مبلغ هم‌خطِ عنوان و در سوی پایان؛ عنوان جای مانده را می‌گیرد و بریده می‌شود
           Row(verticalAlignment = Alignment.CenterVertically) {
