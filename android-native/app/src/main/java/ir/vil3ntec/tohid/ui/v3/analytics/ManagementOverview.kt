@@ -15,7 +15,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -41,7 +40,7 @@ import ir.vil3ntec.tohid.ui.v3.products.ProductsListModel.Filter
 import ir.vil3ntec.tohid.ui.v3.products.ProductsPaths
 
 internal const val EXPIRY_REGISTER = "ALL_EXPIRIES"
-private val expiryTitle get() = t("تاریخ انقضای کالاها", "Product expiry dates", "د توکو د پای نېټې")
+internal val expiryTitle get() = t("تاریخ انقضای کالاها", "Product expiry dates", "د توکو د پای نېټې")
 private val blue = Color(0xFF2563EB)
 private val amber = Color(0xFFF59E0B)
 private val red = Color(0xFFEF4444)

@@ -27,7 +27,7 @@ fun AdminScreen(d: ShopData, onBack: (() -> Unit)?, onOpen: (String) -> Unit, gr
   val dated = ir.vil3ntec.tohid.data.BusinessProfile.of(BusinessDesks.type(androidx.compose.ui.platform.LocalContext.current)).datedStock
   val group = StockGroup.values().find { it.name == groupName && (it != StockGroup.EXPIRY || dated) }
   val mobile = !ir.vil3ntec.tohid.ui.v3.nav.LocalDeskLayout.current
-  if (mobile && dated && groupName == EXPIRY_REGISTER) {
+  if (dated && groupName == EXPIRY_REGISTER) {
     ExpiryRegister(d, today, onBack, onOpen)
     return
   }
@@ -57,6 +57,11 @@ fun AdminScreen(d: ShopData, onBack: (() -> Unit)?, onOpen: (String) -> Unit, gr
         onOpen(RoutePaths.withQuery(AnalyticsPaths.ADMIN, "group" to category.name))
       }
     } else LazyColumn(Modifier.fillMaxSize(), contentPadding = pad) {
+      if (!mobile && group == StockGroup.EXPIRY && dated) item {
+        V3NavRow(expiryTitle, Icons.Outlined.DateRange, hue = null, onClick = {
+          onOpen(RoutePaths.withQuery(AnalyticsPaths.ADMIN, "group" to EXPIRY_REGISTER))
+        })
+      }
       when {
         groups == null -> item { Text(StrReports.loading, Modifier.padding(16.dp)) }
         shown.isNullOrEmpty() -> item { Text(StrStockDecisions.noMatches, Modifier.padding(16.dp)) }
