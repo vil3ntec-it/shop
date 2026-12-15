@@ -130,7 +130,7 @@ internal fun ProfileContent(
         }
         Spacer(Modifier.height(16.dp))
         val menu = ui.menu.filter { !it.danger && availability.visible(it.route) }
-        if (menu.isNotEmpty()) V3Card(padding = PaddingValues(vertical = 4.dp)) {
+        if (menu.isNotEmpty()) V3Section(null) {
           menu.forEachIndexed { i, item ->
             if (i > 0) V3Divider(start = V3NavRowSpec.DIVIDER_START)
             V3NavRow(

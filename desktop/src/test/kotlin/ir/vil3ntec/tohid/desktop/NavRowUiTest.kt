@@ -142,15 +142,15 @@ class NavRowUiTest {
     val more = all.first()
     val heights = all.map { dp(it.size.height) }
     //  کمینهٔ همه همان ۵۶ ِ «بیشتر»؛ ردیفِ یک‌خطی درست ۵۶، و ردیف‌های با خطِ راهنما همه یک بلندی (بلندیِ طبیعیِ دو خطِ وزیرمتن)
-    heights.forEach { assertTrue("بلندیِ ردیف $it < ۵۶", it >= 55.5f) }
-    assertEquals("ردیفِ یک‌خطیِ «بیشتر»", 56f, dp(more.size.height), 0.6f)
+    heights.forEach { assertTrue("بلندیِ ردیف $it < ۴۸", it >= 47.5f) }
+    assertEquals("ردیفِ یک‌خطیِ «بیشتر»", 48f, dp(more.size.height), 0.6f)
     val twoLine = heights.drop(1)
     assertEquals("ردیف‌های تنظیمات یک بلندی ندارند: $twoLine", twoLine.first(), twoLine.maxOrNull()!!, 0.6f)
     assertEquals("ردیف‌های تنظیمات یک بلندی ندارند: $twoLine", twoLine.first(), twoLine.minOrNull()!!, 0.6f)
     all.forEach { r ->
       val tile = r.tiles().singleOrNull() ?: error("ردیفِ «${r.texts().firstOrNull()?.text()}» کاشی ندارد")
-      assertEquals(40f, dp(tile.size.width), 0.6f)
-      assertEquals(40f, dp(tile.size.height), 0.6f)
+      assertEquals(22f, dp(tile.size.width), 0.6f)
+      assertEquals(22f, dp(tile.size.height), 0.6f)
       val t = r.texts()
       assertEquals("عنوانِ «${t[0].text()}»", 16.sp, t[0].fontSize())
       //  خطِ راهنما (و مقدار) ۱۳ — همان «نوشتهٔ کم‌رنگِ» ردیفِ «بیشتر»

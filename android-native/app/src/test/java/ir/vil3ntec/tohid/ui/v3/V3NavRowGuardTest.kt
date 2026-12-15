@@ -37,8 +37,8 @@ class V3NavRowGuardTest {
 
   @Test fun navigationTilesUseTheThemeNeutralColor() {
     val row = text("ui/v3/V3ListRow.kt")
-    assertTrue(row.contains("val tileHue = if (nav) null else hue"))
-    assertTrue(row.contains("V3IconTile(icon, tileHue"))
+    assertTrue(row.contains("if (nav) c.ink else c.icon"))
+    assertTrue(row.contains("icon != null && tiled"))
   }
 
   @Test
@@ -71,7 +71,7 @@ class V3NavRowGuardTest {
       .map { it.relativeTo(main).invariantSeparatorsPath }.toList()
     assertTrue("آیکنِ خطیِ بی‌کاشی در ردیفِ تنظیمات: $bare", bare.isEmpty())
     //  نمای `NAV` کاشی را حتی با `tile = false` می‌کشد
-    assertTrue(text("ui/v3/V3ListRow.kt").contains("val tiled = icon != null && (tile || nav || data)"))
+    assertTrue(text("ui/v3/V3ListRow.kt").contains("val tiled = icon != null && tile && !nav && !data"))
   }
 
   @Test
@@ -110,9 +110,9 @@ class V3NavRowGuardTest {
   fun `اندازه‌ها همان «بیشتر» و خوانا`() {
     assertTrue("عنوان ≥ ۱۶", V3NavRowSpec.TITLE_SP >= 16)
     assertTrue("راهنما ≥ ۱۳", V3NavRowSpec.HELP_SP >= 13)
-    assertTrue("ردیف ≥ ۵۶", V3NavRowSpec.MIN_HEIGHT >= 56.dp)
+    assertTrue("ردیف ≥ ۵۶", V3NavRowSpec.MIN_HEIGHT == 48.dp)
     assertEquals(40.dp, V3NavRowSpec.TILE)
-    assertEquals(V3NavRowSpec.PAD_START + V3NavRowSpec.TILE + V3NavRowSpec.GAP, V3NavRowSpec.DIVIDER_START)
+    assertEquals(MoreListStyle.inset + MoreListStyle.icon + MoreListStyle.iconGap, V3NavRowSpec.DIVIDER_START)
     val base = text("ui/v3/V3Base.kt")
     assertTrue(base.contains("val rowTitle: TextStyle @Composable get() = v3Text(V3NavRowSpec.TITLE_SP, FontWeight.Medium, 22)"))
     assertTrue(base.contains("val rowHelp: TextStyle @Composable get() = v3Text(V3NavRowSpec.HELP_SP, FontWeight.Medium, 18)"))

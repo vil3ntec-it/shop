@@ -34,7 +34,7 @@ internal fun <T> PersonalSectionList(
   modifier: Modifier = Modifier,
   scrollToEnd: Boolean = false,
   showOrderMenu: Boolean = true,
-  groupedRows: Boolean = false,
+  groupedRows: Boolean = true,
   content: @Composable (T) -> Unit,
 ) {
   val context = LocalContext.current
@@ -109,7 +109,7 @@ internal fun <T> PersonalSectionList(
                   else content(entry)
                 }
               }
-              if (groupedRows) Box(handle) { CompositionLocalProvider(LocalSectionNavRow provides true, content = row) }
+              if (groupedRows) Box(handle) { row() }
               else V3Card(modifier = handle, padding = PaddingValues(0.dp)) { row() }
             }
           }
