@@ -91,10 +91,13 @@ internal fun ManagementOverview(d: ShopData, today: String, dated: Boolean, grou
       LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
-          Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Summary(StrStockDecisions.allProducts, Icons.Outlined.Widgets, blue, ManagementPalette.blueSurface, counts?.get(Filter.ALL), Modifier.weight(1f)) { open(ProductsPaths.list()) }
-            Summary(StrSheets.lowStock, Icons.Outlined.WarningAmber, amber, ManagementPalette.amberSurface, counts?.get(Filter.LOW), Modifier.weight(1f)) { open(ProductsPaths.list(Filter.LOW.id)) }
-            Summary(StrSheets.outOfStock, Icons.Outlined.Inventory2, red, ManagementPalette.redSurface, counts?.get(Filter.OUT), Modifier.weight(1f)) { open(ProductsPaths.list(Filter.OUT.id)) }
+          BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val compact = maxWidth < 342.dp || LocalDensity.current.fontScale > 1.2f
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+              Summary(StrStockDecisions.allProducts, Icons.Outlined.Widgets, blue, ManagementPalette.blueSurface, counts?.get(Filter.ALL), compact, Modifier.weight(1f)) { open(ProductsPaths.list()) }
+              Summary(StrSheets.lowStock, Icons.Outlined.WarningAmber, amber, ManagementPalette.amberSurface, counts?.get(Filter.LOW), compact, Modifier.weight(1f)) { open(ProductsPaths.list(Filter.LOW.id)) }
+              Summary(StrSheets.outOfStock, Icons.Outlined.Inventory2, red, ManagementPalette.redSurface, counts?.get(Filter.OUT), compact, Modifier.weight(1f)) { open(ProductsPaths.list(Filter.OUT.id)) }
+            }
           }
         }
         sections.forEach { (label, entries) -> item(key = entries.first().group.name) {
@@ -123,11 +126,10 @@ internal fun ManagementOverview(d: ShopData, today: String, dated: Boolean, grou
 }
 
 @Composable
-private fun Summary(label: String, icon: ImageVector, tint: Color, light: Color, count: Int?, modifier: Modifier, open: () -> Unit) {
+private fun Summary(label: String, icon: ImageVector, tint: Color, light: Color, count: Int?, compact: Boolean, modifier: Modifier, open: () -> Unit) {
   val fill = if (managementPaper == Color.White) light else tint.copy(alpha = .15f).compositeOver(managementPaper)
   Surface(modifier.fillMaxHeight(), shape = RoundedCornerShape(16.dp), color = fill, shadowElevation = 1.dp) {
-    BoxWithConstraints(Modifier.clickable(onClick = open).heightIn(min = 72.dp).padding(8.dp), contentAlignment = Alignment.Center) {
-      val compact = maxWidth < 94.dp || LocalDensity.current.fontScale > 1.2f
+    Box(Modifier.clickable(onClick = open).heightIn(min = 72.dp).padding(8.dp), contentAlignment = Alignment.Center) {
       val number: @Composable () -> Unit = {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
           Text(label, style = V3Type.subhead, color = ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
