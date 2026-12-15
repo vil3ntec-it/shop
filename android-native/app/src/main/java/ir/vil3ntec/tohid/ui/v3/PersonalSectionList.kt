@@ -62,7 +62,7 @@ internal fun <T> PersonalSectionList(
   }
   Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     val colors = PhoneV3.colors
-    val surface = if (groupedRows) Modifier.background(colors.card) else Modifier.padding(horizontal = 16.dp)
+    val surface = if (groupedRows) Modifier.background(MoreListStyle.surface) else Modifier.padding(horizontal = 16.dp)
     Column(Modifier.widthIn(max = 560.dp).fillMaxSize().then(surface)) {
       if (editing || showOrderMenu) Box(Modifier.align(Alignment.End).height(48.dp), contentAlignment = Alignment.Center) {
         var menu by remember { mutableStateOf(false) }
@@ -88,11 +88,11 @@ internal fun <T> PersonalSectionList(
           }
           Column {
             if (groupedRows && groupId != groupIds.first()) {
-              Spacer(Modifier.fillMaxWidth().height(4.dp).background(colors.hairline))
+              Spacer(Modifier.fillMaxWidth().height(MoreListStyle.divider).background(colors.hairline))
             }
             if (group.title.isNotEmpty()) {
               MoveMenu(groupIds, groupId, editing, ::moveGroup) { open ->
-                val inset = if (groupedRows) Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp)
+                val inset = if (groupedRows) Modifier.padding(start = MoreListStyle.inset, end = MoreListStyle.inset, top = 14.dp, bottom = 8.dp)
                   else Modifier.padding(start = 4.dp, bottom = 6.dp)
                 Box(groupHandle.then(if (editing) Modifier.clickable(onClick = open) else Modifier)
                   .fillMaxWidth().semantics { heading() }.then(inset)) {
