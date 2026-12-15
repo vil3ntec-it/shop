@@ -26,7 +26,16 @@ import ir.vil3ntec.tohid.ui.v3.products.ProductsPaths
 fun AdminScreen(d: ShopData, onBack: (() -> Unit)?, onOpen: (String) -> Unit, groupName: String? = null, today: String = todayIso()) {
   val dated = ir.vil3ntec.tohid.data.BusinessProfile.of(BusinessDesks.type(androidx.compose.ui.platform.LocalContext.current)).datedStock
   val group = StockGroup.values().find { it.name == groupName && (it != StockGroup.EXPIRY || dated) }
+  val mobile = !ir.vil3ntec.tohid.ui.v3.nav.LocalDeskLayout.current
+  if (dated && groupName == EXPIRY_REGISTER) {
+    ExpiryRegister(d, today, onBack, onOpen)
+    return
+  }
   val groups = rememberOffMain(d, today, ExpiryEngine.nearDays, dated) { stockGroups(stockDecisions(d, today, dated)) }
+  if (mobile && group == null) {
+    ManagementOverview(d, today, dated, groups, onBack, onOpen)
+    return
+  }
   val shown = groups?.get(group)
   val caption = when (group) {
     StockGroup.BUY -> StrStockDecisions.buyHelp
@@ -48,6 +57,11 @@ fun AdminScreen(d: ShopData, onBack: (() -> Unit)?, onOpen: (String) -> Unit, gr
         onOpen(RoutePaths.withQuery(AnalyticsPaths.ADMIN, "group" to category.name))
       }
     } else LazyColumn(Modifier.fillMaxSize(), contentPadding = pad) {
+      if (!mobile && group == StockGroup.EXPIRY && dated) item {
+        V3NavRow(expiryTitle, Icons.Outlined.DateRange, hue = null, onClick = {
+          onOpen(RoutePaths.withQuery(AnalyticsPaths.ADMIN, "group" to EXPIRY_REGISTER))
+        })
+      }
       when {
         groups == null -> item { Text(StrReports.loading, Modifier.padding(16.dp)) }
         shown.isNullOrEmpty() -> item { Text(StrStockDecisions.noMatches, Modifier.padding(16.dp)) }
@@ -118,7 +132,7 @@ private fun PurchaseAdvice(d: ShopData, today: String, pad: PaddingValues, onOpe
 }
 
 @Composable
-private fun StockCards(groups: Map<StockGroup, List<StockDecision>>, dated: Boolean, modifier: Modifier, open: (StockGroup) -> Unit) {
+internal fun StockCards(groups: Map<StockGroup, List<StockDecision>>, dated: Boolean, modifier: Modifier, open: (StockGroup) -> Unit) {
   val sections = listOf(
     StockGroup.BUY, StockGroup.LOW, StockGroup.EXPIRY, StockGroup.FAST, StockGroup.SLOW,
     StockGroup.SOLD, StockGroup.UNSOLD, StockGroup.IDLE, StockGroup.STOCK,

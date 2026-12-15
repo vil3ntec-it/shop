@@ -1,6 +1,9 @@
 package ir.vil3ntec.tohid.desktop
 
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.performScrollToNode
 import ir.vil3ntec.tohid.data.Product
 import ir.vil3ntec.tohid.data.ShopData
 import ir.vil3ntec.tohid.data.WarehouseEntry
@@ -19,7 +22,7 @@ class StockDecisionNavigationTest {
     ))
     RouteUiHarness(rule).use { h ->
       h.show("admin", RouteUiHarness.loadedStore(data))
-      h.await("انقضای نزدیک یا گذشته")
+      rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("انقضای نزدیک یا گذشته"))
       h.click("انقضای نزدیک یا گذشته")
       h.await("انقضا امروز", substring = true)
       h.await(milk.name)

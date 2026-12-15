@@ -1,6 +1,12 @@
 package ir.vil3ntec.tohid.core.i18n
 
 object StrStockDecisions {
+  val expiryRegister get() = t("تاریخ انقضای کالاها", "Product expiry dates", "د توکو د پای نېټې")
+  val inventoryManagement get() = t("مدیریت موجودی", "Inventory management", "د زېرمې مدیریت")
+  val salesAnalysis get() = t("تحلیل فروش", "Sales analysis", "د پلور شننه")
+  val purchasing get() = t("خرید", "Purchasing", "پېرود")
+  val allProducts get() = t("کل کالاها", "All products", "ټول توکي")
+  val weeklySales get() = t("فروش هفتگی", "Weekly sales", "اوونیز پلور")
   val editOrder get() = t("ویرایش ترتیب", "Edit order", "ترتیب بدلول")
   val moveFirst get() = t("انتقال به اول", "Move to first", "پیل ته لېږدول")
   val moveUp get() = t("یک ردیف بالاتر", "Move up one row", "یو کتار پورته")
