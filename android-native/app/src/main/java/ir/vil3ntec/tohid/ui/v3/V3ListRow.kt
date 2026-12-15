@@ -83,6 +83,8 @@ import kotlin.math.roundToInt
 /** رنگِ نشانهٔ کاشی (VILL3N r7: برند، سبزآبی، آبی، نارنجی، بنفش) — `null` یعنی خاکستریِ r5 */
 typealias V3Hue = PhoneV3Palette.Hue
 
+internal val LocalSectionNavRow = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /** کارِ کشیدنی روی ردیف (ویرایش، حذف، بیشتر) */
 data class V3SwipeAction(
   val icon: ImageVector,
@@ -265,6 +267,7 @@ fun V3ListRow(
   //  ردیفِ داده (۶۸c): همان اندازه‌های «بیشتر» با سه خطِ کالبد — `V3DataRow`
   val data = shownLook == V3RowLook.DATA
   //  ردیفِ ناوبری و داده آیکنِ بی‌کاشی ندارد (۶۵r)؛ رنگِ نگفته ⇐ رنگِ بخشِ صفحه
+  val sectionRow = nav && LocalSectionNavRow.current
   val tiled = icon != null && (tile || nav || data)
   val tileHue = if (nav) null else hue
   val minH = when {
@@ -274,6 +277,7 @@ fun V3ListRow(
   }
   val padV = if (data) (if (dense) V3DataRowSpec.DENSE_PAD_V else V3DataRowSpec.PAD_V) else V3NavRowSpec.PAD_V
   val startPad = when {
+    sectionRow -> V3NavRowSpec.PAD_START_PLAIN
     tile && !nav || leading != null || selected != null || tiled -> V3NavRowSpec.PAD_START
     nav -> V3NavRowSpec.PAD_START_PLAIN
     else -> 22.dp
@@ -298,7 +302,7 @@ fun V3ListRow(
       }
       when {
         leading != null -> { leading(); Spacer(Modifier.width(12.dp)) }
-        icon != null && tiled -> {
+        icon != null && tiled && !sectionRow -> {
           V3IconTile(icon, tileHue, danger, V3NavRowSpec.TILE, if (nav) Modifier.testTag(V3NavRowSpec.TILE_TAG) else Modifier)
           Spacer(Modifier.width(V3NavRowSpec.GAP))
         }

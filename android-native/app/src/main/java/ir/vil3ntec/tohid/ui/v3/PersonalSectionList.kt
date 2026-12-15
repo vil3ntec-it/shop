@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.v3
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -33,6 +34,7 @@ internal fun <T> PersonalSectionList(
   modifier: Modifier = Modifier,
   scrollToEnd: Boolean = false,
   showOrderMenu: Boolean = true,
+  groupedRows: Boolean = false,
   content: @Composable (T) -> Unit,
 ) {
   val context = LocalContext.current
@@ -59,7 +61,9 @@ internal fun <T> PersonalSectionList(
     if (scrollToEnd && scroll.maxValue < Int.MAX_VALUE) scroll.scrollTo(scroll.maxValue)
   }
   Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-    Column(Modifier.widthIn(max = 560.dp).fillMaxSize().padding(horizontal = 16.dp)) {
+    val colors = PhoneV3.colors
+    val surface = if (groupedRows) Modifier.background(colors.card) else Modifier.padding(horizontal = 16.dp)
+    Column(Modifier.widthIn(max = 560.dp).fillMaxSize().then(surface)) {
       if (editing || showOrderMenu) Box(Modifier.align(Alignment.End).height(48.dp), contentAlignment = Alignment.Center) {
         var menu by remember { mutableStateOf(false) }
         if (editing) TextButton(onClick = { editing = false }) { Text(StrKit.done, color = PhoneV3.colors.accentDeep) }
@@ -74,7 +78,7 @@ internal fun <T> PersonalSectionList(
         val top = it.positionInRoot().y
         bounds = top..(top + it.size.height)
       }.verticalScroll(scroll).padding(bottom = 16.dp)) {
-        SectionDragColumn(groupIds, { byGroup.getValue(it).title }, 20.dp, scroll, viewport, startEditing, ::moveGroup) { groupId, groupHandle ->
+        SectionDragColumn(groupIds, { byGroup.getValue(it).title }, if (groupedRows) 0.dp else 20.dp, scroll, viewport, startEditing, ::moveGroup) { groupId, groupHandle ->
           val group = byGroup.getValue(groupId)
           val entries = group.items.associateBy(id)
           val ordered = SectionOrder.visible(saved, entries.keys.toList())
@@ -83,22 +87,30 @@ internal fun <T> PersonalSectionList(
             prefs.edit().putString(prefKey, saved.joinToString("\n")).apply()
           }
           Column {
+            if (groupedRows && groupId != groupIds.first()) {
+              Spacer(Modifier.fillMaxWidth().height(4.dp).background(colors.hairline))
+            }
             if (group.title.isNotEmpty()) {
               MoveMenu(groupIds, groupId, editing, ::moveGroup) { open ->
+                val inset = if (groupedRows) Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp)
+                  else Modifier.padding(start = 4.dp, bottom = 6.dp)
                 Box(groupHandle.then(if (editing) Modifier.clickable(onClick = open) else Modifier)
-                  .fillMaxWidth().semantics { heading() }.padding(start = 4.dp, bottom = 6.dp)) {
-                  Text(group.title, style = V3Type.callout, color = PhoneV3.colors.ink)
+                  .fillMaxWidth().semantics { heading() }.then(inset)) {
+                  Text(group.title, style = if (groupedRows) V3Type.subhead else V3Type.callout,
+                    color = if (groupedRows) colors.inkMuted else colors.ink)
                 }
               }
             }
-            SectionDragColumn(ordered, { title(entries.getValue(it)) }, 8.dp, scroll, viewport, startEditing, ::moveCard) { key, handle ->
+            SectionDragColumn(ordered, { title(entries.getValue(it)) }, if (groupedRows) 0.dp else 8.dp, scroll, viewport, startEditing, ::moveCard) { key, handle ->
               val entry = entries.getValue(key)
-              V3Card(modifier = handle, padding = PaddingValues(0.dp)) {
+              val row: @Composable () -> Unit = {
                 MoveMenu(ordered, key, editing, ::moveCard) { open ->
                   if (editing) V3NavRow(title(entry), Icons.Outlined.SwapVert, hue = null, chevron = false, onClick = open)
                   else content(entry)
                 }
               }
+              if (groupedRows) Box(handle) { CompositionLocalProvider(LocalSectionNavRow provides true, content = row) }
+              else V3Card(modifier = handle, padding = PaddingValues(0.dp)) { row() }
             }
           }
         }
