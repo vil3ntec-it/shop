@@ -194,7 +194,12 @@ class NavRowUiTest {
         val title = t.first()
         val tag = "$l${if (state.value.signedIn) "" else " (بی حساب)"}"
         if (r.tiles().size != 1) bad += "$tag بی کاشی: «${title.text()}»"
-        title.layout().let { if (it.lineCount !in 1..2 || (0 until it.lineCount).any(it::isLineEllipsized) || it.hasVisualOverflow) bad += "$tag عنوان: «${title.text()}»" }
+        val layout = title.layout()
+        val lines = layout.lineCount
+        if (lines !in 1..2 || (0 until lines).any(layout::isLineEllipsized) ||
+          layout.getLineEnd(lines - 1) != layout.layoutInput.text.length) {
+          bad += "$tag عنوان: «${title.text()}» ($lines)"
+        }
         t.getOrNull(1)?.let { help ->
           help.layout().let { if (it.lineCount != 1 || it.isLineEllipsized(0)) bad += "$tag راهنما: «${help.text()}» (${title.text()})" }
         }
