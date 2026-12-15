@@ -41,7 +41,8 @@ import ir.vil3ntec.tohid.sync.LicenseGuard
 import ir.vil3ntec.tohid.sync.SyncStore
 import ir.vil3ntec.tohid.ui.screens.SUBSCRIPTION_WARN_DAYS
 import ir.vil3ntec.tohid.ui.screens.SubscriptionPulse
-import ir.vil3ntec.tohid.ui.screens.frosted
+import androidx.compose.foundation.background
+import ir.vil3ntec.tohid.ui.v3.MoreListStyle
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
 import ir.vil3ntec.tohid.ui.screens.rememberAlerts
 import ir.vil3ntec.tohid.ui.v3.V3Action
@@ -89,19 +90,19 @@ internal fun ProfileContent(
   val availability = ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability.current
   V3Scaffold(
     title = Str.myAccount,
-    //  زمینهٔ مه‌گرفتهٔ r4 زیرِ عنوانِ درشت هم (سربرگِ شفاف)
-    backdrop = Modifier.frosted(PhoneV3.colors).padding(bottom = bottomReserve),
+    largeTitle = false, titleAtStart = true,
+    backdrop = Modifier.background(MoreListStyle.surface).padding(bottom = bottomReserve),
     actions = listOf(V3Action(Icons.Outlined.Notifications, StrKit.notifications, dot = ui.alerts) { onOpen(AccountLinks.NOTIFICATIONS) }),
   ) { pad ->
     Column(
       Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(horizontal = V3NavRowSpec.GUTTER)) {
+      Column(Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
         Spacer(Modifier.height(4.dp))
         val avatar = 120.dp
         val overlap = 26.dp
-        Box(Modifier.fillMaxWidth().v3Stagger(stagger, "card", 0)) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = MoreListStyle.inset).v3Stagger(stagger, "card", 0)) {
           ProfileCard(
             name = ProfileHomeModel.displayName(ui.account),
             contact = ProfileHomeModel.contact(ui.account, ui.shopName),
