@@ -64,7 +64,14 @@ object PermPolicy {
   }
 
   /** `customers.contact` زیرِ پرچمِ نقش‌محور: پیش‌فرضِ تازه («بسته» جز صاحب و مدیر) با همان لایه‌های صاحب (`CustomerMask`) */
-  fun allows(role: String, policyJson: String?, key: String): Boolean =
-    if (key == CustomerMask.KEY) CustomerMask.contactAllowed(role, layers(policyJson), customerMask(policyJson))
-    else PermCore.allows(role, layers(policyJson), key)
+  private class Parsed(val raw: String?, val rules: List<Any?>)
+  @Volatile private var recent: Parsed? = null
+
+  fun allows(role: String, policyJson: String?, key: String): Boolean {
+    // Only reuse the parsed input. Re-evaluate the current role and permission on every call.
+    val policy = recent?.takeIf { it.raw == policyJson }
+      ?: Parsed(policyJson, layers(policyJson)).also { recent = it }
+    return if (key == CustomerMask.KEY) CustomerMask.contactAllowed(role, policy.rules, customerMask(policyJson))
+    else PermCore.allows(role, policy.rules, key)
+  }
 }

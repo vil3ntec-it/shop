@@ -26,6 +26,7 @@ class RoutePattern(val pattern: String) {
 
   /** بخشِ اولِ ثابت — «پایه»ی مسیر (`settings` برای `settings/{page}`) */
   val base: String get() = segments.first()
+  internal val variableBase: Boolean get() = isParam(base)
 
   /** شمارِ بخش‌های ثابت: الگوی دقیق‌تر بر الگوی کلی‌تر پیشی می‌گیرد */
   val literals: Int get() = segments.count { !isParam(it) } + required.size
@@ -36,7 +37,7 @@ class RoutePattern(val pattern: String) {
   }
 
   internal fun matchParsed(normalized: String, parts: List<String>, query: Map<String, String>): RouteMatch? {
-    if (parts.size != segments.size || (!isParam(base) && parts.first() != base)) return null
+    if (parts.size != segments.size || (!variableBase && parts.first() != base)) return null
     if (required.any { (k, v) -> query[k] != v }) return null
     val params = LinkedHashMap<String, String>()
     segments.forEachIndexed { i, seg ->

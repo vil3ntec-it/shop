@@ -344,7 +344,7 @@ private fun AppRootActive(
   //  دروازه‌های خودکار: تا یکی باز است پیوندهای بیرونی نگه داشته می‌شوند
   val syncState = remember { ir.vil3ntec.tohid.sync.SyncStore(context) }
   var lockAsked by rememberSaveable { mutableStateOf(false) }
-  val hasAccount = !syncState.accessToken.isNullOrBlank()
+  val hasAccount = ir.vil3ntec.tohid.ui.screens.hasShopSession(context)
   val locked = lockStore.enabled && !unlocked
   val askLock = hasAccount && !lockStore.enabled && !lockAsked && !syncState.lockDeclined
   //  S46/STF-04: Ctrl+L ⇒ نخست قفلِ «هر کس با PIN ِ خودش» (`TillUser`)؛ آن خاموش یا بی راهِ برگشت ⇒ قفلِ برنامه
@@ -437,22 +437,28 @@ private fun AppRootActive(
     context, hasAccount, navUser, ir.vil3ntec.tohid.data.ShopRole.shopId(context), navigationActive,
   )
   val roleAllowed = NavCatalog.allowed(canManage = canManage, ordersLive = OrdersLive.enabled)
-  val navAllowed = roleAllowed.filterTo(HashSet()) { id -> NavCatalog.of(id)?.let { availability.visible(it.route) } == true }
+  val navAllowed = remember(roleAllowed, availability) {
+    roleAllowed.filterTo(HashSet()) { id -> NavCatalog.of(id)?.let { availability.visible(it.route) } == true }
+  }
   LaunchedEffect(navUser, roleAllowed) { PhoneNav.layout.value = PhoneNav.load(context, roleAllowed) }
   LaunchedEffect(Unit) { ModuleFlags.load(context) }
-  val navLayout = NavLayouts.normalize(PhoneNav.layout.value, navAllowed)
-  val navRoutes = navLayout.ids.mapNotNull { NavCatalog.of(it)?.route?.substringBefore('?') }.toSet() + "home"
+  val savedLayout = PhoneNav.layout.value
+  val navLayout = remember(savedLayout, navAllowed) { NavLayouts.normalize(savedLayout, navAllowed) }
+  val tabRoutes = remember(navLayout) { navLayout.ids.mapNotNull { NavCatalog.of(it)?.route?.substringBefore('?') } }
+  val navRoutes = remember(tabRoutes) { tabRoutes.toSet() + "home" }
   nav.wide = wide
   nav.sectionsRoot = if (phoneNav) NavCatalog.MORE else "home"
-  nav.tabOrder = if (phoneNav) listOf("home") + navLayout.ids.mapNotNull { NavCatalog.of(it)?.route?.substringBefore('?') } else DESK_TABS.toList()
+  nav.tabOrder = remember(phoneNav, tabRoutes) { if (phoneNav) listOf("home") + tabRoutes else DESK_TABS.toList() }
   nav.isTab = { base -> if (phoneNav) base in navRoutes else base in DESK_TABS }
   BackHandler(enabled = nav.canBack) { nav.back() }
 
   //  اشتراکی که تا ۳ روزِ دیگر تمام می‌شود ⇒ قرصِ سیاهِ «تمدیدِ اشتراک» بالای نوار (r10)
   var renewal by remember { mutableStateOf<Int?>(null) }
   val renewDays = renewal.takeIf { availability.visible("subscription") }
-  LaunchedEffect(nav.current, loaded) {
-    renewal = runCatching { ir.vil3ntec.tohid.sync.v1.SoftLock.warnDays(context) }.getOrNull()?.takeIf { it in 0..3 }
+  LaunchedEffect(nav.current, loaded, navUser, currentShop) {
+    renewal = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+      runCatching { ir.vil3ntec.tohid.sync.v1.SoftLock.warnDays(context) }.getOrNull()?.takeIf { it in 0..3 }
+    }
   }
   val current = nav.current
   val base = RoutePaths.normalize(current.substringBefore('?'))

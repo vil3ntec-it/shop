@@ -30,6 +30,10 @@ class RouteTable(val modules: List<AppModule>) {
   private val entries: List<Pair<AppModule, V3Route>> =
     modules.flatMap { m -> m.routes.map { m to it } }.sortedByDescending { it.second.matcher.literals }
 
+  // Keep specificity order, including patterns with a variable first segment.
+  private val byBase = if (entries.any { it.second.matcher.variableBase }) null
+    else entries.groupBy { it.second.matcher.base }
+
   private val aliases: Map<String, String> = buildMap {
     modules.forEach { m -> m.routes.forEach { r -> r.aliases.forEach { a -> put(RoutePaths.normalize(a), r.pattern) } } }
   }
@@ -44,7 +48,9 @@ class RouteTable(val modules: List<AppModule>) {
   fun resolve(path: String): Resolved? {
     val p = canonical(path)
     val (parts, query) = RoutePaths.parse(p)
-    for ((m, r) in entries) {
+    val base = parts.firstOrNull() ?: return null
+    val candidates = if (byBase == null) entries else byBase[base].orEmpty()
+    for ((m, r) in candidates) {
       val match = r.matcher.matchParsed(p, parts, query) ?: continue
       return Resolved(m, r, match)
     }
