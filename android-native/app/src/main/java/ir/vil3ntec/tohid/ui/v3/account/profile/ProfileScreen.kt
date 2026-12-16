@@ -199,7 +199,7 @@ internal fun RouteScope.ProfileRoute() {
   val shopName = remember { context.getSharedPreferences("tohid", android.content.Context.MODE_PRIVATE).getString("store_name", "").orEmpty() }
   val role = remember(signedIn) { if (signedIn) ShopRole.current(context) else "" }
   val plan = if (signedIn) rememberPlan() else null
-  val alerts = rememberAlerts(data).isNotEmpty()
+  val alerts = rememberAlerts(data, firstOnly = true).isNotEmpty()
   val ui = ProfileUi(
     account = ProfileHomeModel.Account(signedIn, name, email, phone, role),
     shopName = shopName,

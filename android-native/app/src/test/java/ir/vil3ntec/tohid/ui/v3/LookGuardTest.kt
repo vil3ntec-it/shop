@@ -87,11 +87,11 @@ class LookGuardTest {
     "ui/v3/shell/HomeToday.kt" to "56d3f8fc29e5085a",
     "ui/v3/shell/HomeTrend.kt" to "57d139695c46830d",
     //  ۶۳k (خواستهٔ صاحب‌کار «هشدارِ انقضا»): فقط ورودیِ کاشیِ هشدار — «منقضی‌شده» جدا از «نزدیکِ انقضا» با نامِ کالا؛ ظاهرِ خانه همان
-    "ui/v3/shell/HomeView.kt" to "613181c9cea21974",
+    "ui/v3/shell/HomeView.kt" to "291f24da8341bb79", // #1154: defer cash and license work, no change to layout
     //  e-desk-d1 (خواستِ صاحب‌کار ۱۴۰۵/۰۸/۲۴ برای **کامپیوتر**: «طراحیِ موبایل رو نمی‌تونی روی کامپیوتر بیاری»): خانهٔ کامپیوتر
     //  داشبوردِ `ui/desk/DeskDashboard.kt` شد و این پرونده فقط به آن می‌رساند؛ هیچ پروندهٔ خانهٔ گوشی عوض نشد
     "ui/v3/shell/DeskHome.kt" to "9acb58dcdd66909f",
-    "ui/v3/shell/DashboardNumbers.kt" to "caee07c212f2b56c", // ۶۳f و #1056: فقط سرعت (یک‌خانه‌ایِ همان دفتر و روز)؛ ظاهر همان
+    "ui/v3/shell/DashboardNumbers.kt" to "320cdf6b6942c832", // #1154: single pass for sales and stock. // ۶۳f و #1056: فقط سرعت (یک‌خانه‌ایِ همان دفتر و روز)؛ ظاهر همان
     "ui/v3/shell/HeroMoney.kt" to "b543739c866c10d4",
     "ui/v3/shell/HeroMoneySheet.kt" to "74e98770e7221dce",
     "ui/v3/V3HeroCard.kt" to "95171b224dfd0333",
