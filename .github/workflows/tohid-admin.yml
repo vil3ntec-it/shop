@@ -32,6 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
+      distribution: ${{ steps.signing.outputs.distribution }}
       apk_name: ${{ steps.name.outputs.apk_name }}
       apk_mb: ${{ steps.name.outputs.apk_mb }}
 
@@ -48,16 +49,10 @@ jobs:
       # همان کلیدِ برنامهٔ مشتری. بسته‌ی این برنامه جداست، پس یک کلید
       # برای هر دو مشکلی ندارد و یک چیز کمتر برای گم کردن است.
       - name: کلیدِ امضا
+        id: signing
         env:
           KEYSTORE_B64: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_KEYSTORE_B64 || '' }}
-        run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/tohid-release.jks"
-            echo "TOHID_KEYSTORE=$RUNNER_TEMP/tohid-release.jks" >> "$GITHUB_ENV"
-            echo "کلید از secret خوانده شد"
-          else
-            echo "::warning::secret به نام TOHID_KEYSTORE_B64 تنظیم نشده — فعلاً کلیدِ داخلِ مخزن استفاده می‌شود"
-          fi
+        run: bash android-native/tools/signing-input.sh
 
       # F0-12: پیش از ساخت و انتشار. امروز آزمونِ واحدی در admin-android نیست،
       # پس این گام کامپایلِ کدِ release و آزمون‌ها را می‌سنجد و هر آزمونِ تازه‌ای
@@ -69,9 +64,9 @@ jobs:
       - name: ساخت APK
         working-directory: admin-android
         env:
-          TOHID_KEYSTORE_PASSWORD: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_KEYSTORE_PASSWORD || '' }}
-          TOHID_KEY_ALIAS: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_KEY_ALIAS || '' }}
-          TOHID_KEY_PASSWORD: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_KEY_PASSWORD || '' }}
+          TOHID_KEYSTORE_PASSWORD: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_KEYSTORE_PASSWORD || env.VERIFY_ONLY_PASSWORD || '' }}
+          TOHID_KEY_ALIAS: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_KEY_ALIAS || (env.VERIFY_ONLY_CERT != '' && 'check-only') || '' }}
+          TOHID_KEY_PASSWORD: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_KEY_PASSWORD || env.VERIFY_ONLY_PASSWORD || '' }}
         run: gradle --no-daemon assembleRelease -PbuildNumber=${{ github.run_number }}
       #  SEC-ART-01/05: خودِ محتوای APKِ مدیر — بی کلیدِ خصوصی، انبارِ کلید، .env، پشتیبان، سورسِ بک‌اند و
       #  رازِ شناخته (tools/security/artifact-gate.mjs)؛ پیش از upload و انتشار.
@@ -94,6 +89,7 @@ jobs:
           echo "apk_mb=$(du -m Tohid-Admin.apk | cut -f1)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.signing.outputs.distribution == 'true'
         with:
           name: tohid-admin-apk
           #  نصبی‌ها، فهرستِ جمعِ کنترلی و شماره — همان‌ها که کارِ «انتشار» می‌فرستد
@@ -108,7 +104,7 @@ jobs:
   publish:
     name: انتشار
     needs: build
-    if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    if: ${{ needs.build.outputs.distribution == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
