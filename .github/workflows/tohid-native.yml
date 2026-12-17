@@ -138,22 +138,11 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
 
-      # کلیدِ امضا از secret می‌آید، نه از داخلِ مخزن.
-      #
-      # تا وقتی secret تنظیم نشده باشد، همان فایلِ داخلِ مخزن استفاده
-      # می‌شود و ساخت نمی‌شکند. بعد از تنظیمِ secret، آن فایل را می‌شود
-      # از مخزن برداشت و از آن لحظه کلید فقط اینجا باز می‌شود.
       - name: کلیدِ امضا
+        id: signing
         env:
           KEYSTORE_B64: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_KEYSTORE_B64 || '' }}
-        run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/tohid-release.jks"
-            echo "TOHID_KEYSTORE=$RUNNER_TEMP/tohid-release.jks" >> "$GITHUB_ENV"
-            echo "کلید از secret خوانده شد"
-          else
-            echo "::warning::secret به نام TOHID_KEYSTORE_B64 تنظیم نشده — فعلاً کلیدِ داخلِ مخزن استفاده می‌شود"
-          fi
+        run: bash android-native/tools/signing-input.sh
 
       #  پوشِ گوشی (Firebase، O-01؛ docs/FIREBASE-SETUP-fa.md): `app/google-services.json` از secret ِ
       #  GOOGLE_SERVICES_JSON. ⛔ نبودِ secret (یا فایلِ نادرست) ساخت را نمی‌شکند — همان برنامهٔ بی‌پوش، با یک هشدار.
@@ -179,11 +168,11 @@ jobs:
       - name: ساخت APK
         working-directory: android-native
         env:
-          TOHID_KEYSTORE_PASSWORD: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_KEYSTORE_PASSWORD || '' }}
+          TOHID_KEYSTORE_PASSWORD: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_KEYSTORE_PASSWORD || env.VERIFY_ONLY_PASSWORD || '' }}
           #  F0-09 گامِ ۳: اثرِ انگشت‌های پذیرفتهٔ دیگر برای چرخشِ کلید (متغیرِ مخزن، نه secret — اثرِ انگشت راز نیست)
           TOHID_SIGNING_SHA256_EXTRA: ${{ vars.TOHID_SIGNING_SHA256_EXTRA }}
-          TOHID_KEY_ALIAS: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_KEY_ALIAS || '' }}
-          TOHID_KEY_PASSWORD: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_KEY_PASSWORD || '' }}
+          TOHID_KEY_ALIAS: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_KEY_ALIAS || (env.VERIFY_ONLY_CERT != '' && 'check-only') || '' }}
+          TOHID_KEY_PASSWORD: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_KEY_PASSWORD || env.VERIFY_ONLY_PASSWORD || '' }}
           #  دامنهٔ عمومیِ API.
           #
           #  `vars` است نه `secrets`: این نشانی راز نیست — هر کسی که
@@ -304,6 +293,7 @@ jobs:
           done
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.signing.outputs.distribution == 'true'
         with:
           name: Tohid-Native
           path: android-native/out/*
@@ -314,7 +304,7 @@ jobs:
         id: meta
         run: |
           {
-            echo "publish=${PUBLISH:-false}"
+            if [[ "$PUBLISH" == true && "${{ steps.signing.outputs.distribution }}" == true ]]; then echo "publish=true"; else echo "publish=false"; fi
             echo "channel=${CHANNEL:-}"
             echo "tag=${TAG:-}"
             echo "shop_version=$SHOP_VERSION"
@@ -470,6 +460,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
 
       - name: کلید بارگذاری Google Play
+        id: play_signing
         env:
           KEYSTORE_B64: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_PLAY_KEYSTORE_B64 || '' }}
           STORE_PASSWORD: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_PLAY_KEYSTORE_PASSWORD || '' }}
@@ -485,12 +476,7 @@ jobs:
               exit 1
             fi
           fi
-          if [ -n "$KEYSTORE_B64" ]; then
-            [[ -n "$STORE_PASSWORD" ]] || { echo "::error::Missing Play upload keystore password"; exit 1; }
-            umask 077
-            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/play-upload.jks"
-            echo "TOHID_KEYSTORE=$RUNNER_TEMP/play-upload.jks" >> "$GITHUB_ENV"
-          fi
+          bash android-native/tools/signing-input.sh
 
       - name: تنظیمِ Firebase برای Play
         env:
@@ -503,9 +489,9 @@ jobs:
       - name: ساختِ AAB ِ Play
         working-directory: android-native
         env:
-          TOHID_KEYSTORE_PASSWORD: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_PLAY_KEYSTORE_PASSWORD || '' }}
-          TOHID_KEY_ALIAS: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_PLAY_KEY_ALIAS || '' }}
-          TOHID_KEY_PASSWORD: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_PLAY_KEY_PASSWORD || '' }}
+          TOHID_KEYSTORE_PASSWORD: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_PLAY_KEYSTORE_PASSWORD || env.VERIFY_ONLY_PASSWORD || '' }}
+          TOHID_KEY_ALIAS: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_PLAY_KEY_ALIAS || (env.VERIFY_ONLY_CERT != '' && 'check-only') || '' }}
+          TOHID_KEY_PASSWORD: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.TOHID_PLAY_KEY_PASSWORD || env.VERIFY_ONLY_PASSWORD || '' }}
           TOHID_PLAY_APP_SIGNING_SHA256: ${{ vars.TOHID_PLAY_APP_SIGNING_SHA256 }}
           TOHID_API_BASE: ${{ vars.TOHID_API_BASE }}
           TOHID_UPDATE_PUBLIC_KEY: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
@@ -537,6 +523,7 @@ jobs:
           mkdir -p out-play && cp "$aab" out-play/MyShop-Play.aab
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.play_signing.outputs.distribution == 'true'
         with:
           name: MyShop-Play
           path: android-native/out-play/*

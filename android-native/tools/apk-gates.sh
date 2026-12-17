@@ -91,9 +91,12 @@ if [ -n "$src" ]; then
 fi
 
 ref_id="—"; ref_code="—"; ref_fp="—"; ref_size=0; ratio="—"
-# PRs sign with the repository test certificate. Deployed builds must match the installed signer.
-if [ -n "${PR_NUMBER:-}" ]; then
-  [ "$fp" = e6f4df44b118356e63064bb4029e5c81f6f6ce6a02b77889d60f8c2f5dc1fe5f ] || err "Unexpected PR test signer"
+# Check-only keys are unique per runner. A check cannot be published.
+if [ -n "${VERIFY_ONLY_CERT:-}" ]; then
+  [ "${PUBLISH:-false}" = false ] || err "Check-only signer cannot publish"
+  [ "$fp" = "$VERIFY_ONLY_CERT" ] || err "Unexpected verification signer"
+elif [ -n "${PR_NUMBER:-}" ]; then
+  err "PR builds must use a disposable signer"
 fi
 if [ -n "$ref" ]; then
   rb=$(badge "$ref")
@@ -107,7 +110,7 @@ if [ -n "$ref" ]; then
       *) err "applicationId با نسخهٔ منتشرشده ($ref_id) یکی نیست" ;;
     esac
   fi
-  [ -n "${PR_NUMBER:-}" ] || [ "$ref_fp" = "$fp" ] || err "اثر انگشتِ امضا با نسخهٔ منتشرشده یکی نیست — به‌روزرسانی روی گوشی‌ها نصب نمی‌شود"
+  [ -n "${VERIFY_ONLY_CERT:-}" ] || [ "$ref_fp" = "$fp" ] || err "اثر انگشتِ امضا با نسخهٔ منتشرشده یکی نیست — به‌روزرسانی روی گوشی‌ها نصب نمی‌شود"
   #  versionCode = ۱۰۰ + `run_number`. اجرای PR شماره‌اش را هنگامِ push می‌گیرد؛ اگر در صفِ CI بماند و
   #  main پیش از آن یک نسخهٔ آزمایشیِ تازه منتشر کند، PR بی هیچ ایرادی «کمتر» می‌شود (#608، ۱۵۱۳ در
   #  برابرِ ۱۵۱۴). PR هرگز منتشر نمی‌شود ⇒ آن‌جا فقط هشدار؛ بیرون از PR (push به main و انتشارِ
@@ -157,7 +160,7 @@ if [ "${ref_from:-}" = tohid-native-beta ]; then
   if gh release download tohid-native -R "$GITHUB_REPOSITORY" -p 'Tohid-Native.apk' -D "$st_dir" 2>/dev/null && [ -s "$st_dir/Tohid-Native.apk" ]; then
     st_code=$(field versionCode "$(badge "$st_dir/Tohid-Native.apk")")
     st_fp=$(cert "$st_dir/Tohid-Native.apk")
-    [ -n "${PR_NUMBER:-}" ] || [ "$st_fp" = "$fp" ] || err "اثر انگشتِ امضا با نسخهٔ پایدارِ منتشرشده ($st_fp) یکی نیست — به‌روزرسانی روی گوشی‌های پایدار نصب نمی‌شود"
+    [ -n "${VERIFY_ONLY_CERT:-}" ] || [ "$st_fp" = "$fp" ] || err "اثر انگشتِ امضا با نسخهٔ پایدارِ منتشرشده ($st_fp) یکی نیست — به‌روزرسانی روی گوشی‌های پایدار نصب نمی‌شود"
     if [[ "$st_code" =~ ^[0-9]+$ ]] && [ "$code" -lt "$st_code" ]; then
       if [ -n "${PR_NUMBER:-}" ]; then
         echo "::warning::versionCode ($code) از نسخهٔ پایدار ($st_code) کمتر است — فقط PR"

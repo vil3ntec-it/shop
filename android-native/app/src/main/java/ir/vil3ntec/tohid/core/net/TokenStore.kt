@@ -4,31 +4,14 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKeys
+import ir.vil3ntec.tohid.core.net.SessionUpgrade.ACCESS
+import ir.vil3ntec.tohid.core.net.SessionUpgrade.EXPIRES
+import ir.vil3ntec.tohid.core.net.SessionUpgrade.REFRESH
+import ir.vil3ntec.tohid.core.net.SessionUpgrade.STAFF_KEY
 
-/**
- *  نگهداریِ توکن‌ها — رمزشده.
- *
- *  توکنِ دسترسی یعنی «هرکس این را دارد، همان کاربر است». تا دیروز کنارِ
- *  بقیهٔ تنظیمات در یک `SharedPreferences` معمولی می‌نشست: روی گوشیِ
- *  root‌شده، در پشتیبانِ خودکارِ اندروید، و برای هر ابزارِ خواندنِ حافظه،
- *  خواندنی بود. برنامهٔ مدیریت از روزِ اول رمزش می‌کرد؛ این یکی نه.
- *
- *  حالا با کلیدی در Keystore خودِ گوشی رمز می‌شود. اگر Keystore روی
- *  گوشیِ خاصی سالم نباشد — روی چند گوشیِ قدیمی هست — به حالتِ ساده
- *  برمی‌گردیم، چون برنامه‌ای که اصلاً بالا نمی‌آید بدتر از برنامه‌ای است
- *  که توکنش رمز نشده.
- *
- *  توکن‌ها هیچ‌وقت log نمی‌شوند. حتی بریده‌شان.
- */
+/** Encrypted on disk. If the device key is unavailable, use a process-only session. */
 class TokenStore(context: Context) : TokenStorage {
-
-  private val app = context.applicationContext
-
-  private val prefs: SharedPreferences = runCatching { securePrefs(app) }.getOrElse {
-    app.getSharedPreferences(FALLBACK_FILE, Context.MODE_PRIVATE)
-  }
-
-  init { migrateLegacy() }
+  private val prefs = open(context.applicationContext)
 
   override var accessToken: String?
     get() = prefs.getString(ACCESS, null)?.takeIf { it.isNotBlank() }
@@ -100,57 +83,78 @@ class TokenStore(context: Context) : TokenStorage {
     SessionChanges.notifyChanged()
   }
 
-  /**
-   *  توکنی که از نسخهٔ قبلی در حافظهٔ ساده مانده را می‌آورد و آنجا را
-   *  پاک می‌کند.
-   *
-   *  بدونِ این، کسی که برنامه را به‌روز می‌کند یا باید دوباره وارد شود
-   *  (بدونِ اینکه بفهمد چرا)، یا توکنِ قدیمی‌اش تا ابد رمزنشده در گوشی
-   *  می‌ماند. یک بار اجرا می‌شود و بس.
-   */
-  private fun migrateLegacy() {
-    if (prefs.getBoolean(MIGRATED, false)) return
-    runCatching {
-      val legacy = app.getSharedPreferences(LEGACY_FILE, Context.MODE_PRIVATE)
-      val access = legacy.getString(ACCESS, null)
-      val refresh = legacy.getString(REFRESH, null)
-      if (!access.isNullOrBlank() || !refresh.isNullOrBlank()) {
-        prefs.edit().putString(ACCESS, access).putString(REFRESH, refresh).apply()
-      }
-      legacy.edit().remove(ACCESS).remove(REFRESH).apply()
-    }
-    prefs.edit().putBoolean(MIGRATED, true).apply()
-  }
-
   private companion object {
-    // Share only the encrypted file handle. Session values are always read from the store.
-    private class OpenFile(val application: Context, val prefs: SharedPreferences)
+    private const val SECURE_FILE = "tohid-session-secure"
+    private const val OLD_FALLBACK = "tohid-session"
+    private const val LEGACY_FILE = "tohid-sync"
+    private class OpenFile(val application: Context, val fields: SessionFields)
     @Volatile private var opened: OpenFile? = null
 
-    fun securePrefs(app: Context): SharedPreferences {
-      opened?.takeIf { it.application === app }?.let { return it.prefs }
+    fun open(app: Context): SessionFields {
+      opened?.takeIf { it.application === app }?.let { return it.fields }
       return synchronized(this) {
-        opened?.takeIf { it.application === app }?.let { return it.prefs }
-        val prefs = EncryptedSharedPreferences.create(
-          SECURE_FILE, MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC), app,
-          EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-          EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-        )
-        opened = OpenFile(app, prefs)
-        prefs
+        opened?.takeIf { it.application === app }?.fields ?: run {
+          val fields = try {
+            encryptedFields(app)
+          } catch (_: Exception) {
+            SessionFields(invalidateOnRestart = {
+              // A flag only, never an access token, refresh token or device secret.
+              check(app.getSharedPreferences(OLD_FALLBACK, Context.MODE_PRIVATE)
+                .edit().putBoolean(SessionUpgrade.INVALIDATE, true).commit())
+            })
+          }
+          opened = OpenFile(app, fields)
+          fields
+        }
       }
     }
 
-    const val SECURE_FILE = "tohid-session-secure"
-    const val FALLBACK_FILE = "tohid-session"
-    /** همان پروندهٔ `SyncStore` — جایی که توکن‌ها تا دیروز رمزنشده بودند */
-    const val LEGACY_FILE = "tohid-sync"
+    private fun encryptedFields(app: Context): SessionFields {
+      val secure = EncryptedSharedPreferences.create(
+        SECURE_FILE, MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC), app,
+        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+      )
+      upgrade(app, secure)
+      return SessionFields(
+        read = { k ->
+          if (SessionUpgrade.field(k) == EXPIRES) {
+            if (secure.contains(k)) secure.getLong(k, 0L) else null
+          } else secure.getString(k, null)
+        },
+        persist = { values, sync ->
+          val edit = write(secure, values)
+          if (sync) edit.commit() else { edit.apply(); true }
+        },
+      )
+    }
 
-    const val ACCESS = "access_token"
-    const val REFRESH = "refresh_token"
-    const val EXPIRES = "access_expires_at"
-    /** رازِ دستگاهِ شاگرد (`staffDeviceKey`) — مثلِ توکن‌ها برای هر سرور جدا (`stashTo`/`openFrom`) */
-    const val STAFF_KEY = "staff_device_key"
-    const val MIGRATED = "legacy_migrated"
+    private fun write(secure: SharedPreferences, values: Map<String, Any?>): SharedPreferences.Editor {
+      val edit = secure.edit()
+      for ((k, v) in values) when (v) {
+        null -> edit.remove(k)
+        is String -> edit.putString(k, v)
+        is Long -> edit.putLong(k, v)
+        else -> error("Unsupported session field")
+      }
+      return edit
+    }
+
+    private fun upgrade(app: Context, secure: SharedPreferences) {
+      val plain = app.getSharedPreferences(OLD_FALLBACK, Context.MODE_PRIVATE)
+      val legacy = app.getSharedPreferences(LEGACY_FILE, Context.MODE_PRIVATE)
+      val done = secure.getBoolean(SessionUpgrade.DONE, false)
+      val reset = plain.getBoolean(SessionUpgrade.INVALIDATE, false)
+      if (!done || reset) {
+        val changes = SessionUpgrade.plan(secure.all, plain.all, legacy.all)
+        // A failed commit must leave the old files intact for a later retry.
+        check(write(secure, changes).putBoolean(SessionUpgrade.DONE, true).commit())
+      }
+      // Retrying cleanup is safe even if the process stopped after the encrypted commit.
+      if (plain.all.isNotEmpty()) plain.edit().clear().commit()
+      if (legacy.contains(ACCESS) || legacy.contains(REFRESH)) {
+        legacy.edit().remove(ACCESS).remove(REFRESH).commit()
+      }
+    }
   }
 }

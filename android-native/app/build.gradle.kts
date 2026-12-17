@@ -206,50 +206,27 @@ android {
     }
   }
 
-  /*
-   *  کلیدِ امضا — از محیط، نه از داخلِ مخزن.
-   *
-   *  تا امروز خودِ فایلِ کلید و رمزش هر دو در مخزن بودند. هر کسی که به
-   *  مخزن دسترسی داشت می‌توانست نسخه‌ای بسازد که گوشی‌ها آن را «همان
-   *  برنامه» بدانند و روی نصبِ کاربر بنشیند. کلیدِ امضا تنها چیزی است
-   *  که اندروید برای شناختنِ سازنده دارد.
-   *
-   *  حالا از متغیرهای محیط خوانده می‌شود. اگر نبودند، همان فایلِ قبلی
-   *  استفاده می‌شود — تا روزی که کلید هنوز به CI منتقل نشده، هیچ ساختی
-   *  نشکند. برداشتنِ آن فایل، آخرین گام است نه اولین.
-   */
-  val keystorePath: String = env("TOHID_KEYSTORE") ?: "tohid-release.jks"
-  val keystorePass: String = env("TOHID_KEYSTORE_PASSWORD") ?: "tohid-shop"
-  val keystoreAlias: String = env("TOHID_KEY_ALIAS") ?: "tohid"
-  val keystoreKeyPass: String = env("TOHID_KEY_PASSWORD") ?: keystorePass
+  // Unit tests and debug builds do not need distribution secrets. Packaging does.
+  val keystorePath = env("TOHID_KEYSTORE")
+  val keystorePass = env("TOHID_KEYSTORE_PASSWORD")
+  val keystoreAlias = env("TOHID_KEY_ALIAS")
+  val keystoreKeyPass = env("TOHID_KEY_PASSWORD") ?: keystorePass
+  val retiredCertificate = "e6f4df44b118356e63064bb4029e5c81f6f6ce6a02b77889d60f8c2f5dc1fe5f"
+  val signingFingerprint = if (keystorePath != null && keystorePass != null && keystoreAlias != null) {
+    val keyStore = KeyStore.getInstance("JKS")
+    file(keystorePath).inputStream().use { keyStore.load(it, keystorePass.toCharArray()) }
+    require(keyStore.isKeyEntry(keystoreAlias)) { "Android signing alias is not a key entry" }
+    MessageDigest.getInstance("SHA-256").digest(keyStore.getCertificate(keystoreAlias).encoded)
+      .joinToString("") { "%02x".format(it) }.also {
+        require(it != retiredCertificate) { "Retired Android signing certificate" }
+      }
+  } else ""
 
-  /*
-   *  اثرِ انگشتِ گواهی، در زمانِ ساخت خوانده می‌شود.
-   *
-   *  برنامه هنگامِ اجرا امضای خودش را با همین می‌سنجد؛ نسخهٔ دست‌کاری‌شده
-   *  اجرا می‌شود ولی اشتراک نمی‌گیرد. اگر خواندن نشد، خالی می‌ماند و
-   *  بررسی خاموش می‌شود — ساختِ برنامه نباید به این گیر کند.
-   */
-  val signingFingerprint: String = runCatching {
-    val store = KeyStore.getInstance("JKS")
-    file(keystorePath).inputStream().use { input ->
-      store.load(input, keystorePass.toCharArray())
-    }
-    val cert = store.getCertificate(keystoreAlias)
-    MessageDigest.getInstance("SHA-256")
-      .digest(cert.encoded)
-      .joinToString("") { byte -> "%02x".format(byte) }
-  }.getOrDefault("")
-
-  /*
-   *  F0-09 گامِ ۳ (پیش از چرخشِ کلید): اثرِ انگشت‌های پذیرفتهٔ دیگر — کلیدِ قدیم/تازهٔ چرخشِ v3 — از
-   *  `TOHID_SIGNING_SHA256_EXTRA` (جدا با «,»؛ خروجیِ keytool با «:» هم). فقط ۶۴ رقمِ هگز پذیرفته؛ بقیه دور ریخته.
-   *  بی آن ⇒ فقط همان کلیدِ ساخت (رفتارِ امروز). اگر کلیدِ ساخت خوانده نشد ⇒ خالی (بررسی خاموش، همان امروز).
-   */
   val playAppCertificate = env("TOHID_PLAY_APP_SIGNING_SHA256")?.trim()?.replace(":", "")?.lowercase().orEmpty()
   val unsignedBazaar = providers.gradleProperty("bazaarUnsigned").orNull == "true"
   require(!unsignedBazaar || store == "bazaar") { "Unsigned builds are restricted to Bazaar" }
   val bazaarCertificate = (project.findProperty("tohid.bazaarCertificate") as String?).orEmpty()
+  require(playAppCertificate != retiredCertificate) { "Retired Play signing certificate" }
   val signingAllowed: String = if (store == "bazaar") {
     require(Regex("^[0-9a-f]{64}$").matches(bazaarCertificate) && bazaarCertificate != "e6f4df44b118356e63064bb4029e5c81f6f6ce6a02b77889d60f8c2f5dc1fe5f") { "Invalid Bazaar certificate SHA-256" }
     bazaarCertificate
@@ -259,11 +236,23 @@ android {
   } else if (signingFingerprint.isEmpty()) "" else
     (listOf(signingFingerprint) + (env("TOHID_SIGNING_SHA256_EXTRA") ?: "").split(',', ';')
       .map { it.trim().replace(":", "").lowercase() }.filter { Regex("^[0-9a-f]{64}$").matches(it) })
-      .distinct().joinToString(",")
+      .filterNot { it == retiredCertificate }.distinct().joinToString(",")
+
+  val requireSigning = tasks.register("requireDistributionSigning") {
+    doLast {
+      require(unsignedBazaar || signingFingerprint.isNotEmpty()) {
+        "An external Android signing key, password and alias are required for packaging."
+      }
+    }
+  }
+  tasks.matching {
+    it.name in setOf("validateSigningRelease", "validateSigningPreview", "packageRelease",
+      "packagePreview", "signReleaseBundle", "signPreviewBundle", "bundleRelease", "bundlePreview")
+  }.configureEach { dependsOn(requireSigning) }
 
   signingConfigs {
     create("release") {
-      storeFile = file(keystorePath)
+      storeFile = keystorePath?.let { file(it) }
       storePassword = keystorePass
       keyAlias = keystoreAlias
       keyPassword = keystoreKeyPass
