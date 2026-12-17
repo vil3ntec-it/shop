@@ -68,6 +68,7 @@ internal data class SubscriptionUi(
   val payments: List<JsonObject> = emptyList(),
   val note: String = "",
   val busy: Boolean = false,
+  val offlineUntil: Long? = null,
 )
 
 /**
@@ -105,6 +106,10 @@ internal fun SubscriptionContent(ui: SubscriptionUi, onBack: (() -> Unit)?, onRe
               SubscriptionModel.Notice.NONE -> Unit
             }
           }
+        }
+        ui.offlineUntil?.takeIf { it > System.currentTimeMillis() }?.let {
+          Spacer(Modifier.height(10.dp))
+          Text(StrAccount.offlineThrough(ir.vil3ntec.tohid.displayMillis(it)), style = V3Type.footnote, color = PhoneV3.colors.inkMuted)
         }
         if (ui.note.isNotBlank() && sub != null) { Spacer(Modifier.height(10.dp)); V3Message(V3Tone.ERROR, ui.note) }
         Lines(StrAccount.payments, SubscriptionModel.payments(ui.payments), StrAccount.noPayments, Modifier.v3Stagger(stagger, "payments", 1))
@@ -187,6 +192,16 @@ internal fun RouteScope.SubscriptionRoute() {
     ui = ui.copy(busy = false)
   }
 
+  LaunchedEffect(signedIn, ir.vil3ntec.tohid.sync.LicenseGuard.changes.intValue, ui.busy) {
+    if (signedIn) {
+      val status = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        runCatching { ir.vil3ntec.tohid.sync.LicenseGuard.status(context, ir.vil3ntec.tohid.sync.SyncStore(context)) }.getOrNull()
+      }
+      val until = status?.takeIf { it.state == ir.vil3ntec.tohid.sync.License.State.ACTIVE ||
+        it.state == ir.vil3ntec.tohid.sync.License.State.GRACE }?.payload?.expiresAt
+      ui = ui.copy(offlineUntil = until)
+    }
+  }
   LaunchedEffect(signedIn) { refresh() }
   SubscriptionContent(
     ui,

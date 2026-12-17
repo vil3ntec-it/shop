@@ -144,7 +144,7 @@ internal fun RouteScope.rememberSearchDocs(facts: SettingsFacts): List<SettingsS
   val context = androidx.compose.ui.platform.LocalContext.current
   val dated = ir.vil3ntec.tohid.data.BusinessProfile.of(ir.vil3ntec.tohid.data.BusinessDesks.type(context)).datedStock
   return SettingsSearchIndex.docs(Platform.DESKTOP, facts.serverOn, extras)
-    .filter { (dated || it.key != "کالای منقضی") && (Platform.DESKTOP || (it.key != SettingsLayout.LINE_SELLER && it.key != SettingsLayout.MULTI_DRAWER)) }
+    .filter { (dated || it.key != SettingsLayout.EXPIRY_GOODS) && (Platform.DESKTOP || (it.key != SettingsLayout.LINE_SELLER && it.key != SettingsLayout.MULTI_DRAWER)) }
     .filter { wholesale || it.key != SettingsLayout.PRICE_LIST }.filter { facts.owner || it.key !in SettingsLayout.OWNER_ONLY }
 }
 

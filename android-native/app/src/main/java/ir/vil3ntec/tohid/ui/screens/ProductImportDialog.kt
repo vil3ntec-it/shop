@@ -21,6 +21,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,6 +69,8 @@ fun ProductImportDialog(
 ) {
   val c = Shop.colors
   val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val current = androidx.compose.runtime.rememberUpdatedState(d)
   val me = remember { runCatching { ir.vil3ntec.tohid.sync.SyncStore(context).accountName }.getOrDefault("").trim() }
   val staff = remember { ShopRole.current(context) == ShopRole.STAFF }
   var update by remember { mutableStateOf(false) }
@@ -80,7 +86,7 @@ fun ProductImportDialog(
   val ready = !busy && plan.problem == null && plan.writes > 0 && (updates == 0 || ack)
 
   ShopAlertDialog(
-    onDismissRequest = onDismiss,
+    onDismissRequest = { if (!busy) onDismiss() },
     containerColor = c.surfaceSolid,
     title = { Text(StrStock.importTitle, color = c.text) },
     text = {
@@ -108,7 +114,7 @@ fun ProductImportDialog(
 
         if (!staff && (kept > 0 || updates > 0)) {
           Spacer(Modifier.height(6.dp))
-          Tick(update, StrCatalogPages.alsoUpdate) { update = it }
+          Tick(update, StrCatalogPages.alsoUpdate) { if (!busy) update = it }
           Line(
             StrCatalogPages.updateNote1 +
               StrCatalogPages.updateNote2,
@@ -165,12 +171,23 @@ fun ProductImportDialog(
       ShopButton(
         enabled = ready,
         onClick = {
+          if (busy) return@ShopButton
           busy = true
-          onDone(
-            WarehouseEngine.importProducts(
-              d, file.rows, plan, file.name, me, ir.vil3ntec.tohid.todayIso(), System.currentTimeMillis(), ::newId,
-            )
-          )
+          val day = ir.vil3ntec.tohid.todayIso()
+          scope.launch {
+            try {
+              val saved = withContext(Dispatchers.IO) {
+                ir.vil3ntec.tohid.data.AutoBackup.beforeImport(context, day, d == ShopData())
+              }
+              val result = if (!saved) WarehouseEngine.Result.Failed(StrCatalogPages.importBackupFailed)
+              else withContext(Dispatchers.Default) {
+                WarehouseEngine.importProducts(d, file.rows, plan, file.name, me, day, System.currentTimeMillis(), ::newId)
+              }
+              onDone(if (d !== current.value) WarehouseEngine.Result.Failed(ir.vil3ntec.tohid.core.i18n.StrGoods.goodsChanged) else result)
+            } finally {
+              busy = false
+            }
+          }
         },
       ) {
         Text(
@@ -182,7 +199,7 @@ fun ProductImportDialog(
         )
       }
     },
-    dismissButton = { ShopTextButton(onClick = onDismiss) { Text(Str.close) } },
+    dismissButton = { ShopTextButton(onClick = { if (!busy) onDismiss() }) { Text(Str.close) } },
   )
 }
 

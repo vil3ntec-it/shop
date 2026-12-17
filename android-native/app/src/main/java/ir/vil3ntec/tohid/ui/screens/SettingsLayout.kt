@@ -89,6 +89,7 @@ object SettingsLayout {
   /** گزارش‌های مشتری (CRM-04/05/06/08/10/14، `ShopPolicy.crmReports`) — گوشی و کامپیوتر (ردهٔ B) */
   const val CRM_REPORTS = "گزارش‌های مشتری" // داده: کلیدِ بخشِ تنظیمات (نامِ صفحه با labelOf)
   /** دریافتِ وجه یا قسط از مشتری در صندوق (POS-39، `TillReceivePref`) */
+  const val EXPIRY_GOODS = "کالای منقضی" // داده: کلیدِ تنظیمات انقضا
   const val TILL_RECEIVE = "دریافت از مشتری" // داده: کلیدِ بخشِ تنظیمات (نامِ صفحه با labelOf)
   /** چند کشو یا چند صندوقدار و شیفتِ شناور (PAY-17، `MultiDrawerPref`، همین دستگاه) */
   const val MULTI_DRAWER = "چند کشو و شیفت شناور" // داده: کلیدِ بخشِ تنظیمات (نامِ صفحه با labelOf)
@@ -234,7 +235,7 @@ object SettingsLayout {
       SALES,
       listOf(
         Part("pay", listOf(PAY, HESAB_SHOP, TILL_RECEIVE, PAY_FIX, CREDIT_GATE, GIFT_CARD, LAYAWAY, SAFE_BOOK, CUSTOMER_CARD)),
-        Part("invoice", listOf(CHECKOUT_RULES, HELD, "کالای منقضی", LINE_PRICING, AUTO_FEES, QUOTE, SPECIAL_ORDER, DELIVER_LATER, PRICE_WHY, POS_NOTES)), // داده: کلیدِ بخشِ تنظیمات (نامِ صفحه با labelOf)
+        Part("invoice", listOf(CHECKOUT_RULES, HELD, EXPIRY_GOODS, LINE_PRICING, AUTO_FEES, QUOTE, SPECIAL_ORDER, DELIVER_LATER, PRICE_WHY, POS_NOTES)), // داده: کلیدِ بخشِ تنظیمات (نامِ صفحه با labelOf)
         Part("receipt", listOf(PRINTER, RETURNS, LOYALTY, PRICE_LIST, GIFT_RECEIPT, PRINT_PHONE)),
         Part("till", listOf(LINE_SELLER, MULTI_DRAWER, POS_TOUCH, POS_MORE_KEYS, POS_SEARCH, POS_PRICE_CHECK, KEY_HELP)),
         Part("online", listOf(ONLINE_ORDERS, STORE_PLACE, STORE_STOCK, STOREFRONT_ETA, PROMO_GUARD)),
@@ -318,7 +319,7 @@ object SettingsLayout {
   /** تنظیماتی که برای کار روزانه یا راه‌اندازی اولیه جلوی دست می‌مانند. */
   private val COMMON_ROWS = SettingsTiers.ESSENTIAL + setOf(
     PROFILE, "هشدارها", "دستگاه‌های وارد شده", NAV_BAR, // داده: کلیدِ بخشِ تنظیمات (نامِ صفحه با labelOf)
-    PRINTER, RETURNS, "کالای منقضی", TILL_GOODS, LABEL_TOOLS, // داده: کلیدِ بخشِ تنظیمات (نامِ صفحه با labelOf)
+    PRINTER, RETURNS, EXPIRY_GOODS, TILL_GOODS, LABEL_TOOLS, // داده: کلیدِ بخشِ تنظیمات (نامِ صفحه با labelOf)
   )
 
   // These controls already live in Features. A payment action is available in
@@ -326,7 +327,7 @@ object SettingsLayout {
   private val DUPLICATE_SALES = setOf(SAFE_BOOK, QUOTE, SPECIAL_ORDER, GIFT_CARD, LAYAWAY, LOYALTY, AUTO_FEES, DELIVER_LATER)
   fun inCategory(key: String, desktop: Boolean, dated: Boolean): Boolean =
     key !in DUPLICATE_SALES && (desktop || (key != LINE_SELLER && key != MULTI_DRAWER)) &&
-      (dated || key != "کالای منقضی") && key != TILL_RECEIVE && key != PAY_FIX
+      (dated || key != EXPIRY_GOODS) && key != TILL_RECEIVE && key != PAY_FIX
 
   fun isCommon(key: String): Boolean = key in COMMON_ROWS || key in setOf(HESAB_SHOP, CREDIT_GATE, PRINT_PHONE)
 
@@ -354,7 +355,7 @@ object SettingsLayout {
     "کد شاگرد" to "staff-code", // داده: کلیدِ بخشِ تنظیمات (نامِ صفحه با labelOf)
     "دستگاه‌های وارد شده" to "sessions", // داده: کلیدِ بخشِ تنظیمات (نامِ صفحه با labelOf)
     "تغییر رمز حساب" to "password", // داده: کلیدِ بخشِ تنظیمات (نامِ صفحه با labelOf)
-    "کالای منقضی" to "expiry", // داده: کلیدِ بخشِ تنظیمات (نامِ صفحه با labelOf)
+    EXPIRY_GOODS to "expiry", // داده: کلیدِ بخشِ تنظیمات (نامِ صفحه با labelOf)
     CHECKOUT_RULES to "checkout-rules",
     HELD to "held-invoices",
     RETURNS to "returns",
@@ -443,7 +444,7 @@ object SettingsLayout {
     "کد شاگرد" -> StrSettings.staffCodeRow // داده: کلیدِ بخشِ تنظیمات (نامِ صفحه با labelOf)
     "دستگاه‌های وارد شده" -> StrSettings.sessionsRow // داده: کلیدِ بخشِ تنظیمات (نامِ صفحه با labelOf)
     "تغییر رمز حساب" -> StrSettings.passwordRow // داده: کلیدِ بخشِ تنظیمات (نامِ صفحه با labelOf)
-    "کالای منقضی" -> Str.expiredGoods // داده: کلیدِ بخشِ تنظیمات (نامِ صفحه با labelOf)
+    EXPIRY_GOODS -> Str.expiredGoods // داده: کلیدِ بخشِ تنظیمات (نامِ صفحه با labelOf)
     CHECKOUT_RULES -> StrSale.checkoutRulesTitle
     HELD -> StrPos.heldSection
     RETURNS -> StrSettings.returnsRow

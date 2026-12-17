@@ -32,7 +32,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material.icons.filled.Mic
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -174,18 +177,42 @@ internal fun simpleAskSection(scope: LazyListScope, d: ShopData, canSeeMoney: Bo
 /** زبانهٔ «پرسشِ ساده» — گوشی در فهرستِ گزارش، کامپیوتر جای جدول (`DeskReportsScreen`) */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SimpleAskPanel(d: ShopData, canSeeMoney: Boolean, modifier: Modifier = Modifier) {
+fun SimpleAskPanel(d: ShopData, canSeeMoney: Boolean, modifier: Modifier = Modifier, onReview: ((String) -> Unit)? = null) {
   val today = todayIso()
   val j = remember(today) { Jalali.ofIso(today) }
-  val catalog = remember(d) { SimpleAskEngine.catalog(d) }
+  val owner = canSeeMoney && onReview != null
+  var request by remember(d, owner) { mutableStateOf<String?>(null) }
+  var insight by remember(d, owner) { mutableStateOf<String?>(null) }
+  var preview by remember(d, owner) { mutableStateOf<SpokenReview?>(null) }
+  var catalog by remember(d) { mutableStateOf<SimpleAsk.Catalog?>(null) }
   val templates = remember(canSeeMoney) { SimpleAsk.templates(canSeeMoney) }
-  var text by rememberSaveable { mutableStateOf("") }
-  var query by remember { mutableStateOf<SimpleAsk.Query?>(null) }
-  var note by remember { mutableStateOf<String?>(null) }
+  var text by remember(owner) { mutableStateOf("") }
+  var query by remember(d, owner) { mutableStateOf<SimpleAsk.Query?>(null) }
+  var note by remember(d, owner) { mutableStateOf<String?>(null) }
   var period by remember { mutableStateOf(SimpleAsk.Period(Span.MONTH, j?.year ?: 1405, j?.month ?: 1)) }
 
+  fun resetResult() {
+    request = null
+    query = null
+    insight = null
+    preview = null
+    note = null
+  }
   fun ask() {
-    val p = SimpleAsk.parse(text, catalog, j?.year ?: 1405, j?.month ?: 1, period)
+    resetResult()
+    request = text.trim().take(500).takeIf { it.isNotBlank() }
+  }
+  val voice = if (owner) rememberVoiceSearch { resetResult(); text = it } else null
+  LaunchedEffect(d, request, today, owner) {
+    val raw = request ?: return@LaunchedEffect
+    if (owner) {
+      insight = withContext(Dispatchers.Default) { OwnerInsights.answer(d, raw, today, System.currentTimeMillis(), owner) }
+      if (insight != null) return@LaunchedEffect
+      preview = withContext(Dispatchers.Default) { SpokenReview.parse(d, raw) }
+      if (preview != null) return@LaunchedEffect
+    }
+    val seen = catalog ?: withContext(Dispatchers.Default) { SimpleAskEngine.catalog(d) }.also { catalog = it }
+    val p = withContext(Dispatchers.Default) { SimpleAsk.parse(raw, seen, j?.year ?: 1405, j?.month ?: 1, period) }
     val q = p.query
     note = when {
       q == null && p.unknown.isEmpty() -> StrSimpleAsk.notUnderstood
@@ -193,16 +220,16 @@ fun SimpleAskPanel(d: ShopData, canSeeMoney: Boolean, modifier: Modifier = Modif
       p.ambiguous != null -> StrSimpleAsk.ambiguous
       else -> null
     }
-    if (q != null) { query = q; q.period?.let { period = it } }
+    if (q != null && p.ambiguous == null) { query = q; q.period?.let { period = it } }
   }
-
   Column(modifier) {
     Text(StrSimpleAsk.intro, style = MaterialTheme.typography.bodySmall, color = Shop.colors.muted)
     Text(StrSimpleAsk.noAi, style = MaterialTheme.typography.labelSmall, color = Shop.colors.muted2)
     Spacer(Modifier.height(8.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
       OutlinedTextField(
-        text, { text = it }, Modifier.weight(1f), singleLine = true, label = { Text(StrSimpleAsk.input) },
+        text, { resetResult(); text = it.take(500) }, Modifier.weight(1f), maxLines = 3, label = { Text(StrSimpleAsk.input) },
+        trailingIcon = voice?.let { listen -> { IconButton(onClick = listen) { Icon(Icons.Filled.Mic, ir.vil3ntec.tohid.core.i18n.StrShellPages.voiceSearch) } } },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { ask() }),
       )
       Spacer(Modifier.width(8.dp))
@@ -212,6 +239,23 @@ fun SimpleAskPanel(d: ShopData, canSeeMoney: Boolean, modifier: Modifier = Modif
         Text(StrSimpleAsk.ask)
       }
     }
+    if (owner) {
+      FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        OwnerInsights.shortcuts.forEach { label ->
+          FilterChip(selected = label == request, onClick = { text = label; ask() }, label = { Text(label) })
+        }
+      }
+      insight?.let { value -> Panel(Modifier.fillMaxWidth()) { Text(value, color = Shop.colors.text) } }
+      preview?.let { draft ->
+        Panel(Modifier.fillMaxWidth()) {
+          Text(draft.summary, color = Shop.colors.text)
+          draft.destination?.let { route ->
+            Text(StrSimpleAsk.reviewNote, color = Shop.colors.muted)
+            Button(onClick = { resetResult(); onReview?.invoke(route) }) { Text(StrSimpleAsk.openEditor) }
+          }
+        }
+      }
+    }
     note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Shop.colors.danger, modifier = Modifier.padding(top = 6.dp)) }
     Spacer(Modifier.height(10.dp))
     SectionTitle(StrSimpleAsk.presets)
@@ -219,31 +263,35 @@ fun SimpleAskPanel(d: ShopData, canSeeMoney: Boolean, modifier: Modifier = Modif
       templates.forEach { t ->
         FilterChip(
           selected = query?.template == t,
-          onClick = { note = null; query = SimpleAsk.Query(t, period = period.takeIf { Param.PERIOD in t.needs }) },
+          onClick = { resetResult(); query = SimpleAsk.Query(t, period = period.takeIf { Param.PERIOD in t.needs }) },
           label = { Text(simpleAskTitle(t)) },
         )
       }
     }
     val q = query ?: return@Column
+    var outcome by remember(d, q, today, canSeeMoney) { mutableStateOf<SimpleAskEngine.Outcome?>(null) }
+    LaunchedEffect(d, q, today, canSeeMoney) {
+      if (catalog == null && q.template.needs.any { it != Param.PERIOD }) catalog = withContext(Dispatchers.Default) { SimpleAskEngine.catalog(d) }
+      outcome = withContext(Dispatchers.Default) { SimpleAskEngine.answer(d, q, today, canSeeMoney) }
+    }
     Spacer(Modifier.height(10.dp))
     Panel(Modifier.fillMaxWidth()) {
       Text(simpleAskTitle(q.template), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Shop.colors.text)
       q.template.needs.forEach { p ->
         Spacer(Modifier.height(8.dp))
         if (p == Param.PERIOD) PeriodPick(q.period ?: period) { next -> period = next; query = q.copy(period = next) }
-        else NamePick(paramLabel(p), catalog.named(p), q.value(p)) { id -> query = q.with(p, id) }
+        else catalog?.let { names -> NamePick(paramLabel(p), names.named(p), q.value(p)) { id -> query = q.with(p, id) } }
       }
     }
     Spacer(Modifier.height(10.dp))
-    val outcome = remember(d, q, today, canSeeMoney) { SimpleAskEngine.answer(d, q, today, canSeeMoney) }
-    AnswerCard(outcome)
+    outcome?.let { AnswerCard(it) }
   }
 }
 
 /** کامپیوتر: پانل جای جدول، با پیمایشِ خودش (گوشی درونِ `LazyColumn` است و پیمایش نمی‌خواهد) */
 @Composable
-fun DeskSimpleAsk(d: ShopData, canSeeMoney: Boolean, modifier: Modifier = Modifier) {
-  SimpleAskPanel(d, canSeeMoney, modifier.fillMaxWidth().verticalScroll(rememberScrollState()))
+fun DeskSimpleAsk(d: ShopData, canSeeMoney: Boolean, modifier: Modifier = Modifier, onReview: ((String) -> Unit)? = null) {
+  SimpleAskPanel(d, canSeeMoney, modifier.fillMaxWidth().verticalScroll(rememberScrollState()), onReview)
 }
 
 @Composable

@@ -53,16 +53,21 @@ object BackupBundle {
         val entry = zip.nextEntry ?: break
         check(names.add(entry.name) && !entry.isDirectory) { StrBackupSafety.damaged }
         if (entry.name == LEDGER_ENTRY) {
-          val reader = zip.reader(Charsets.UTF_8)
-          val buffer = CharArray(8192)
+          val buffer = ByteArray(8192)
           var offset = 0
-          while (true) {
-            val n = reader.read(buffer)
-            if (n < 0) break
-            check(ledger.regionMatches(offset, buffer.concatToString(0, n), 0, n)) { StrBackupSafety.damaged }
-            offset += n
+          while (offset < ledger.length) {
+            var end = minOf(offset + 4096, ledger.length)
+            if (end < ledger.length && ledger[end - 1].isHighSurrogate()) end--
+            val expected = ledger.substring(offset, end).encodeToByteArray()
+            var pos = 0
+            while (pos < expected.size) {
+              val n = zip.read(buffer, 0, minOf(buffer.size, expected.size - pos))
+              check(n > 0) { StrBackupSafety.damaged }
+              for (i in 0 until n) check(buffer[i] == expected[pos++]) { StrBackupSafety.damaged }
+            }
+            offset = end
           }
-          check(offset == ledger.length) { StrBackupSafety.damaged }
+          check(zip.read() == -1) { StrBackupSafety.damaged }
         } else if (entry.name.startsWith(PHOTO_DIR)) {
           check(zip.read() >= 0) { StrBackupSafety.damaged }
           images++

@@ -61,6 +61,14 @@ class MigrationGoldenTest {
       }
 
     val expected = golden("legacy-golden.txt").readLines().filter { it.isNotBlank() }
-    assertEquals(expected, out.sorted())
+    // Supplier totals now use integer minor units. Permit only binary noise below 0.00000001 AFN.
+    val actual = out.sorted()
+    assertEquals(expected.size, actual.size)
+    expected.zip(actual).forEach { (old, current) ->
+      if (old.startsWith("supplierDebt/")) {
+        assertEquals(old.substringBefore('='), current.substringBefore('='))
+        assertEquals(old.substringAfter('=').toDouble(), current.substringAfter('=').toDouble(), 1e-8)
+      } else assertEquals(old, current)
+    }
   }
 }

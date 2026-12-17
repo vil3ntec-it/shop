@@ -9,6 +9,7 @@ package ir.vil3ntec.tohid.core.i18n
  */
 @Suppress("unused")
 object StrCatalogPages {
+  val importBackupFailed get() = t("نسخهٔ پشتیبان تأیید نشد. هیچ کالایی وارد نشد. فضای ذخیره‌سازی را بررسی کنید.", "Backup verification failed. Nothing imported. Check free space.", "بیک‌اپ تایید نه شو. توکي وارد نه شول. د زېرمتون ځای وګورئ.")
   // ── `BulkSheets.kt` ──
 
   // ثبتِ چند کالا

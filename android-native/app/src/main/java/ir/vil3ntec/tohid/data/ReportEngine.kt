@@ -58,7 +58,7 @@ object ReportEngine {
     val gross = active.sumOf { it.total }
     val discount = active.sumOf { it.discount }
     val tax = active.sumOf { SaleTaxWiring.collected(it) }
-    val net = PayFlow.major(active.sumOf { PayFlow.minor(it.finalTotal) } - tax)
+    val net = active.sumOf { SaleTaxWiring.revenue(it) }
     val refundTax = SaleTaxWiring.refunds(d)
     var refunded = 0L
 
@@ -76,7 +76,7 @@ object ReportEngine {
       if (sale != null && sale.status == "cancelled") return@forEach
       val part = refundTax[r.id] ?: 0L
       refunded += part
-      val reversal = PayFlow.major(PayFlow.minor(r.amount) - part)
+      val reversal = if (part == 0L) r.amount else PayFlow.major(PayFlow.minor(r.amount) - part)
       returnAmount += reversal
       val item = index.itemById[r.saleItemId]
       val cost = if (item != null) item.purchasePrice * r.quantity else 0.0

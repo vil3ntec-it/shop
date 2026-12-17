@@ -131,7 +131,7 @@ object DiskWrite {
    *  صد میلی‌ثانیه قفل نگه می‌دارند. پس از [ATTEMPTS] دور ⇒ `IOException`، هرگز بی‌صدا.
    */
   internal fun move(tmp: File, target: File) {
-    if (Build.VERSION.SDK_INT < 26) {
+    if (Build.VERSION.SDK_INT < 26 && File.separatorChar != '\\') {
       if (!tmp.renameTo(target)) throw IOException(StrAppData.notReplaced(target.name))
       return
     }

@@ -266,7 +266,7 @@ internal fun RouteScope.SupportRoute() {
         switchMode()
         Text(StrSimpleAsk.privateQuery, style = V3Type.footnote, color = PhoneV3.colors.inkMuted,
           modifier = Modifier.padding(horizontal = 16.dp), textAlign = TextAlign.Center)
-        ir.vil3ntec.tohid.ui.screens.DeskSimpleAsk(data, true, Modifier.weight(1f).padding(pad).padding(horizontal = 12.dp))
+        ir.vil3ntec.tohid.ui.screens.DeskSimpleAsk(data, true, Modifier.weight(1f).padding(pad).padding(horizontal = 12.dp)) { nav.open(it) }
       }
     }
     return

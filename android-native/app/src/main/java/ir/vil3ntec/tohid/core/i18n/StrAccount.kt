@@ -7,6 +7,7 @@ package ir.vil3ntec.tohid.core.i18n
  */
 @Suppress("unused")
 object StrAccount {
+  fun offlineThrough(date: String) = t("مجوز آفلاین تا ${asIs(date)} اعتبار دارد. پیش از آن به اینترنت وصل شوید تا مجوز خودکار تازه شود.", "Offline access is valid until $date. Connect before then for automatic renewal.", "آفلاین لاسرسی تر $date پورې دی. مخکې له دې د نوي کېدو لپاره انټرنېټ سره ونښلئ.")
 
   // «حساب من» (r4)
   val guest: String get() = t("مهمان", "Guest", "مېلمه")

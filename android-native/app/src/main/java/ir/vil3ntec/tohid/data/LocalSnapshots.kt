@@ -39,6 +39,14 @@ object LocalSnapshots {
 
   private val lock = Any()
 
+  // Two imports or a scheduled backup may land in the same second.
+  private fun unusedTarget(dir: File, name: String): File {
+    var file = File(dir, name)
+    var n = 0
+    while (file.exists()) file = File(dir, name.removeSuffix(SUFFIX) + "-" + (++n) + SUFFIX)
+    return file
+  }
+
   /** همهٔ نوشتن‌ها و هرس زیرِ یک قفل (رونوشتِ ساده، رمزدار، هرس) */
   private inline fun <T> guarded(block: () -> T): T = synchronized(lock) { block() }
 
@@ -59,8 +67,12 @@ object LocalSnapshots {
     if (newest != null && same(ledger, newest.file)) return null
     //  ⛔ DATA-SAFETY: دفترِ خراب نسخهٔ خودکار نمی‌شود — نسخه‌های سالم را از «۶ آخر» بیرون نمی‌راند
     if (!valid(ledger)) return null
-    val target = File(dir, name)
+    val target = unusedTarget(dir, name)
     DiskWrite.stream(target) { out -> openShared(ledger).use { it.copyTo(out) } }
+    if (!same(ledger, target)) {
+      runCatching { target.delete() }
+      throw IOException("snapshot did not verify")
+    }
     target
   }
 
@@ -83,7 +95,7 @@ object LocalSnapshots {
     if (plain.isEmpty()) return null
     val newest = list(dir).firstOrNull()
     if (newest != null && runCatching { open(newest.file) }.getOrNull()?.contentEquals(plain) == true) return null
-    val target = File(dir, name)
+    val target = unusedTarget(dir, name)
     DiskWrite.bytes(target, seal(plain))
     val back = runCatching { open(target) }.getOrNull()
     if (back == null || !back.contentEquals(plain)) {
@@ -139,7 +151,7 @@ object LocalSnapshots {
 
   /** خواندنی که جایگزین شدنِ فایل را روی ویندوز نمی‌بندد */
   internal fun openShared(f: File): InputStream =
-    if (Build.VERSION.SDK_INT >= 26) Api26.open(f) else FileInputStream(f)
+    if (Build.VERSION.SDK_INT >= 26 || File.separatorChar == '\\') Api26.open(f) else FileInputStream(f)
 
   @SuppressLint("NewApi")
   private object Api26 {

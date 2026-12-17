@@ -7,7 +7,7 @@ package ir.vil3ntec.tohid.core.i18n
  */
 @Suppress("unused")
 object StrLedger {
-  fun supplierPosition(receive: String, net: String) = t("طلب ما $receive · خالص بدهی $net", "Receivable $receive · net payable $net", "زموږ طلب $receive · خالص پور $net")
+  fun supplierPosition(receive: String, net: String) = t("طلب ما ${asIs(receive)} · خالص بدهی ${asIs(net)}", "Receivable $receive · net payable $net", "زموږ طلب $receive · خالص پور $net")
   val missingSupplierRate get() = t("مبالغ بدون نرخ ارز در جمع نیامده‌اند", "Amounts without exchange rates excluded", "بې نرخه اسعار په ټولیز حساب کې نشته")
   val reminderConfirm get() = t("پیام را فرستادید؟", "Did you send the message?", "پیغام مو ولېږه؟")
   val reminderExplain get() = t("فقط اگر پیام را فرستادید تأیید کنید. بستن این کادر یادآوری را ثبت نمی‌کند.", "Confirm only if you sent it. Closing this sheet leaves the reminder unrecorded.", "یوازې که پیغام مو لېږلی وي تایید یې کړئ. په تړلو سره یادونه نه ثبتېږي.")
