@@ -71,6 +71,7 @@ android {
         .joinToString("\n")
     )
     sourceSets["main"].manifest.srcFile(stripped)
+    sourceSets["release"].manifest.srcFile("src/storePermissions/AndroidManifest.xml")
   }
   /*
    *  کانالِ به‌روزرسانی (تصمیمِ صاحب‌کار، ۱۴۰۵/۰۸/۲۳): نسخهٔ فروشگاهی (Play، بازار) فقط از فروشگاه به‌روز می‌شود، پس کدِ
