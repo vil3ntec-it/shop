@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import ir.vil3ntec.tohid.ui.v3.V3LiveSpinner
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -279,7 +281,7 @@ private fun ContactImportDialog(
     text = {
       Column(Modifier.fillMaxWidth().heightIn(max = 460.dp)) {
         if (!owner) Line(StrCatalogPages.ownerImport, c.danger)
-        else if (seen == null) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+        else if (seen == null) V3LiveSpinner(Modifier.size(24.dp), strokeWidth = 2.dp)
         else {
           Line(seen.problem ?: StrCatalogPages.contactCount(seen.rows.size), if (seen.valid) c.text else c.danger)
           androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false)) {

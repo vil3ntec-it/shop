@@ -199,8 +199,10 @@ fun SimpleAskPanel(d: ShopData, canSeeMoney: Boolean, modifier: Modifier = Modif
     note = null
   }
   fun ask() {
+    val next = text.trim().take(500).takeIf { it.isNotBlank() }
+    if (next == request) return
     resetResult()
-    request = text.trim().take(500).takeIf { it.isNotBlank() }
+    request = next
   }
   val voice = if (owner) rememberVoiceSearch { resetResult(); text = it } else null
   LaunchedEffect(d, request, today, owner) {

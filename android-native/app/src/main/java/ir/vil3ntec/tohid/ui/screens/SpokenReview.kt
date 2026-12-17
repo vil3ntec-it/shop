@@ -14,7 +14,7 @@ internal data class SpokenReview(val summary: String, val destination: String? =
     private val numbers = mapOf("یک" to "1", "دو" to "2", "سه" to "3", "چهار" to "4", "پنج" to "5", // داده: واژگان تشخیص پرسش یا فرمان کاربر
       "one" to "1", "two" to "2", "three" to "3", "four" to "4", "five" to "5",
       "یو" to "1", "دوه" to "2", "درې" to "3", "څلور" to "4", "پنځه" to "5") // داده: واژگان تشخیص پرسش یا فرمان کاربر
-    private val number = Regex("""\d+(?:\.\d{1,3})?""")
+    private val number = Regex("""\d+(?:\.\d+)?""")
     private fun clarify() = SpokenReview(StrSimpleAsk.clarifyDraft)
 
     fun parse(d: ShopData, raw: String): SpokenReview? {
@@ -31,9 +31,10 @@ internal data class SpokenReview(val summary: String, val destination: String? =
       val search = begins("جستجو","جستجوی","find","search","ولټوه") // داده: واژگان تشخیص پرسش یا فرمان کاربر
       if (search) return SpokenReview(raw, ShellTargets.search(words.drop(1).joinToString(" ")))
       if (listOf(sale, purchase, receive, give, expense, stock).count { it } != 1) return null
-      if (listOf("-", "،", ",", "٬", "دالر","دلار","usd","pkr","هزار","هزارونه","thousand","میلیون","درصد","%", "٪").any { it in q }) return clarify() // داده: واژگان تشخیص پرسش یا فرمان کاربر
+      if (listOf("-", "−", "،", ",", "٬", "دالر","دلار","usd","pkr","هزار","هزارونه","thousand","میلیون","درصد","%", "٪").any { it in q }) return clarify() // داده: واژگان تشخیص پرسش یا فرمان کاربر
       val values = number.findAll(q).map { it.value }.toList()
       if (values.size != (if ((sale || purchase) && !stock) 2 else 1)) return clarify()
+      if (values.any { it.substringAfter('.', "").length > 3 } || Regex("""(?:^|\s)\.\d|\d\.(?!\d)|\d\.\d+\.""").containsMatchIn(q)) return clarify()
       val last = values.last().toDoubleOrNull() ?: return clarify()
       if (last <= 0 || last > 100000000 || (!stock && values.last().substringAfter('.', "").length > 2)) return clarify()
       val person = if (credit || receive || give) {

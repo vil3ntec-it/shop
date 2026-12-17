@@ -4,7 +4,7 @@ import android.content.Context
 
 /**
  *  POS-39 — کلیدِ «دریافت از مشتری در صندوق (F7)» روی **همین دستگاه** (پروندهٔ `tohid-policy`، کنارِ
- *  `ShopPolicy`). پیش‌فرض روشن: F7 در صندوق همان امروز هیچ کاری نمی‌کند.
+ *  `ShopPolicy`). پیش‌فرض روشن است و انتخاب قبلی دستگاه حفظ می‌شود.
  */
 object TillReceivePref {
 

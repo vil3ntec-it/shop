@@ -21,6 +21,19 @@ class OwnerInsightsTest {
     assertNotNull(ir.vil3ntec.tohid.ui.screens.OwnerInsights.answer(d,"نقدینگی ۷ روز",today,0L,true))
   }
 
+  @Test fun rejectTruncatedQuantitiesAndSeparateTheForecastHorizonFromThePrice() {
+    val d = ShopData(products = listOf(Product("p", name = "oil", unit = "kg")))
+    val review = ir.vil3ntec.tohid.ui.screens.SpokenReview
+    assertNull(review.parse(d, "sell 1.2345 kg oil at 30")!!.destination)
+    assertNull(review.parse(d, "sell .5 kg oil at 30")!!.destination)
+    assertNotNull(review.parse(d, "sell 0.125 kg oil at 30")!!.destination)
+    fun forecast(q: String) = ir.vil3ntec.tohid.ui.screens.OwnerInsights.answer(d,q,today,0L,true)!!
+    assertTrue(forecast("can i afford 300 AFN").contains("2026-12-08"))
+    assertTrue(forecast("cash flow 30 days").contains("2026-12-31"))
+    assertTrue(forecast("نغدي بهیر ۳۰ ورځې").contains("2026-12-31"))
+    assertTrue(forecast("can i afford 300 AFN in 7 days").contains("2026-12-08"))
+  }
+
   private val today = "2026-12-01"
   @Test fun expectedIsNotAvailableAndPaymentBeforeCollectionNeedsReserve() {
     val d = ShopData(

@@ -29,7 +29,7 @@ internal object OwnerInsights {
   fun answer(d: ShopData, raw: String, today: String, now: Long, owner: Boolean): String? {
     if (!owner) return null
     val q = InvoiceOcr.latinDigits(raw.trim()).lowercase().replace('ي','ی').replace('ك','ک').replace('‌',' ')
-    fun has(vararg terms: String) = terms.any { it in q }
+    fun has(vararg terms: String) = terms.any { it.replace('ي','ی').replace('ك','ک') in q } // داده: یکسان‌سازی حرف‌های عربی و فارسی
     val month = today.take(7) + "-01"
     val result = when {
       has("نقدینگی","cash flow","نغدي بهیر","پول کافی","کافی دارم","can i afford","پیسې لرم") -> // داده: واژگان تشخیص پرسش یا فرمان کاربر
@@ -105,14 +105,18 @@ internal object OwnerInsights {
     val bounds = dates.findAll(q).map { it.value }.toList()
     val custom = bounds.size == 2
     val from = bounds.firstOrNull() ?: today
-    val last = if (custom) bounds.last() else ReportDates.addDays(today, if ("30" in q && "خرید" !in q) 30 else 7) // داده: واژگان تشخیص پرسش یا فرمان کاربر
+    val duration = Regex("""(?<![0-9])([0-9]+)\s*(?:روز|days?\b|ورځ)""").findAll(q).toList() // داده: واژگان بازهٔ زمانی
+    if (duration.size > 1 || (custom && duration.isNotEmpty())) return StrSimpleAsk.dateFormat
+    val days = duration.firstOrNull()?.groupValues?.get(1) ?: "7"
+    if (days !in setOf("7","30")) return StrSimpleAsk.dateFormat
+    val last = if (custom) bounds.last() else ReportDates.addDays(today, days.toInt()) // داده: واژگان تشخیص پرسش یا فرمان کاربر
     val horizon = (ReportDates.epochDay(last) ?: -1L) - (ReportDates.epochDay(today) ?: 0L)
     if ((bounds.isNotEmpty() && !custom) || ReportDates.epochDay(from) == null || from < today || last < from || horizon !in 0L..365L)
       return StrSimpleAsk.dateFormat
-    val buying = listOf("خرید","afford","پېر","پول کافی").any { it in q } // داده: واژگان تشخیص پرسش یا فرمان کاربر
+    val buying = listOf("خرید","afford","پېر","پول کافی","پیسې لرم").any { it in q } // داده: واژگان تشخیص پرسش یا فرمان کاربر
     val purchase = if (!buying) 0L else {
-      val body = dates.replace(q,"").replace("پنجاه هزار","50000") // داده: واژگان تشخیص پرسش یا فرمان کاربر
-      if (listOf("-", "دالر","دلار","usd","pkr","هزار","میلیون").any { it in body }) return checkAmount // داده: واژگان تشخیص پرسش یا فرمان کاربر
+      val body = dates.replace(duration.firstOrNull()?.let { q.removeRange(it.range) } ?: q,"").replace("پنجاه هزار","50000") // داده: واژگان تشخیص پرسش یا فرمان کاربر
+      if (listOf("-", "−", "دالر","دلار","usd","pkr","هزار","میلیون").any { it in body }) return checkAmount // داده: واژگان تشخیص پرسش یا فرمان کاربر
       val value = amountToken.findAll(body).singleOrNull()?.value?.replace(",","")?.replace("٬","")?.replace('٫','.')?.toDoubleOrNull() // داده: واژگان تشخیص پرسش یا فرمان کاربر
       if (value == null || value <= 0 || value > 1e12) return checkAmount
       PayFlow.minor(value)
@@ -154,7 +158,8 @@ internal object OwnerInsights {
     val prices = ir.vil3ntec.tohid.core.purchase.SupplierPricing.bySupplier(buys, p.id).sortedBy { it.priceMinor }
     if (prices.isEmpty()) return none
     val groups = valid.groupBy { it.supplierId }
-    val margin = Regex("""\b(\d{1,2})\s*[%٪]""").findAll(q).singleOrNull()?.groupValues?.get(1)?.toIntOrNull() // داده: واژگان تشخیص پرسش یا فرمان کاربر
+    val margin = Regex("""(?:^|\s)([0-9]{1,2})\s*[%٪]""").findAll(q).singleOrNull()
+      ?.takeIf { q.count { ch -> ch == '%' || ch == '٪' } == 1 }?.groupValues?.get(1)?.toIntOrNull() // داده: واژگان تشخیص پرسش یا فرمان کاربر
     val latest = buys.maxWithOrNull(compareBy({ it.date }, { it.at }))!!.priceMinor
     return buildString {
       appendLine("${p.name} · ${p.unit} · $today")
