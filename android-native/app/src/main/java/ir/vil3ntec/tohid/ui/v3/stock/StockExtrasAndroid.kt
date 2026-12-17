@@ -260,7 +260,7 @@ internal fun RouteScope.ProductToolsImportRoute(writer: StockWriter) {
     overflow = if (imported) listOf(V3MenuItem(Icons.Outlined.History, StrReach.importHistory) { nav.open(StockPaths.IMPORT_HISTORY) }) else emptyList(),
   ) { pad ->
     Column(Modifier.fillMaxSize().padding(pad)) {
-      V3EmptyState(Icons.Outlined.UploadFile, StrStock.importTitle, body = StrReach.importPickBody, action = StrReach.importPick, onAction = { picker.launch("*/*") })
+      V3EmptyState(Icons.Outlined.UploadFile, StrStock.importTitle, body = StrReach.importPickBody + if (ShopRole.current(context) == ShopRole.OWNER) "\n" + ir.vil3ntec.tohid.core.i18n.StrCatalogPages.contactHelp else "", action = StrReach.importPick, onAction = { picker.launch("*/*") })
     }
   }
   file?.let { f ->
@@ -270,9 +270,8 @@ internal fun RouteScope.ProductToolsImportRoute(writer: StockWriter) {
       onDismiss = { file = null },
       onErrorReport = { bytes, name -> pendingReport = bytes; saveReport.launch(name) },
       onDone = { result ->
-        file = null
-        val failed = writer.commit(data, result, StrReach.imported)
-        if (failed != null) writer.fail(failed) else back()
+        val failed = writer.commitImport(data, result, StrReach.imported)
+        if (failed != null) writer.fail(failed) else { file = null; back() }
       },
     )
   }

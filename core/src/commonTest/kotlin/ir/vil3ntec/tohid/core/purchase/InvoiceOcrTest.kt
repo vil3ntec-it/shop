@@ -19,6 +19,16 @@ class InvoiceOcrTest {
 
   private val index = InvoiceOcr.Index(InvoiceOcrFixtures.CATALOG)
 
+  @Test fun labelsAreEvidenceNotProductsOrFinancialEntries() {
+    val data = InvoiceOcr.parse(listOf(Line("فروشنده: احمد"), Line("تخفیف ۱۵۰"), Line("EXP 2027/04/12"),
+      Line("کارتن Oil 3 100 300")))
+    assertEquals("احمد", data.evidence.supplier)
+    assertEquals(listOf("تخفیف ۱۵۰"), data.evidence.discounts)
+    assertEquals(listOf("EXP 2027/04/12"), data.evidence.expiry)
+    assertEquals(1, data.evidence.packs.size)
+    assertEquals(1, data.rows.size)
+  }
+
   @Test fun numbersAreTolerantButNeverGuessed() {
     assertEquals(listOf(1250.0), InvoiceOcr.numberValues("۱٬۲۵۰"))
     assertEquals(listOf(1250.0), InvoiceOcr.numberValues("1,250"))

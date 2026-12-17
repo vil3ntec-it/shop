@@ -247,10 +247,14 @@ internal fun rememberDebtorTasks(d: ShopData, account: DebtorEngine.Account, act
   val customerId = account.debtor.id
   var pendingChannel by rememberSaveable(customerId) { mutableStateOf<String?>(null) }
   var resumed by remember { mutableStateOf(true) }
-  androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_PAUSE) { resumed = false }
-  androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { resumed = true }
   val channel = pendingChannel
-  if (channel != null && resumed) {
+  val desktop = ir.vil3ntec.tohid.ui.Platform.DESKTOP
+  if (!desktop) {
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_PAUSE) { resumed = false }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { resumed = true }
+  }
+  // Desktop intents open a separate window. Its host need not provide an Android lifecycle.
+  if (channel != null && resumed && androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused) {
     fun finish(sent: Boolean) {
       if (pendingChannel != channel) return
       pendingChannel = null

@@ -248,6 +248,13 @@ private fun flagText(f: Flag): String = when (f) {
 private fun totals(v: InvoiceOcr.Review): String = buildString {
   append(StrInvoiceOcr.confirmedTotal(money(InvoiceOcr.confirmedTotal(v))))
   v.printedTotal?.let { append(" · "); append(StrInvoiceOcr.printedTotal(money(it))) }
+  val evidence = v.evidence
+  if (evidence != InvoiceOcr.Evidence()) {
+    append("\n" + StrInvoiceOcr.detected)
+    evidence.supplier?.let { append("\n" + StrInvoiceOcr.supplier + " · " + it) }
+    (evidence.discounts + evidence.expiry).forEach { append("\n" + it) }
+    if (evidence.packs.isNotEmpty()) append("\n" + StrInvoiceOcr.packs)
+  }
   if (InvoiceOcr.totalMismatch(v)) append("\n" + StrInvoiceOcr.reviewDifference)
 }
 

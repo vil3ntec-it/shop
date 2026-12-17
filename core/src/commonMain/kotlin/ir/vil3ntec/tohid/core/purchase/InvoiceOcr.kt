@@ -291,12 +291,22 @@ object InvoiceOcr {
     val barcode: String? = null,
   )
 
+  /** Preserve labelled metadata for human review. Never infer a supplier, unit factor or expiry. */
+  data class Evidence(val supplier: String? = null, val discounts: List<String> = emptyList(),
+    val expiry: List<String> = emptyList(), val packs: List<String> = emptyList())
+
+  private val supplierLine = Regex("""^(?:supplier|vendor|فروشنده|تأمین کننده|تامین کننده|برابروونکی)\s*[:：-]\s*(.+)$""", RegexOption.IGNORE_CASE)
+  private val discountLine = Regex("""^(?:discount|تخفیف|تخفیفات|کسر)\b""", RegexOption.IGNORE_CASE)
+  private val expiryLine = Regex("""(?:\bexp(?:iry|iration)?\b|انقضا|تاریخ مصرف|د ختمېدو)""", RegexOption.IGNORE_CASE)
+  private val packLine = Regex("""(?:\b(?:cartons?|ctn|boxes)\b|کارتن|کارتنونه)""", RegexOption.IGNORE_CASE)
+
   data class Parsed(
     val rows: List<Candidate>,
     /** «جمعِ کل» ِ چاپ‌شده — فقط وقتی خطِ جمع یک عدد داشت */
     val printedTotal: Double?,
     /** ردیف‌هایی که از [MAX_ROWS] بیرون ماندند */
     val dropped: Int = 0,
+    val evidence: Evidence = Evidence(),
   )
 
   private class Triple3(val q: Int, val p: Int, val t: Int, val qv: Double, val pv: Double, val tv: Double, val score: Int)
@@ -356,7 +366,23 @@ object InvoiceOcr {
     val rows = ArrayList<Candidate>()
     var dropped = 0
     var pending: Line? = null
+    val suppliers = mutableSetOf<String>()
+    val discounts = mutableListOf<String>()
+    val expiry = mutableListOf<String>()
+    val packs = mutableListOf<String>()
     for (raw in lines) {
+      val text = raw.text.trim().take(180)
+      val supplier = supplierLine.matchEntire(text)?.groupValues?.get(1)
+      if (supplier != null) { suppliers.add(supplier); pending = null; continue }
+      if (discountLine.containsMatchIn(text)) { discounts += text; pending = null; continue }
+      if (expiryLine.containsMatchIn(text)) {
+        expiry += text
+        if (text.startsWith("exp", ignoreCase = true) || text.startsWith("انقضا") || text.startsWith("تاریخ انقضا")) {
+          pending = null
+          continue
+        }
+      }
+      if (packLine.containsMatchIn(text)) packs += text
       val toks0 = tokens(raw.text)
       //  خطِ فقط‌نام + خطِ فقط‌عدد ⇒ یکی
       val joined = pending?.let { p ->
@@ -383,7 +409,7 @@ object InvoiceOcr {
       if (rows.size >= MAX_ROWS) { dropped++; continue }
       rows += c
     }
-    return Parsed(rows, printed, dropped)
+    return Parsed(rows, printed, dropped, Evidence(suppliers.singleOrNull(), discounts.take(5), expiry.take(MAX_ROWS), packs.take(MAX_ROWS)))
   }
 
   private fun candidate(line: Line, toks: List<Tok>, qtyFirst: Boolean?): Candidate? {
@@ -493,7 +519,7 @@ object InvoiceOcr {
     val decision: Decision = Decision.PENDING,
   )
 
-  data class Review(val rows: List<Row>, val printedTotal: Double?, val dropped: Int = 0) {
+  data class Review(val rows: List<Row>, val printedTotal: Double?, val dropped: Int = 0, val evidence: Evidence = Evidence()) {
     val confirmed: Int get() = rows.count { it.decision == Decision.CONFIRMED }
     val pending: Int get() = rows.count { it.decision == Decision.PENDING }
   }
@@ -525,7 +551,7 @@ object InvoiceOcr {
       Row(c.raw, c.name, flags, choices, best?.id, q?.let(::text).orEmpty(), p?.let(::text).orEmpty(), c.total)
     },
     printedTotal = parsed.printedTotal,
-    dropped = parsed.dropped,
+    dropped = parsed.dropped, evidence = parsed.evidence,
   )
 
   /** تأییدشدنی: کالا انتخاب شده، مقدار > ۰، فی ≥ ۰ */

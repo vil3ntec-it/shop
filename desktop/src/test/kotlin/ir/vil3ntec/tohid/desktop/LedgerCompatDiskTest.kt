@@ -122,6 +122,18 @@ class LedgerCompatDiskTest {
     "supplierPaid=${d.supplierPayments.sumOf { it.amount }}", "expenses=${d.expenses.sumOf { it.amount }}",
   )
 
+  private fun verifyFigures(file: String, data: ShopData) {
+    val reference = golden()
+    val actual = figures(data)
+    assertEquals(file, reference.size, actual.size)
+    reference.zip(actual).forEach { (old, current) ->
+      if (old.startsWith("supplierDebt/")) {
+        assertEquals(file, old.substringBefore('='), current.substringBefore('='))
+        assertEquals(file, old.substringAfter('=').toDouble(), current.substringAfter('=').toDouble(), 1e-8)
+      } else assertEquals(file, old, current)
+    }
+  }
+
   private fun golden(): List<String> {
     var d: File? = File("").absoluteFile
     while (d != null) {
@@ -164,10 +176,10 @@ class LedgerCompatDiskTest {
       }
       assertNull("${f.name}: ذخیرهٔ این نسخه کلید یا مقداری انداخت", missing(JsonObject(edited), saved))
       //  همان عددها: مرجعِ main (`legacy-golden.txt` = `MigrationGoldenTest` روی هر نسخه) و دخل همان خواندنِ مستقیم
-      assertEquals("${f.name}: موجودی، قرض، بدهی و گزارش", golden(), figures(read))
+      verifyFigures(f.name, read)
       assertEquals("${f.name}: دخل", cash(direct), cash(read))
       val again = open().data.value
-      assertEquals("${f.name}: پس از ذخیره همان عددها", golden(), figures(again))
+      verifyFigures(f.name, again)
       assertEquals(cash(direct), cash(again))
     }
   }

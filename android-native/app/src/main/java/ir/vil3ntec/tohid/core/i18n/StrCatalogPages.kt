@@ -9,7 +9,21 @@ package ir.vil3ntec.tohid.core.i18n
  */
 @Suppress("unused")
 object StrCatalogPages {
-  val importBackupFailed get() = t("نسخهٔ پشتیبان تأیید نشد. هیچ کالایی وارد نشد. فضای ذخیره‌سازی را بررسی کنید.", "Backup verification failed. Nothing imported. Check free space.", "بیک‌اپ تایید نه شو. توکي وارد نه شول. د زېرمتون ځای وګورئ.")
+  val contactTools get() = t("این فایل حساب است. برای انتقال، ابزارهای کالا را فعال کنید.", "This is a contact sheet. Enable product tools to import it.", "دا د حسابونو فایل دی. د واردولو لپاره د توکو وسیلې چالانې کړئ.")
+  val contactSchema get() = t("تا ۵۰۰ ردیف، ستون‌های account_type و name لازم‌اند. ستون‌های اختیاری phone، opening_debt_afn، date و due_date هستند.", "Up to 500 rows. Require account_type and name. Optional phone, opening_debt_afn, date, due_date.", "تر ۵۰۰ کرښو، account_type او name اړین دي. اختیاري phone, opening_debt_afn, date, due_date.")
+  val badContact get() = t("شماره، قرض افغانی و تاریخ میلادی را بررسی کنید. فایلی با خطا وارد نمی‌شود.", "Check phone, AFN debt and ISO dates. Files with errors cannot be imported.", "شمېره، پور او میلادي نېټه وګورئ. ناسم فایل نه واردېږي.")
+  val supplierOpening get() = t("ماندهٔ تأمین‌کننده سند خرید یا پرداخت می‌خواهد. این فایل وارد نشد.", "A supplier balance requires a bill or payment. File not imported.", "د برابروونکي پاتې پیسې د پېر یا تادیې سند غواړي. فایل وارد نه شو.")
+  val duplicateContact get() = t("نام یا شماره تکراری است. حساب پیشین تغییر نمی‌کند.", "Duplicate name or phone. Existing account unchanged.", "تکراري نوم یا شمېره. پخوانی حساب نه بدلېږي.")
+  val contactTitle get() = t("بررسی حساب‌ها", "Review accounts", "حسابونه وګورئ")
+  val openingDebt get() = t("قرض قبلی مشتری به افغانی", "Opening customer debt in AFN", "په افغانیو د پېرودونکي پخوانی پور")
+  val ownerImport get() = t("انتقال حساب فقط برای مالک است.", "Only the owner may import accounts.", "یوازې مالک حسابونه واردولی شي.")
+  val sourceSupplier get() = t("تأمین‌کننده", "Supplier", "برابروونکی")
+  val sourceCustomer get() = t("مشتری", "Customer", "پېرودونکی")
+  val saveContacts get() = t("ثبت حساب‌ها", "Import accounts", "حسابونه ثبت کړئ")
+  val contactConsent get() = t("نام‌ها، مبلغ‌ها و تاریخ‌ها را بررسی کردم.", "I checked names, amounts and dates.", "نومونه، مبلغونه او نېټې مې وکتلې.")
+  fun contactCount(n: Int) = t("$n حساب", "$n accounts", "$n حسابونه")
+  val contactHelp get() = t("برای انتقال حساب از CSV یا Excel، ستون account_type را با customer یا supplier و ستون name را با نام پُر کنید. قرض مشتری با opening_debt_afn و تاریخ میلادی date وارد می‌شود.", "For CSV or Excel contacts use account_type (customer or supplier) and name. For customer debt add opening_debt_afn and date (YYYY-MM-DD).", "د CSV یا Excel لپاره account_type (customer یا supplier) او name ولیکئ. د پور لپاره opening_debt_afn او date (YYYY-MM-DD) ولیکئ.")
+  val importBackupFailed get() = t("نسخهٔ پشتیبان تأیید نشد. چیزی وارد نشد. فضای ذخیره‌سازی را بررسی کنید.", "Backup verification failed. Nothing imported. Check free space.", "بیک‌اپ تایید نه شو. توکي وارد نه شول. د زېرمتون ځای وګورئ.")
   // ── `BulkSheets.kt` ──
 
   // ثبتِ چند کالا
