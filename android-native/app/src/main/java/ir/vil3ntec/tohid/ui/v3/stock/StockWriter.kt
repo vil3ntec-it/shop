@@ -60,6 +60,16 @@ class StockWriter internal constructor(
     }
   }
 
+  /** Imports are reviewed against one exact snapshot. Wait for durable acceptance before any success UI. */
+  suspend fun commitImport(base: ShopData, result: WarehouseEngine.Result, done: String): String? {
+    if (result is WarehouseEngine.Result.Failed) return result.message
+    val changed = (result as WarehouseEngine.Result.Ok).data
+    if (store.update(checkRole = true) { if (it == base) changed else null } != true) return StrProducts.saveFailed
+    Haptics.success(context)
+    info(done)
+    return null
+  }
+
   suspend fun receive(rows: List<WarehouseEngine.BulkEntry>, date: String): String? {
     var failure: String? = null
     val recorded = store.update(checkRole = true) { current ->

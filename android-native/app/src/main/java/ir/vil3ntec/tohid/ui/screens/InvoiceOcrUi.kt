@@ -248,6 +248,14 @@ private fun flagText(f: Flag): String = when (f) {
 private fun totals(v: InvoiceOcr.Review): String = buildString {
   append(StrInvoiceOcr.confirmedTotal(money(InvoiceOcr.confirmedTotal(v))))
   v.printedTotal?.let { append(" · "); append(StrInvoiceOcr.printedTotal(money(it))) }
+  val evidence = v.evidence
+  if (evidence != InvoiceOcr.Evidence()) {
+    append("\n" + StrInvoiceOcr.detected)
+    evidence.supplier?.let { append("\n" + StrInvoiceOcr.supplier + " · " + it) }
+    (evidence.discounts + evidence.expiry).forEach { append("\n" + it) }
+    if (evidence.packs.isNotEmpty()) append("\n" + StrInvoiceOcr.packs)
+  }
+  if (InvoiceOcr.totalMismatch(v)) append("\n" + StrInvoiceOcr.reviewDifference)
 }
 
 /* ══════════════════════════ گوشی ══════════════════════════ */
@@ -301,7 +309,9 @@ internal fun InvoiceOcrPhoneHost(ctl: InvoiceOcrController, products: List<Produ
         v.rows.forEachIndexed { i, r -> PhoneOcrRow(ctl, i, r, onOther = { pickFor = i }); Spacer(Modifier.height(10.dp)) }
         if (v.dropped > 0) Text(StrInvoiceOcr.dropped(v.dropped), style = V3Type.footnote, color = c.inkMuted)
         Text(totals(v), style = V3Type.subhead, color = c.ink, modifier = Modifier.padding(vertical = 8.dp))
-        V3Button(StrInvoiceOcr.addRows(v.confirmed), { onAccept(ctl.take()) }, Modifier.fillMaxWidth(), enabled = v.confirmed > 0)
+        var reviewed by remember(v) { mutableStateOf(false) }
+        if (InvoiceOcr.totalMismatch(v) && !reviewed) V3Button(StrInvoiceOcr.acceptDifference, { reviewed = true }, Modifier.fillMaxWidth())
+        else V3Button(StrInvoiceOcr.addRows(v.confirmed), { onAccept(ctl.take()) }, Modifier.fillMaxWidth(), enabled = v.confirmed > 0)
         Spacer(Modifier.height(8.dp))
         V3Button(StrInvoiceOcr.again, ctl::again, Modifier.fillMaxWidth(), kind = V3ButtonKind.NEUTRAL)
       }
@@ -370,6 +380,7 @@ internal fun InvoiceOcrDeskHost(ctl: InvoiceOcrController, onAccept: (List<Invoi
   OcrPicker(ctl)
   if (!ctl.open || ctl.picking) return
   val v = ctl.review
+  var reviewed by remember(v) { mutableStateOf(false) }
   val review = ctl.phase == OcrPhase.REVIEW && v != null
   DeskDialog(
     title = StrInvoiceOcr.title,
@@ -377,6 +388,7 @@ internal fun InvoiceOcrDeskHost(ctl: InvoiceOcrController, onAccept: (List<Invoi
     icon = Icons.Outlined.PhotoCamera,
     width = if (review) DeskDialogSize.wide else DeskDialogSize.form,
     confirm = when {
+      review && v != null && InvoiceOcr.totalMismatch(v) && !reviewed -> DeskDialogAction(StrInvoiceOcr.acceptDifference) { reviewed = true }
       review -> DeskDialogAction(StrInvoiceOcr.addRows(v!!.confirmed), enabled = v.confirmed > 0) { onAccept(ctl.take()) }
       ctl.phase == OcrPhase.CHOOSE || ctl.phase == OcrPhase.EMPTY || ctl.phase == OcrPhase.FAILED -> DeskDialogAction(StrInvoiceOcr.takePhoto) { ctl.again() }
       else -> null

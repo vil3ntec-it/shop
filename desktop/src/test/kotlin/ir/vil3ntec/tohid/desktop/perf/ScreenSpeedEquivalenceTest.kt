@@ -130,8 +130,11 @@ class ScreenSpeedEquivalenceTest {
 
   /* ------------------------------ خانه: عددها ------------------------------ */
 
-  @Test fun `عددهای هفته و قرضِ عقب‌افتادهٔ خانه همان`() {
-    val got = DashboardNumbers.of(d, today)
+  @Test fun `عددهای هفته و قرضِ سررسیدگذشتهٔ خانه با دفتر یکی‌اند`() {
+    val lateCustomer = Debtor("late-customer", name = "Late")
+    val sample = d.copy(debtors = d.debtors + lateCustomer, transactions = d.transactions +
+      DebtTransaction("late-item", lateCustomer.id, "give", 200.0, "2022-01-01", dueDate = "2022-02-01"))
+    val got = DashboardNumbers.of(sample, today)
     val nowMs = isoMillis(today)
     val dayMs = 86_400_000L
     var week = 0.0
@@ -142,10 +145,12 @@ class ScreenSpeedEquivalenceTest {
     }
     assertEquals(week, got.weekTotal, 0.0)
     assertEquals(prev, got.prevWeekTotal, 0.0)
-    val last = ir.vil3ntec.tohid.data.DebtRows.of(d).mapValues { (_, l) -> l.maxOf { isoMillis(it.date) } }
-    val overdue = got.owing.filter { (debtor, _) -> (last[debtor.id] ?: 0L).let { it > 0L && (nowMs - it) / dayMs > 30 } }
-    assertEquals(overdue, got.overdue)
-    assertEquals(overdue.maxOfOrNull { (debtor, _) -> ((nowMs - (last[debtor.id] ?: nowMs)) / dayMs).coerceAtLeast(0) } ?: 0L, got.overdueOldestDays)
+    val open = sample.debtors.distinctBy { it.id }.mapNotNull { debtor ->
+      val book = ir.vil3ntec.tohid.data.DebtBook.book(sample, debtor.id, today) ?: return@mapNotNull null
+      if (book.overdueAmount.minor <= 0) null else Triple(debtor.id, book.overdueAmount.minor / 100.0, book.overdue.minOf { it.dueDate!! })
+    }
+    assertEquals(open.associate { it.first to it.second }, got.overdue.associate { it.first.id to it.second })
+    assertEquals((nowMs - isoMillis(open.minOf { it.third })) / dayMs, got.overdueOldestDays)
     assertTrue(got.overdue.isNotEmpty() && week > 0)
   }
 
@@ -171,15 +176,15 @@ class ScreenSpeedEquivalenceTest {
 
   /* ------------------------------ تأمین‌کننده: بدهی ------------------------------ */
 
-  @Test fun `بدهیِ هر تأمین‌کننده بیت‌به‌بیت همان جمعِ پیشین`() {
+  @Test fun `بدهیِ هر تأمین‌کننده با واحد پول خرد`() {
     val extra = ir.vil3ntec.tohid.data.SupplierPayment(id = "pay-only", supplierId = "pay-only-supplier", amount = 12.5, date = today)
     val dd = d.copy(supplierPayments = d.supplierPayments + extra)
     val ids = dd.suppliers.map { it.id } + listOf("pay-only-supplier", "no-such-supplier", "")
     for (id in ids) {
       val mine = dd.purchases.filter { it.supplierId == id }
-      val want = mine.sumOf { it.totalAmount } - (mine.sumOf { it.paidAmount } + dd.supplierPayments.filter { it.supplierId == id }.sumOf { it.amount })
-      assertEquals(id, want, ShopStore.supplierDebt(dd, id), 0.0)
-      assertEquals(id, java.lang.Double.doubleToLongBits(want), java.lang.Double.doubleToLongBits(ShopStore.supplierDebt(dd, id)))
+      val want = mine.sumOf { Math.round(it.totalAmount * 100) - Math.round(it.paidAmount * 100) } -
+        dd.supplierPayments.filter { it.supplierId == id }.sumOf { Math.round(it.amount * 100) }
+      assertEquals(id, want / 100.0, ShopStore.supplierDebt(dd, id), 0.0)
     }
     assertTrue(dd.suppliers.count { ShopStore.supplierDebt(dd, it.id) > 0 } > 10)
   }

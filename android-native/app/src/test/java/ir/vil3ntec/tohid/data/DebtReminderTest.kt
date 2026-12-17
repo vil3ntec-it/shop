@@ -10,6 +10,15 @@ import org.junit.Test
 
 /** یادآوریِ بدهی با قالب و زمان‌بندی — CRM-06 */
 class DebtReminderTest {
+  @Test fun manualConfirmationRequired() {
+    val draft = DebtReminder.Draft("a", "sms")
+    assertEquals(DebtReminder.Status.PREPARED, draft.finish(true).status)
+    assertEquals(DebtReminder.Status.FAILED, draft.launched(false).finish(true).status)
+    val open = draft.launched(true)
+    assertEquals(DebtReminder.Status.OPENED, open.status)
+    assertEquals(DebtReminder.Status.CANCELLED, open.finish(false).finish(true).status)
+    assertEquals(DebtReminder.Status.CONFIRMED, open.finish(true).status)
+  }
 
   private var seq = 0
   private fun newId() = "r${seq++}"
@@ -158,9 +167,10 @@ class DebtReminderTest {
         ?: error("$rel پیدا نشد")
     val parts = src("ui/v3/money/DebtorLedgerParts.kt")
     assertTrue(parts.contains("DebtReminderSend.message(context, data, debtor.id, storeName(context))"))
-    assertTrue(parts.contains("DebtorLedgerModel.Action.SMS -> if (open(\"smsto:"))
-    assertTrue(parts.contains("acts.onReminded(\"sms\")"))
-    assertTrue(parts.contains("acts.onReminded(\"whatsapp\")"))
+    assertTrue(parts.contains("composeReminder(\"sms\", \"smsto:"))
+    assertTrue(parts.contains("composeReminder(\"whatsapp\", \"https://wa.me/"))
+    assertTrue(parts.contains("draft.status == DebtReminder.Status.CONFIRMED"))
+    assertFalse(parts.contains("acts.onReminded("))
     assertFalse("جملهٔ ثابتِ پیشین", parts.contains("DebtorLedgerModel.reminder("))
     assertTrue(src("ui/v3/money/MoneyRoutes.kt").contains("onReminded = { channel -> remindScope.launch { DebtReminderSend.sent(store, id, channel) } }"))
     //  روز و ساعتِ همین دستگاه فقط در لایهٔ پلتفرم؛ نوشتن فقط از راهِ `ShopStore.update`

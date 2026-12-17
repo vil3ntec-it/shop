@@ -136,9 +136,9 @@ internal fun RouteScope.OwnerReportScreen(onBack: (() -> Unit)?) {
       item(key = "plan") {
         SettingsBlock {
           V3Segmented(
-            listOf(StrSettingsPages.daily, StrSettingsPages.weekly),
-            if (draft.frequency == OwnerReportPlan.WEEKLY) 1 else 0,
-            { draft = draft.copy(frequency = if (it == 1) OwnerReportPlan.WEEKLY else OwnerReportPlan.DAILY) },
+            listOf(StrSettingsPages.daily, StrSettingsPages.weekly, StrSettingsPages.monthly),
+            OwnerReportPlan.frequencies.indexOf(draft.frequency).coerceAtLeast(0),
+            { draft = draft.copy(frequency = OwnerReportPlan.frequencies[it]) },
           )
         }
         V3Section(null) {

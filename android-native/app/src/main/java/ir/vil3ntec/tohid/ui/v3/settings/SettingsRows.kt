@@ -109,9 +109,11 @@ internal fun RouteScope.rememberCategoryParts(group: String, facts: SettingsFact
   val shown = entries.filter { it.shown() }
   val all = SettingsLayout.GROUPS.firstOrNull { it.title == group }?.parts.orEmpty()
   val wholesale = ir.vil3ntec.tohid.ui.components.pos.PriceListPrefs.available(androidx.compose.ui.platform.LocalContext.current)
+  val context = androidx.compose.ui.platform.LocalContext.current
+  val dated = ir.vil3ntec.tohid.data.BusinessProfile.of(ir.vil3ntec.tohid.data.BusinessDesks.type(context)).datedStock
   val visible = SettingsLayout.visibleParts(group, Platform.DESKTOP, facts.serverOn, featuresOn).associateBy { it.id }
   return all.map { p ->
-    val rows = visible[p.id]?.rows.orEmpty().filter { wholesale || it != SettingsLayout.PRICE_LIST }.filter { facts.owner || it !in SettingsLayout.OWNER_ONLY }
+    val rows = visible[p.id]?.rows.orEmpty().filter { SettingsLayout.inCategory(it, Platform.DESKTOP, dated) }.filter { wholesale || it != SettingsLayout.PRICE_LIST }.filter { facts.owner || it !in SettingsLayout.OWNER_ONLY }
     CategoryPart(p.id, rows, shown.filter { (it.part ?: all.last().id) == p.id })
   }.filter { it.rows.isNotEmpty() || it.extra.isNotEmpty() }
 }

@@ -156,6 +156,11 @@ class InvoiceOcrDeskUiTest {
       //  تا این‌جا هیچ چیز در دفتر نیست
       assertEquals(before.purchases.size, store.data.value.purchases.size)
 
+      // Skipping the oil line changes the total. Only an explicit review may accept the discrepancy.
+      assertTrue(has(StrInvoiceOcr.reviewDifference, substring = true))
+      assertFalse(has(StrInvoiceOcr.addRows(2)))
+      tap(StrInvoiceOcr.acceptDifference)
+      await(StrInvoiceOcr.addRows(2))
       tap(StrInvoiceOcr.addRows(2))
       rule.waitUntil(10_000) { !has(StrInvoiceOcr.notice) }
       await(StrDeskData.rowsShown(2))

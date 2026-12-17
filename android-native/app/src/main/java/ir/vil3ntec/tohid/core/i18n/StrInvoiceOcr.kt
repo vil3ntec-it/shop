@@ -7,6 +7,11 @@ package ir.vil3ntec.tohid.core.i18n
  */
 @Suppress("unused")
 object StrInvoiceOcr {
+  val detected get() = t("متن فاکتور برای بررسی، این موارد خودکار ثبت نمی‌شوند", "Invoice text to check. These details are not applied automatically.", "د کتنې لپاره د بیل متن، دا معلومات په خپله نه ثبتېږي")
+  val supplier get() = t("فروشنده", "Supplier", "برابروونکی")
+  val packs get() = t("تعداد در کارتن را بررسی کنید", "Check units per carton", "د کارتن شمېر وګورئ")
+  val reviewDifference get() = t("جمع ردیف‌ها با مبلغ فاکتور فرق دارد. قیمت، تعداد، تخفیف و ردیف‌های ردشده را بررسی کنید.", "The totals differ. Check quantities, prices, discounts and skipped lines.", "ټولیز مبلغ توپیر لري. شمېر، بیې، تخفیف او پرېښودل شوې کرښې وګورئ.")
+  val acceptDifference get() = t("اختلاف را بررسی کردم", "I checked the difference", "توپیر مې وکوت")
 
   val button: String get() = t("از عکسِ فاکتور", "From invoice photo", "د بل له انځوره")
   val title: String get() = t("خواندنِ فاکتورِ کاغذی", "Read a paper invoice", "د کاغذي بل لوستل")

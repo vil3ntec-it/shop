@@ -118,6 +118,51 @@ object DebtBook {
     val itemsBySale = d.saleItems.groupBy { it.saleId }
     val units = d.products.associate { it.id to it.unit }
 
+    return allocate(d, debtor, today, mine, byLabel, itemsBySale, units)
+  }
+
+  // A single index per snapshot. Never rebuild the entire sale/item catalogue for each customer.
+  data class Aging(val debtor: Debtor, val balance: Double, val overdue: Double, val undated: Double,
+                   val due: Map<String, Double>, val inactive: Boolean) {
+    val oldest: String? get() = due.keys.minOrNull()
+  }
+  private class Cache(val data: ShopData, val day: String, val rows: Map<String, Aging>)
+  @Volatile private var cached: Cache? = null
+
+  fun aging(d: ShopData, today: String): Map<String, Aging> {
+    cached?.let { if (it.data === d && it.day == today) return it.rows }
+    val txs = DebtRows.of(d)
+    val invoices = CustomerAlias.groupByKeeper(d, d.sales.filter { it.debtorId != null && it.invoiceNumber != null }) { it.debtorId.orEmpty() }
+    val day = ir.vil3ntec.tohid.core.report.ReportDates.epochDay(today)
+    val out = mutableMapOf<String, Aging>()
+    for (debtor in d.debtors) {
+      val mine = DebtReverse.effective(txs[debtor.id].orEmpty()).sortedWith(ORDER)
+      if (mine.isEmpty()) continue
+      val latest = ir.vil3ntec.tohid.core.report.ReportDates.epochDay(mine.last().date)
+      val idle = day != null && latest != null && day - latest > 30
+      val balance = DebtMinorFlag.balance(mine)
+      if (balance <= 0) continue
+      if (mine.none { it.type == "give" && !it.dueDate.isNullOrBlank() }) {
+        out[debtor.id] = Aging(debtor, balance, 0.0, balance, emptyMap(), idle)
+        continue
+      }
+      val byLabel = invoices[debtor.id].orEmpty().associateBy { it.invoiceLabel()!! }
+      val book = allocate(d, debtor, today, mine, byLabel, emptyMap(), emptyMap())
+      val due = mutableMapOf<String, Long>()
+      var undated = 0L
+      for (e in book.entries) if (e.give && e.open.minor > 0) {
+        val date = e.dueDate
+        if (date == null) undated += e.open.minor else due[date] = (due[date] ?: 0L) + e.open.minor
+      }
+      out[debtor.id] = Aging(debtor, balance, book.overdueAmount.minor / 100.0, undated / 100.0,
+        due.mapValues { it.value / 100.0 }, idle)
+    }
+    cached = Cache(d, today, out)
+    return out
+  }
+
+  private fun allocate(d: ShopData, debtor: Debtor, today: String, mine: List<DebtTransaction>, byLabel: Map<String, Sale>,
+                       itemsBySale: Map<String, List<SaleItem>>, units: Map<String, String>): Book {
     val open = LinkedHashMap<String, Money>()               // بردِ باز ⇒ باقی، قدیمی‌ترین اول
     val unapplied = ArrayDeque<Pair<String, Money>>()       // رسیدِ ننشسته ⇒ باقی
     val giveOfSale = HashMap<String, String>()              // فاکتور ⇒ بردش
@@ -148,7 +193,7 @@ object DebtBook {
             left -= used
             if (credit > used) unapplied.addFirst(rid to (credit - used))
           }
-          open[tx.id] = left
+          if (left.minor > 0) open[tx.id] = left
         } else {
           var pay = amt
           fun settle(gid: String) {
@@ -160,9 +205,10 @@ object DebtBook {
             pay -= used
           }
           sale?.let { s -> giveOfSale[s.id]?.let(::settle) }
-          for (gid in open.keys.toList()) {
-            if (pay.minor <= 0) break
+          while (pay.minor > 0 && open.isNotEmpty()) {
+            val gid = open.keys.first()
             settle(gid)
+            if (open[gid]?.minor == 0L) open.remove(gid)
           }
           if (pay.minor > 0) unapplied.addLast(tx.id to pay)
         }

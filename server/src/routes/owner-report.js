@@ -5,7 +5,7 @@
  *   GET  /   پرچمِ `shop.owner_report` خاموش ⇒ `{enabled:false}` و بس. روشن و نقشِ دیگر ⇒ `{enabled:true, owner:false}`
  *            (نه تنظیم، نه عدد). صاحب ⇒ تنظیم، منطقهٔ زمانی، کانال‌های ممکن (واتس‌اپ: false) و ۱۴ گزارشِ آخر.
  *   PUT  /   فقط صاحبِ دکان (مدیر و کارمند ⇒ ۴۰۳ `owner_only`)؛ پرچم خاموش ⇒ ۴۰۳ `owner_report_disabled`.
- *            {active, frequency: daily|weekly, weekday: 0–6, hour: 0–23, channels: [inapp|push|email], expectedVersion?}
+ *            {active, frequency: daily|weekly|monthly, weekday: 0–6, hour: 0–23, channels: [inapp|push|email], expectedVersion?}
  *
  * ⛔ shop_id فقط از عضویتِ کاربرِ توکن (`requireShop`)؛ نقش از همان عضویت، نه از بدنه.
  */

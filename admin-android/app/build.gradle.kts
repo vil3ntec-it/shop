@@ -1,3 +1,5 @@
+import java.security.KeyStore
+import java.security.MessageDigest
 plugins {
   id("com.android.application")
   id("org.jetbrains.kotlin.android")
@@ -31,14 +33,37 @@ android {
    */
   fun env(name: String): String? = System.getenv(name)?.takeIf { it.isNotBlank() }
 
-  val keystorePath: String = env("TOHID_KEYSTORE") ?: "../../android-native/app/tohid-release.jks"
-  val keystorePass: String = env("TOHID_KEYSTORE_PASSWORD") ?: "tohid-shop"
-  val keystoreAlias: String = env("TOHID_KEY_ALIAS") ?: "tohid"
-  val keystoreKeyPass: String = env("TOHID_KEY_PASSWORD") ?: keystorePass
+  // Unit tests and debug builds do not need distribution secrets. Packaging does.
+  val keystorePath = env("TOHID_KEYSTORE")
+  val keystorePass = env("TOHID_KEYSTORE_PASSWORD")
+  val keystoreAlias = env("TOHID_KEY_ALIAS")
+  val keystoreKeyPass = env("TOHID_KEY_PASSWORD") ?: keystorePass
+  val retiredCertificate = "e6f4df44b118356e63064bb4029e5c81f6f6ce6a02b77889d60f8c2f5dc1fe5f"
+  val signingFingerprint = if (keystorePath != null && keystorePass != null && keystoreAlias != null) {
+    val keyStore = KeyStore.getInstance("JKS")
+    file(keystorePath).inputStream().use { keyStore.load(it, keystorePass.toCharArray()) }
+    require(keyStore.isKeyEntry(keystoreAlias)) { "Android signing alias is not a key entry" }
+    MessageDigest.getInstance("SHA-256").digest(keyStore.getCertificate(keystoreAlias).encoded)
+      .joinToString("") { "%02x".format(it) }.also {
+        require(it != retiredCertificate) { "Retired Android signing certificate" }
+      }
+  } else ""
+
+  val requireSigning = tasks.register("requireDistributionSigning") {
+    doLast {
+      require(signingFingerprint.isNotEmpty()) {
+        "An external Android signing key, password and alias are required for packaging."
+      }
+    }
+  }
+  tasks.matching {
+    it.name in setOf("validateSigningRelease", "validateSigningPreview", "packageRelease",
+      "packagePreview", "signReleaseBundle", "signPreviewBundle", "bundleRelease", "bundlePreview")
+  }.configureEach { dependsOn(requireSigning) }
 
   signingConfigs {
     create("release") {
-      storeFile = file(keystorePath)
+      storeFile = keystorePath?.let { file(it) }
       storePassword = keystorePass
       keyAlias = keystoreAlias
       keyPassword = keystoreKeyPass

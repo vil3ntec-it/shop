@@ -377,10 +377,10 @@ object ReportCore {
       if (s.cancelled) continue
       val d = posDate(s, clock)
       if (!(d >= from && d <= to)) continue
-      invoices++; gross += s.total; discount += s.discount; sales += s.finalTotal
+      invoices++; gross += s.total; discount += s.discount; sales += s.revenue
       val lines = l.itemsBySale[s.id].orEmpty().map { Line(it.productId, it.name, it.qty, it.total, costs.line.getValue(it.id), it.id in costs.est, it) }
         .ifEmpty { listOf(Line("", "", 0L, s.total, 0L, true)) }
-      val shares = allocate(lines.sumOf { it.gross } - s.finalTotal, lines.map { it.gross })
+      val shares = allocate(lines.sumOf { it.gross } - s.revenue, lines.map { it.gross })
       val hour = posHour(s, clock)
       lines.forEachIndexed { i, ln ->
         cogs += ln.cost
@@ -400,7 +400,7 @@ object ReportCore {
       val d = posDate(r, clock)
       if (!(d >= from && d <= to)) continue
       val c = costs.ret[r.id] ?: 0L
-      returnCount++; returns += r.amount; cogs -= c
+      returnCount++; returns += r.reversal; cogs -= c
       if (!withDims) continue
       val it = l.itemById[r.saleItemId]
       //  POS-23: برگشت از فروشندهٔ **ردیفِ اصل** کم می‌شود (با `lineSeller`)
@@ -408,7 +408,7 @@ object ReportCore {
       for (dim in DIMS) {
         val (k, n) = keys.getValue(dim)
         val x = row(dim, k, n)
-        x.qty -= r.qty; x.returns += r.amount; x.cogs -= c
+        x.qty -= r.qty; x.returns += r.reversal; x.cogs -= c
       }
     }
     val net = sales - returns
@@ -469,7 +469,7 @@ object ReportCore {
       val pids = items.map { it.productId }.ifEmpty { listOf("") }
       val qtys = items.map { it.qty }.ifEmpty { listOf(0L) }
       val gross = items.map { it.total }.ifEmpty { listOf(s.total) }
-      val shares = allocate(gross.sum() - s.finalTotal, gross)
+      val shares = allocate(gross.sum() - s.revenue, gross)
       val hour = posHour(s, clock)
       var qty = 0L; var sales = 0L; var hit = false
       pids.forEachIndexed { i, pid ->

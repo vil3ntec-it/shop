@@ -19,6 +19,16 @@ class InvoiceOcrTest {
 
   private val index = InvoiceOcr.Index(InvoiceOcrFixtures.CATALOG)
 
+  @Test fun labelsAreEvidenceNotProductsOrFinancialEntries() {
+    val data = InvoiceOcr.parse(listOf(Line("فروشنده: احمد"), Line("تخفیف ۱۵۰"), Line("EXP 2027/04/12"),
+      Line("کارتن Oil 3 100 300")))
+    assertEquals("احمد", data.evidence.supplier)
+    assertEquals(listOf("تخفیف ۱۵۰"), data.evidence.discounts)
+    assertEquals(listOf("EXP 2027/04/12"), data.evidence.expiry)
+    assertEquals(1, data.evidence.packs.size)
+    assertEquals(1, data.rows.size)
+  }
+
   @Test fun numbersAreTolerantButNeverGuessed() {
     assertEquals(listOf(1250.0), InvoiceOcr.numberValues("۱٬۲۵۰"))
     assertEquals(listOf(1250.0), InvoiceOcr.numberValues("1,250"))
@@ -130,6 +140,9 @@ class InvoiceOcrTest {
       InvoiceOcr.accepted(r),
     )
     assertEquals(9500.0 + 1320.0, InvoiceOcr.confirmedTotal(r))
+    assertFalse(InvoiceOcr.totalMismatch(r.copy(printedTotal = 10820.0)))
+    assertFalse(InvoiceOcr.totalMismatch(r.copy(printedTotal = null)))
+    assertTrue(InvoiceOcr.totalMismatch(r.copy(printedTotal = 11500.0)))
     assertEquals(2, r.confirmed)
     assertEquals(1, r.pending)
     //  ویرایشِ ردیفِ تأییدشده تأیید را برمی‌دارد

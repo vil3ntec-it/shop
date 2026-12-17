@@ -67,6 +67,8 @@ private fun <T> LazyListScope.rowCards(stagger: V3StaggerState, rows: List<T>, k
 internal fun DebtorsTab(d: ShopData, spec: ReportListSpec) {
   val c = PhoneV3.colors
   val rows = remember(d) { ReportEngine.debtors(d) }
+  val nowDay = ir.vil3ntec.tohid.todayIso()
+  val aging = remember(d, nowDay) { ir.vil3ntec.tohid.data.DebtBook.aging(d, nowDay) }
   val stagger = rememberV3Stagger()
   ReportList(spec) {
     item(key = "hero") {
@@ -81,7 +83,9 @@ internal fun DebtorsTab(d: ShopData, spec: ReportListSpec) {
     rowCards(stagger, rows, { it.debtor.id }) { r ->
       V3ListRow(
         r.debtor.name,
-        subtitle = StrReports.creditVsPaid(afn(r.given), afn(r.received)),
+        subtitle = aging[r.debtor.id]?.overdue?.takeIf { it > 0 }?.let {
+          ir.vil3ntec.tohid.core.i18n.StrHome.alertOverdueBody(afn(it))
+        } ?: StrReports.creditVsPaid(afn(r.given), afn(r.received)),
         icon = Icons.Outlined.Person, hue = V3Hue.BLUE,
         value = when {
           r.remaining > 0 -> afn(r.remaining)
@@ -107,6 +111,7 @@ internal fun PurchasesTab(d: ShopData, from: String, to: String, spec: ReportLis
   val r = remember(d, from, to) { ReportEngine.purchases(d, from, to) }
   val names = remember(d) { d.products.associate { it.id to it.name } }
   //  e-rows-63b: هر ردیف ⇐ جزئیاتِ همان خرید (اقلام، بارکد، پرداخت)، نه فقط صفحهٔ تأمین‌کننده
+  val supplierBalances = remember(d) { ir.vil3ntec.tohid.data.SupplierDebts.summary(d) }
   val invoiceOf = remember(d) { ir.vil3ntec.tohid.data.PurchaseBook.invoices(d).flatMap { inv -> inv.lines.map { it.id to inv.key } }.toMap() }
   val stagger = rememberV3Stagger(from, to)
   ReportList(spec) {
@@ -118,7 +123,7 @@ internal fun PurchasesTab(d: ShopData, from: String, to: String, spec: ReportLis
           value = afn(r.total),
           caption = Str.invoicesCount(r.count),
           note = spec.rangeNote,
-          actions = listOf(V3SummaryAction(StrReports.supplierDebt + ": " + afn(r.debt), Icons.Outlined.LocalShipping) { spec.onOpen(MoneyPaths.PURCHASING) }),
+          actions = listOf(V3SummaryAction(StrReports.supplierDebt + ": " + afn(supplierBalances.payable), Icons.Outlined.LocalShipping) { spec.onOpen(MoneyPaths.PURCHASING) }),
           collapseKey = "reports/purchases",
           section = V3Section.REPORTS,
           corner = spec.range,

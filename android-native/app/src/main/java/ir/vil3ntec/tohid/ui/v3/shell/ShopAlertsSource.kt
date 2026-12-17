@@ -16,13 +16,13 @@ import ir.vil3ntec.tohid.qty
  */
 fun shopAlertExtras(d: ShopData, backupStale: Boolean, backupText: String, today: String = ""): ShopAlerts.Extras {
   val stock = ShopStore.index(d)
-  val owed = d.suppliers.map { it.id to ShopStore.supplierDebt(d, it.id) }.filter { it.second > 0 }
-  val supplierTotal = owed.sumOf { it.second }
+  val amounts = ir.vil3ntec.tohid.data.SupplierDebts.summary(d)
+  val supplierTotal = amounts.payable
   return ShopAlerts.Extras(
     out = d.products.filter { stock.status(it) == "out" }.map { ShopAlerts.Product(it.id, it.name) },
     low = d.products.filter { stock.status(it) == "low" }.map { ShopAlerts.Low(it.id, it.name, qty(stock.stock(it.id))) },
     supplierDebt = if (supplierTotal > 0) money(supplierTotal) else null,
-    onlySupplierId = owed.singleOrNull()?.first,
+    onlySupplierId = amounts.outstanding.keys.singleOrNull(),
     backupStale = backupStale,
     backupText = backupText,
     topDebtors = d.debtors

@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.SupportAgent
+import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.NorthEast
 import androidx.compose.material.icons.outlined.SouthWest
 import androidx.compose.material.icons.rounded.Add
@@ -73,7 +74,7 @@ internal object DrawerPages {
  *  بی هیچ چیزِ دیگر.
  */
 @Composable
-internal fun HomeHeader(view: HomeView, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun HomeHeader(view: HomeView, onOpen: (String) -> Unit, modifier: Modifier = Modifier, dashboardVisible: Boolean = true) {
   val p = PhoneV3.colors
   //  بلندی کمینه است: با درشتیِ نوشتهٔ ×۲ نامِ دکان بریده نمی‌شود
   Row(modifier.fillMaxWidth().padding(horizontal = 12.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -96,7 +97,26 @@ internal fun HomeHeader(view: HomeView, onOpen: (String) -> Unit, modifier: Modi
     }
     val support = ir.vil3ntec.tohid.ui.v3.account.AccountPaths.SUPPORT
     if (ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability.current.visible(support)) {
-      ir.vil3ntec.tohid.ui.v3.V3IconButton(Icons.Outlined.SupportAgent, ir.vil3ntec.tohid.core.i18n.Str.support, size = 42.dp) { onOpen(support) }
+      val enabled = ir.vil3ntec.tohid.ui.v3.account.support.assistantAllowed()
+      val live = ir.vil3ntec.tohid.ui.v3.rememberV3Live()
+      var robot by remember(enabled, dashboardVisible) { mutableStateOf(false) }
+      if (enabled && dashboardVisible) {
+        ir.vil3ntec.tohid.ui.v3.V3LiveEffect(live = live) {
+          robot = false
+          while (true) {
+            kotlinx.coroutines.delay(5000L)
+            robot = !robot
+          }
+        }
+      }
+      androidx.compose.animation.Crossfade(targetState = robot, modifier = live.area,
+        animationSpec = androidx.compose.animation.core.tween(180), label = "support-switch") { assistant ->
+        ir.vil3ntec.tohid.ui.v3.V3IconButton(
+          if (assistant) Icons.Outlined.SmartToy else Icons.Outlined.SupportAgent,
+          if (assistant) ir.vil3ntec.tohid.core.i18n.StrSimpleAsk.assistant else ir.vil3ntec.tohid.core.i18n.Str.support,
+          size = 42.dp,
+        ) { onOpen(if (assistant) "$support?mode=assistant" else support) }
+      }
       Spacer(Modifier.width(8.dp))
     }
     //  OPS-06: «راهنما» ِ خانه (همان راهنمای F1 ِ کامپیوتر، بی اینترنت) — فقط وقتی راهنمای آماده هست

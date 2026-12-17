@@ -55,6 +55,8 @@ import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.core.i18n.Str
 import ir.vil3ntec.tohid.core.i18n.StrAccount
 import ir.vil3ntec.tohid.core.i18n.StrSupportAsk
+import ir.vil3ntec.tohid.core.i18n.StrSimpleAsk
+import ir.vil3ntec.tohid.data.ShopRole
 import ir.vil3ntec.tohid.core.model.SupportMessageDto
 import ir.vil3ntec.tohid.data.repo.Backend
 import ir.vil3ntec.tohid.sync.SyncStore
@@ -98,7 +100,7 @@ internal data class SupportUi(
  *  نوشتن که بالای صفحه‌کلید می‌ماند — «فرستادن» تا نوشته خالی است خاموش.
  */
 @Composable
-internal fun SupportContent(ui: SupportUi, onBack: (() -> Unit)?, onDraft: (String) -> Unit, onSend: () -> Unit, onRetryAsk: (() -> Unit)? = null) {
+internal fun SupportContent(ui: SupportUi, onBack: (() -> Unit)?, onDraft: (String) -> Unit, onSend: () -> Unit, onRetryAsk: (() -> Unit)? = null, switchMode: (@Composable () -> Unit)? = null) {
   val c = PhoneV3.colors
   val list = rememberLazyListState()
   val stagger = rememberV3Stagger()
@@ -110,6 +112,7 @@ internal fun SupportContent(ui: SupportUi, onBack: (() -> Unit)?, onDraft: (Stri
     bottomBar = { Box(Modifier.v3Shake(ui.error)) { DraftComposer(ui.draft, onDraft, SupportModel.canSend(ui.draft, ui.sending), onSend) } },
   ) { pad ->
     Column(Modifier.fillMaxSize()) {
+      switchMode?.invoke()
       Text(StrAccount.supportSubtitle, style = V3Type.footnote, color = c.inkMuted, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), textAlign = TextAlign.Center)
       ui.error?.let { Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { V3Message(V3Tone.ERROR, it) } }
       ui.ask?.let { a ->
@@ -225,6 +228,14 @@ internal fun DraftComposer(value: String, onValueChange: (String) -> Unit, canSe
  *  از پیش پر می‌کند (`AccountPaths.support`، «پیام به پشتیبانی برای روشن کردن» ِ بخشِ خاموش)؛ فرستادن با کاربر است.
  */
 @Composable
+internal fun assistantAllowed(): Boolean {
+  val context = LocalContext.current
+  return ShopRole.current(context) == ShopRole.OWNER && ShopRole.canSeeMoney(context) &&
+    ir.vil3ntec.tohid.data.SimpleAskPref.on(context) &&
+    ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability.current.visible("reports")
+}
+
+@Composable
 internal fun RouteScope.SupportRoute() {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -240,6 +251,26 @@ internal fun RouteScope.SupportRoute() {
   val pendingAsk = remember { SupportAskModel.pendingOf { args.query(it) } }
   var asked by rememberSaveable { mutableStateOf(false) }
   var askUi by remember { mutableStateOf<SupportAskModel.Ui?>(null) }
+
+  val allowed = assistantAllowed() && pendingAsk == null
+  var assistant by rememberSaveable { mutableStateOf(args.query("mode") == "assistant") }
+  val switchMode: @Composable () -> Unit = {
+    if (allowed) ir.vil3ntec.tohid.ui.v3.V3Segmented(
+      listOf(Str.support, StrSimpleAsk.assistant), if (assistant) 1 else 0,
+      { if (pending == null) assistant = it == 1 }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+    )
+  }
+  if (allowed && assistant) {
+    V3Scaffold(title = StrSimpleAsk.assistant, onBack = backOrNull, largeTitle = false) { pad ->
+      Column(Modifier.fillMaxSize()) {
+        switchMode()
+        Text(StrSimpleAsk.privateQuery, style = V3Type.footnote, color = PhoneV3.colors.inkMuted,
+          modifier = Modifier.padding(horizontal = 16.dp), textAlign = TextAlign.Center)
+        ir.vil3ntec.tohid.ui.screens.DeskSimpleAsk(data, true, Modifier.weight(1f).padding(pad).padding(horizontal = 12.dp)) { nav.open(it) }
+      }
+    }
+    return
+  }
 
   suspend fun load(after: Long) {
     Backend.support(context).thread(state.deviceUid, after)
@@ -274,6 +305,7 @@ internal fun RouteScope.SupportRoute() {
   SupportContent(
     SupportUi(SupportModel.items(messages, System.currentTimeMillis(), pending), greeting, loading, error, draft, pending != null, askUi),
     onBack = backOrNull,
+    switchMode = switchMode,
     onDraft = { draft = it },
     onSend = {
       val body = draft.trim()

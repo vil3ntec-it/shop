@@ -21,12 +21,24 @@ import kotlin.math.floor
  *  برنامه: `ReportLedger.parse(json.encodeToJsonElement(ShopData.serializer(), d).jsonObject)`.
  */
 class ReportLedger private constructor() {
+  // Returns follow the original invoice's paid ratio, excluding drawer rounding.
+  // Allocate the cumulative share, so split refunds cannot refund the same penny twice.
+  class TaxSplit(val tax: Long, val basis: Long) {
+    private var gross = 0L
+    private var refunded = 0L
+    fun refund(amount: Long): Long {
+      if (tax <= 0 || basis <= 0 || amount <= 0) return 0L
+      gross = (gross + amount).coerceAtMost(basis)
+      val target = if (gross == basis) tax else ReportCore.allocate(tax, listOf(gross, basis - gross)).first()
+      return (target - refunded).also { refunded = target }
+    }
+  }
   class Product(val id: String, val name: String, val category: String)
   class Sale(
     val id: String, val total: Long, val discount: Long, val finalTotal: Long, val method: String,
-    val cancelled: Boolean, val seller: String, val cancelledBy: String, val approvedBy: String, val channel: String,
+    val tax: Long = 0L, val cancelled: Boolean, val seller: String, val cancelledBy: String, val approvedBy: String, val channel: String,
     override val date: String, override val createdAt: Long,
-  ) : Dated
+  ) : Dated { val revenue get() = finalTotal - tax }
   class Item(
     val id: String, val saleId: String, val productId: String, val name: String,
     val qty: Long, val unitCost: Long, val total: Long,
@@ -35,8 +47,8 @@ class ReportLedger private constructor() {
   )
   class Return(
     val id: String, val saleId: String, val saleItemId: String, val productId: String, val qty: Long,
-    val amount: Long, val user: String, val approvedBy: String, override val date: String, override val createdAt: Long,
-  ) : Dated
+    val refundedTax: Long = 0L, val amount: Long, val user: String, val approvedBy: String, override val date: String, override val createdAt: Long,
+  ) : Dated { val reversal get() = amount - refundedTax }
   class Tx(val id: String, val debtorId: String, val give: Boolean, val amount: Long, override val date: String, override val createdAt: Long) : Dated
   class Purchase(val id: String, val supplierId: String, val total: Long, val paid: Long, override val date: String, override val createdAt: Long) : Dated
   class Payment(val id: String, val supplierId: String, val amount: Long, override val date: String, override val createdAt: Long) : Dated
@@ -92,6 +104,7 @@ class ReportLedger private constructor() {
       raw.list("sales").forEach { s ->
         val x = Sale(
           id = s.s("id"), total = money(s, "total"), discount = money(s, "discount"), finalTotal = money(s, "finalTotal"),
+          tax = ms(s, "taxMinor").coerceIn(0L, money(s, "finalTotal").coerceAtLeast(0L)),
           method = s.s("paymentMethod"), cancelled = s.s("status") == "cancelled", seller = JsText.trim(s.s("seller")),
           cancelledBy = JsText.trim(s.s("cancelledBy")), approvedBy = JsText.trim(s.s("approvedBy")).ifEmpty { slipBy(s["approval"]) }, channel = s.s("channel").ifEmpty { "pos" },
           date = s.s("date"), createdAt = ms(s, "createdAt"),
@@ -107,10 +120,12 @@ class ReportLedger private constructor() {
         l.items += x; l.itemById[x.id] = x
         l.itemsBySale.getOrPut(x.saleId) { ArrayList() } += x
       }
+      val splits = l.sales.filter { it.tax > 0 }.associate { it.id to TaxSplit(it.tax, it.total - it.discount + it.tax) }
       raw.list("returns").forEach { r ->
         l.returns += Return(
           id = r.s("id"), saleId = r.s("saleId"), saleItemId = r.s("saleItemId"), productId = r.s("productId"),
           //  `by` همان فیلدِ `SaleReturn` ِ برنامه (جریانِ تازهٔ برگشت و «سابقهٔ ضدتقلب»)؛ `user` شکلِ دفترِ وب
+          refundedTax = splits[r.s("saleId")]?.refund(money(r, "amount")) ?: 0L,
           qty = milli(r, "quantity"), amount = money(r, "amount"), user = JsText.trim(r.s("by").ifEmpty { r.s("user") }), approvedBy = JsText.trim(r.s("approvedBy")),
           date = r.s("date"), createdAt = ms(r, "createdAt"),
         )

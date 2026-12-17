@@ -107,7 +107,7 @@ object DebtReminder {
 
   /** تاریخِ آخرین یادآوریِ ثبت‌شده (yyyy-MM-dd) — یادآوریِ مشتریِ ادغام‌شده در همین یکی هم حساب است */
   fun lastReminded(d: ShopData, debtorId: String): String? {
-    val ids = d.debtors.filter { it.mergedInto == debtorId }.mapTo(hashSetOf(debtorId)) { it.id }
+    val ids = CustomerAlias.of(d, debtorId)
     return d.auditLog.filter { it.type == TYPE && it.refId in ids && it.date.isNotBlank() }.maxOfOrNull { it.date }
   }
 
@@ -130,10 +130,12 @@ object DebtReminder {
     now: Long = System.currentTimeMillis(),
   ): List<Due> = CustomerCrm.active(d).mapNotNull { c ->
     if (CustomerCrm.phones(c).none { CustomerCrm.phoneKey(it) != null }) return@mapNotNull null
-    val balance = ShopStore.debt(d, c.id)
+    val aging = DebtBook.aging(d, today)[c.id] ?: return@mapNotNull null
+    val balance = if (aging.overdue > 0) aging.overdue else aging.undated
     if (balance < rule.minBalance || balance <= 0) return@mapNotNull null
     val days = DebtorEngine.debtDays(d, c.id, now)
-    val (overdue, due) = dueDates(DebtBook.book(d, c.id, today))
+    val overdue = aging.oldest?.takeIf { it < today }.orEmpty()
+    val due = overdue
     if (overdue.isEmpty() && (days == null || days < rule.minDebtDays)) return@mapNotNull null
     val last = lastReminded(d, c.id)
     if (last != null) {
@@ -146,10 +148,6 @@ object DebtReminder {
   )
 
   /** کهنه‌ترین سررسیدِ گذشتهٔ بردهای باز (خالی اگر نیست) و سررسیدی که در متن می‌آید: همان، یا سررسیدِ بعدی */
-  private fun dueDates(book: DebtBook.Book?): Pair<String, String> {
-    val overdue = book?.overdue?.mapNotNull { it.dueDate }?.minOrNull().orEmpty()
-    return overdue to overdue.ifEmpty { book?.nextDue?.dueDate.orEmpty() }
-  }
 
   /**
    *  متنِ دکمه‌های «پیامک/واتس‌اپ» ِ حسابِ یک مشتری (`DebtorLedgerParts`، گوشی و کامپیوترِ نسخهٔ ۳): همان `Vars` ِ
@@ -165,8 +163,19 @@ object DebtReminder {
     now: Long,
   ): String {
     val c = d.debtors.find { it.id == debtorId } ?: return ""
-    val due = dueDates(DebtBook.book(d, c.id, today)).second
-    return message(Vars(c.name, ShopStore.debt(d, c.id), store, due, DebtorEngine.debtDays(d, c.id, now)), template)
+    val age = DebtBook.aging(d, today)[c.id]
+    val due = age?.oldest.orEmpty()
+    val amount = age?.overdue?.takeIf { it > 0 } ?: ShopStore.debt(d, c.id)
+    return message(Vars(c.name, amount, store, due, DebtorEngine.debtDays(d, c.id, now)), template)
+  }
+
+  // A manual hand-off has no delivery receipt. Only confirmation can enter the audit log.
+  enum class Status { PREPARED, OPENED, CONFIRMED, CANCELLED, FAILED }
+  data class Draft(val debtorId: String, val channel: String, val status: Status = Status.PREPARED) {
+    fun launched(ok: Boolean) = if (status == Status.PREPARED)
+      copy(status = if (ok) Status.OPENED else Status.FAILED) else this
+    fun finish(sent: Boolean) = if (status == Status.OPENED)
+      copy(status = if (sent) Status.CONFIRMED else Status.CANCELLED) else this
   }
 
   const val TYPE = "debt_reminder"
@@ -203,8 +212,9 @@ object DebtReminder {
     newId: () -> String = ::auditId,
   ): ShopData? {
     val via = CHANNELS[channel] ?: return null
+    val own = CustomerAlias.of(d, debtorId)
     val again = d.auditLog.any {
-      it.type == TYPE && it.refId == debtorId && it.date == today && it.notes.substringAfterLast("» با ").startsWith("$via — ")  // داده: کلید یا سنجشِ منطق
+      it.type == TYPE && it.refId in own && it.date == today && it.notes.substringAfterLast("» با ").startsWith("$via — ")  // داده: کلید یا سنجشِ منطق
     }
     if (again) return null
     return (record(d, debtorId, channel, today, now, newId) as? DebtorEngine.Result.Ok)?.data

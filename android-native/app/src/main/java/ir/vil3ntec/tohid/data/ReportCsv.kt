@@ -117,6 +117,10 @@ object ReportCsv {
     rows += listOf(StrSheets.grossSales, round(r.gross))
     rows += listOf(StrSheets.discount, round(r.discount))
     rows += listOf(StrSheets.netSales, round(r.net))
+    if (r.collectedTax != 0.0 || r.refundedTax != 0.0) {
+      rows += listOf(ir.vil3ntec.tohid.core.i18n.StrSaleTax.line, trim(r.collectedTax))
+      rows += listOf(StrSheets.returns + " · " + ir.vil3ntec.tohid.core.i18n.StrSaleTax.line, trim(r.refundedTax))
+    }
     rows += listOf(StrSheets.returns, round(r.returnAmount))
     rows += listOf(StrSheets.cogs, round(r.cogs))
     rows += listOf(StrSheets.grossProfit, round(r.grossProfit))

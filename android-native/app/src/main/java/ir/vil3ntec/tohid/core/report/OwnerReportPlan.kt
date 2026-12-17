@@ -22,6 +22,8 @@ import kotlinx.serialization.json.putJsonArray
  */
 object OwnerReportPlan {
   const val DAILY = "daily"
+  const val MONTHLY = "monthly"
+  val frequencies = listOf(DAILY, "weekly", MONTHLY)
   const val WEEKLY = "weekly"
   const val INAPP = "inapp"
   const val PUSH = "push"
@@ -68,6 +70,7 @@ object OwnerReportPlan {
   fun coverage(s: Settings): String {
     val morning = s.hour < MORNING_BEFORE
     val day = if (morning) StrSettingsPages.reportYesterday else StrSettingsPages.reportToday(hourLabel(s.hour))
+    if (s.frequency == MONTHLY) return StrSettingsPages.reportMonthly(hourLabel(s.hour))
     return if (s.frequency == WEEKLY) StrSettingsPages.reportWeekly(weekdayName(s.weekday), hourLabel(s.hour), day)
     else StrSettingsPages.reportDaily(hourLabel(s.hour), day)
   }
@@ -82,7 +85,7 @@ object OwnerReportPlan {
   /** بدنهٔ `PUT /api/shop/owner-report` با نسخهٔ دیده‌شده (کهنه ⇒ ۴۰۹ `version_conflict`) */
   fun body(next: Settings, expectedVersion: Long): JsonObject = buildJsonObject {
     put("active", next.active)
-    put("frequency", if (next.frequency == WEEKLY) WEEKLY else DAILY)
+    put("frequency", next.frequency.takeIf { it in frequencies } ?: DAILY)
     put("weekday", next.weekday.coerceIn(0, 6))
     put("hour", next.hour.coerceIn(0, 23))
     putJsonArray("channels") { CHANNELS.filter { it in next.channels }.forEach { add(JsonPrimitive(it)) } }
@@ -101,7 +104,7 @@ object OwnerReportPlan {
       .mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
     return Settings(
       active = bool(o, "active"),
-      frequency = if (str(o, "frequency") == WEEKLY) WEEKLY else DAILY,
+      frequency = str(o, "frequency").takeIf { it in frequencies } ?: DAILY,
       weekday = long(o, "weekday")?.toInt()?.takeIf { it in 0..6 } ?: d.weekday,
       hour = long(o, "hour")?.toInt()?.takeIf { it in 0..23 } ?: d.hour,
       channels = CHANNELS.filter { it in channels }.ifEmpty { d.channels },

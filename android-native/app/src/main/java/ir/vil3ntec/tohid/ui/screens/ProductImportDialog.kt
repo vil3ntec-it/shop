@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import ir.vil3ntec.tohid.ui.v3.V3LiveSpinner
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -21,6 +23,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +43,7 @@ import ir.vil3ntec.tohid.core.i18n.StrStock
 import ir.vil3ntec.tohid.core.product.ProductImportPlan.Status
 import ir.vil3ntec.tohid.data.AuditEntry
 import ir.vil3ntec.tohid.data.ProductImport
+import ir.vil3ntec.tohid.data.ContactImport
 import ir.vil3ntec.tohid.data.ShopData
 import ir.vil3ntec.tohid.data.ShopRole
 import ir.vil3ntec.tohid.data.WarehouseEngine
@@ -61,10 +68,16 @@ fun ProductImportDialog(
   file: ProductImport.Picked,
   onDismiss: () -> Unit,
   onErrorReport: (ByteArray, String) -> Unit,
-  onDone: (WarehouseEngine.Result) -> Unit,
+  onDone: suspend (WarehouseEngine.Result) -> Unit,
 ) {
+  if (ContactImport.matches(file.rows)) {
+    ContactImportDialog(d, file, onDismiss, onDone)
+    return
+  }
   val c = Shop.colors
   val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val current = androidx.compose.runtime.rememberUpdatedState(d)
   val me = remember { runCatching { ir.vil3ntec.tohid.sync.SyncStore(context).accountName }.getOrDefault("").trim() }
   val staff = remember { ShopRole.current(context) == ShopRole.STAFF }
   var update by remember { mutableStateOf(false) }
@@ -80,7 +93,7 @@ fun ProductImportDialog(
   val ready = !busy && plan.problem == null && plan.writes > 0 && (updates == 0 || ack)
 
   ShopAlertDialog(
-    onDismissRequest = onDismiss,
+    onDismissRequest = { if (!busy) onDismiss() },
     containerColor = c.surfaceSolid,
     title = { Text(StrStock.importTitle, color = c.text) },
     text = {
@@ -108,7 +121,7 @@ fun ProductImportDialog(
 
         if (!staff && (kept > 0 || updates > 0)) {
           Spacer(Modifier.height(6.dp))
-          Tick(update, StrCatalogPages.alsoUpdate) { update = it }
+          Tick(update, StrCatalogPages.alsoUpdate) { if (!busy) update = it }
           Line(
             StrCatalogPages.updateNote1 +
               StrCatalogPages.updateNote2,
@@ -165,12 +178,23 @@ fun ProductImportDialog(
       ShopButton(
         enabled = ready,
         onClick = {
+          if (busy) return@ShopButton
           busy = true
-          onDone(
-            WarehouseEngine.importProducts(
-              d, file.rows, plan, file.name, me, ir.vil3ntec.tohid.todayIso(), System.currentTimeMillis(), ::newId,
-            )
-          )
+          val day = ir.vil3ntec.tohid.todayIso()
+          scope.launch {
+            try {
+              val saved = withContext(Dispatchers.IO) {
+                ir.vil3ntec.tohid.data.AutoBackup.beforeImport(context, day, d == ShopData())
+              }
+              val result = if (!saved) WarehouseEngine.Result.Failed(StrCatalogPages.importBackupFailed)
+              else withContext(Dispatchers.Default) {
+                WarehouseEngine.importProducts(d, file.rows, plan, file.name, me, day, System.currentTimeMillis(), ::newId)
+              }
+              onDone(if (d !== current.value) WarehouseEngine.Result.Failed(ir.vil3ntec.tohid.core.i18n.StrGoods.goodsChanged) else result)
+            } finally {
+              busy = false
+            }
+          }
         },
       ) {
         Text(
@@ -182,7 +206,7 @@ fun ProductImportDialog(
         )
       }
     },
-    dismissButton = { ShopTextButton(onClick = onDismiss) { Text(Str.close) } },
+    dismissButton = { ShopTextButton(onClick = { if (!busy) onDismiss() }) { Text(Str.close) } },
   )
 }
 
@@ -228,4 +252,71 @@ private fun Tick(checked: Boolean, label: String, onChange: (Boolean) -> Unit) {
     Checkbox(checked = checked, onCheckedChange = onChange)
     Text(label, style = MaterialTheme.typography.bodySmall, color = Shop.colors.text)
   }
+}
+
+@Composable
+private fun ContactImportDialog(
+  d: ShopData,
+  file: ProductImport.Picked,
+  onDismiss: () -> Unit,
+  onDone: suspend (WarehouseEngine.Result) -> Unit,
+) {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val current = androidx.compose.runtime.rememberUpdatedState(d)
+  val owner = ShopRole.current(context) == ShopRole.OWNER
+  val day = ir.vil3ntec.tohid.todayIso()
+  var plan by remember(d, file, day, owner) { mutableStateOf<ContactImport.Plan?>(null) }
+  var busy by remember { mutableStateOf(false) }
+  var checked by remember(plan) { mutableStateOf(false) }
+  androidx.compose.runtime.LaunchedEffect(d, file, day, owner) {
+    if (owner) plan = withContext(Dispatchers.Default) { ContactImport.plan(d, file.rows, day) }
+  }
+  val seen = plan
+  val c = Shop.colors
+  ShopAlertDialog(
+    onDismissRequest = { if (!busy) onDismiss() },
+    containerColor = c.surfaceSolid,
+    title = { Text(StrCatalogPages.contactTitle, color = c.text) },
+    text = {
+      Column(Modifier.fillMaxWidth().heightIn(max = 460.dp)) {
+        if (!owner) Line(StrCatalogPages.ownerImport, c.danger)
+        else if (seen == null) V3LiveSpinner(Modifier.size(24.dp), strokeWidth = 2.dp)
+        else {
+          Line(seen.problem ?: StrCatalogPages.contactCount(seen.rows.size), if (seen.valid) c.text else c.danger)
+          androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false)) {
+            items(seen.rows.size) { i ->
+              val row = seen.rows[i]
+              val kind = if (row.supplier) StrCatalogPages.sourceSupplier else StrCatalogPages.sourceCustomer
+              Line(listOf(row.number.toString(),kind,row.name,row.phone).filter { it.isNotBlank() }.joinToString(" · "),c.text)
+              if (row.minor > 0L) Line(listOf(StrCatalogPages.openingDebt,ir.vil3ntec.tohid.unitMoney(row.minor / 100.0),
+                row.date,row.due).filter { it.isNotBlank() }.joinToString(" · "),c.muted)
+              row.problem?.let { Line(it,c.danger) }
+              Spacer(Modifier.height(8.dp))
+            }
+          }
+          if (seen.valid) Tick(checked, StrCatalogPages.contactConsent) { if (!busy) checked = it }
+        }
+      }
+    },
+    confirmButton = {
+      ShopButton(enabled = owner && !busy && checked && seen?.valid == true, onClick = {
+        if (busy || !owner || !checked || seen?.valid != true) return@ShopButton
+        busy = true
+        scope.launch {
+          try {
+            val result = withContext(Dispatchers.IO) {
+              if (!ir.vil3ntec.tohid.data.AutoBackup.beforeImport(context,day,d == ShopData()))
+                WarehouseEngine.Result.Failed(StrCatalogPages.importBackupFailed)
+              else ContactImport.apply(d,file.rows,seen,day,System.currentTimeMillis(),::newId)
+            }
+            if (d !== current.value || ShopRole.current(context) != ShopRole.OWNER)
+              onDone(WarehouseEngine.Result.Failed(StrCatalogPages.badContact))
+            else onDone(result)
+          } finally { busy = false }
+        }
+      }) { Text(StrCatalogPages.saveContacts) }
+    },
+    dismissButton = { ShopTextButton(onClick = { if (!busy) onDismiss() }) { Text(Str.close) } },
+  )
 }

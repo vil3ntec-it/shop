@@ -20,6 +20,8 @@ object ImportModel {
   /** متنِ فایل (null = خوانده نشد) ⇒ خطا یا پیش‌نمایش */
   fun read(d: ShopData, text: String?): ImportState {
     if (text == null) return ImportState.Failed(StrStock.readFailed)
+    if (ir.vil3ntec.tohid.data.ContactImport.matches(ProductImport.parse(text)))
+      return ImportState.Failed(ir.vil3ntec.tohid.core.i18n.StrCatalogPages.contactTools)
     val plan = ProductImport.plan(d, text)
     return if (plan.missingName) ImportState.Failed(StrStock.noNameColumn) else ImportState.Ready(plan)
   }

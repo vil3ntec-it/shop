@@ -20,6 +20,18 @@ import java.nio.file.Files
  */
 class LocalSnapshotsTest {
 
+  @Test fun sameSecondNeverReplacesAnEarlierSnapshot() {
+    val dir = tempDir()
+    val ledger = File(dir, "shop-data.json")
+    val snaps = File(dir, "auto-backups")
+    ledger.writeText("first")
+    val first = LocalSnapshots.takeIfChanged(ledger, snaps, "auto-1.json")!!
+    ledger.writeText("second")
+    val second = LocalSnapshots.takeIfChanged(ledger, snaps, "auto-1.json")!!
+    assertEquals("first", first.readText())
+    assertEquals("second", second.readText())
+  }
+
   private fun tempDir(): File = Files.createTempDirectory("snapshots").toFile()
   private val kabul: (Long) -> Int = { 270 }
 

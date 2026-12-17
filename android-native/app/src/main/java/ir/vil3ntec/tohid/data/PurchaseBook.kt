@@ -379,9 +379,9 @@ object PurchaseBook {
       .filter { supplierId == null || it.supplierId == supplierId }
       .groupBy { it.supplierId to SupplierFx.cur(it.currency) }
     //  PUR-11: هر ارز حسابِ جدا — پرداختِ حسابِ دالری فقط فاکتورهای دالری را صاف می‌کند (افغانی همان گروهِ پیشین، بیت‌به‌بیت)
-    invoices.groupBy { it.supplierId to it.currency }.forEach { (key, list) ->
+    invoices.filter { it.lines.all { row -> SupplierFx.cur(row.currency) == null || SupplierFx.rateOf(row) != null } }.groupBy { it.supplierId to it.currency }.forEach { (key, list) ->
       val cur = key.second
-      val pays = byAccount[key].orEmpty()
+      val pays = byAccount[key].orEmpty().filter { SupplierFx.cur(it.currency) == null || SupplierFx.rateOf(it) != null }
       val afn = fifo(list, pays, { it.total }, { it.debt }, { it.amount })
       val fx = if (cur == null) null
       else fifo(list, pays, { it.fxTotal.toDouble() }, { (it.fxTotal - it.fxPaid).toDouble() }, { (it.fxAmountMinor ?: 0L).toDouble() })
@@ -444,13 +444,13 @@ object PurchaseBook {
 
   /** فاکتورهای خریدِ دارای ماندهٔ واقعی که سررسیدشان پیش از امروز است، زودترین سررسید بالا */
   fun overdue(d: ShopData, today: String, supplierId: String? = null): List<Due> =
-    open(d, supplierId).filter { it.remaining > 0.5 && it.dueDate.let { due -> due != null && due < today } }
+    open(d, supplierId).filter { it.remaining > 0 && it.dueDate.let { due -> due != null && due < today } }
       .sortedBy { it.dueDate }
 
   /** فاکتورهای دارای ماندهٔ واقعی که تا [days] روزِ دیگر سررسید می‌شوند (امروز هم) */
   fun dueSoon(d: ShopData, today: String, days: Int = 7): List<Due> {
     val limit = ir.vil3ntec.tohid.core.calendar.CivilDays.addDays(today, days) ?: return emptyList()
-    return open(d).filter { it.remaining > 0.5 && it.dueDate.let { due -> due != null && due >= today && due <= limit } }
+    return open(d).filter { it.remaining > 0 && it.dueDate.let { due -> due != null && due >= today && due <= limit } }
       .sortedBy { it.dueDate }
   }
 

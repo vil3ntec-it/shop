@@ -134,6 +134,19 @@ object AutoBackup {
    *  نسخهٔ نیم‌ساعته، نامِ «تاریخ + نوبتِ صبح/عصر»ِ پیشین نسخهٔ قبلیِ همان
    *  نوبت را رونویسی می‌کرد. نام‌های قدیمی (`…-b`/`…-sh`) هم همچنان نسخه‌اند.
    */
+  /** Refuse a bulk import unless we can open a matching recovery copy. */
+  internal fun beforeImport(context: Context, today: String, empty: Boolean): Boolean =
+    synchronized(ir.vil3ntec.tohid.sync.v1.SyncV1Engine.of(context)) {
+      if (TrainingMode.on) return@synchronized true
+      val ledger = File(context.filesDir, "shop-data.json")
+      if (!ledger.exists()) return@synchronized empty
+      runCatching {
+        val file = take(context, today).getOrThrow() ?: list(context).firstOrNull()?.file ?: return@runCatching false
+        val before = AtRest.readText(context, ledger)
+        SnapshotSeal.readText(context, file) == before && LedgerRecovery.decode(before, parseJson) is LedgerRecovery.Read.Ok
+      }.getOrDefault(false)
+    }
+
   fun take(context: Context, today: String): Result<File?> = synchronized(ir.vil3ntec.tohid.sync.v1.SyncV1Engine.of(context)) { runCatching {
     check(!DeskHandoff.pending(context))
     val ledger = File(context.filesDir, "shop-data.json")
@@ -197,8 +210,8 @@ object AutoBackup {
       if (LedgerRecovery.decode(ledgerJson, parseJson) !is LedgerRecovery.Read.Ok) return false
 
       val bytes = java.io.ByteArrayOutputStream().use { out ->
-        BackupBundle.write(context, out, ledgerJson).getOrThrow()
-        out.toByteArray()
+        val photos = BackupBundle.write(context, out, ledgerJson).getOrThrow()
+        out.toByteArray().also { BackupBundle.verifyExport(it, ledgerJson, photos) }
       }
       if (bytes.isEmpty()) return false
       ir.vil3ntec.tohid.data.repo.Backend.backups(context)

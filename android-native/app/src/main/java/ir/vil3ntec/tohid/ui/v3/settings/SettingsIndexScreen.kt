@@ -82,7 +82,7 @@ internal fun RouteScope.CategoryBody(
   var expanded by rememberSaveable(group) { mutableStateOf(false) }
   val common = parts.map(CategoryPart::commonOnly).filter { it.rows.isNotEmpty() }
   val extraCount = parts.sumOf(CategoryPart::advancedCount)
-  val canExpand = common.isNotEmpty() && extraCount > 1
+  val canExpand = group != SettingsLayout.SALES && common.isNotEmpty() && extraCount > 1
   val shown = if (canExpand && !expanded) common else parts
   SettingsPageFrame(title = SettingsLayout.groupLabel(group), onBack = onBack) {
     shown.forEach { p ->
@@ -141,7 +141,11 @@ internal fun RouteScope.rememberSearchDocs(facts: SettingsFacts): List<SettingsS
   val extras = entries.filter { it.shown() }.map { SettingsSearchIndex.Extra(it.route, it.label(), it.subtitle(), it.group) }
   //  ردیفِ فقط‌صاحب در جست‌وجوی دیگران هم نیست
   val wholesale = ir.vil3ntec.tohid.ui.components.pos.PriceListPrefs.available(androidx.compose.ui.platform.LocalContext.current)
-  return SettingsSearchIndex.docs(Platform.DESKTOP, facts.serverOn, extras).filter { wholesale || it.key != SettingsLayout.PRICE_LIST }.filter { facts.owner || it.key !in SettingsLayout.OWNER_ONLY }
+  val context = androidx.compose.ui.platform.LocalContext.current
+  val dated = ir.vil3ntec.tohid.data.BusinessProfile.of(ir.vil3ntec.tohid.data.BusinessDesks.type(context)).datedStock
+  return SettingsSearchIndex.docs(Platform.DESKTOP, facts.serverOn, extras)
+    .filter { (dated || it.key != SettingsLayout.EXPIRY_GOODS) && (Platform.DESKTOP || (it.key != SettingsLayout.LINE_SELLER && it.key != SettingsLayout.MULTI_DRAWER)) }
+    .filter { wholesale || it.key != SettingsLayout.PRICE_LIST }.filter { facts.owner || it.key !in SettingsLayout.OWNER_ONLY }
 }
 
 /** نتیجه‌های جست‌وجو: هر ردیف نام، جایش در تنظیمات («فروش و پرداخت · پرداخت») و برچسبِ «آزمایشی» اگر باشد */

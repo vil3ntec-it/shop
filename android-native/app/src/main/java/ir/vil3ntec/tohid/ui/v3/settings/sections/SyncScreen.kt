@@ -83,7 +83,7 @@ internal fun RouteScope.SyncScreen(onBack: (() -> Unit)?) {
   val v1 by SyncV1Engine.of(context).status.collectAsState()
   LaunchedEffect(Unit) { ServerPulse.probe(context) }
   val now = System.currentTimeMillis()
-  val lastOk = maxOf(lastSync, AutoSync.lastOk, v1.lastOkAt)
+  val lastOk = maxOf(lastSync, v1.lastOkAt)
   //  جزئیاتِ فنیِ گره ⇒ فقط پشتیبانی؛ صفحه «خبردار شد» را پس از رسیدنِ گزارش به سرور می‌گوید (عکسِ صفحه چیزی نمی‌فرستد)
   var notified by remember { mutableStateOf(false) }
   val shot = SettingsShotState.signedIn != null || SettingsShotState.syncError != null

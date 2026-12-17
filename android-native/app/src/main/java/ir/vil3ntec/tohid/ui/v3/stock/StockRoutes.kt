@@ -6,6 +6,9 @@ import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import ir.vil3ntec.tohid.core.i18n.Str
 import ir.vil3ntec.tohid.core.i18n.StrLabel
 import ir.vil3ntec.tohid.core.i18n.StrImageChanges
@@ -164,11 +167,27 @@ val StockModule = AppModule(
       val writer = rememberStockWriter()
       //  PRD-20 (`ShopPolicy.productTools`): xlsx یا CSV، پیش‌نمایشِ کامل، فایلِ ردیف‌های رد و سابقه
       if (rememberProductTools()) { ProductToolsImportRoute(writer); return@V3Route }
+      val context = androidx.compose.ui.platform.LocalContext.current
+      val imports = androidx.compose.runtime.rememberCoroutineScope()
+      val saving = remember { androidx.compose.runtime.mutableStateOf(false) }
       StockImportRoute(
         data = data,
         onSave = { plan ->
-          writer.commit(data, WarehouseEngine.addProducts(data, plan.drafts, writer.now, writer.newId), StrStock.imported(money(plan.drafts.size.toDouble())))
-            .also { if (it == null) back() }
+          if (!saving.value) {
+            saving.value = true
+            imports.launch {
+              try {
+                val result = withContext(Dispatchers.IO) {
+                  if (!ir.vil3ntec.tohid.data.AutoBackup.beforeImport(context, writer.today, data == ir.vil3ntec.tohid.data.ShopData()))
+                    WarehouseEngine.Result.Failed(ir.vil3ntec.tohid.core.i18n.StrCatalogPages.importBackupFailed)
+                  else WarehouseEngine.addProducts(data, plan.drafts, writer.now, writer.newId)
+                }
+                val failed = writer.commitImport(data, result, StrStock.imported(money(plan.drafts.size.toDouble())))
+                if (failed != null) writer.fail(failed) else back()
+              } finally { saving.value = false }
+            }
+          }
+          null
         },
         onBack = { back() },
       )

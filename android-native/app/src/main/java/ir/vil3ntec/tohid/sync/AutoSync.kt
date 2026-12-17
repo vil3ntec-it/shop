@@ -244,7 +244,8 @@ object AutoSync {
         unsent = false
         attempt = 0
         pendingCount = 0
-        lastOk = System.currentTimeMillis()
+        // WorkManager only enqueued the request. Only an acknowledged round has a success timestamp.
+        lastOk = ir.vil3ntec.tohid.sync.v1.SyncV1Engine.of(app).status.value.lastOkAt
         lastError = null
         needsShop = false
         //  تعارض‌ها خطا نیستند — همگام‌سازی موفق بوده — ولی کاربر باید

@@ -4,7 +4,6 @@ node_modules/
 tohid-android.zip
 
 # ⛔ SEC-ART-05: راز، کلید و پشتیبان هرگز در مخزن (سدِ CI: tools/security/secret-scan.mjs در quality.yml).
-# فایلِ ردیابی‌شدهٔ امروز (android-native/app/tohid-release.jks) با این خط برداشته نمی‌شود — رخدادِ ثبت‌شده است.
 .env.*
 !.env.example
 *.pem

@@ -86,14 +86,13 @@ class TillReceiveStaleTest {
     return ui
   }
 
-  /**
-   *  opهای **همین** آزمون از [q0] به بعد. صفِ موتور (`SyncV1Engine.of`) میانِ همهٔ آزمون‌های این JVM مشترک است و نوشتنِ
-   *  دیرهنگامِ آزمونِ دیگری روی همان پوشه شمارشِ خامِ `queueSize` را می‌شکست (CI ِ دستهٔ ۷۶: چهار op ِ بیگانه میانِ دو
-   *  شمارش، آزمون‌های پیشین همه سبز). ردیف‌های این آزمون پیشوندِ `$p-` دارند؛ سابقهٔ `customer_payment` شناسهٔ تصادفی دارد و
-   *  با `refId` ِ رسید شناخته می‌شود. op ِ تکراریِ همین آزمون هنوز دیده و شمرده می‌شود (سنجه همان `+۲` و `+۰` است).
-   */
-  private fun ownOps(q0: Int, p: String): List<SyncOp> = engine.queuedOps().drop(q0).filter { op ->
-    op.rowId.startsWith("$p-") || (op.fields?.get("refId") as? JsonPrimitive)?.content?.startsWith("$p-") == true
+  // The queue is shared by desktop tests. Its cached size is not an offset into a later
+  // disk snapshot. Compare operation identities, including every new audit or delete.
+  private fun beforeIds() = engine.queuedOps().mapTo(hashSetOf()) { it.opId }
+
+  private fun ownOps(q0: Set<String>, p: String): List<SyncOp> = engine.queuedOps().filter { op ->
+    op.opId !in q0 && (op.rowId.startsWith("$p-") ||
+      (op.fields?.get("refId") as? JsonPrimitive)?.content?.startsWith("$p-") == true)
   }
 
   private fun receive(store: ShopStore, p: String, key: String, minor: Long, prepay: Boolean = false): DebtEntry.Result =
@@ -101,7 +100,7 @@ class TillReceiveStaleTest {
 
   @Test fun `دریافتِ F7 پس از Pull ِ کارگر رسیدِ گوشی را نگه می‌دارد و DELETE نمی‌سازد`() = both("tr7a") { p, merge ->
     val ui = staleUi(p, merge)
-    val q0 = engine.queueSize()
+    val q0 = beforeIds()
 
     assertEquals(DebtEntry.Result.Ok("$p-k1", again = false), receive(ui, p, "$p-k1", 20_000))
 
@@ -123,7 +122,7 @@ class TillReceiveStaleTest {
 
   @Test fun `پیش‌پرداخت با بدهیِ همین لحظهٔ دیسک سنجیده می‌شود، نه بدهیِ صفحه`() = both("tr7b") { p, merge ->
     val ui = staleUi(p, merge)
-    val q0 = engine.queueSize()
+    val q0 = beforeIds()
 
     //  صفحه هنوز ۱۰۰۰ بدهی می‌بیند و ۱۰۰۰ را «همهٔ بدهی» می‌داند؛ روی دیسک ۷۰۰ است ⇒ ۳۰۰ پیش‌پرداخت، بی تأیید رد
     assertEquals(DebtEntry.Result.Failed(TillReceiveFlow.prepayMessage(70_000)), receive(ui, p, "$p-k1", 100_000))
@@ -140,7 +139,7 @@ class TillReceiveStaleTest {
     val p = "tr7c"
     val ui = open()
     assertTrue(runBlocking { ui.save(seed(p)) })
-    val q0 = engine.queueSize()
+    val q0 = beforeIds()
 
     assertEquals(DebtEntry.Result.Ok("$p-k1", again = false), receive(ui, p, "$p-k1", 20_000))
     assertEquals(DebtEntry.Result.Ok("$p-k1", again = true), receive(ui, p, "$p-k1", 20_000))

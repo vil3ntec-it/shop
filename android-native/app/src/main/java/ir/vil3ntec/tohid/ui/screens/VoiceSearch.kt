@@ -143,7 +143,13 @@ fun rememberVoiceSearch(onHeard: (String) -> Unit): (() -> Unit)? {
         RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
       )
       // فارسی، و اگر دستگاه نداشت خودش سراغِ زبانِ خودش می‌رود
-      putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fa-IR")
+      putExtra(RecognizerIntent.EXTRA_LANGUAGE, when (ir.vil3ntec.tohid.core.i18n.I18n.lang) {
+        ir.vil3ntec.tohid.core.i18n.Lang.PS -> "ps-AF"
+        ir.vil3ntec.tohid.core.i18n.Lang.EN -> "en-US"
+        ir.vil3ntec.tohid.core.i18n.Lang.PRS -> "fa-AF"
+        else -> "fa-IR"
+      })
+      putExtra("android.speech.extra.PREFER_OFFLINE", true)
       putExtra(RecognizerIntent.EXTRA_PROMPT, StrAppData.voicePrompt)
       putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
     }

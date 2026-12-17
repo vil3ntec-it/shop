@@ -11,3 +11,9 @@ docs/spec/** text eol=lf
 
 # بایت‌های خامِ مرجعِ libjpeg برای آزمونِ رمزگشای JPEG (IMG-15) — هرگز تبدیلِ پایانِ خط
 server/test/fixtures/libjpeg/* binary
+
+# Release guard fixtures and generated sync vectors are compared byte-for-byte.
+.github/workflows/android-release.yml text eol=lf
+.github/workflows/release-stage.yml text eol=lf
+core/test-vectors/hlc-v1.json text eol=lf
+core/test-vectors/sync-v3-convert-v1.json text eol=lf
