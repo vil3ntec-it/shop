@@ -130,6 +130,9 @@ class InvoiceOcrTest {
       InvoiceOcr.accepted(r),
     )
     assertEquals(9500.0 + 1320.0, InvoiceOcr.confirmedTotal(r))
+    assertFalse(InvoiceOcr.totalMismatch(r.copy(printedTotal = 10820.0)))
+    assertFalse(InvoiceOcr.totalMismatch(r.copy(printedTotal = null)))
+    assertTrue(InvoiceOcr.totalMismatch(r.copy(printedTotal = 11500.0)))
     assertEquals(2, r.confirmed)
     assertEquals(1, r.pending)
     //  ویرایشِ ردیفِ تأییدشده تأیید را برمی‌دارد

@@ -201,7 +201,7 @@ object StrHome {
   fun alertAlsoLow(n: Any): String = t("و ${asIs(n)} کالای دیگر کم مانده", "and $n more running low", "او $n نور لږ پاتې دي")
   val alertReorderBody: String get() = t("پیش از خالی شدنِ قفسه سفارش دهید", "Reorder before the shelf is empty", "له تشېدو مخکې فرمایش ورکړئ")
   fun alertOverdue(n: Any): String = t("${asIs(n)} قرضِ عقب‌افتاده", "$n overdue ${pl(n, "debt", "debts")}", "$n ځنډېدلي ${pl(n, "پور", "پورونه")}")
-  fun alertOverdueBody(total: Any): String = t("بیش از یک ماه بی‌حرکت · ${asIs(total)}", "No movement for over a month · $total", "له یوې میاشتې زیات بې حرکته · $total")
+  fun alertOverdueBody(total: Any): String = t("ماندهٔ سررسیدگذشته · ${asIs(total)}", "Past due · $total", "له نېټې تېر پور · $total")
   fun alertExpiring(n: Any): String = t("${asIs(n)} محموله نزدیکِ انقضا", "$n ${pl(n, "batch", "batches")} near expiry", "$n ${pl(n, "لړۍ", "لړۍ")} د ختمېدو ته نږدې")
   val alertExpiringBody: String get() = t("زودتر بفروشید یا جدا کنید", "Sell them sooner or set them aside", "ژر یې وپلورئ یا بېل یې کړئ")
   fun alertQueued(n: Any): String = t("${asIs(n)} کار در صفِ همگام‌سازی", "$n ${pl(n, "change", "changes")} waiting to sync", "$n ${pl(n, "کار", "کارونه")} د همغږۍ په کتار کې")

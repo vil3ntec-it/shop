@@ -87,12 +87,12 @@ class SettingsTiersTest {
   }
 
   @Test
-  fun `از تنظیمات B تنها گاوصندوق در دکان تازه روشن است`() {
+  fun `دسترسی به ابزار پرداخت، دریافت و گاوصندوق بدون تغییر مجوز`() {
     B_PREFS.forEach { (key, prefs) ->
       assertEquals(key, Tier.ADVANCED, SettingsTiers.tier(key))
       prefs.forEach { (file, const) ->
         val text = src(file)
-        val enabledByDefault = key == SettingsLayout.SAFE_BOOK
+        val enabledByDefault = key in setOf(SettingsLayout.SAFE_BOOK, SettingsLayout.TILL_RECEIVE, SettingsLayout.PAY_FIX)
         assertTrue("$key: $file", text.contains("getBoolean($const, $enabledByDefault)"))
         assertFalse("$key: $file", text.contains("getBoolean($const, ${!enabledByDefault})"))
       }

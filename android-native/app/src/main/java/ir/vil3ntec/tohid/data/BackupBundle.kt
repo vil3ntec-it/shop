@@ -43,6 +43,38 @@ import java.util.zip.ZipOutputStream
  */
 object BackupBundle {
 
+  /** Read back a newly created archive before publishing it. Never touch restore staging. */
+  internal fun verifyExport(bytes: ByteArray, ledger: String, photos: Int) {
+    val tap = BackupStampIo.Tap(bytes.inputStream())
+    val names = hashSetOf<String>()
+    var images = 0
+    ZipInputStream(tap).use { zip ->
+      while (true) {
+        val entry = zip.nextEntry ?: break
+        check(names.add(entry.name) && !entry.isDirectory) { StrBackupSafety.damaged }
+        if (entry.name == LEDGER_ENTRY) {
+          val reader = zip.reader(Charsets.UTF_8)
+          val buffer = CharArray(8192)
+          var offset = 0
+          while (true) {
+            val n = reader.read(buffer)
+            if (n < 0) break
+            check(ledger.regionMatches(offset, buffer.concatToString(0, n), 0, n)) { StrBackupSafety.damaged }
+            offset += n
+          }
+          check(offset == ledger.length) { StrBackupSafety.damaged }
+        } else if (entry.name.startsWith(PHOTO_DIR)) {
+          check(zip.read() >= 0) { StrBackupSafety.damaged }
+          images++
+        }
+        zip.closeEntry() // drain and validate CRC, including pending operations and settings
+      }
+      tap.drain()
+    }
+    check(LEDGER_ENTRY in names && BackupStamp.ENTRY in names && images == photos &&
+      ZipTail.complete(tap.tail(), names.size)) { StrBackupSafety.damaged }
+  }
+
   const val LEDGER_ENTRY = "shop-data.json"
   private const val PHOTO_DIR = "photos/"
 
@@ -81,7 +113,7 @@ object BackupBundle {
       zip.closeEntry()
 
       //  DATA-SAFETY: تنظیماتِ دکان هم (`ShopSettingsBundle`) — با پشتیبانِ ابری به سرور می‌رسد
-      runCatching {
+      run {
         val settings = ShopSettingsBundle.export(context)
         zip.putNextEntry(ZipEntry(ShopSettingsBundle.ENTRY))
         zip.write(settings.toByteArray(Charsets.UTF_8))
@@ -89,24 +121,24 @@ object BackupBundle {
       }
 
       //  DATA-SAFETY §۸: پیش‌فاکتورهای همین دستگاه (`DeviceDocsBundle`) — نه در دفتر، نه در همگام‌سازی
-      runCatching {
-        val quotes = DeviceDocsBundle.quotes(context) ?: return@runCatching
+      run {
+        val quotes = DeviceDocsBundle.quotes(context) ?: return@run
         zip.putNextEntry(ZipEntry(DeviceDocsBundle.QUOTES_ENTRY))
         zip.write(quotes.toByteArray(Charsets.UTF_8))
         zip.closeEntry()
       }
 
       //  DATA-SAFETY §۸: فاکتورهای نگه‌داشته و سبدِ جاری (`DeviceDocsBundle.held`) — بی آن‌ها هیچ قلمی، پشتیبان همان پیشین
-      runCatching {
-        val held = DeviceDocsBundle.held(context) ?: return@runCatching
+      run {
+        val held = DeviceDocsBundle.held(context) ?: return@run
         zip.putNextEntry(ZipEntry(DeviceDocsBundle.HELD_ENTRY))
         zip.write(held.toByteArray(Charsets.UTF_8))
         zip.closeEntry()
       }
 
       //  S44 (د۱۸): صفِ نرفتهٔ همگام‌سازی (همان op_id و فیلدها) — بی آن کارِ آفلاینِ گوشیِ گم‌شده با هیچ بازیابی‌ای به دکان نمی‌رسید
-      runCatching {
-        val pending = LostDevicePendingAndroid.of(context) ?: return@runCatching
+      run {
+        val pending = LostDevicePendingAndroid.of(context) ?: return@run
         zip.putNextEntry(ZipEntry(LostDevicePending.ENTRY))
         zip.write(pending.toByteArray(Charsets.UTF_8))
         zip.closeEntry()
@@ -116,7 +148,8 @@ object BackupBundle {
         .filter { it.isFile && it.name.endsWith(".jpg") }
         .forEach { photo ->
           //  عکسِ خراب یا نیمه‌نوشته نباید کلِ پشتیبان را بشکند
-          runCatching {
+          run {
+            check(photo.length() in 1..MAX_PHOTO_BYTES) { StrBackupSafety.damaged }
             zip.putNextEntry(ZipEntry("$PHOTO_DIR${photo.name}"))
             photo.inputStream().use { it.copyTo(zip) }
             zip.closeEntry()
@@ -168,6 +201,7 @@ object BackupBundle {
     var ledger: String? = null
     var photos = 0
     var entries = 0
+    val seenEntries = HashSet<String>()
     var stamp = BackupStamp.LEGACY
     var pending: LostDevicePending.Pending? = null
     val tap = BackupStampIo.Tap(head)
@@ -184,6 +218,7 @@ object BackupBundle {
         while (entry != null) {
           entries++
           val name = entry.name
+          if (!entry.isDirectory && !seenEntries.add(name)) error(StrBackupSafety.damaged)
           when {
             !entry.isDirectory && name == BackupStamp.ENTRY -> stamp = BackupStampIo.read(zip)
 
@@ -227,7 +262,10 @@ object BackupBundle {
                       out.write(buffer, 0, n)
                     }
                   }
-                  if (written in 1..MAX_PHOTO_BYTES) photos++ else target.delete()
+                  if (written in 1..MAX_PHOTO_BYTES) photos++ else {
+                    target.delete()
+                    error(StrBackupSafety.damaged)
+                  }
                 }
               }
             }

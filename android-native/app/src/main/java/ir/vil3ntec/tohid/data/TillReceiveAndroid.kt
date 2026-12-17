@@ -4,7 +4,7 @@ import android.content.Context
 
 /**
  *  POS-39 — کلیدِ «دریافت از مشتری در صندوق (F7)» روی **همین دستگاه** (پروندهٔ `tohid-policy`، کنارِ
- *  `ShopPolicy`). پیش‌فرض **خاموش**: F7 در صندوق همان امروز هیچ کاری نمی‌کند.
+ *  `ShopPolicy`). پیش‌فرض روشن: F7 در صندوق همان امروز هیچ کاری نمی‌کند.
  */
 object TillReceivePref {
 
@@ -12,7 +12,7 @@ object TillReceivePref {
 
   private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("tohid-policy", Context.MODE_PRIVATE)
 
-  fun on(context: Context): Boolean = runCatching { prefs(context).getBoolean(KEY, false) }.getOrDefault(false)
+  fun on(context: Context): Boolean = runCatching { prefs(context).getBoolean(KEY, true) }.getOrDefault(false)
 
   fun set(context: Context, on: Boolean) {
     prefs(context).edit().putBoolean(KEY, on).apply()

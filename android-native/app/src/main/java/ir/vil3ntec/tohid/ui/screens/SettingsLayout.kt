@@ -321,7 +321,14 @@ object SettingsLayout {
     PRINTER, RETURNS, "کالای منقضی", TILL_GOODS, LABEL_TOOLS, // داده: کلیدِ بخشِ تنظیمات (نامِ صفحه با labelOf)
   )
 
-  fun isCommon(key: String): Boolean = key in COMMON_ROWS
+  // These controls already live in Features. A payment action is available in
+  // its own workflow, while its opt-out remains reachable by settings search.
+  private val DUPLICATE_SALES = setOf(SAFE_BOOK, QUOTE, SPECIAL_ORDER, GIFT_CARD, LAYAWAY, LOYALTY, AUTO_FEES, DELIVER_LATER)
+  fun inCategory(key: String, desktop: Boolean, dated: Boolean): Boolean =
+    key !in DUPLICATE_SALES && (desktop || (key != LINE_SELLER && key != MULTI_DRAWER)) &&
+      (dated || key != "کالای منقضی") && key != TILL_RECEIVE && key != PAY_FIX
+
+  fun isCommon(key: String): Boolean = key in COMMON_ROWS || key in setOf(HESAB_SHOP, CREDIT_GATE, PRINT_PHONE)
 
   /** بخش‌های دیدنیِ یک دسته (بخشِ بی ردیف کنار می‌رود) */
   fun visibleParts(group: String, desktop: Boolean, serverOn: Set<String>, featuresOn: Set<String>): List<Part> =

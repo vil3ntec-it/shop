@@ -156,7 +156,7 @@ fun rememberAlerts(d: ShopData, firstOnly: Boolean = false): List<Alert> {
         add(Alert(Str.stockLow, it.name, StrNav.leftQty(qty(ShopStore.stock(d, it.id))), warning, "products"))
         if (firstOnly) return@buildList
       }
-      val supplierDebt = d.suppliers.sumOf { ShopStore.supplierDebt(d, it.id) }
+      val supplierDebt = ir.vil3ntec.tohid.data.SupplierDebts.summary(d).payable
       if (supplierDebt > 0) {
         add(Alert(StrNav.supplierDebt, "${money(supplierDebt)} ؋", StrNav.unpaid, warning, "purchasing"))
       }

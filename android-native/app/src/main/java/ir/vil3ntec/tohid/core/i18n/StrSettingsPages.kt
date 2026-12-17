@@ -33,6 +33,8 @@ object StrSettingsPages {
       "وخت د دوکان په وخت$zone؛ هره ورځ تر ټولو ډېر یو راپور. واټس‌اپ لا نه دی نښلول شوی.",
   )
   val daily: String get() = t("هر روز", "Daily", "هره ورځ")
+  val monthly: String get() = t("هر ماه", "Monthly", "هره میاشت")
+  fun reportMonthly(hour: String) = t("روز اول هر ماه میلادی، ساعت $hour، گزارش ماه کامل گذشته", "First of each calendar month at $hour, covering the previous month", "د هرې میلادي میاشتې په لومړۍ ورځ په $hour د تېرې میاشتې راپور")
   val weekly: String get() = t("هر هفته", "Weekly", "هره اونۍ")
   val weekday: String get() = t("روزِ هفته", "Day of week", "د اونۍ ورځ")
   val hour: String get() = t("ساعت", "Hour", "ساعت")

@@ -29,12 +29,23 @@ class SettingsHomeTest {
     "src/main/java/ir/vil3ntec/tohid/$rel",
     "../android-native/app/src/main/java/ir/vil3ntec/tohid/$rel",
     "android-native/app/src/main/java/ir/vil3ntec/tohid/$rel",
-  ).map { File(it) }.firstOrNull { it.isFile }?.readText() ?: error("$rel پیدا نشد (cwd=${File(".").absoluteFile})")
+  ).map { File(it) }.firstOrNull { it.isFile }?.readText()?.replace("\r\n", "\n") ?: error("$rel پیدا نشد (cwd=${File(".").absoluteFile})")
 
   private val allKeys: List<String> get() = SettingsLayout.GROUPS.flatMap { it.sections }
   private val everyFeature: Set<String> get() = SettingsLayout.FEATURES.toSet()
 
   /** ردیفِ ماژول‌ها در هر بخشِ کوتاه (بیشینه: همه روشن) */
+  @Test fun salesKeepsChoicesAndAvoidsDuplicateSwitches() {
+    for (desk in listOf(true, false)) {
+      for (key in listOf(SettingsLayout.TILL_RECEIVE, SettingsLayout.PAY_FIX, SettingsLayout.SAFE_BOOK, SettingsLayout.QUOTE, SettingsLayout.SPECIAL_ORDER))
+        assertFalse(SettingsLayout.inCategory(key, desk, true))
+      for (key in listOf(SettingsLayout.PRINTER, SettingsLayout.HESAB_SHOP, SettingsLayout.CREDIT_GATE, SettingsLayout.RETURNS, SettingsLayout.PRINT_PHONE, SettingsLayout.CHECKOUT_RULES))
+        assertTrue(SettingsLayout.inCategory(key, desk, true))
+      assertEquals(desk, SettingsLayout.inCategory(SettingsLayout.MULTI_DRAWER, desk, true))
+      assertFalse(SettingsLayout.inCategory("کالای منقضی", desk, false))
+    }
+  }
+
   private fun extrasIn(group: String, part: String): Int {
     val parts = SettingsLayout.GROUPS.first { it.title == group }.parts
     return V3Modules.ALL.filter { it.id != "example" }.flatMap { it.settings }

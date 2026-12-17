@@ -55,6 +55,8 @@ import ir.vil3ntec.tohid.core.i18n.StrA11y
 import ir.vil3ntec.tohid.core.i18n.StrMoney
 import ir.vil3ntec.tohid.data.DebtBook
 import ir.vil3ntec.tohid.data.DebtReminderSend
+import ir.vil3ntec.tohid.data.DebtReminder
+import ir.vil3ntec.tohid.core.i18n.StrLedger
 import ir.vil3ntec.tohid.data.DebtorEngine
 import ir.vil3ntec.tohid.data.ReportCsv
 import ir.vil3ntec.tohid.data.ShopData
@@ -242,7 +244,25 @@ internal fun rememberDebtorTasks(d: ShopData, account: DebtorEngine.Account, act
   }
   //  CRM-05: نتیجهٔ «تصویرِ صورت‌حساب» (فرستاده شد یا خطا) — پیامِ پوسته
   val toasts = LocalV3Toasts.current
-  return remember(context) {
+  val customerId = account.debtor.id
+  var pendingChannel by rememberSaveable(customerId) { mutableStateOf<String?>(null) }
+  var resumed by remember { mutableStateOf(true) }
+  androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_PAUSE) { resumed = false }
+  androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { resumed = true }
+  val channel = pendingChannel
+  if (channel != null && resumed) {
+    fun finish(sent: Boolean) {
+      if (pendingChannel != channel) return
+      pendingChannel = null
+      val draft = DebtReminder.Draft(customerId, channel, DebtReminder.Status.OPENED).finish(sent)
+      if (draft.status == DebtReminder.Status.CONFIRMED && latest.second.debtor.id == customerId) latest.third.onReminded(channel)
+    }
+    ir.vil3ntec.tohid.ui.v3.V3ConfirmSheet(
+      title = StrLedger.reminderConfirm, message = StrLedger.reminderExplain, confirm = StrLedger.reminderSent,
+      onConfirm = { finish(true) }, onDismiss = { finish(false) }, danger = false,
+    )
+  }
+  return remember(context, customerId) {
     DebtorTasks { action ->
       val (data, acc, acts) = latest
       val debtor = acc.debtor
@@ -251,6 +271,11 @@ internal fun rememberDebtorTasks(d: ShopData, account: DebtorEngine.Account, act
         runCatching { context.startActivity(android.content.Intent(intent, android.net.Uri.parse(uri))) }.isSuccess
       val number = DebtorLedgerModel.dialable(debtor.phone)
       //  CRM-06: متنِ دکان (`DebtReminderPref`) با سررسید، روزهای بدهی و نامِ دکان — همان متنِ «یادآوریِ امروز»
+      fun composeReminder(via: String, uri: String) {
+        if (pendingChannel != null) return
+        val draft = DebtReminder.Draft(debtor.id, via).launched(open(uri))
+        if (draft.status == DebtReminder.Status.OPENED) pendingChannel = via else toasts?.show(StrLedger.reminderFailed)
+      }
       fun message() = DebtReminderSend.message(context, data, debtor.id, storeName(context))
       //  CRM-15: شمارهٔ به‌کاررفته و خروجیِ صورت‌حساب در «چه کسی پرونده را دید»
       when (action) {
@@ -263,9 +288,9 @@ internal fun rememberDebtorTasks(d: ShopData, account: DebtorEngine.Account, act
       when (action) {
         DebtorLedgerModel.Action.CALL -> { open("tel:$number", android.content.Intent.ACTION_DIAL) }
         //  «فرستاده شد» فقط وقتی برنامهٔ پیام باز شد — همان ردی که زمان‌بندیِ «یادآوریِ امروز» می‌خواند
-        DebtorLedgerModel.Action.SMS -> if (open("smsto:$number?body=" + android.net.Uri.encode(message()))) acts.onReminded("sms")
+        DebtorLedgerModel.Action.SMS -> composeReminder("sms", "smsto:$number?body=" + android.net.Uri.encode(message()))
         DebtorLedgerModel.Action.WHATSAPP ->
-          if (open("https://wa.me/${DebtorLedgerModel.whatsappNumber(debtor.phone)}?text=" + android.net.Uri.encode(message()))) acts.onReminded("whatsapp")
+          composeReminder("whatsapp", "https://wa.me/${DebtorLedgerModel.whatsappNumber(debtor.phone)}?text=" + android.net.Uri.encode(message()))
         DebtorLedgerModel.Action.EDIT -> acts.onEdit()
         DebtorLedgerModel.Action.INVOICES -> acts.onOlderSales()
         DebtorLedgerModel.Action.STATEMENT_CSV -> {

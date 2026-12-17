@@ -46,7 +46,7 @@ const FLAG_KEY = 'shop.owner_report';
 const PROFIT_FLAG = 'shop.owner_report.profit';
 //  روشِ مصوبِ بها (D-23، ۱۴۰۵/۰۸/۱۳) — همان `CostPolicy.DECIDED` ِ برنامه (`core/cost/CostPolicy.kt`)
 const COST_DECIDED = 'mavg';
-const FREQUENCIES = Object.freeze(['daily', 'weekly']);
+const FREQUENCIES = Object.freeze(['daily', 'weekly', 'monthly']);
 const CHANNELS = Object.freeze(['inapp', 'push', 'email']);
 const HOUR_MS = 60 * 60 * 1000;
 const CATCHUP_MS = 3 * HOUR_MS;
@@ -102,7 +102,7 @@ function parseSettings(b, prev) {
     next.active = b.active;
   }
   if (b.frequency !== undefined) {
-    if (!FREQUENCIES.includes(b.frequency)) throw badRequest('frequency: daily یا weekly', 'bad_setting');
+    if (!FREQUENCIES.includes(b.frequency)) throw badRequest('frequency: daily، weekly یا monthly', 'bad_setting');
     next.frequency = b.frequency;
   }
   if (b.weekday !== undefined) next.weekday = intIn(b.weekday, 'weekday', 0, 6);
@@ -170,6 +170,13 @@ function dueOf(s, at, zone) {
     const dueAt = start + s.hour * HOUR_MS;
     if (!(dueAt <= at && at < dueAt + CATCHUP_MS)) continue;
     if (s.frequency === 'weekly' && dowOf(d) !== s.weekday) continue;
+    // First local day, covering only the previous complete calendar month.
+    if (s.frequency === 'monthly') {
+      if (!d.endsWith('-01')) continue;
+      const to = fw.ymdAdd(d, -1);
+      const from = to.slice(0, 8) + '01';
+      return { reportDate: d, frequency: s.frequency, from, to, fromAt: fw.dayStart(from, zone), until: start, dueAt };
+    }
     const morning = s.hour < MORNING_BEFORE;
     const to = morning ? fw.ymdAdd(d, -1) : d;
     const from = s.frequency === 'weekly' ? fw.ymdAdd(to, -6) : to;
@@ -390,11 +397,12 @@ const clean = (s) => String(s || '').replace(/[{}<>]/g, '').trim().slice(0, 60) 
 
 /** متنِ اعلان: فقط عددهای خلاصه، بی هیچ عددِ دیگری. */
 function render(sum, { shopName = '' } = {}) {
+  const monthly = sum.frequency === 'monthly';
   const weekly = sum.frequency === 'weekly';
-  const title = `${weekly ? 'گزارشِ هفتگی' : 'گزارشِ پایانِ روز'}${shopName ? ` — ${clean(shopName)}` : ''}`;
+  const title = `${monthly ? 'گزارشِ ماهانه' : weekly ? 'گزارشِ هفتگی' : 'گزارشِ پایانِ روز'}${shopName ? ` — ${clean(shopName)}` : ''}`;
   const clock = clockFor(sum.timezone);
   const cut = clock.date(sum.until) === sum.to ? ` (تا ساعتِ ${fa(String(clock.hour(sum.until)).padStart(2, '0'))}:۰۰)` : '';
-  const lines = [weekly ? `از ${day(sum.from)} تا ${day(sum.to)}${cut}` : `${day(sum.to)}${cut}`];
+  const lines = [weekly || monthly ? `از ${day(sum.from)} تا ${day(sum.to)}${cut}` : `${day(sum.to)}${cut}`];
   if (sum.invoices === 0 && sum.returnCount === 0) {
     lines.push('در این بازه هیچ فاکتور یا برگشتیِ همگام‌شده‌ای نیست.');
   } else {

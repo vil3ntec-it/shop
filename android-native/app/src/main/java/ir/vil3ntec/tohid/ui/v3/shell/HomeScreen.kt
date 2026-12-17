@@ -130,7 +130,7 @@ fun HomeScreen(d: ShopData, onOpen: (String) -> Unit, bottomReserve: Dp, shot: H
         flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = MotionSpec.sheet()),
       ) { page ->
         CompositionLocalProvider(LocalLayoutDirection provides rtl) {
-          if (page == 0) HomePage(d, view, onOpen, bottomReserve, shot)
+          if (page == 0) HomePage(d, view, onOpen, bottomReserve, shot, dashboardVisible = pager.currentPage == 0)
           else HomeStatsPage(d, bottomReserve, pages, pager.currentPage, shot.big)
         }
       }
@@ -155,6 +155,7 @@ private fun HomePage(
   onOpen: (String) -> Unit,
   bottomReserve: Dp,
   shot: HomeShot,
+  dashboardVisible: Boolean = true,
   modifier: Modifier = Modifier,
 ) {
   val p = PhoneV3.colors
@@ -295,7 +296,7 @@ private fun HomePage(
   ) {
     Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
       Spacer(Modifier.height(top + 4.dp))
-      HomeHeader(view, onOpen, Modifier.v3Stagger(stagger, "header", 0))
+      HomeHeader(view, onOpen, Modifier.v3Stagger(stagger, "header", 0), dashboardVisible)
       PullHandle(shown = shown, hint = hint, progress = ::progress, onToggle = { if (pc.shown) close() else open() })
       //  کادرِ پنهان: بلندی = پیکسلِ دیدنی، در مرحلهٔ اندازه؛ کادر از زیرِ سرخط پایین می‌لغزد
       Box(

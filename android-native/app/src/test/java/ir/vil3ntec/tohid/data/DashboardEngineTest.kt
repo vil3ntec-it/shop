@@ -36,7 +36,7 @@ class DashboardEngineTest {
     ),
     debtors = listOf(Debtor("d1", "کریم"), Debtor("d2", "رحیم")),
     transactions = listOf(
-      DebtTransaction("t1", "d1", "give", 1000.0, "2026-07-01", createdAt = isoMillis("2026-07-01")),
+      DebtTransaction("t1", "d1", "give", 1000.0, "2026-07-01", dueDate = "2026-08-01", createdAt = isoMillis("2026-07-01")),
       DebtTransaction("t2", "d2", "give", 200.0, "2026-10-11", createdAt = isoMillis("2026-10-11")),
       DebtTransaction("t3", "d2", "receive", 50.0, "2026-10-12", createdAt = isoMillis("2026-10-12")),
     ),

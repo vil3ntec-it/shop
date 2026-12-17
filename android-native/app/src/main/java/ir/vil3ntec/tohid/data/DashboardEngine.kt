@@ -81,18 +81,16 @@ object DashboardEngine {
     val active = d.products.filter { it.active }
     val txByDebtor = DebtRows.of(d)
     //  همان `debtLines` ِ [board]، فقط برای کسی که بدهی دارد (بقیه هرگز در «دیرکرده» نیستند): همان مانده، همان روزها، همان تغییر
-    val overdue = d.debtors.mapNotNull { db ->
-      val txs = txByDebtor[db.id].orEmpty()
-      val balance = DebtMinorFlag.balance(txs)
-      if (balance <= 0.5) return@mapNotNull null
-      val days = DebtorEngine.debtDays(d, db.id, now)
-      if ((days ?: 0) <= 60) return@mapNotNull null
-      DebtLine(db, balance, changeIn(txs, from, t), days)
-    }.sortedByDescending { it.days ?: 0 }
+    val overdue = dueLines(d, today, txByDebtor, from, t)
     return Alerts(outOf(active, stockOf), lowOf(active, stockOf), expiringOf(d, today), overdue)
   }
 
   //  PRD-09: کالای خدماتی هرگز «ناموجود» نیست
+  private fun dueLines(d: ShopData, today: String, rows: Map<String, List<DebtTransaction>>, from: Long, t: Long) =
+    DebtBook.aging(d, today).values.filter { it.overdue > 0 }.map {
+      DebtLine(it.debtor, it.overdue, changeIn(rows[it.debtor.id].orEmpty(), from, t), it.oldest?.let(::day)?.let { date -> t - date })
+    }.sortedByDescending { it.days ?: 0L }
+
   private fun outOf(active: List<Product>, stockOf: Map<String, Double>): List<StockAlert> =
     active.filter { it.stockless != true && (stockOf[it.id] ?: 0.0) <= 0.0 }.map { StockAlert(it, stockOf[it.id] ?: 0.0) }
 
@@ -119,7 +117,8 @@ object DashboardEngine {
     val returnedBySale = d.saleReturns.groupBy { it.saleId }
 
     fun inRange(s: Sale, a: Long, b: Long) = saleDay[s.id]?.let { it in a..b } == true
-    fun net(s: Sale) = s.finalTotal - (returnedBySale[s.id]?.sumOf { it.amount } ?: 0.0)
+    val refundedTax = SaleTaxWiring.refunds(d)
+    fun net(s: Sale) = SaleTaxWiring.revenue(s) - (returnedBySale[s.id]?.sumOf { it.amount - PayFlow.major(refundedTax[it.id] ?: 0L) } ?: 0.0)
     fun profit(s: Sale): Double {
       val cost = itemsBySale[s.id].orEmpty().sumOf { it.purchasePrice * max(0.0, it.quantity - it.returnedQty) }
       return net(s) - cost
@@ -190,7 +189,7 @@ object DashboardEngine {
       lowStock = low,
       expiring = expiring,
       debtRising = debtLines.filter { it.change > 0.5 }.sortedByDescending { it.change }.take(8),
-      debtOverdue = debtLines.filter { it.balance > 0.5 && (it.days ?: 0) > 60 }.sortedByDescending { it.days ?: 0 },
+      debtOverdue = dueLines(d, today, DebtRows.of(d), from, t),
       categories = catRevenue,
       recent = live.sortedByDescending { it.createdAt }.take(8),
       productCount = d.products.size,

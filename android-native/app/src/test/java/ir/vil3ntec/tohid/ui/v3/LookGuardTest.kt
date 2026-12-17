@@ -76,12 +76,12 @@ class LookGuardTest {
    */
   private val dashboard = mapOf(
     "ui/v3/shell/HomeAccents.kt" to "661f1bb3f069b39a",
-    "ui/v3/shell/HomeDrawerCard.kt" to "de7e6c9760f5bcb1", // پیوند پشتیبانی و نمایش بخش‌های مجاز
+    "ui/v3/shell/HomeDrawerCard.kt" to "d69cd07915ff5e68", // پیوند پشتیبانی و نمایش بخش‌های مجاز
     "ui/v3/shell/HomeHero.kt" to "7d387b698015fed9",
     "ui/v3/shell/HomeHeroAndroid.kt" to "f334fb683a01ddec", // #1133: گاوصندوق و مجوزهای دکان فعال
     "ui/v3/shell/HomeHeroCard.kt" to "43269da3434da45e", //  #1088: انتخاب ارز گاوصندوق
     "ui/v3/shell/HomeSalesCard.kt" to "4ba6b745c8b4805b",
-    "ui/v3/shell/HomeScreen.kt" to "2053f8948f58e2d0",
+    "ui/v3/shell/HomeScreen.kt" to "f70dddc5e1a9b9be",
     "ui/v3/shell/HomeShortcuts.kt" to "9504bb261baccee1", // پیوند پشتیبانی و نمایش بخش‌های مجاز
     "ui/v3/shell/HomeTiles.kt" to "8b1a8dd019fea541",
     "ui/v3/shell/HomeToday.kt" to "56d3f8fc29e5085a",
@@ -91,7 +91,7 @@ class LookGuardTest {
     //  e-desk-d1 (خواستِ صاحب‌کار ۱۴۰۵/۰۸/۲۴ برای **کامپیوتر**: «طراحیِ موبایل رو نمی‌تونی روی کامپیوتر بیاری»): خانهٔ کامپیوتر
     //  داشبوردِ `ui/desk/DeskDashboard.kt` شد و این پرونده فقط به آن می‌رساند؛ هیچ پروندهٔ خانهٔ گوشی عوض نشد
     "ui/v3/shell/DeskHome.kt" to "9acb58dcdd66909f",
-    "ui/v3/shell/DashboardNumbers.kt" to "320cdf6b6942c832", // #1154: single pass for sales and stock. // ۶۳f و #1056: فقط سرعت (یک‌خانه‌ایِ همان دفتر و روز)؛ ظاهر همان
+    "ui/v3/shell/DashboardNumbers.kt" to "aaafd31c449a139f", // #1154: single pass for sales and stock. // ۶۳f و #1056: فقط سرعت (یک‌خانه‌ایِ همان دفتر و روز)؛ ظاهر همان
     "ui/v3/shell/HeroMoney.kt" to "b543739c866c10d4",
     "ui/v3/shell/HeroMoneySheet.kt" to "74e98770e7221dce",
     "ui/v3/V3HeroCard.kt" to "95171b224dfd0333",

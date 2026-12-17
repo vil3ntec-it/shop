@@ -1,6 +1,7 @@
 package ir.vil3ntec.tohid.ui.v3.shell
 
 import ir.vil3ntec.tohid.data.ReportEngine
+import ir.vil3ntec.tohid.data.SaleTaxWiring
 import ir.vil3ntec.tohid.data.ShopData
 import ir.vil3ntec.tohid.data.ShopStore
 import ir.vil3ntec.tohid.data.WarehouseEngine
@@ -69,15 +70,8 @@ data class DashboardNumbers(
       }
 
       //  یک گذر روی تراکنش‌ها، نه یک پیمایش به ازای هر قرض‌دار
-      val byDebtor = ir.vil3ntec.tohid.data.DebtRows.of(d)  // CRM-10: کلیدِ ماندگار
-      val owing = d.debtors
-        .map { debtor ->
-          var amount = 0.0
-          byDebtor[debtor.id]?.forEach { amount += if (it.type == "give") it.amount else -it.amount }
-          debtor to amount
-        }
-        .filter { it.second > 0 }
-        .sortedByDescending { it.second }
+      val aging = ir.vil3ntec.tohid.data.DebtBook.aging(d, today).values
+      val owing = aging.map { it.debtor to it.balance }.sortedByDescending { it.second }
 
       /*
        *  دو هفته‌ی گذشته، برای جمله‌ای که زیرِ عددِ قهرمان می‌نشیند.
@@ -98,12 +92,12 @@ data class DashboardNumbers(
         if (sale.status == "cancelled") continue
         if (sale.date == today) todaySales.add(sale)
         if (sale.date.startsWith(monthPrefix)) {
-          monthByDay[sale.date] = (monthByDay[sale.date] ?: 0.0) + sale.finalTotal
+          monthByDay[sale.date] = (monthByDay[sale.date] ?: 0.0) + SaleTaxWiring.revenue(sale)
         }
         val age = (nowMs - millisOf(sale.date)) / dayMs
         when {
-          age in 0..6 -> weekTotal += sale.finalTotal
-          age in 7..13 -> prevWeekTotal += sale.finalTotal
+          age in 0..6 -> weekTotal += SaleTaxWiring.revenue(sale)
+          age in 7..13 -> prevWeekTotal += SaleTaxWiring.revenue(sale)
         }
       }
 
@@ -114,25 +108,19 @@ data class DashboardNumbers(
        *  باز است و بیش از سی روز هیچ حرکتی — نه قرضِ تازه، نه پرداخت —
        *  روی آن نبوده. همان چیزی که دکاندار هم با آن حساب می‌کند.
        */
-      val lastMove = byDebtor
-        .mapValues { (_, list) -> list.maxOf { millisOf(it.date) } }
-      val overdue = owing.filter { (debtor, _) ->
-        val seen = lastMove[debtor.id] ?: 0L
-        seen > 0L && (nowMs - seen) / dayMs > 30
-      }
-      val overdueOldest = overdue.maxOfOrNull { (debtor, _) ->
-        ((nowMs - (lastMove[debtor.id] ?: nowMs)) / dayMs).coerceAtLeast(0)
-      } ?: 0L
+      val overdue = aging.filter { it.overdue > 0 }.map { it.debtor to it.overdue }.sortedByDescending { it.second }
+      val oldest = aging.filter { it.overdue > 0 }.mapNotNull { it.oldest }.minOrNull()
+      val overdueOldest = oldest?.let { (nowMs - millisOf(it)) / dayMs } ?: 0L
 
       return DashboardNumbers(
         todaySales = todaySales,
-        todayTotal = todaySales.sumOf { it.finalTotal },
+        todayTotal = todaySales.sumOf { SaleTaxWiring.revenue(it) },
         todayExpense = d.expenses.filter { it.date == today }.sumOf { it.amount },
         todayProfit = ReportEngine.sales(d, today, today).netProfit,
         owing = owing,
         totalDebt = owing.sumOf { it.second },
         expenseMonth = d.expenses.filter { it.date.startsWith(monthPrefix) }.sumOf { it.amount },
-        supplierDebt = d.suppliers.sumOf { ShopStore.supplierDebt(d, it.id) }.coerceAtLeast(0.0),
+        supplierDebt = ir.vil3ntec.tohid.data.SupplierDebts.summary(d).payable,
         lowStock = lowStock,
         outOfStock = outOfStock,
         expiring = if (datedStock) ir.vil3ntec.tohid.data.ExpiryEngine.alerts(d, today) else emptyList(),

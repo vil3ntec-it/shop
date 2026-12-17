@@ -148,7 +148,8 @@ internal fun SuppliersScreen(
         }
       } else {
         val rows = remember(d) { SuppliersModel.rows(d) }
-        val owed = rememberCountUpState(remember(d) { SuppliersModel.owedTotal(d) })
+        val position = remember(d) { ir.vil3ntec.tohid.data.SupplierDebts.summary(d) }
+        val owed = rememberCountUpState(position.payable)
         PhoneDebtorsTheme {
           LazyVerticalGrid(
             columns = GridCells.Adaptive(gridMinSize(PhoneV3Debt.tileMin, PhoneV3Debt.tileMinTablet)),
@@ -161,7 +162,12 @@ internal fun SuppliersScreen(
               V3Summary(
                 label = StrMoney.supplierDebtTotal,
                 value = MoneyText.preciseAfn(owed.value),
-                caption = StrMoney.suppliersCaption(d.suppliers.size, d.purchases.size),
+                caption = buildString {
+                  append(StrMoney.suppliersCaption(d.suppliers.size, d.purchases.size))
+                  if (position.receivable > 0) append("\n" + ir.vil3ntec.tohid.core.i18n.StrLedger.supplierPosition(
+                    MoneyText.preciseAfn(position.receivable), MoneyText.preciseAfn(position.net)))
+                  if (position.missingRates.isNotEmpty()) append("\n" + ir.vil3ntec.tohid.core.i18n.StrLedger.missingSupplierRate)
+                },
                 actions = listOfNotNull(
                   V3SummaryAction(StrMoney.newSupplier, Icons.Outlined.PersonAddAlt, onClick = actions.onNewSupplier).takeIf { rows.isNotEmpty() },
                 ) + doors,

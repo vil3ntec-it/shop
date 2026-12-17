@@ -6,7 +6,7 @@ import ir.vil3ntec.tohid.core.pay.PayFix
 
 /**
  *  POS-40 — «اصلاحِ روشِ پرداخت» در فاکتورهای گذشته، روی **همین دستگاه** (پروندهٔ `tohid-policy`، کلیدِ `pay_fix`،
- *  کنارِ `TillReceivePref`). پیش‌فرض **خاموش**: نه دکمه‌ای و نه ردیفی — فروش و صندوق همان امروز. خواندنِ ردیف‌های
+ *  کنارِ `TillReceivePref`). پیش‌فرض روشن: نه دکمه‌ای و نه ردیفی — فروش و صندوق همان امروز. خواندنِ ردیف‌های
  *  `pay_fix` ِ دستگاه‌های دیگر به این تنظیم بسته نیست (داده است؛ `PayFixFlow`).
  */
 object PayFixPref {
@@ -15,7 +15,7 @@ object PayFixPref {
 
   private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("tohid-policy", Context.MODE_PRIVATE)
 
-  fun on(context: Context): Boolean = runCatching { prefs(context).getBoolean(KEY, false) }.getOrDefault(false)
+  fun on(context: Context): Boolean = runCatching { prefs(context).getBoolean(KEY, true) }.getOrDefault(false)
 
   fun set(context: Context, on: Boolean) {
     prefs(context).edit().putBoolean(KEY, on).apply()

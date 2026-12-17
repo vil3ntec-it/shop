@@ -8,6 +8,8 @@ package ir.vil3ntec.tohid.core.i18n
  */
 @Suppress("unused")
 object StrSimpleAsk {
+  val assistant: String get() = t("ربات دکان", "Shop assistant", "د پلورنځي مرستیال")
+  val privateQuery: String get() = t("پرسش‌ها در همین دکان بررسی می‌شوند و به پشتیبانی نمی‌روند.", "Questions stay in this shop and are never sent to support.", "پوښتنې په همدې پلورنځي کې پاتې کېږي او ملاتړ ته نه لېږل کېږي.")
   val settingsTitle: String get() = t("پرسشِ ساده از گزارش‌ها", "Simple report questions", "د راپورونو ساده پوښتنې")
   val settingsNote: String get() = t(
     "زبانهٔ «پرسشِ ساده» در «گزارش‌ها»: پرسش‌های آماده (فروش، سود، مصارف، خرید، موجودی، قرض…) با بازه، کالا، دسته، مشتری یا فروشنده، یا یک جملهٔ کوتاه. پاسخ از همان گزارش‌هاست و فرمولش زیرِ هر پاسخ می‌آید. هوش مصنوعی در کار نیست و چیزی به اینترنت نمی‌رود.",

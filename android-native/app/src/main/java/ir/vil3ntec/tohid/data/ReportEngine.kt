@@ -33,6 +33,8 @@ object ReportEngine {
     val returnAmount: Double,
     /** PAY-09 — جمعِ ردیف‌های «گردکردنِ نقدی» (علامت‌دار)؛ `net` = `gross − discount` + همین */
     val rounding: Double = 0.0,
+    val collectedTax: Double = 0.0,
+    val refundedTax: Double = 0.0,
   )
 
   /**
@@ -55,7 +57,10 @@ object ReportEngine {
 
     val gross = active.sumOf { it.total }
     val discount = active.sumOf { it.discount }
-    val net = active.sumOf { it.finalTotal }
+    val tax = active.sumOf { SaleTaxWiring.collected(it) }
+    val net = PayFlow.major(active.sumOf { PayFlow.minor(it.finalTotal) } - tax)
+    val refundTax = SaleTaxWiring.refunds(d)
+    var refunded = 0L
 
     var cogs = 0.0
     active.forEach { sale ->
@@ -69,10 +74,13 @@ object ReportEngine {
     d.saleReturns.filter { it.date in from..to }.forEach { r ->
       val sale = index.saleById[r.saleId]
       if (sale != null && sale.status == "cancelled") return@forEach
-      returnAmount += r.amount
+      val part = refundTax[r.id] ?: 0L
+      refunded += part
+      val reversal = PayFlow.major(PayFlow.minor(r.amount) - part)
+      returnAmount += reversal
       val item = index.itemById[r.saleItemId]
       val cost = if (item != null) item.purchasePrice * r.quantity else 0.0
-      returnProfitImpact += r.amount - cost
+      returnProfitImpact += reversal - cost
     }
 
     val grossProfit = net - cogs - returnProfitImpact
@@ -85,6 +93,7 @@ object ReportEngine {
       net = net,
       cogs = cogs,
       grossProfit = grossProfit,
+      collectedTax = PayFlow.major(tax), refundedTax = PayFlow.major(refunded),
       expenses = expenses,
       netProfit = grossProfit - expenses,
       returnAmount = returnAmount,
@@ -378,7 +387,7 @@ object ReportEngine {
     if (lineSeller) return byLineSeller(d, from, to)
     return d.sales.filter { it.status != "cancelled" && it.date >= from && it.date <= to }
       .groupBy { it.seller.trim().ifEmpty { StrGoods.unknownSeller } }
-      .map { (who, rows) -> SellerStat(who, rows.size, rows.sumOf { it.finalTotal }, rows.sumOf { it.discount }) }
+      .map { (who, rows) -> SellerStat(who, rows.size, rows.sumOf { SaleTaxWiring.revenue(it) }, rows.sumOf { it.discount }) }
       .sortedByDescending { it.net }
   }
 
@@ -395,11 +404,11 @@ object ReportEngine {
     for (s in sales) {
       val lines = items[s.id].orEmpty()
       val shares = ir.vil3ntec.tohid.core.staff.LineSeller.split(
-        s.seller, minor(s.finalTotal), minor(s.discount), lines.map { ir.vil3ntec.tohid.core.staff.LineSeller.Item(it.seller, minor(it.totalPrice)) },
+        s.seller, minor(SaleTaxWiring.revenue(s)), minor(s.discount), lines.map { ir.vil3ntec.tohid.core.staff.LineSeller.Item(it.seller, minor(it.totalPrice)) },
       )
       if (shares.size == 1) {
         //  یک فروشنده ⇒ همان عددهای خودِ فاکتور، بی گردِ دوباره
-        of(shares.single().seller).apply { invoices += s.id; net += s.finalTotal; discount += s.discount }
+        of(shares.single().seller).apply { invoices += s.id; net += SaleTaxWiring.revenue(s); discount += s.discount }
       } else {
         shares.forEach { sh -> of(sh.seller).apply { invoices += s.id; net += sh.net / 100.0; discount += sh.discount / 100.0 } }
       }
@@ -408,10 +417,11 @@ object ReportEngine {
     val back = d.saleReturns.filter { it.date >= from && it.date <= to }
     val needed = back.mapTo(HashSet()) { it.saleItemId }
     val itemById = d.saleItems.filter { it.id in needed }.associateBy { it.id }
+    val refunds = SaleTaxWiring.refunds(d)
     for (r in back) {
       val origin = saleById[r.saleId]
       if (origin?.status == "cancelled") continue
-      of(ir.vil3ntec.tohid.core.staff.LineSeller.of(itemById[r.saleItemId]?.seller, origin?.seller.orEmpty())).returns += r.amount
+      of(ir.vil3ntec.tohid.core.staff.LineSeller.of(itemById[r.saleItemId]?.seller, origin?.seller.orEmpty())).returns += r.amount - PayFlow.major(refunds[r.id] ?: 0L)
     }
     return acc.map { (who, a) -> SellerStat(who, a.invoices.size, a.net, a.discount, a.returns) }.sortedByDescending { it.net }
   }

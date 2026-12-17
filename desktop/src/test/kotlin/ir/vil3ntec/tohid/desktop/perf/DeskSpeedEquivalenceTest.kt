@@ -48,7 +48,8 @@ class DeskSpeedEquivalenceTest {
     val stock = ShopStore.index(base)
     val low = base.products.filter { stock.stock(it.id) > 0.0 }.take(2).associate { it.id to stock.stock(it.id) + 1.0 }
     val products = base.products.map { p -> low[p.id]?.let { p.copy(minStock = it) } ?: p }
-    base.copy(products = products + extraProducts, debtors = base.debtors + extraDebtors, sales = base.sales + series)
+    base.copy(products = products + extraProducts, debtors = base.debtors + extraDebtors, sales = base.sales + series,
+      transactions = base.transactions.map { if (it.type == "give") it.copy(dueDate = "2020-01-01") else it })
   }
 
   /* ------------------------------ هشدارها ------------------------------ */

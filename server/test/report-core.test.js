@@ -237,3 +237,18 @@ test('مرجعِ امروز: مانده‌ها همان ReportEngine.debtors و 
     assert.equal(row ? row.balance : 0, Math.round(debt * 100), sup.id);
   }
 });
+
+test('tax is a liability and proportional returns reverse its share on both engines', () => {
+  const raw = {
+    sales: [{ id: 's', date: '2026-12-04', total: 1000, finalTotal: 1100, taxMinor: 10000 }],
+    saleItems: [{ id: 'i', saleId: 's', productId: 'p', quantity: 1, purchasePrice: 800, totalPrice: 1000 }],
+    returns: [{ id: 'r', date: '2026-12-05', saleId: 's', saleItemId: 'i', quantity: 0.5, amount: 550 }],
+  };
+  for (const api of [core, require('../src/lib/report-core')]) {
+    assert.equal(api.sales(raw, { to: '2026-12-04' }).totals.grossProfit, 20000);
+    const result = api.sales(raw);
+    assert.equal(result.totals.returns, 50000);
+    assert.equal(result.totals.grossProfit, 10000);
+    assert.equal(result.product[0].grossProfit, 10000);
+  }
+});

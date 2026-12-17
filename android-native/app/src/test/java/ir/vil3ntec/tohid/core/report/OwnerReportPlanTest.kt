@@ -59,6 +59,8 @@ class OwnerReportPlanTest {
   }
 
   @Test fun `بدنهٔ نوشتن همان شکلِ سرور است با نسخهٔ دیده‌شده`() {
+    val monthly = OwnerReportPlan.body(OwnerReportPlan.Settings(true, "monthly"), 1)
+    assertEquals("monthly", monthly["frequency"]!!.jsonPrimitive.content)
     val b = OwnerReportPlan.body(OwnerReportPlan.Settings(true, "weekly", 9, 30, listOf("email", "inapp")), 4)
     assertEquals("true", b["active"]!!.jsonPrimitive.content)
     assertEquals("weekly", b["frequency"]!!.jsonPrimitive.content)

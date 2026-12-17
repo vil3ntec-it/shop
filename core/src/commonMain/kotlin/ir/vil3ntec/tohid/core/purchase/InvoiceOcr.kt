@@ -553,4 +553,9 @@ object InvoiceOcr {
 
   /** جمعِ ردیف‌های تأییدشده — همان گِرد کردنِ هر ردیفِ فرمِ خرید */
   fun confirmedTotal(v: Review): Double = accepted(v).sumOf { round(it.qty * it.price) }
+
+  fun totalMismatch(v: Review): Boolean {
+    val printed = v.printedTotal ?: return false
+    return v.confirmed > 0 && abs(confirmedTotal(v) - printed) > tolerance(printed)
+  }
 }

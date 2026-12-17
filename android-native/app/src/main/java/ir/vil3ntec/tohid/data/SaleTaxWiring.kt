@@ -47,6 +47,21 @@ object SaleTaxWiring {
    *  سهمِ پرداخت ِ هر قلم برای برگشت (`SalesEngine.paidRatio`): مالیاتِ فاکتور هم سهمی از هر قلم است ⇒ [base] + مالیات ÷ جمع —
    *  همان `return-line-cap.paidRatio` ِ سرور (همان ترتیبِ عمل‌ها). فاکتورِ بی مالیات همان [base].
    */
+  fun collected(s: Sale): Long = (s.taxMinor ?: 0L).coerceIn(0L, PayFlow.minor(s.finalTotal).coerceAtLeast(0L))
+  fun revenue(s: Sale): Double = if (s.taxMinor == null) s.finalTotal else PayFlow.major(PayFlow.minor(s.finalTotal) - collected(s))
+
+  fun refunds(d: ShopData): Map<String, Long> {
+    if (d.saleReturns.isEmpty()) return emptyMap()
+    val splits = d.sales.asSequence().filter { (it.taxMinor ?: 0L) > 0L }.associate {
+      val tax = collected(it)
+      it.id to ir.vil3ntec.tohid.core.report.ReportLedger.TaxSplit(tax, PayFlow.minor(it.total) - PayFlow.minor(it.discount) + tax)
+    }
+    if (splits.isEmpty()) return emptyMap()
+    val amounts = mutableMapOf<String, Long>()
+    for (r in d.saleReturns) splits[r.saleId]?.let { amounts[r.id] = it.refund(PayFlow.minor(r.amount)) }
+    return amounts
+  }
+
   fun withTax(sale: Sale, base: Double): Double {
     val tax = PayFlow.major(sale.taxMinor ?: 0L)
     return if (sale.total > 0 && tax > 0) base + tax / sale.total else base

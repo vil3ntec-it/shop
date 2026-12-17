@@ -12,11 +12,11 @@ import java.util.zip.ZipInputStream
  */
 object LostDevicePendingAndroid {
   /** متنِ `pending-ops.json` یا null (صفِ خالی، حالتِ آموزشی، یا خواندنِ صف شکست خورد) */
-  fun of(context: Context): String? = runCatching {
-    if (TrainingMode.on) return@runCatching null
+  fun of(context: Context): String? {
+    if (TrainingMode.on) return null
     val engine = ir.vil3ntec.tohid.sync.v1.SyncV1Engine.of(context)
-    LostDevicePending.encode(engine.deviceId(), engine.queuedOps().map { it.toJson() })
-  }.getOrNull()
+    return LostDevicePending.encode(engine.deviceId(), engine.queuedOps().map { it.toJson() })
+  }
 
   /**
    *  صفِ نرفتهٔ یک فایلِ پشتیبان (ZIP ِ کامل، ساده یا رمزدار — `BackupSeal.unwrap`) — **فقط** همان قلمِ `pending-ops.json`:

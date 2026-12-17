@@ -80,7 +80,7 @@ object Str {
   val lowStock: String get() = t("کم‌موجود", "Low stock", "لږ پاتې")
   val stockLow: String get() = t("موجودی کم", "Low stock", "لږ موجودي")
   val finished: String get() = t("تمام‌شده", "Sold out", "خلاص شوی")
-  val overdue60: String get() = t("قرضِ بیش از ۶۰ روز", "Debts over 60 days", "له ۶۰ ورځو زیات پور")
+  val overdue60: String get() = t("قرضِ سررسیدگذشته", "Overdue debts", "له نېټې تېر پور")
   val credit: String get() = t("نسیه", "Credit", "پور")
   val cashSale: String get() = t("نقدی", "Cash", "نغد")
   val cash: String get() = t("نقد", "Cash", "نغد")

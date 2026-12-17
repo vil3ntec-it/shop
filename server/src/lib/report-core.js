@@ -165,6 +165,8 @@
         seller: str(s.seller).trim(), cancelledBy: str(s.cancelledBy).trim(), approvedBy: str(s.approvedBy).trim() || slipBy(s.approval),
         channel: str(s.channel) || 'pos', date: str(s.date), createdAt: ms(s.createdAt),
       };
+      x.tax = Math.max(0, Math.min(ms(s.taxMinor), x.finalTotal));
+      x.revenue = x.finalTotal - x.tax;
       L.sales.push(x); L.saleById[x.id] = x;
     });
     arr(raw.saleItems).forEach(function (i) {
@@ -177,11 +179,23 @@
       L.items.push(x); L.itemById[x.id] = x;
       (L.itemsBySale[x.saleId] = L.itemsBySale[x.saleId] || []).push(x);
     });
+    var splits = Object.create(null);
     arr(raw.returns).forEach(function (r) {
+      var sale = L.saleById[str(r.saleId)], refund = 0;
+      if (sale && sale.tax > 0 && money(r.amount) > 0) {
+        var split = splits[sale.id] || (splits[sale.id] = { gross: 0, refunded: 0 });
+        var basis = sale.total - sale.discount + sale.tax;
+        if (basis > 0) {
+          split.gross = Math.min(basis, split.gross + money(r.amount));
+          var target = split.gross === basis ? sale.tax : allocate(sale.tax, [split.gross, basis - split.gross])[0];
+          refund = target - split.refunded;
+          split.refunded = target;
+        }
+      }
       L.returns.push({
         id: str(r.id), saleId: str(r.saleId), saleItemId: str(r.saleItemId), productId: str(r.productId),
         //  `by` همان فیلدِ `SaleReturn` ِ برنامه (جریانِ تازهٔ برگشت و «سابقهٔ ضدتقلب»)؛ `user` شکلِ دفترِ وب
-        qty: milli(r.quantity), amount: money(r.amount), user: (str(r.by) || str(r.user)).trim(), approvedBy: str(r.approvedBy).trim(),
+        qty: milli(r.quantity), amount: money(r.amount), reversal: money(r.amount) - refund, user: (str(r.by) || str(r.user)).trim(), approvedBy: str(r.approvedBy).trim(),
         date: str(r.date), createdAt: ms(r.createdAt),
       });
     });
@@ -351,7 +365,7 @@
       if (s.cancelled) return;
       var d = posDate(s, clock);
       if (!(d >= from && d <= to)) return;
-      T.invoices++; T.gross += s.total; T.discount += s.discount; T.sales += s.finalTotal;
+      T.invoices++; T.gross += s.total; T.discount += s.discount; T.sales += s.revenue;
       var items = L.itemsBySale[s.id] || [];
       var lines = items.map(function (it) {
         return { pid: it.productId, name: it.name, qty: it.qty, gross: it.total, cost: costs.line[it.id], est: costs.est[it.id] === true, item: it };
@@ -359,7 +373,7 @@
       if (!lines.length) lines.push({ pid: '', name: '', qty: 0, gross: s.total, cost: 0, est: true });
       var sum = 0;
       lines.forEach(function (ln) { sum += ln.gross; });
-      var shares = allocate(sum - s.finalTotal, lines.map(function (ln) { return ln.gross; }));
+      var shares = allocate(sum - s.revenue, lines.map(function (ln) { return ln.gross; }));
       var hour = posHour(s, clock);
       lines.forEach(function (ln, i) {
         T.cogs += ln.cost;
@@ -378,14 +392,14 @@
       var d = posDate(r, clock);
       if (!(d >= from && d <= to)) return;
       var c = costs.ret[r.id] || 0;
-      T.returnCount++; T.returns += r.amount; T.cogs -= c;
+      T.returnCount++; T.returns += r.reversal; T.cogs -= c;
       if (!withDims) return;
       var it = L.itemById[r.saleItemId];
       //  POS-23: برگشت از فروشندهٔ **ردیفِ اصل** کم می‌شود (با `lineSeller`)
       var keys = keysFor(it ? it.productId : r.productId, it ? it.name : '', s, posHour(r, clock), it || null);
       DIMS.forEach(function (dim) {
         var x = row(dim, keys[dim][0], keys[dim][1]);
-        x.qty -= r.qty; x.returns += r.amount; x.cogs -= c;
+        x.qty -= r.qty; x.returns += r.reversal; x.cogs -= c;
       });
     });
     var totals = {
@@ -441,7 +455,7 @@
       if (s.cancelled || !(d >= f && d <= t)) return;
       var items = L.itemsBySale[s.id] || [], hour = posHour(s, clock), qty = 0, net = 0, hit = false;
       var gross = items.length ? items.map(function (i) { return i.total; }) : [s.total];
-      var shares = allocate(gross.reduce(function (a, b) { return a + b; }, 0) - s.finalTotal, gross);
+      var shares = allocate(gross.reduce(function (a, b) { return a + b; }, 0) - s.revenue, gross);
       gross.forEach(function (g, i) {
         var it = items[i], pid = it ? it.productId : '', p = L.products[pid];
         var k = dim === 'product' ? pid : dim === 'category' ? (p ? p.category : '') : dim === 'user' ? userOf(it, s, lineSeller)

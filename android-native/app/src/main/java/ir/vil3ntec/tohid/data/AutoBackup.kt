@@ -197,8 +197,8 @@ object AutoBackup {
       if (LedgerRecovery.decode(ledgerJson, parseJson) !is LedgerRecovery.Read.Ok) return false
 
       val bytes = java.io.ByteArrayOutputStream().use { out ->
-        BackupBundle.write(context, out, ledgerJson).getOrThrow()
-        out.toByteArray()
+        val photos = BackupBundle.write(context, out, ledgerJson).getOrThrow()
+        out.toByteArray().also { BackupBundle.verifyExport(it, ledgerJson, photos) }
       }
       if (bytes.isEmpty()) return false
       ir.vil3ntec.tohid.data.repo.Backend.backups(context)

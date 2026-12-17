@@ -158,6 +158,12 @@ test('مرزِ روز و منطقه: ساعتِ محلی، صبح ⇒ دیروز
   const morning = rep.dueOf({ ...daily, hour: 8 }, local(8, 10), ZONE);
   assert.deepEqual([morning.reportDate, morning.from, morning.to, morning.until], ['2026-10-31', '2026-10-30', '2026-10-30', MIDNIGHT]);
   //  هفتگی: ۲۰۲۶-۱۰-۳۱ شنبه است (۶) ⇒ هفت روزِ ۲۵ تا ۳۱؛ روزِ دیگرِ هفته ⇒ هیچ
+  const monthly = { ...daily, frequency: 'monthly' };
+  assert.equal(rep.dueOf(monthly, local(21, 30), ZONE), null);
+  const oct = rep.dueOf(monthly, local(45, 30), ZONE);
+  assert.deepEqual([oct.from, oct.to, oct.until], ['2026-10-01', '2026-10-31', local(24)]);
+  const leap = rep.dueOf(monthly, Date.parse('2024-03-01T21:05:00+04:30'), ZONE);
+  assert.deepEqual([leap.from, leap.to], ['2024-02-01', '2024-02-29']);
   const weekly = rep.dueOf({ ...daily, frequency: 'weekly', weekday: 6 }, local(21, 30), ZONE);
   assert.deepEqual([weekly.from, weekly.to, weekly.frequency], ['2026-10-25', '2026-10-31', 'weekly']);
   assert.equal(rep.dueOf({ ...daily, frequency: 'weekly', weekday: 5 }, local(21, 30), ZONE), null);
