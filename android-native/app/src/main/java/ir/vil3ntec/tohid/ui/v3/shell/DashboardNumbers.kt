@@ -57,9 +57,16 @@ data class DashboardNumbers(
       val monthPrefix = today.take(7)
       val stock = ShopStore.index(d)
 
-      val todaySales = d.sales.filter { it.date == today && it.status != "cancelled" }
-      //  PERF-SCREEN: وضعیتِ هر کالا یک بار (کم و تمام‌شده از همان فهرست، همان ترتیب)
-      val status = d.products.map { stock.status(it) }
+      val todaySales = ArrayList<ir.vil3ntec.tohid.data.Sale>()
+      val monthByDay = LinkedHashMap<String, Double>()
+      val lowStock = ArrayList<ir.vil3ntec.tohid.data.Product>()
+      val outOfStock = ArrayList<ir.vil3ntec.tohid.data.Product>()
+      for (product in d.products) {
+        when (stock.status(product)) {
+          "low" -> lowStock.add(product)
+          "out" -> outOfStock.add(product)
+        }
+      }
 
       //  یک گذر روی تراکنش‌ها، نه یک پیمایش به ازای هر قرض‌دار
       val byDebtor = ir.vil3ntec.tohid.data.DebtRows.of(d)  // CRM-10: کلیدِ ماندگار
@@ -86,7 +93,13 @@ data class DashboardNumbers(
       fun millisOf(iso: String): Long = dayMillis.getOrPut(iso) { isoMillis(iso) }
       var weekTotal = 0.0
       var prevWeekTotal = 0.0
-      d.sales.filter { it.status != "cancelled" }.forEach { sale ->
+      // Preserve sale order and the daily subtotal order without allocating per-day lists.
+      for (sale in d.sales) {
+        if (sale.status == "cancelled") continue
+        if (sale.date == today) todaySales.add(sale)
+        if (sale.date.startsWith(monthPrefix)) {
+          monthByDay[sale.date] = (monthByDay[sale.date] ?: 0.0) + sale.finalTotal
+        }
         val age = (nowMs - millisOf(sale.date)) / dayMs
         when {
           age in 0..6 -> weekTotal += sale.finalTotal
@@ -111,13 +124,6 @@ data class DashboardNumbers(
         ((nowMs - (lastMove[debtor.id] ?: nowMs)) / dayMs).coerceAtLeast(0)
       } ?: 0L
 
-      //  فروشِ ماه یک بار گروه‌بندی می‌شود و هم جمعش از آن در می‌آید هم
-      //  بهترین روزش — نه دو پیمایشِ جدا
-      val monthByDay = d.sales
-        .filter { it.status != "cancelled" && it.date.startsWith(monthPrefix) }
-        .groupBy { it.date }
-        .mapValues { (_, list) -> list.sumOf { it.finalTotal } }
-
       return DashboardNumbers(
         todaySales = todaySales,
         todayTotal = todaySales.sumOf { it.finalTotal },
@@ -127,8 +133,8 @@ data class DashboardNumbers(
         totalDebt = owing.sumOf { it.second },
         expenseMonth = d.expenses.filter { it.date.startsWith(monthPrefix) }.sumOf { it.amount },
         supplierDebt = d.suppliers.sumOf { ShopStore.supplierDebt(d, it.id) }.coerceAtLeast(0.0),
-        lowStock = d.products.filterIndexed { i, _ -> status[i] == "low" },
-        outOfStock = d.products.filterIndexed { i, _ -> status[i] == "out" },
+        lowStock = lowStock,
+        outOfStock = outOfStock,
         expiring = if (datedStock) ir.vil3ntec.tohid.data.ExpiryEngine.alerts(d, today) else emptyList(),
         warehouse = WarehouseEngine.summary(d),
         monthSalesTotal = monthByDay.values.sum(),

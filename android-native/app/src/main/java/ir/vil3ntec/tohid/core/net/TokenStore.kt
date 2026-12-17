@@ -24,16 +24,7 @@ class TokenStore(context: Context) : TokenStorage {
 
   private val app = context.applicationContext
 
-  private val prefs: SharedPreferences = runCatching {
-    val alias = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
-    EncryptedSharedPreferences.create(
-      SECURE_FILE,
-      alias,
-      app,
-      EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-      EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-    ) as SharedPreferences
-  }.getOrElse {
+  private val prefs: SharedPreferences = runCatching { securePrefs(app) }.getOrElse {
     app.getSharedPreferences(FALLBACK_FILE, Context.MODE_PRIVATE)
   }
 
@@ -132,6 +123,24 @@ class TokenStore(context: Context) : TokenStorage {
   }
 
   private companion object {
+    // Share only the encrypted file handle. Session values are always read from the store.
+    private class OpenFile(val application: Context, val prefs: SharedPreferences)
+    @Volatile private var opened: OpenFile? = null
+
+    fun securePrefs(app: Context): SharedPreferences {
+      opened?.takeIf { it.application === app }?.let { return it.prefs }
+      return synchronized(this) {
+        opened?.takeIf { it.application === app }?.let { return it.prefs }
+        val prefs = EncryptedSharedPreferences.create(
+          SECURE_FILE, MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC), app,
+          EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+          EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+        )
+        opened = OpenFile(app, prefs)
+        prefs
+      }
+    }
+
     const val SECURE_FILE = "tohid-session-secure"
     const val FALLBACK_FILE = "tohid-session"
     /** همان پروندهٔ `SyncStore` — جایی که توکن‌ها تا دیروز رمزنشده بودند */

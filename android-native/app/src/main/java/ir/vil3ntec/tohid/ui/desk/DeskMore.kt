@@ -33,7 +33,7 @@ fun DeskMoreScreen(d: ShopData, onOpen: (String) -> Unit) {
     DeskMoreModel.sections(canManage, ordersLive, newOrders, chatLive, storefront, delivery, flags, availability)
   }
 
-  PersonalSectionList("more", sections.map { PersonalGroup(it.id, it.title, it.cards) }, { it.id }, { it.title }, Modifier.background(c.app), groupedRows = true) { card ->
+  PersonalSectionList("more", sections.map { PersonalGroup(it.id, it.title, it.cards) }, { it.id }, { it.title }, Modifier.background(c.app)) { card ->
     V3NavRow(card.title, card.icon ?: deskIcon(card.id), hue = null, value = card.badge,
       help = if (card.off) StrDeskOff.badge else null, chevron = !card.off,
       onClick = if (card.off) null else ({ onOpen(card.route) }))

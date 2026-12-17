@@ -80,7 +80,7 @@ const val SUBSCRIPTION_WARN_DAYS = 7
 
 /** همان هشدارهایی که نسخهٔ وب در زنگ نشان می‌دهد */
 @Composable
-fun rememberAlerts(d: ShopData): List<Alert> {
+fun rememberAlerts(d: ShopData, firstOnly: Boolean = false): List<Alert> {
   val context = LocalContext.current
   val backupStale = remember { BackupClock.isStale(context) }
 
@@ -128,10 +128,11 @@ fun rememberAlerts(d: ShopData): List<Alert> {
   val danger = Shop.colors.danger
   val warning = Shop.colors.warning
   val accent = Shop.colors.accent
-  return remember(d, backupStale, danger, warning, accent, subscription, news, ir.vil3ntec.tohid.LocaleChoice.lang) {
+  return remember(d, firstOnly, backupStale, danger, warning, accent, subscription, news, ir.vil3ntec.tohid.LocaleChoice.lang) {
     buildList {
       //  اول از همه، چون از هر موجودیِ کمی مهم‌تر است
       subscriptionAlert(subscription, danger, warning)?.let { add(it) }
+      if (firstOnly && isNotEmpty()) return@buildList
 
       //  بعد خبرهای بقیهٔ اعضا — تازه‌ترین بالا
       news.forEach { event ->
@@ -144,12 +145,16 @@ fun rememberAlerts(d: ShopData): List<Alert> {
             target = if (event.kind == "stock_out") "products" else "sales",
           )
         )
+        if (firstOnly) return@buildList
       }
-      d.products.filter { ShopStore.stockStatus(d, it) == "out" }.forEach {
+      val stock = ShopStore.index(d)
+      d.products.asSequence().filter { stock.status(it) == "out" }.forEach {
         add(Alert(StrNav.soldOut, it.name, StrNav.notInStock, danger, "products"))
+        if (firstOnly) return@buildList
       }
-      d.products.filter { ShopStore.stockStatus(d, it) == "low" }.forEach {
+      d.products.asSequence().filter { stock.status(it) == "low" }.forEach {
         add(Alert(Str.stockLow, it.name, StrNav.leftQty(qty(ShopStore.stock(d, it.id))), warning, "products"))
+        if (firstOnly) return@buildList
       }
       val supplierDebt = d.suppliers.sumOf { ShopStore.supplierDebt(d, it.id) }
       if (supplierDebt > 0) {
@@ -158,11 +163,12 @@ fun rememberAlerts(d: ShopData): List<Alert> {
       if (backupStale) {
         add(Alert(StrNav.backup, StrNav.takeBackup, BackupClock.text(context), warning, "settings"))
       }
-      d.debtors
+      if (firstOnly && isNotEmpty()) return@buildList
+      val owing = d.debtors.asSequence()
         .map { it to ShopStore.debt(d, it.id) }
         .filter { it.second > 0 }
-        .sortedByDescending { it.second }
-        .take(3)
+      val shown = if (firstOnly) owing.take(1) else owing.sortedByDescending { it.second }.take(3)
+      shown
         .forEach { (debtor, amount) ->
           add(Alert(Str.debtor, debtor.name, "${money(amount)} ؋", danger, "debtors"))
         }

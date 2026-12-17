@@ -180,7 +180,7 @@ internal fun RouteScope.ProfileRoute() {
   //  خروج (برگهٔ روی همین صفحه) نسخه را بالا می‌برد ⇒ حساب از نو خوانده می‌شود
   val session = AccountSession.version.intValue
   val state = remember(session) { SyncStore(context) }
-  val signedIn = !state.accessToken.isNullOrBlank()
+  val signedIn = ir.vil3ntec.tohid.ui.screens.hasShopSession(context)
   var name by remember(session) { mutableStateOf(state.accountName) }
   var email by remember(session) { mutableStateOf(state.accountEmail) }
   var phone by remember(session) { mutableStateOf(state.accountPhone) }
@@ -199,7 +199,7 @@ internal fun RouteScope.ProfileRoute() {
   val shopName = remember { context.getSharedPreferences("tohid", android.content.Context.MODE_PRIVATE).getString("store_name", "").orEmpty() }
   val role = remember(signedIn) { if (signedIn) ShopRole.current(context) else "" }
   val plan = if (signedIn) rememberPlan() else null
-  val alerts = rememberAlerts(data).isNotEmpty()
+  val alerts = rememberAlerts(data, firstOnly = true).isNotEmpty()
   val ui = ProfileUi(
     account = ProfileHomeModel.Account(signedIn, name, email, phone, role),
     shopName = shopName,

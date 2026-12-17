@@ -39,8 +39,7 @@ data class HomeView(
   val shopName: String,
   val todaySales: Double,
   val todayCount: Int,
-  val cash: Double,
-  val shiftOpen: Boolean,
+  private val drawer: Lazy<Pair<Double, Boolean>>,
   /** `null` = این نقش عددِ سود را نمی‌بیند */
   val profit: Double?,
   val alerts: List<HomeAlerts.Alert>,
@@ -50,10 +49,13 @@ data class HomeView(
   /** نقطهٔ زنگ: هشدارِ فوری یا خبرِ دیده‌نشده */
   val bellDot: Boolean,
 ) {
+  val cash: Double get() = drawer.value.first
+  val shiftOpen: Boolean get() = drawer.value.second
+
   fun big(): HomeView = copy(
     shopName = "سوپرمارکت و عمده‌فروشیِ برادرانِ محمدی و شرکا",
     todaySales = 12_345_678.0,
-    cash = 98_765_432.0,
+    drawer = lazy { 98_765_432.0 to shiftOpen },
     profit = profit?.let { 4_321_987.0 },
   )
 }
@@ -69,22 +71,12 @@ fun rememberHomeView(d: ShopData): HomeView {
   val shopName = remember(d) {
     context.getSharedPreferences("tohid", android.content.Context.MODE_PRIVATE).getString("store_name", "").orEmpty()
   }
-  val canSeeMoney = remember { ir.vil3ntec.tohid.data.ShopRole.canSeeMoney(context) }
+  val canSeeMoney = ir.vil3ntec.tohid.data.ShopRole.canSeeMoney(context)
   val dated = ir.vil3ntec.tohid.data.BusinessProfile.of(ir.vil3ntec.tohid.data.BusinessDesks.type(context)).datedStock
   val nums = remember(d, today, dated) { DashboardNumbers.of(d, today, dated) }
   //  نقدِ دخل: صندوقِ باز ⇐ «باید باشد»ِ همان صندوق؛ بسته ⇐ گردشِ نقدِ امروز
-  val drawer = remember(d, today) {
-    val now = System.currentTimeMillis()
-    val shift = CashShift.current(d)
-    if (shift != null) CashShift.totalsOf(d, shift, now).expected to true
-    else {
-      val start = java.util.Calendar.getInstance().apply {
-        set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
-        set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
-      }.timeInMillis
-      CashShift.totals(d, start, now, 0.0).expected to false
-    }
-  }
+  // Only views displaying cash need the ledger-wide shift calculation.
+  val drawer = remember(d, today) { lazy { drawerBalance(d) } }
   val signedIn = remember { ir.vil3ntec.tohid.data.repo.Backend.isReady(context) }
   //  PERF-LEDGER: موتور بیرون از رشتهٔ صفحه ساخته می‌شود (`rememberSyncV1Status`)؛ تا آن وقت هشداری نیست
   val status = ir.vil3ntec.tohid.sync.v1.rememberSyncV1Status(context)
@@ -99,7 +91,11 @@ fun rememberHomeView(d: ShopData): HomeView {
     else -> HomeAlerts.Sync.OK
   }
   val locked by ir.vil3ntec.tohid.sync.v1.SoftLock.locked.collectAsState()
-  LaunchedEffect(Unit) { runCatching { ir.vil3ntec.tohid.sync.v1.SoftLock.refresh(context) } }
+  LaunchedEffect(context) {
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+      runCatching { ir.vil3ntec.tohid.sync.v1.SoftLock.refresh(context) }
+    }
+  }
   val warnDays = remember(locked) { runCatching { ir.vil3ntec.tohid.sync.v1.SoftLock.warnDays(context) }.getOrNull() }
   val ordersLive = OrdersLive.enabled && ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability.current.visible(ShellTargets.ORDERS)
   val newOrders = OrdersLive.newCount
@@ -122,8 +118,7 @@ fun rememberHomeView(d: ShopData): HomeView {
     shopName = shopName.ifBlank { StrHome.myShop },
     todaySales = nums.todayTotal,
     todayCount = nums.todaySales.size,
-    cash = drawer.first,
-    shiftOpen = drawer.second,
+    drawer = drawer,
     profit = if (canSeeMoney) nums.todayProfit else null,
     alerts = alerts,
     sync = sync,
@@ -131,4 +126,17 @@ fun rememberHomeView(d: ShopData): HomeView {
     canSeeMoney = canSeeMoney,
     bellDot = alerts.any { it.urgent } || ShopFeed.unseen,
   )
+}
+
+private fun drawerBalance(d: ShopData): Pair<Double, Boolean> {
+  val now = System.currentTimeMillis()
+  val shift = CashShift.current(d)
+  return if (shift != null) CashShift.totalsOf(d, shift, now).expected to true
+  else {
+    val start = java.util.Calendar.getInstance().apply {
+      set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+      set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+    }.timeInMillis
+    CashShift.totals(d, start, now, 0.0).expected to false
+  }
 }
