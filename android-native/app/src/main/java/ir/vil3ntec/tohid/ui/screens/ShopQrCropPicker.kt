@@ -103,11 +103,11 @@ private fun QrCropArea(image: ImageBitmap, crop: QrCrop, enabled: Boolean, onCha
       }
     }
     .pointerInput(image, enabled) {
-      if (enabled) detectTransformGestures { _, pan, zoom, _ ->
+      if (enabled) detectTransformGestures { _, dragOffset, zoom, _ ->
         val fit = fitted(size, image)
         val old = latest.bounds(fit.width, fit.height)
-        change(QrCrop(((old.left + old.width / 2f + pan.x) / fit.width).coerceIn(0f, 1f),
-          ((old.top + old.height / 2f + pan.y) / fit.height).coerceIn(0f, 1f), (latest.fraction * zoom).coerceIn(.05f, 1f)))
+        change(QrCrop(((old.left + old.width / 2f + dragOffset.x) / fit.width).coerceIn(0f, 1f),
+          ((old.top + old.height / 2f + dragOffset.y) / fit.height).coerceIn(0f, 1f), (latest.fraction * zoom).coerceIn(.05f, 1f)))
       }
     }) {
     val fit = fitted(IntSize(size.width.roundToInt(), size.height.roundToInt()), image)
