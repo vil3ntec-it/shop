@@ -203,6 +203,9 @@ object AuthRules {
   /** null تا تکرارِ رمز خالی است؛ بعد یکی بودن یا نبودن، زنده */
   fun passwordsMatch(ui: AuthUi): Boolean? = if (ui.password2.isBlank()) null else ui.password == ui.password2
 
+  fun hasGmailInbox(email: String): Boolean =
+    email.trim().substringAfter('@', "").lowercase() in setOf("gmail.com", "googlemail.com")
+
   /** Read only a deliberately pasted code, never truncate a longer number or a whole message. */
   fun pastedCode(raw: String): String? {
     if (raw.length > 32) return null
