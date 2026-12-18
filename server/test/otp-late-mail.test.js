@@ -85,7 +85,7 @@ test('⛔ ایمیلِ کد: کد نه در عنوان است، نه در پیش
   }
   const [pump, shop, reset] = mails;
   assert.equal(pump.subject, 'کد ورود ویلن');
-  assert.equal(shop.subject, 'کد ورود VILL3N Shop');
+  assert.equal(shop.subject, 'کد ورود KARMOD3');
   assert.equal(reset.subject, 'کد بازیابیِ رمز');
   for (const m of mails) {
     assert.ok(!/\d{6}/.test(m.subject), `عنوان بی کد: ${m.subject}`);
@@ -95,7 +95,9 @@ test('⛔ ایمیلِ کد: کد نه در عنوان است، نه در پیش
     assert.ok(!/\d{6}/.test(m.text.split('\n')[0]), 'خطِ نخستِ متن بی کد');
   }
   assert.equal(pump.fromName, 'ویلن');
-  assert.equal(shop.fromName, 'VILL3N Shop');
+  assert.equal(shop.fromName, 'KARMOD3');
+  assert.ok(shop.html.includes('735103') && shop.text.includes('735103'));
+  assert.doesNotMatch(shop.html, /cid:|<img|VILL3N Shop/i);
   assert.ok(pump.html.includes('735102'), 'کد داخلِ خودِ نامه هست');
 });
 
@@ -103,4 +105,23 @@ test('⛔ نامِ فرستندهٔ هر نامه واقعاً در «From» م�
   const src = require('node:fs').readFileSync(require.resolve('../src/lib/mailer'), 'utf8');
   assert.match(src, /const eff = mail\.fromName \? \{ \.\.\.cfg, fromName: String\(mail\.fromName\) \} : cfg;/);
   assert.match(src, /return smtpSend\(eff, /);
+});
+test('shop sign-in and reset use lightweight mail with the original Kabul deadline', () => {
+  const templates = require('../src/lib/mail-templates');
+  const outbox = require('../src/lib/login-outbox');
+  const expiresAt = Date.UTC(2026, 0, 3, 21, 12, 34);
+  const code = '000042';
+  for (const mail of [
+    outbox.buildMail({ app: 'shop', code, email: 'a@example.org', expiresAt }),
+    templates.shopAuthMail({ code, purpose: 'register', expiresAt }),
+    templates.shopAuthMail({ code, purpose: 'reset', expiresAt }),
+  ]) {
+    assert.equal(mail.fromName, 'KARMOD3');
+    assert.ok(mail.subject.includes('KARMOD3') && !mail.subject.includes(code));
+    assert.deepEqual(templates.inlineParts(mail.html), []);
+    for (const body of [mail.text, mail.html]) {
+      assert.equal(body.split(code).length, 2);
+      assert.match(body, /۰۱:۴۲:۳۴/);
+    }
+  }
 });

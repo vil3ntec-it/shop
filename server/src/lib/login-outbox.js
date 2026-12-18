@@ -204,7 +204,13 @@ async function waitForBreaker(id) {
 // ---------- خودِ ارسال ----------
 
 /** قالبِ ایمیل: RTL، متنِ ساده هم همراهش. ⛔ کد در عنوان نیست. */
-function buildMail({ app, email, code, requestId }) {
+function buildMail({ app, email, code, requestId, expiresAt }) {
+  if (app === 'shop') {
+    return {
+      to: email, ...require('./mail-templates').shopAuthMail({ code, expiresAt }),
+      replyTo: process.env.EMAIL_REPLY_TO || 'vil3ntec@gmail.com', idempotencyKey: requestId,
+    };
+  }
   const { APPS } = require('./login-codes');
   const name = (APPS[app] || {}).displayName || 'برنامه';
   const spaced = code.split('').join(' ');
@@ -281,7 +287,7 @@ async function deliver(row) {
   const timeout = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
     sendCalls += 1;
-    const out = await mailer.send({ ...buildMail({ app: row.app, email: row.email, code, requestId: row.id }), signal: ctrl.signal });
+    const out = await mailer.send({ ...buildMail({ app: row.app, email: row.email, code, requestId: row.id, expiresAt: Number(rec.expires_at) }), signal: ctrl.signal });
     breaker.success();
     //  «log» یعنی هیچ ایمیلی بیرون نرفت — همان‌جا نوشته می‌شود، نه اینکه سبزِ ساده بماند
     await markSent(row.id, out && out.via === 'log' ? 'log_only' : '');
