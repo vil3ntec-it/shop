@@ -129,6 +129,25 @@ test('هر نوعِ دیدن ثبت می‌شود: پرونده با شماره 
   assert.equal(seen.body.retentionDays, 0);
 });
 
+test('online access uses lock order while offline access keeps its supplied time', async (t) => {
+  const event = { shopId: T.owner.shopId, viewerId: T.manager.userId, role: 'manager',
+    customerRef: 'd-access-lock-order', door: 'debtor', kind: 'detail' };
+  const start = now();
+  const first = await access.record({ ...event, at: start });
+  // A concurrent request began earlier, but its transaction acquires the lock second.
+  let clock = start - 1;
+  const mock = t.mock.method(Date, 'now', () => clock);
+  try {
+    const queued = access.record(event);
+    clock = start + 1;
+    const second = await queued;
+    assert.equal(second.id, first.id);
+    assert.equal(second.hits, 2);
+    const offline = await access.record({ ...event, at: start - access.WINDOW_MS, exact: true });
+    assert.notEqual(offline.id, first.id);
+  } finally { mock.mock.restore(); }
+});
+
 test('تکرار در ۱۰ دقیقه یک ردیف با شمار است؛ پس از آن ردیفِ تازه؛ نوع یا بینندهٔ دیگر جدا', async () => {
   const base = { shopId: T.owner.shopId, viewerId: T.manager.userId, role: 'manager', customerRef: 'd-dedupe', door: 'debtor' };
   const t0 = 1_800_000_000_000;

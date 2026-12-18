@@ -66,7 +66,7 @@ function phoneRef(phone) {
  * یک خواندن ⇒ ردیفِ تازه یا `hits + 1` ِ ردیفِ ۱۰ دقیقهٔ اخیر. خطای پایگاه داده بالا می‌رود ([noteLookup] می‌شمارد، [noteApp] بالا می‌برد).
  * @returns {Promise<{id: string, hits: number}>}
  */
-async function record({ shopId, viewerId, role = '', deviceId = '', customerRef, kind, door, at = now(), exact = false }) {
+async function record({ shopId, viewerId, role = '', deviceId = '', customerRef, kind, door, at: recordedAt, exact = false }) {
   if (!shopId || !viewerId) throw new Error('customer_access_actor');
   if (!KINDS.includes(kind) || !DOORS.includes(door)) throw new Error('customer_access_kind');
   if (typeof customerRef !== 'string' || !customerRef || customerRef.length > 120) throw new Error('customer_access_ref');
@@ -74,6 +74,9 @@ async function record({ shopId, viewerId, role = '', deviceId = '', customerRef,
   const dev = String(deviceId || '').slice(0, 80);
   return tx(async (c) => {
     await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`customer-access:${shopId}:${viewerId}:${customerRef}:${kind}`]);
+    // Live requests can acquire the lock in a different order than they arrived.
+    // Preserve explicit timestamps from queued offline visits.
+    const at = recordedAt === undefined ? now() : recordedAt;
     //  CRM-15 (د۱۸): دیدنِ صفِ آفلاین با زمانِ خودش — همان دیدن دوباره (پاسخِ گم‌شده) ردیفِ هم‌زمان دارد ⇒ تکراری، بی شمار
     if (exact) {
       const same = (await c.query(
