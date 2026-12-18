@@ -336,15 +336,28 @@ function buildMessage(cfg, mail) {
    *  نامه‌ای که با خاموش بودنِ سرور بی‌شکل می‌شود). پس نامه‌ای که `cid:` دارد
    *  `multipart/related` می‌شود: متن و HTML در یک `alternative`، و PNGها کنارش.
    */
-  const inline = require('./mail-templates').inlineParts(mail.html || '');
+  const inline = mail.textOnly ? [] : require('./mail-templates').inlineParts(mail.html || '');
   const alt = inline.length ? `a${boundary}` : boundary;
-  const head = [
+  const headers = [
     `From: ${from}`,
     `To: <${mail.to}>`,
     `Subject: ${mimeWord(mail.subject)}`,
     `Date: ${new Date().toUTCString()}`,
     `Message-ID: <${boundary}@${hostnameOf(cfg.from) || 'localhost'}>`,
     'MIME-Version: 1.0',
+  ];
+  if (mail.textOnly) {
+    return dotStuff([
+      ...headers,
+      'Content-Type: text/plain; charset=UTF-8',
+      'Content-Transfer-Encoding: base64',
+      '',
+      chunk64(Buffer.from(mail.text, 'utf8').toString('base64')),
+      '',
+    ].join('\r\n'));
+  }
+  const head = [
+    ...headers,
     inline.length
       ? `Content-Type: multipart/related; type="multipart/alternative"; boundary="${boundary}"`
       : `Content-Type: multipart/alternative; boundary="${boundary}"`,
@@ -412,7 +425,7 @@ async function apiSend(cfg, mail) {
       text: mail.text,
       //  ⚠️ سرویس‌های API پیوستِ درون‌خطی را هر کدام به شکلِ خودشان می‌خواهند؛
       //  تصویرِ `cid:`ِ نرسیده نشانِ «تصویرِ شکسته» می‌شود، پس برداشته می‌شود.
-      html: String(mail.html || mail.text || '').replace(/<img[^>]*src="cid:[^"]*"[^>]*>/g, ''),
+      html: mail.textOnly ? undefined : String(mail.html || mail.text || '').replace(/<img[^>]*src="cid:[^"]*"[^>]*>/g, ''),
     }),
     signal: mail.signal
       ? AbortSignal.any([mail.signal, AbortSignal.timeout(20000)])
