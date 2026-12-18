@@ -270,20 +270,21 @@ function shopAuthMail({ code, purpose = 'login', expiresAt, subject = '', templa
     register: 'کد تأیید ثبت‌نام', reset: 'کد بازیابی رمز',
   })[purpose] || 'کد ورود';
   const heading = title + ' KARMOD3';
-  const lead = 'این کد را فقط در برنامهٔ KARMOD3 وارد کنید. آن را با کسی شریک نسازید.';
+  // Put real, readable instructions before the digits in both MIME parts.
+  // Do not use invisible preheader padding in transactional shop mail.
+  const lead = 'برای ادامه، کد شش‌رقمی پایین همین پیام را در برنامهٔ KARMOD3 وارد کنید. این کد فقط برای شماست. کارکنان پشتیبانی هرگز آن را از شما نمی‌خواهند. اگر این درخواست از شما نبود، این پیام را نادیده بگیرید.';
   const validity = Number.isFinite(expiresAt)
     ? 'مهلت استفاده تا ' + new Date(expiresAt).toLocaleTimeString('fa-IR', {
         timeZone: 'Asia/Kabul', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
       }) + ' به وقت کابل است.'
     : 'این کد یک‌بار مصرف است.';
-  const footer = 'اگر این درخواست از شما نبود، این پیام را نادیده بگیرید.';
   const body = template.includes('{code}') ? template.replace(/\{code\}/g, () => code) : code;
   return {
     fromName: 'KARMOD3',
     subject: purpose === 'reset' ? heading : subject || heading,
-    text: [heading, lead, body, validity, footer].join('\n\n'),
-    html: preheader(PREVIEW.code) + require('./mailer').card({
-      title: heading, lead, code, body: validity, footer,
+    text: [heading, lead, body, validity].join('\n\n'),
+    html: require('./mailer').card({
+      title: heading, lead, code, body: validity,
     }),
   };
 }

@@ -89,9 +89,14 @@ test('⛔ ایمیلِ کد: کد نه در عنوان است، نه در پیش
   assert.equal(reset.subject, 'کد بازیابیِ رمز');
   for (const m of mails) {
     assert.ok(!/\d{6}/.test(m.subject), `عنوان بی کد: ${m.subject}`);
-    //  پیش‌نمایش = نخستین نوشتهٔ نامه؛ خطِ پنهانِ سرِ نامه کد ندارد
-    const head = m.html.slice(0, m.html.indexOf('</div>'));
-    assert.ok(/display:none/.test(head) && !/\d{6}/.test(head), 'پیش‌نمایش بی کد');
+    if (m === shop) {
+      assert.doesNotMatch(m.html, /display:none|&#847;|&zwnj;/);
+      assert.doesNotMatch(m.html.replace(/<[^>]+>/g, '').slice(0, 150), /\d{6}/);
+      assert.doesNotMatch(m.text.slice(0, 150), /\d{6}/);
+    } else {
+      const head = m.html.slice(0, m.html.indexOf('</div>'));
+      assert.ok(/display:none/.test(head) && !/\d{6}/.test(head), 'پیش‌نمایش بی کد');
+    }
     assert.ok(!/\d{6}/.test(m.text.split('\n')[0]), 'خطِ نخستِ متن بی کد');
   }
   assert.equal(pump.fromName, 'ویلن');
