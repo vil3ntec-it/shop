@@ -51,7 +51,7 @@ router.put('/sales/subscriber-goal', requireSuperAdmin, async (req, res, next) =
   try {
     await subscriberGoal.save(req.body);
     await audit.log({ actorType: 'admin', userId: req.admin.id, action: 'admin.subscriber_goal_updated',
-      targetType: 'app', targetId: 'shop', detail: { enabled: req.body.enabled, target: req.body.target } });
+      targetType: 'app', targetId: 'shop', detail: { enabled: req.body.enabled, target: req.body.target, metric: req.body.metric || 'buyers' } });
     res.json({ goal: await subscriberGoal.read(true), canEdit: true });
   } catch (err) { next(err); }
 });

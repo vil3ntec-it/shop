@@ -44,7 +44,7 @@ internal fun SubscriberGoalSlot(modifier: Modifier, fallback: @Composable () -> 
     if (!Backend.isReady(context)) return@V3LiveEffect
     while (true) {
       Backend.events(context).subscriberGoal().onSuccess { published = it }
-      delay(60_000)
+      delay(if (published == null) 60_000 else 30_000)
     }
   }
   Box(modifier.then(live.area), contentAlignment = Alignment.Center) {
@@ -55,7 +55,17 @@ internal fun SubscriberGoalSlot(modifier: Modifier, fallback: @Composable () -> 
 
 @Composable
 private fun GoalStrip(goal: SubscriberGoal, visible: Boolean) {
-  var details by remember { mutableStateOf(false) }
+  val label = when (goal.metric) {
+    "custom" -> goal.title
+    "active" -> StrHome.goalActive
+    "shops" -> StrHome.goalShops
+    "payments" -> StrHome.goalPayments
+    else -> StrHome.subscriberGoal
+  }
+  val amount = StrHome.goalProgress(goal.progress, goal.target)
+  val remaining = if (goal.metric == "buyers") StrHome.subscribersLeft(goal.target - goal.progress)
+    else StrHome.goalLeft(goal.target - goal.progress)
+  var details by remember(label, goal.metric) { mutableStateOf(false) }
   val left = goal.target - goal.progress
   val near = left > 0 && left <= goal.target / 10
   var hint by remember(goal.target, near) { mutableStateOf(false) }
@@ -71,8 +81,8 @@ private fun GoalStrip(goal: SubscriberGoal, visible: Boolean) {
   }
   val title = when {
     left == 0 -> StrHome.subscriberGoalReached
-    hint -> StrHome.subscribersLeft(left)
-    else -> StrHome.subscriberGoal
+    hint -> remaining
+    else -> label
   }
   val progress = goal.progress.toFloat() / goal.target
   var entered by remember { mutableStateOf(false) }
@@ -86,7 +96,7 @@ private fun GoalStrip(goal: SubscriberGoal, visible: Boolean) {
   Column(
     Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape)
       .background(scheme.surface)
-      .clickable(role = Role.Button, onClickLabel = StrHome.subscriberGoal) { details = true }
+      .clickable(role = Role.Button, onClickLabel = label) { details = true }
       .padding(horizontal = 12.dp, vertical = 5.dp),
     verticalArrangement = Arrangement.Center,
   ) {
@@ -100,7 +110,8 @@ private fun GoalStrip(goal: SubscriberGoal, visible: Boolean) {
           maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
       Spacer(Modifier.width(6.dp))
-      Text(StrHome.subscriberTarget(goal.target), style = MaterialTheme.typography.labelMedium, color = scheme.onSurface)
+      Text(amount, style = MaterialTheme.typography.labelMedium, color = scheme.onSurface,
+        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp))
     }
     Spacer(Modifier.height(5.dp))
     Box(Modifier.fillMaxWidth().height(6.dp).clip(shape).background(scheme.onSurface.copy(alpha = 0.09f)).progressSemantics(progress)) {
@@ -109,11 +120,12 @@ private fun GoalStrip(goal: SubscriberGoal, visible: Boolean) {
     }
   }
   if (details) AlertDialog(onDismissRequest = { details = false },
-    title = { Text(StrHome.subscriberGoal) },
+    title = { Text(label) },
     text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      Text(goal.description.ifBlank { StrHome.subscriberGoalInfo })
-      Text(StrHome.subscriberTarget(goal.target))
-      if (near) Text(StrHome.subscribersLeft(left))
+      if (goal.description.isNotBlank()) Text(goal.description)
+      else if (goal.metric == "buyers") Text(StrHome.subscriberGoalInfo)
+      Text(if (goal.metric == "custom") "$amount ${goal.unit}" else amount)
+      if (left > 0) Text(remaining) else Text(StrHome.subscriberGoalReached)
     } },
     confirmButton = { TextButton(onClick = { details = false }) { Text(Str.close) } })
 }

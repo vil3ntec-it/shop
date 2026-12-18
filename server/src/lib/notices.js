@@ -310,6 +310,8 @@ async function resolveAudience(app, audience = {}, { limit = 5000 } = {}) {
   if (kind === 'user') {
     const uid = String(audience.user_id || audience.userId || '');
     const tid = String(audience.tenant_id || audience.tenantId || '');
+    // A notice for a particular shop must not fan out to the owner's other shops.
+    if (app === 'shop' && tid && uid) return out.filter(r => r.tenantId === tid && r.userId === uid);
     out = out.filter(r => (uid && r.userId === uid) || (tid && r.tenantId === tid));
     /*
      *  کاربری که هنوز دکان/پمپ ندارد هم می‌تواند گیرنده باشد — مثلاً
@@ -516,7 +518,12 @@ async function deliverOne(n, r, channel, { run, title, body, b }) {
   } else if (channel === 'email') {
     if (!r.email) { status = 'error'; error = 'no_email'; } else {
       try {
-        const out = await mailer.send({
+        const subscription = n.system && r.app === 'shop' &&
+          ['renewed', 'expiring', 'expired', 'suspended'].includes(n.template_key);
+        const out = await mailer.send(subscription ? {
+          to: r.email, fromName: 'KARMOD3', subject: 'KARMOD3 · ' + title,
+          textOnly: true, text: [r.tenantName, body].filter(Boolean).join('\n\n'),
+        } : {
           to: r.email, subject: title, text: body,
           html: emailHtml({ title, body, brand: b.brand, logoUrl: b.logoUrl, app: r.app }),
         });

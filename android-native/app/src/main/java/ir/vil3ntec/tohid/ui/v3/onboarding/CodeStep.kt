@@ -15,6 +15,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.core.i18n.Str
@@ -39,6 +42,11 @@ internal fun CodeStep(ui: AuthUi, env: AuthEnv, act: AuthActions, onBack: (() ->
   var fresh by rememberSaveable { mutableStateOf("") }
   val focus = remember { FocusRequester() }
   val keyboard = LocalSoftwareKeyboardController.current
+  val clipboard = LocalClipboardManager.current
+  val context = LocalContext.current
+  val uri = LocalUriHandler.current
+  val gmail = remember(destination) { AuthRules.hasGmailInbox(destination) }
+  var shortcutError by remember(destination) { mutableStateOf<String?>(null) }
   var wait by remember { mutableIntStateOf(env.secondsLeft(destination)) }
   //  هر ثانیه از روی مهلتِ گوشی؛ «ارسالِ دوباره» مهلتِ تازه را پس از پاسخِ سرور می‌نویسد
   ir.vil3ntec.tohid.ui.v3.V3LiveEffect(destination) {
@@ -66,6 +74,7 @@ internal fun CodeStep(ui: AuthUi, env: AuthEnv, act: AuthActions, onBack: (() ->
       CodeCells(
         code = code,
         onCode = { digits ->
+          shortcutError = null
           code = digits
           if (AuthRules.autoSubmit(digits, ui.busy, reset)) { keyboard?.hide(); act.submitCode(digits, "") }
         },
@@ -74,7 +83,34 @@ internal fun CodeStep(ui: AuthUi, env: AuthEnv, act: AuthActions, onBack: (() ->
         shake = ui.failures.takeIf { ui.error != null && it > 0 },
         onDone = submit,
       )
-      GateMessages(ui.error, ui.note, shake = 0)
+      if (!ui.busy && !env.done) {
+        val paste: () -> Unit = {
+          val digits = runCatching { AuthRules.pastedCode(clipboard.getText()?.text.orEmpty()) }.getOrNull()
+          shortcutError = if (digits == null) StrAuth.copySixDigits else null
+          if (digits != null) {
+            code = digits
+            keyboard?.hide()
+          }
+        }
+        val openInbox: () -> Unit = {
+          // Never include the address, challenge or code in a URL or intent.
+          val opened = runCatching {
+            val pm = context.packageManager
+            val launch = pm.getLaunchIntentForPackage("com.google.android.gm")
+            if (launch == null || launch.resolveActivity(pm) == null) false else {
+              context.startActivity(launch)
+              true
+            }
+          }.getOrDefault(false)
+          shortcutError = if (opened || runCatching { uri.openUri("https://mail.google.com/mail/") }.isSuccess)
+            null else StrAuth.openGmailManually
+        }
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+          if (gmail) GateLinks(StrAuth.openGmail to openInbox, StrAuth.pasteVerificationCode to paste)
+          else GateLink(StrAuth.pasteVerificationCode, paste)
+        }
+      }
+      GateMessages(shortcutError ?: ui.error, ui.note, shake = 0)
       if (reset) {
         FieldGap()
         DraftSecretField(fresh, { fresh = it }, Str.newPassword, Modifier.fillMaxWidth(), placeholder = StrAuth.newPasswordMin8, onImeAction = submit)

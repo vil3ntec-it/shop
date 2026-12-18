@@ -20,14 +20,22 @@ import kotlinx.serialization.json.buildJsonObject
  */
 class EventsRepository(private val api: ApiClient) {
 
-  data class SubscriberGoal(val target: Int, val progress: Int, val description: String)
+  data class SubscriberGoal(
+    val target: Int, val progress: Int, val description: String,
+    val metric: String = "buyers", val title: String = "", val unit: String = "",
+  )
 
   suspend fun subscriberGoal(): ApiResult<SubscriberGoal?> = result {
-    val row = api.get(ApiEndpoints.Events.SUBSCRIBER_GOAL)["goal"] as? JsonObject ?: return@result null
+    val row = api.get(ApiEndpoints.Events.SUBSCRIBER_GOAL + "?format=2")["goal"] as? JsonObject ?: return@result null
     val target = ApiJson.long(row, "target", 0)
     val progress = ApiJson.long(row, "progress", -1)
     if (target !in 1L..10_000_000L || progress !in 0L..target) return@result null
-    SubscriberGoal(target.toInt(), progress.toInt(), ApiJson.text(row, "description"))
+    val metric = ApiJson.text(row, "metric").ifBlank { "buyers" }
+    if (metric !in setOf("buyers", "payments", "active", "shops", "custom")) return@result null
+    val title = ApiJson.text(row, "title")
+    val unit = ApiJson.text(row, "unit")
+    if (metric == "custom" && (title.isBlank() || unit.isBlank())) return@result null
+    SubscriberGoal(target.toInt(), progress.toInt(), ApiJson.text(row, "description"), metric, title, unit)
   }
 
   data class Event(

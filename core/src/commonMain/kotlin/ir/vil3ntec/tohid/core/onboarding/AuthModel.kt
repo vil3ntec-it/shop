@@ -203,6 +203,16 @@ object AuthRules {
   /** null تا تکرارِ رمز خالی است؛ بعد یکی بودن یا نبودن، زنده */
   fun passwordsMatch(ui: AuthUi): Boolean? = if (ui.password2.isBlank()) null else ui.password == ui.password2
 
+  fun hasGmailInbox(email: String): Boolean =
+    email.trim().substringAfter('@', "").lowercase() in setOf("gmail.com", "googlemail.com")
+
+  /** Read only a deliberately pasted code, never truncate a longer number or a whole message. */
+  fun pastedCode(raw: String): String? {
+    if (raw.length > 32) return null
+    val value = OnboardingText.latinDigits(raw).filterNot { it.isWhitespace() || it == '-' }
+    return value.takeIf { it.length == CODE_LENGTH && it.all { digit -> digit in '0'..'9' } }
+  }
+
   /** رقمِ فارسی/عربی ⇐ لاتین، فقط رقم، حداکثر شش (چسباندن از پیامک هم) */
   fun codeDigits(raw: String): String = OnboardingText.latinDigits(raw).filter { it in '0'..'9' }.take(CODE_LENGTH)
 

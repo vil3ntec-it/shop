@@ -15,6 +15,19 @@ import org.junit.Test
 
 /** دروازهٔ ورود: همان جابه‌جایی‌ها و سنجش‌های `WelcomeScreen` ِ پیشین، بی Compose */
 class AuthModelTest {
+  @Test fun inboxShortcutOnlyForGmail() {
+    assertTrue(AuthRules.hasGmailInbox("A+shop@GMAIL.com "))
+    assertTrue(AuthRules.hasGmailInbox("shop@googlemail.com"))
+    for (other in listOf("shop@gmail.com.example", "shop@notgmail.com", "gmail.com"))
+      assertFalse(AuthRules.hasGmailInbox(other))
+  }
+
+  @Test fun pasteOnlyAcceptsOneCompleteCode() {
+    assertEquals("001234", AuthRules.pastedCode(" ۰۰۱ ۲۳۴ "))
+    assertEquals("001234", AuthRules.pastedCode("٠٠١-٢٣٤"))
+    assertEquals("001234", AuthRules.pastedCode("001234"))
+    for (bad in listOf("12345", "1234567", "x123456", "123456 and 123456", "")) assertNull(AuthRules.pastedCode(bad))
+  }
 
   @Test fun registrationValidatesIdentityBeforeOpeningPassword() {
     val identity = AuthRules.start("signup").copy(name = "A", email = "incomplete")

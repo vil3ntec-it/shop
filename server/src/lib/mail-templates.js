@@ -270,7 +270,7 @@ function authMail({ brand, code, purpose = 'login', expiresAt, subject = '', tem
     register: 'کد تأیید ثبت‌نام', reset: 'کد بازیابی رمز',
   })[purpose] || 'کد ورود';
   const heading = title + ' ' + brand;
-  // Keep the digits out of the notification preview.
+  // Keep codes out of subject lines. KARMOD3 uses a short, selectable first paragraph.
   // Do not use invisible preheader padding in transactional shop mail.
   const lead = 'برای ادامه، کد شش‌رقمی پایین همین پیام را در برنامهٔ ' + brand + ' وارد کنید. این کد فقط برای شماست. کارکنان پشتیبانی هرگز آن را از شما نمی‌خواهند. اگر این درخواست از شما نبود، این پیام را نادیده بگیرید.';
   const validity = Number.isFinite(expiresAt)
@@ -282,7 +282,9 @@ function authMail({ brand, code, purpose = 'login', expiresAt, subject = '', tem
   return {
     fromName: brand,
     subject: subject || heading,
-    text: [heading, lead, body, validity].join('\n\n'),
+    text: brand === 'KARMOD3'
+      ? [heading + ' · Verification code', body, validity, 'کد را فقط در KARMOD3 وارد کنید. آن را به کسی ندهید.'].join('\n\n')
+      : [heading, lead, body, validity].join('\n\n'),
     textOnly: true,
   };
 }

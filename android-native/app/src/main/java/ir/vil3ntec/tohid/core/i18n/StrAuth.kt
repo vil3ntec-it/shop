@@ -51,6 +51,10 @@ object StrAuth {
   val noServerAccounts: String get() = t("این نسخه به سروری بسته نشده، پس حساب و همگام‌سازی در آن کار نمی‌کند. برنامه بدونِ حساب کامل کار می‌کند؛ برای حساب، نسخهٔ منتشرشده را نصب کنید.", "This build isn't connected to a server, so accounts and sync don't work in it. The app works fully without an account; for an account, install the released version.", "دا نسخه له کوم سرور سره نه ده تړل شوې، نو حساب او همغږي پکې کار نه کوي. اپ بې حسابه بشپړ کار کوي؛ د حساب لپاره خپره شوې نسخه نصب کړئ.")
 
   // Welcome — کدِ تأیید
+  val openGmail get() = t("باز کردن جیمیل", "Open Gmail", "جیمیل پرانیزئ")
+  val openGmailManually get() = t("جیمیل باز نشد. صندوق ایمیل را بررسی کنید.", "Could not open Gmail. Check your inbox.", "جیمیل خلاص نه شو. خپل برېښنالیک وګورئ.")
+  val pasteVerificationCode get() = t("چسباندن کد", "Paste code", "کوډ ولګوئ")
+  val copySixDigits get() = t("فقط کد شش‌رقمی را از ایمیل کپی کنید.", "Copy just the six digits from the email.", "له برېښنالیک څخه یوازې شپږ شمېرې کاپي کړئ.")
   val enterCode: String get() = t("کد را بزنید", "Enter the code", "کوډ ولیکئ")
   fun codeSentReset(d: Any): String = t("کد به ${asIs(d)} فرستاده شد. آن را بزنید و رمز تازه بگذارید.", "We sent a code to $d. Enter it and set a new password.", "$d ته کوډ ولېږل شو. هغه ولیکئ او نوی پټنوم کېږدئ.")
   fun codeSent6(d: Any): String = t("کد شش‌رقمی به ${asIs(d)} فرستاده شد", "We sent a 6-digit code to $d", "$d ته شپږ عددي کوډ ولېږل شو")

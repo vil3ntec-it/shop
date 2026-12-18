@@ -602,12 +602,28 @@
     </div>
 
     <div class="panel">
-      <div class="panel-head"><h2>هدف مشترکان KARMOD3</h2></div>
-      <p id="goal-count" class="muted"></p>
+      <div class="panel-head"><h2>هدف KARMOD3</h2></div>
+      <p id="goal-count" class="muted" aria-live="polite"></p>
+      <button type="button" id="goal-refresh" class="btn">تازه‌کردن آمار</button>
       <form id="subscriber-goal-form">
         <fieldset id="goal-inputs" disabled>
           <label><input id="goal-enabled" type="checkbox"> نمایش نوار زیر نمودار دخل فروشگاه</label>
-          <label>هدف (تعداد خریداران اشتراک) <input id="goal-target" type="number" min="1" max="10000000" required></label>
+          <label>مبنای پیشرفت
+            <select id="goal-metric">
+              <option value="buyers">خریداران یکتای اشتراک</option>
+              <option value="payments">تعداد پرداخت‌های ثبت‌شده</option>
+              <option value="active">دکان‌های دارای اشتراک فعال</option>
+              <option value="shops">دکان‌های فعال</option>
+              <option value="custom">هدف دلخواه با پیشرفت دستی</option>
+            </select>
+          </label>
+          <p class="muted" id="goal-hint"></p>
+          <fieldset id="goal-custom" hidden disabled>
+            <label>عنوان روی نوار <input id="goal-title" maxlength="60" required></label>
+            <label>واحد شمارش <input id="goal-unit" maxlength="20" required></label>
+            <label>عدد فعلی <input id="goal-current" type="number" min="0" max="10000000" required></label>
+          </fieldset>
+          <label>عدد هدف <input id="goal-target" type="number" min="1" max="10000000" required></label>
           <label>توضیح هنگام لمس نوار <textarea id="goal-description" maxlength="500" rows="2"></textarea></label>
           <button class="btn" type="submit">ذخیرهٔ هدف</button>
         </fieldset>
