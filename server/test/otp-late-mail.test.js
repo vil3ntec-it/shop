@@ -90,8 +90,8 @@ test('⛔ ایمیلِ کد: کد نه در عنوان است، نه در پیش
   for (const m of mails) {
     assert.ok(!/\d{6}/.test(m.subject), `عنوان بی کد: ${m.subject}`);
     if (m === shop) {
-      assert.doesNotMatch(m.html, /display:none|&#847;|&zwnj;/);
-      assert.doesNotMatch(m.html.replace(/<[^>]+>/g, '').slice(0, 150), /\d{6}/);
+      assert.equal(m.html, undefined);
+      assert.equal(m.textOnly, true);
       assert.doesNotMatch(m.text.slice(0, 150), /\d{6}/);
     } else {
       const head = m.html.slice(0, m.html.indexOf('</div>'));
@@ -101,8 +101,8 @@ test('⛔ ایمیلِ کد: کد نه در عنوان است، نه در پیش
   }
   assert.equal(pump.fromName, 'ویلن');
   assert.equal(shop.fromName, 'KARMOD3');
-  assert.ok(shop.html.includes('735103') && shop.text.includes('735103'));
-  assert.doesNotMatch(shop.html, /cid:|<img|VILL3N Shop/i);
+  assert.ok(shop.text.includes('735103'));
+  assert.doesNotMatch(shop.text, /cid:|<img|VILL3N Shop/i);
   assert.ok(pump.html.includes('735102'), 'کد داخلِ خودِ نامه هست');
 });
 
@@ -123,10 +123,14 @@ test('shop sign-in and reset use lightweight mail with the original Kabul deadli
   ]) {
     assert.equal(mail.fromName, 'KARMOD3');
     assert.ok(mail.subject.includes('KARMOD3') && !mail.subject.includes(code));
-    assert.deepEqual(templates.inlineParts(mail.html), []);
-    for (const body of [mail.text, mail.html]) {
-      assert.equal(body.split(code).length, 2);
-      assert.match(body, /۰۱:۴۲:۳۴/);
-    }
+    const raw = require('../src/lib/mailer').buildMessage(
+      { from: 'sender@example.org', fromName: mail.fromName }, { ...mail, to: 'a@example.org' });
+    const [headers, payload] = raw.split('\r\n\r\n');
+    assert.match(headers, /Content-Type: text\/plain; charset=UTF-8/);
+    assert.doesNotMatch(raw, /text\/html|multipart|Content-ID:/i);
+    const text = Buffer.from(payload, 'base64').toString('utf8');
+    assert.equal(text, mail.text);
+    assert.equal(text.split(code).length, 2);
+    assert.match(text, /۰۱:۴۲:۳۴/);
   }
 });

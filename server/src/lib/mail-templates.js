@@ -270,7 +270,7 @@ function shopAuthMail({ code, purpose = 'login', expiresAt, subject = '', templa
     register: 'کد تأیید ثبت‌نام', reset: 'کد بازیابی رمز',
   })[purpose] || 'کد ورود';
   const heading = title + ' KARMOD3';
-  // Put real, readable instructions before the digits in both MIME parts.
+  // Keep the digits out of the notification preview.
   // Do not use invisible preheader padding in transactional shop mail.
   const lead = 'برای ادامه، کد شش‌رقمی پایین همین پیام را در برنامهٔ KARMOD3 وارد کنید. این کد فقط برای شماست. کارکنان پشتیبانی هرگز آن را از شما نمی‌خواهند. اگر این درخواست از شما نبود، این پیام را نادیده بگیرید.';
   const validity = Number.isFinite(expiresAt)
@@ -283,9 +283,7 @@ function shopAuthMail({ code, purpose = 'login', expiresAt, subject = '', templa
     fromName: 'KARMOD3',
     subject: purpose === 'reset' ? heading : subject || heading,
     text: [heading, lead, body, validity].join('\n\n'),
-    html: require('./mailer').card({
-      title: heading, lead, code, body: validity,
-    }),
+    textOnly: true,
   };
 }
 
