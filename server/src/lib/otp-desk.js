@@ -110,7 +110,7 @@ async function resend(id) {
   }
 
   try {
-    await send(row.destination, code, `کد ورود شما: ${code}`, { app: row.app || '', purpose: row.purpose || 'login' });
+    await send(row.destination, code, `کد ورود شما: ${code}`, { app: row.app || '', purpose: row.purpose || 'login', expiresAt: Number(row.expires_at) });
   } catch (err) {
     return { ok: false, error: 'delivery_failed', message: String(err?.message || err).slice(0, 200) };
   }

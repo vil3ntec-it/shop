@@ -291,7 +291,7 @@ const senders = {
    * کارِ فرستادن در `lib/mailer` است: SMTP خودمان یا سرویسِ HTTP. اینجا
    * فقط متنِ کد ساخته می‌شود، با قالبی که در پنل قابل عوض کردن است.
    */
-  async email(to, code, message, { app = '', purpose = 'login' } = {}) {
+  async email(to, code, message, { app = '', purpose = 'login', expiresAt } = {}) {
     const mailer = require('./mailer');
     const cfg = await mailer.current();
     const templates = require('./mail-templates');
@@ -302,6 +302,11 @@ const senders = {
      *  قالبِ همان برنامه است؛ عنوانی که مدیر نوشته و `{code}` دارد، بی کد.
      */
     const custom = String(cfg.otpSubject || '').replace(/[:：\-–—]?\s*\{code\}\s*/g, ' ').replace(/\s+/g, ' ').trim();
+    if (app === 'shop' || !app) {
+      const mail = templates.shopAuthMail({ code, purpose, expiresAt, subject: custom, template: cfg.otpTemplate });
+      await mailer.send({ to, ...mail });
+      return { delivered: true, via: 'email' };
+    }
     const subject = (purpose === 'reset' ? 'کد بازیابیِ رمز' : '')
       || custom || templates.titleOf(app) || 'کد ورود KARMOD3';
     const text = cfg.otpTemplate
@@ -428,7 +433,7 @@ async function request(destination, { purpose = 'login', ip = '', app = 'shop' }
    *  درست کند.
    */
   try {
-    const args = [destination, code, message, { app: product || 'shop', purpose }];
+    const args = [destination, code, message, { app: product || 'shop', purpose, expiresAt }];
     try {
       await send(...args);
     } catch (first) {

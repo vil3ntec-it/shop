@@ -262,4 +262,31 @@ function available(app) {
   return raw(app) !== null && rawEmail(app) !== null;
 }
 
-module.exports = { codeHtml, messageHtml, escapeHtml, inlineParts, available, EMAIL_FILES, appOf, titleOf, brandOf, preheader, PREVIEW, SAMPLE, FILES, DIR };
+// Authentication mail must work without inline images. Use the actual challenge
+// deadline on retries, never promise another full validity period.
+function shopAuthMail({ code, purpose = 'login', expiresAt, subject = '', template = '' }) {
+  if (!/^[0-9]{6}$/.test(String(code))) throw new Error('Invalid verification code format');
+  const title = ({
+    register: 'کد تأیید ثبت‌نام', reset: 'کد بازیابی رمز',
+  })[purpose] || 'کد ورود';
+  const heading = title + ' KARMOD3';
+  // Put real, readable instructions before the digits in both MIME parts.
+  // Do not use invisible preheader padding in transactional shop mail.
+  const lead = 'برای ادامه، کد شش‌رقمی پایین همین پیام را در برنامهٔ KARMOD3 وارد کنید. این کد فقط برای شماست. کارکنان پشتیبانی هرگز آن را از شما نمی‌خواهند. اگر این درخواست از شما نبود، این پیام را نادیده بگیرید.';
+  const validity = Number.isFinite(expiresAt)
+    ? 'مهلت استفاده تا ' + new Date(expiresAt).toLocaleTimeString('fa-IR', {
+        timeZone: 'Asia/Kabul', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+      }) + ' به وقت کابل است.'
+    : 'این کد یک‌بار مصرف است.';
+  const body = template.includes('{code}') ? template.replace(/\{code\}/g, () => code) : code;
+  return {
+    fromName: 'KARMOD3',
+    subject: purpose === 'reset' ? heading : subject || heading,
+    text: [heading, lead, body, validity].join('\n\n'),
+    html: require('./mailer').card({
+      title: heading, lead, code, body: validity,
+    }),
+  };
+}
+
+module.exports = { shopAuthMail, codeHtml, messageHtml, escapeHtml, inlineParts, available, EMAIL_FILES, appOf, titleOf, brandOf, preheader, PREVIEW, SAMPLE, FILES, DIR };
