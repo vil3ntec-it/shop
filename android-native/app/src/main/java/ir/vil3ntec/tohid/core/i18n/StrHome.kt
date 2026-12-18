@@ -13,12 +13,9 @@ object StrHome {
   val subscriberGoal get() = t("هدف KARMOD3", "KARMOD3 goal", "د KARMOD3 موخه")
   fun subscriberTarget(n: Int) = t("${asIs(n)} مشترک", "$n subscribers", "${asIs(n)} ګډونوال")
   fun subscribersLeft(n: Int) = t("فقط ${asIs(n)} مشترک مانده", "Only $n subscribers to go", "یوازې ${asIs(n)} ګډونوال پاتې دي")
-  fun goalMetric(metric: String) = when (metric) {
-    "payments" -> t("پرداخت‌های اشتراک", "Subscription payments", "د ګډون تادیات")
-    "active" -> t("دکان‌های دارای اشتراک فعال", "Shops with active subscriptions", "د فعال ګډون لرونکي دوکانونه")
-    "shops" -> t("دکان‌های فعال", "Active shops", "فعال دوکانونه")
-    else -> subscriberGoal
-  }
+  val goalPayments get() = t("پرداخت‌های اشتراک", "Subscription payments", "د ګډون تادیات")
+  val goalActive get() = t("دکان‌های دارای اشتراک فعال", "Shops with active subscriptions", "د فعال ګډون لرونکي دوکانونه")
+  val goalShops get() = t("دکان‌های فعال", "Active shops", "فعال دوکانونه")
   fun goalLeft(n: Int) = t("فقط ${asIs(n)} مانده", "Only $n to go", "یوازې ${asIs(n)} پاتې دي")
   fun goalProgress(current: Int, target: Int) = t("${asIs(current)} از ${asIs(target)}", "$current of $target", "${asIs(current)} له ${asIs(target)} څخه")
   val subscriberGoalReached get() = t("به هدف رسیدیم", "Goal reached", "موخې ته ورسېدو")

@@ -331,6 +331,25 @@ test('صدورِ اشتراک خودش خبرِ «تمدید شد» می‌ده�
   assert.ok(inbox.body.notices.some(n => n.title.length > 0), 'خبرِ خودکارِ تمدید باید رسیده باشد');
 });
 
+test('one shop renewal sends one text-only email even when its owner has multiple shops', async t => {
+  const u = await shopOwner('Goal notices');
+  const other = newId('shp');
+  await query("INSERT INTO shops (id, owner_user_id, name, created_at, updated_at) VALUES ($1,$2,'Other shop',1,1)", [other, u.user.id]);
+  const messages = [];
+  t.mock.method(require('../src/lib/mailer'), 'send', async mail => {
+    messages.push(mail);
+    return { delivered: true };
+  });
+  const res = await h.post('/api/admin/subscriptions', { shopId: u.shopId, plan: 'm1', days: 30 }, { token: await adminToken() });
+  assert.equal(res.status, 201);
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].textOnly, true);
+  assert.equal(messages[0].fromName, 'KARMOD3');
+  assert.ok(!messages[0].html && !messages[0].text.includes('Other shop'));
+  const mismatched = await notices.resolveAudience('shop', { kind: 'user', user_id: 'other', tenant_id: other });
+  assert.deepEqual(mismatched, []);
+});
+
 test('«رو به پایان»ِ خودکار: هر آستانه یک بار، نه هر روز دوباره', async () => {
   const t = await adminToken();
   const u = await shopOwner('هشداری');

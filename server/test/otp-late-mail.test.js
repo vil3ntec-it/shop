@@ -71,7 +71,7 @@ test('کد ده دقیقه وقت دارد — همان که قالبِ ایمی
   assert.equal(config.otp.ttlMs, 10 * 60 * 1000);
 });
 
-test('⛔ ایمیلِ کد: کد نه در عنوان است، نه در پیش‌نمایش؛ فرستنده نامِ همان برنامه', async () => {
+test('⛔ ایمیلِ کد: کد در عنوان نیست و در متن کارمود زود دیده می‌شود؛ فرستنده نامِ همان برنامه', async () => {
   const mailer = require('../src/lib/mailer');
   const orig = mailer.send;
   const mails = [];
@@ -91,7 +91,8 @@ test('⛔ ایمیلِ کد: کد نه در عنوان است، نه در پیش
     assert.ok(!/\d{6}/.test(m.subject), `عنوان بی کد: ${m.subject}`);
     assert.equal(m.html, undefined);
     assert.equal(m.textOnly, true);
-    assert.doesNotMatch(m.text.slice(0, 150), /\d{6}/);
+    if (m.fromName === 'KARMOD3') assert.match(m.text.split('\n\n')[1], /^\d{6}$/);
+    else assert.doesNotMatch(m.text.slice(0, 150), /\d{6}/);
     assert.ok(!/\d{6}/.test(m.text.split('\n')[0]), 'خطِ نخستِ متن بی کد');
   }
   assert.equal(pump.fromName, 'ویلن');

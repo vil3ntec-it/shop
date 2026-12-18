@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.core.i18n.Str
@@ -39,6 +40,8 @@ internal fun CodeStep(ui: AuthUi, env: AuthEnv, act: AuthActions, onBack: (() ->
   var fresh by rememberSaveable { mutableStateOf("") }
   val focus = remember { FocusRequester() }
   val keyboard = LocalSoftwareKeyboardController.current
+  val clipboard = LocalClipboardManager.current
+  var invalidPaste by remember(destination) { mutableStateOf(false) }
   var wait by remember { mutableIntStateOf(env.secondsLeft(destination)) }
   //  هر ثانیه از روی مهلتِ گوشی؛ «ارسالِ دوباره» مهلتِ تازه را پس از پاسخِ سرور می‌نویسد
   ir.vil3ntec.tohid.ui.v3.V3LiveEffect(destination) {
@@ -66,6 +69,7 @@ internal fun CodeStep(ui: AuthUi, env: AuthEnv, act: AuthActions, onBack: (() ->
       CodeCells(
         code = code,
         onCode = { digits ->
+          invalidPaste = false
           code = digits
           if (AuthRules.autoSubmit(digits, ui.busy, reset)) { keyboard?.hide(); act.submitCode(digits, "") }
         },
@@ -74,7 +78,17 @@ internal fun CodeStep(ui: AuthUi, env: AuthEnv, act: AuthActions, onBack: (() ->
         shake = ui.failures.takeIf { ui.error != null && it > 0 },
         onDone = submit,
       )
-      GateMessages(ui.error, ui.note, shake = 0)
+      Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        GateLink(StrAuth.pasteVerificationCode, {
+          val digits = runCatching { AuthRules.pastedCode(clipboard.getText()?.text.orEmpty()) }.getOrNull()
+          invalidPaste = digits == null
+          if (digits != null) {
+            code = digits
+            keyboard?.hide()
+          }
+        }, enabled = !ui.busy && !env.done)
+      }
+      GateMessages(if (invalidPaste) StrAuth.copySixDigits else ui.error, ui.note, shake = 0)
       if (reset) {
         FieldGap()
         DraftSecretField(fresh, { fresh = it }, Str.newPassword, Modifier.fillMaxWidth(), placeholder = StrAuth.newPasswordMin8, onImeAction = submit)

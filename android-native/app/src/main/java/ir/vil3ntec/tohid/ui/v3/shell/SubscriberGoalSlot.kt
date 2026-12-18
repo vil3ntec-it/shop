@@ -55,7 +55,13 @@ internal fun SubscriberGoalSlot(modifier: Modifier, fallback: @Composable () -> 
 
 @Composable
 private fun GoalStrip(goal: SubscriberGoal, visible: Boolean) {
-  val label = if (goal.metric == "custom") goal.title else StrHome.goalMetric(goal.metric)
+  val label = when (goal.metric) {
+    "custom" -> goal.title
+    "active" -> StrHome.goalActive
+    "shops" -> StrHome.goalShops
+    "payments" -> StrHome.goalPayments
+    else -> StrHome.subscriberGoal
+  }
   val amount = StrHome.goalProgress(goal.progress, goal.target)
   val remaining = if (goal.metric == "buyers") StrHome.subscribersLeft(goal.target - goal.progress)
     else StrHome.goalLeft(goal.target - goal.progress)
