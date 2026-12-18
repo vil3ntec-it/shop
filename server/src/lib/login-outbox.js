@@ -213,34 +213,10 @@ function buildMail({ app, email, code, requestId, expiresAt }) {
   }
   const { APPS } = require('./login-codes');
   const name = (APPS[app] || {}).displayName || 'برنامه';
-  const spaced = code.split('').join(' ');
-  //  ⛔ کد نه در عنوان و نه در خطِ اول: هر دو در اعلانِ گوشی دیده می‌شوند
-  //  (خواستهٔ صاحب سامانه، ۱۴۰۵/۰۷/۱۳ — «کد ده جا نوشته شده»).
-  const subject = require('./mail-templates').titleOf(app) || `کد ورود ${name}`;
-  const text = [
-    `کد ورود ${name}`,
-    '',
-    code,
-    '',
-    'این کد ۵ دقیقه اعتبار دارد و فقط یک بار کار می‌کند.',
-    'اگر شما درخواست نکرده‌اید، این ایمیل را نادیده بگیرید — هیچ حسابی ساخته نمی‌شود.',
-  ].join('\n');
-  const html = `<div dir="rtl" style="background:#f8fafc;padding:28px 12px;font-family:Vazirmatn,Tahoma,Arial,sans-serif">
-  <div style="max-width:520px;margin:0 auto;background:#fff;border-radius:18px;border:1px solid #e2e8f0;padding:28px 24px;color:#0f172a">
-    <h1 style="margin:0 0 12px;font-size:20px">کد ورود ${name}</h1>
-    <p style="margin:0 0 8px;font-size:15px;line-height:2;color:#334155">این کد را در برنامه بزنید:</p>
-    <div style="margin:24px 0;text-align:center">
-      <div dir="ltr" style="display:inline-block;font-size:34px;letter-spacing:10px;font-weight:700;color:#0f172a;background:#f1f5f9;border-radius:14px;padding:16px 26px;font-family:monospace">${spaced}</div>
-    </div>
-    <div style="font-size:14px;line-height:2;color:#475569">این کد <b>۵ دقیقه</b> اعتبار دارد و فقط یک بار کار می‌کند.</div>
-    <p style="margin:20px 0 0;font-size:12px;color:#94a3b8;line-height:2">اگر شما درخواست نکرده‌اید، این ایمیل را نادیده بگیرید — هیچ حسابی ساخته نمی‌شود.</p>
-  </div>
-</div>`;
-  //  ⛔ قالبِ همان برنامه، عیناً فایلِ صاحبِ سامانه (`lib/mail-templates`) —
-  //  فقط شش رقم جای نمونه می‌نشیند. نبودِ قالب ⇒ همان کارتِ سادهٔ بالا.
-  const styled = require('./mail-templates').codeHtml({ app, code });
+  const templates = require('./mail-templates');
   return {
-    to: email, subject, text, html: styled || html, fromName: require('./mail-templates').brandOf(app) || name,
+    to: email,
+    ...templates.authMail({ brand: templates.brandOf(app) || name, subject: templates.titleOf(app), code, expiresAt }),
     replyTo: process.env.EMAIL_REPLY_TO || 'vil3ntec@gmail.com',
     idempotencyKey: requestId,
   };

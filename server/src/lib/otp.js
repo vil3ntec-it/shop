@@ -307,28 +307,11 @@ const senders = {
       await mailer.send({ to, ...mail });
       return { delivered: true, via: 'email' };
     }
-    const subject = (purpose === 'reset' ? 'کد بازیابیِ رمز' : '')
-      || custom || templates.titleOf(app) || 'کد ورود KARMOD3';
-    const text = cfg.otpTemplate
-      ? cfg.otpTemplate.replace(/\{code\}/g, code)
-      : `کد ورود شما در ادامه است.\n\n${code}\n\nاین کد تا ده دقیقه‌ی دیگر کار می‌کند. اگر شما درخواستش نکرده‌اید، همین ایمیل را نادیده بگیرید.`;
-    /*
-     *  ⛔ قالبِ ایمیل همان فایلِ خودِ صاحبِ سامانه برای همان برنامه است
-     *  (`lib/mail-templates`): برای کدِ ورود و ثبت‌نام **هیچ نوشته‌ای عوض
-     *  نمی‌شود**؛ فقط کدِ بازیابیِ رمز عنوانِ درستِ خودش را می‌گیرد، چون
-     *  «کدِ ورود» برای رمزِ فراموش‌شده دروغ است. قالب که نبود، کارتِ ساده.
-     */
-    const html = templates.codeHtml(purpose === 'reset'
-      ? { app, code, title: 'کد بازیابیِ رمز', lead: 'برای گذاشتنِ رمزِ تازه، این کد شش‌رقمی را در برنامه وارد کنید.' }
-      : { app, code })
-      || mailer.card({
-        title: 'کد ورود شما',
-        lead: 'این کد را در برنامه یا سایت بزنید:',
-        code,
-        body: 'کد تا چند دقیقه‌ی دیگر کار می‌کند و فقط یک بار.',
-        footer: 'اگر شما درخواستش نکرده‌اید، این ایمیل را نادیده بگیرید — حسابی ساخته نمی‌شود.',
-      });
-    await mailer.send({ to, subject, text, html, fromName: templates.brandOf(app) || undefined });
+    const mail = templates.authMail({
+      brand: templates.brandOf(app) || 'برنامه', code, purpose, expiresAt, template: cfg.otpTemplate,
+      subject: purpose === 'reset' ? 'کد بازیابیِ رمز' : custom || templates.titleOf(app),
+    });
+    await mailer.send({ to, ...mail });
     return { delivered: true, via: 'email' };
   },
 };

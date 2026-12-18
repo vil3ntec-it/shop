@@ -142,14 +142,14 @@ test('۵) ورودیِ بد ⇒ null، نه ایمیلِ نصفه', () => {
   assert.equal(t.appOf('PUMP'), 'pump');
 });
 
-test('۶) ⛔ همهٔ فرستنده‌ها از همین قالب می‌گذرند — و کارتِ ساده فقط پشتیبان است', () => {
+test('Authentication uses text mail while other notices retain their templates', () => {
   const read = (p) => fs.readFileSync(path.join(__dirname, '..', 'src', p), 'utf8');
   const otp = read('lib/otp.js');
-  assert.ok(/mail-templates'\)\.codeHtml|templates\.codeHtml\(/.test(otp), 'کدِ ثبت‌نام/ورود/بازیابی');
+  assert.ok(otp.includes('templates.authMail(') && otp.includes('templates.shopAuthMail('));
   assert.ok(/purpose === 'reset'/.test(otp), 'بازیابیِ رمز عنوانِ خودش را دارد');
   assert.ok(/\{ app: product \|\| 'shop', purpose, expiresAt \}/.test(otp), 'برنامه و منظور به فرستنده می‌رسد');
   const outbox = read('lib/login-outbox.js');
-  assert.ok(/mail-templates'\)\.codeHtml\(\{ app, code \}\)/.test(outbox), 'کدِ ورودِ برنامه‌ها — بی هیچ عنوانِ تازه');
+  assert.ok(outbox.includes('templates.authMail(') && outbox.includes('.shopAuthMail('));
   const vip = read('lib/vip-codes.js');
   assert.ok(/mail-templates'\)\.codeHtml\(\{[\s\S]{0,80}app: T\.app, code,[\s\S]{0,80}title: 'کد اشتراک شما'/.test(vip), 'کدِ اشتراک');
   const notices = read('lib/notices.js');

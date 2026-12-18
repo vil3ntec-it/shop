@@ -336,7 +336,7 @@ function buildMessage(cfg, mail) {
    *  نامه‌ای که با خاموش بودنِ سرور بی‌شکل می‌شود). پس نامه‌ای که `cid:` دارد
    *  `multipart/related` می‌شود: متن و HTML در یک `alternative`، و PNGها کنارش.
    */
-  const inline = require('./mail-templates').inlineParts(mail.html || '');
+  const inline = mail.textOnly ? [] : require('./mail-templates').inlineParts(mail.html || '');
   const alt = inline.length ? `a${boundary}` : boundary;
   const headers = [
     `From: ${from}`,
