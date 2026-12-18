@@ -60,12 +60,36 @@ function emptyRow(body, cols, text) {
 // ---------- فروش ----------
 let salesCache = null;
 
+function goalFields() {
+  const key = $('goal-metric').value;
+  $('goal-custom').hidden = $('goal-custom').disabled = key !== 'custom';
+  $('goal-hint').textContent = {
+    buyers: 'درخواست خرید تأییدشده یا رسید پرداخت معتبر. هر صاحب دکان فقط یک بار شمرده می‌شود.',
+    payments: 'هر رسید پرداخت مثبت، از جمله تمدید، یک بار شمرده می‌شود. رسید حذف‌شده حساب نمی‌شود.',
+    active: 'هر دکان فعال که اشتراک جاری دارد، حتی با کد یا فعال‌سازی مدیر. با پایان مهلت، عدد کم می‌شود.',
+    shops: 'همهٔ دکان‌های فعال به جز دکان‌های آزمایشی، با اشتراک یا بدون آن.',
+    custom: 'عنوان، واحد و عدد فعلی را خودتان تعیین می‌کنید. با ثبت خرید تغییری نمی‌کند.',
+  }[key];
+}
+function goalCount({ goal }) {
+  const label = goal.metric === 'custom' ? goal.title : Array.from($('goal-metric').options).find(o => o.value === (goal.metric || 'buyers'))?.textContent;
+  $('goal-count').textContent = label + ' · ' + fa(goal.current ?? goal.buyers) + ' از ' + fa(goal.target) + ' · باقی‌مانده ' + fa(goal.remaining);
+}
+async function refreshGoalCount() {
+  try { goalCount(await call('GET', '/admin/sales/subscriber-goal')); }
+  catch (err) { msg($('goal-msg'), err.message, 'bad'); }
+}
 function showSubscriberGoal({ goal, canEdit }) {
+  $('goal-metric').value = goal.metric || 'buyers';
+  $('goal-title').value = goal.title || '';
+  $('goal-unit').value = goal.unit || '';
+  $('goal-current').value = goal.metric === 'custom' ? goal.current : 0;
+  goalFields();
   $('goal-enabled').checked = goal.enabled;
   $('goal-target').value = goal.target;
   $('goal-description').value = goal.description;
   $('goal-inputs').disabled = !canEdit;
-  $('goal-count').textContent = `${fa(goal.buyers)} خریدار یکتا · ${fa(goal.remaining)} نفر تا هدف`;
+  goalCount({ goal });
 }
 
 async function saveSubscriberGoal(event) {
@@ -73,6 +97,10 @@ async function saveSubscriberGoal(event) {
   $('goal-inputs').disabled = true;
   try {
     showSubscriberGoal(await call('PUT', '/admin/sales/subscriber-goal', {
+      metric: $('goal-metric').value,
+      ...($('goal-metric').value === 'custom' ? {
+        title: $('goal-title').value, unit: $('goal-unit').value, current: Number($('goal-current').value),
+      } : {}),
       enabled: $('goal-enabled').checked, target: Number($('goal-target').value), description: $('goal-description').value,
     }));
     msg($('goal-msg'), 'هدف ذخیره شد.', 'ok');

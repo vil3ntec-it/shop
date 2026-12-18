@@ -51,7 +51,7 @@ router.post('/', async (req, res, next) => {
 
 router.get('/subscriber-goal', async (req, res, next) => {
   try {
-    res.set('Cache-Control', 'no-store').json({ goal: await require('../lib/subscriber-goal').read() });
+    res.set('Cache-Control', 'no-store').json({ goal: await require('../lib/subscriber-goal').read(false, req.query.format === '2') });
   } catch (err) { next(err); }
 });
 
