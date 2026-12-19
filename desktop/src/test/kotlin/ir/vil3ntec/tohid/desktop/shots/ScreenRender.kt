@@ -33,7 +33,9 @@ import ir.vil3ntec.tohid.desktop.DesktopContext
 import ir.vil3ntec.tohid.ui.theme.Shop
 import ir.vil3ntec.tohid.ui.theme.ThemeChoice
 import ir.vil3ntec.tohid.ui.theme.TohidTheme
-import kotlinx.coroutines.Dispatchers
+import kotlin.coroutines.ContinuationInterceptor
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -82,7 +84,7 @@ internal object ScreenRender {
     phone: Boolean = widthDp < 600,
     between: () -> Unit = {},
     content: @Composable () -> Unit,
-  ): Result {
+  ): Result = runBlocking {
     val w = (widthDp * density).toInt()
     val h = (heightDp * density).toInt()
     val owners = Collections.synchronizedSet(LinkedHashSet<SemanticsOwner>())
@@ -102,7 +104,10 @@ internal object ScreenRender {
     val dir = if (en) LayoutDirection.Ltr else LayoutDirection.Rtl
     val before = I18n.source
     I18n.source = { if (en) Lang.EN else Lang.FA }
-    val scene = CanvasLayersComposeScene(Density(density), dir, IntSize(w, h), Dispatchers.Unconfined, platform)
+    // Keep delayed animation callbacks and render() on the same event loop. Unconfined
+    // resumes timers on DefaultExecutor, which can deadlock the frame clock against Skiko.
+    val dispatcher = checkNotNull(coroutineContext[ContinuationInterceptor])
+    val scene = CanvasLayersComposeScene(Density(density), dir, IntSize(w, h), dispatcher, platform)
     val surface = Surface.makeRasterN32Premul(w, h)
     val t0 = System.nanoTime()
     var first = -1L
@@ -128,7 +133,7 @@ internal object ScreenRender {
         if (first < 0) first = (System.nanoTime() - t0) / 1_000_000
         between()
         t += 500_000_000L
-        Thread.sleep(40)
+        delay(40)
       }
       surface.canvas.clear(0)
       scene.render(surface.canvas.asComposeCanvas(), t)
@@ -139,7 +144,7 @@ internal object ScreenRender {
       val texts = ArrayList<String>()
       val found = ArrayList<Finding>()
       synchronized(owners) { owners.toList() }.forEach { walk(it.unmergedRootSemanticsNode, false, w, density, phone, found, texts) }
-      return Result(name, widthDp, en, found.distinct(), texts, first)
+      Result(name, widthDp, en, found.distinct(), texts, first)
     } finally {
       scene.close()
       surface.close()
