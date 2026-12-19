@@ -210,3 +210,34 @@ test('۳ب) ولی «هرگز»ِ سرورِ ایمیل (۵xx) دوباره ام
     assert.equal(calls, 1);
   } finally { mailer.send = realSend; good.close(); }
 });
+
+test('Direct and queued codes use the saved verification template for the requested recipient', async () => {
+  const sent = [];
+  const realSend = mailer.send;
+  const original = await mailer.current();
+  const template = 'Confirm this address:\n\n{code}\n\nIgnore if not requested.';
+  await mailer.save({ otpTemplate: template });
+  mailer.send = async mail => { sent.push(mail); return { delivered: true, via: 'smtp' }; };
+  try {
+    for (const app of ['shop', 'pump']) {
+      const email = freshEmail();
+      await require('../src/lib/otp').senders.email(email, '000042', '', { app, purpose: 'register' });
+      const r = await h.api('POST', '/api/auth/' + app + '/request-code', {
+        body: { email }, headers: { ...HEAD, 'X-App': app },
+      });
+      assert.equal(r.status, 200);
+      await outbox.processById(r.body.request_id);
+      const pair = sent.splice(0);
+      assert.equal(pair.length, 2);
+      for (const mail of pair) {
+        assert.equal(mail.to, email);
+        assert.equal(mail.textOnly, true);
+        assert.match(mail.text, /Confirm this address:\n\n[0-9]{6}\n\nIgnore if not requested\./);
+        assert.doesNotMatch(mail.subject, /[0-9]{6}|\{code\}/);
+      }
+    }
+  } finally {
+    mailer.send = realSend;
+    await mailer.save({ otpTemplate: original.otpTemplate });
+  }
+});

@@ -559,8 +559,14 @@ router.put('/email', requireSuperAdmin, async (req, res, next) => {
     if (body.secure !== undefined) {
       patch.secure = v.oneOf(body.secure, ['ssl', 'starttls', 'none'], { field: 'حالت رمزنگاری' });
     }
-    for (const name of ['from', 'fromName', 'host', 'user', 'url', 'otpSubject', 'otpTemplate']) {
+    for (const name of ['from', 'fromName', 'host', 'user', 'url', 'otpSubject']) {
       if (body[name] !== undefined) patch[name] = v.text(body[name], { max: 1000, field: name });
+    }
+    // Only the text body is multiline. Keep header fields single-line.
+    if (body.otpTemplate !== undefined) {
+      const raw = typeof body.otpTemplate === 'string' ? body.otpTemplate : '';
+      patch.otpTemplate = raw.trim().replace(/\r\n?/g, '\n').slice(0, 1000)
+        .split('\n').map(line => v.text(line, { max: 1000 })).join('\n');
     }
     if (body.port !== undefined) patch.port = String(v.integer(body.port, { field: 'پورت', min: 1, max: 65535, def: 587 }));
 
