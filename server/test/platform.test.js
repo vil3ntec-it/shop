@@ -369,3 +369,15 @@ test('سرور در /config می‌گوید کدام قابلیت‌ها را د
   assert.equal(cfg.body.vipCodes, true);
   assert.equal(cfg.body.visitPing, true);
 });
+
+test('Only the verification body keeps paragraph breaks, never the subject', async () => {
+  const token = await adminToken();
+  const saved = await h.put('/api/admin/email', {
+    otpTemplate: '  Confirm your email\r\n\r\n{code}\nIgnore if not requested.\u0000',
+    otpSubject: 'Sign in\r\nBcc: nobody@example.org',
+  }, { token });
+  assert.equal(saved.status, 200);
+  const { email } = (await h.get('/api/admin/email', { token })).body;
+  assert.equal(email.otpTemplate, 'Confirm your email\n\n{code}\nIgnore if not requested.');
+  assert.doesNotMatch(email.otpSubject, /[\r\n]/);
+});

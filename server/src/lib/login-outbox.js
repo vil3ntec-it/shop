@@ -204,10 +204,10 @@ async function waitForBreaker(id) {
 // ---------- خودِ ارسال ----------
 
 /** قالبِ ایمیل: RTL، متنِ ساده هم همراهش. ⛔ کد در عنوان نیست. */
-function buildMail({ app, email, code, requestId, expiresAt }) {
+function buildMail({ app, email, code, requestId, expiresAt, template }) {
   if (app === 'shop') {
     return {
-      to: email, ...require('./mail-templates').shopAuthMail({ code, expiresAt }),
+      to: email, ...require('./mail-templates').shopAuthMail({ code, expiresAt, template }),
       replyTo: process.env.EMAIL_REPLY_TO || 'vil3ntec@gmail.com', idempotencyKey: requestId,
     };
   }
@@ -216,7 +216,7 @@ function buildMail({ app, email, code, requestId, expiresAt }) {
   const templates = require('./mail-templates');
   return {
     to: email,
-    ...templates.authMail({ brand: templates.brandOf(app) || name, subject: templates.titleOf(app), code, expiresAt }),
+    ...templates.authMail({ brand: templates.brandOf(app) || name, subject: templates.titleOf(app), code, expiresAt, template }),
     replyTo: process.env.EMAIL_REPLY_TO || 'vil3ntec@gmail.com',
     idempotencyKey: requestId,
   };
@@ -262,8 +262,13 @@ async function deliver(row) {
   const ctrl = new AbortController();
   const timeout = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
+    const { otpTemplate } = await mailer.current();
+    const mail = buildMail({
+      app: row.app, email: row.email, code, requestId: row.id,
+      expiresAt: Number(rec.expires_at), template: otpTemplate,
+    });
     sendCalls += 1;
-    const out = await mailer.send({ ...buildMail({ app: row.app, email: row.email, code, requestId: row.id, expiresAt: Number(rec.expires_at) }), signal: ctrl.signal });
+    const out = await mailer.send({ ...mail, signal: ctrl.signal });
     breaker.success();
     //  «log» یعنی هیچ ایمیلی بیرون نرفت — همان‌جا نوشته می‌شود، نه اینکه سبزِ ساده بماند
     await markSent(row.id, out && out.via === 'log' ? 'log_only' : '');
