@@ -274,13 +274,15 @@ function authMail({ brand, code, purpose = 'login', expiresAt, subject = '', tem
   // Do not use invisible preheader padding in transactional shop mail.
   const lead = 'برای ادامه، کد شش‌رقمی پایین همین پیام را در برنامهٔ ' + brand + ' وارد کنید. این کد فقط برای شماست. کارکنان پشتیبانی هرگز آن را از شما نمی‌خواهند. اگر این درخواست از شما نبود، این پیام را نادیده بگیرید.';
   const validity = Number.isFinite(expiresAt)
-    ? 'مهلت استفاده تا ' + new Date(expiresAt).toLocaleTimeString('fa-IR', {
+    ? 'مهلت استفاده تا ' + new Date(expiresAt).toLocaleString('fa-IR', {
+        year: 'numeric', month: '2-digit', day: '2-digit',
         timeZone: 'Asia/Kabul', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
       }) + ' به وقت کابل است.'
     : 'این کد یک‌بار مصرف است.';
   const body = template.includes('{code}') ? template.replace(/\{code\}/g, () => code) : code;
   return {
     fromName: brand,
+    expiresAt,
     subject: subject || heading,
     text: brand === 'KARMOD3'
       ? [heading + ' · Verification code', body, validity, 'کد را فقط در KARMOD3 وارد کنید. آن را به کسی ندهید.'].join('\n\n')

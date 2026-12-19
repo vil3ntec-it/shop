@@ -128,6 +128,7 @@ test('shop sign-in and reset use lightweight mail with the original Kabul deadli
     const text = Buffer.from(payload, 'base64').toString('utf8');
     assert.equal(text, mail.text);
     assert.equal(text.split(code).length, 2);
-    assert.match(text, /۰۱:۴۲:۳۴/);
+    assert.equal(mail.expiresAt, expiresAt);
+    assert.match(text, /۱۴۰۴\/۱۰\/۱۴.*۰۱:۴۲:۳۴/);
   }
 });

@@ -233,7 +233,7 @@ async function deliver(row) {
 
   const rec = await codes.requestById(row.id);
   const t = now();
-  if (!rec || rec.consumed_at || rec.superseded_at || Number(rec.expires_at) < t) {
+  if (!rec || rec.consumed_at || rec.superseded_at || Number(rec.expires_at) <= t) {
     //  کدِ منقضی فرستاده نمی‌شود — ایمیلِ کدِ قدیمی فقط گیج می‌کند
     await markFailed(row.id, 'expired');
     return 'expired';
@@ -274,6 +274,10 @@ async function deliver(row) {
     await markSent(row.id, out && out.via === 'log' ? 'log_only' : '');
     return 'sent';
   } catch (err) {
+    if (err?.code === 'OTP_EXPIRED' || Number(rec.expires_at) <= now()) {
+      await markFailed(row.id, 'expired');
+      return 'expired';
+    }
     if (err && err.invalidRecipient) {
       //  گیرنده غلط است — تلاشِ دوباره فایده ندارد و مدارشکن هم بی‌گناه است
       await markFailed(row.id, 'invalid_recipient', err.message);
