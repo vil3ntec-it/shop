@@ -426,8 +426,11 @@ async function request(destination, { purpose = 'login', ip = '', app = 'shop' }
        *  جیمیل یا یک قطعیِ کوتاهِ اینترنت یعنی «کد فرستاده نشد» — همان «بعضی
        *  وقت نه». ۵xx («این گیرنده هرگز») دوباره امتحان نمی‌شود.
        */
-      if (first && first.smtpCode >= 500) throw first;
-      await new Promise((r) => setTimeout(r, Number(process.env.OTP_RETRY_DELAY_MS) || 1500));
+      if (first?.smtpCode >= 500 || first?.code === 'OTP_EXPIRED' || now() >= expiresAt) throw first;
+      const delay = Number(process.env.OTP_RETRY_DELAY_MS) || 1500;
+      if (now() + delay >= expiresAt) throw first;
+      await new Promise((r) => setTimeout(r, delay));
+      if (now() >= expiresAt) throw first;
       await send(...args);
     }
   } catch (err) {

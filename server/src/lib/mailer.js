@@ -142,6 +142,12 @@ function readiness(s) {
    SMTP
    ========================================================== */
 
+function checkDeadline(mail) {
+  if (Number.isFinite(mail.expiresAt) && Date.now() >= mail.expiresAt) {
+    throw Object.assign(new Error('مهلت کد پایان یافته است'), { code: 'OTP_EXPIRED' });
+  }
+}
+
 /**
  * یک گفت‌وگوی SMTP کامل روی یک سوکت.
  *
@@ -163,7 +169,7 @@ function smtpSend(cfg, mail) {
 
     let buffer = '';
     let done = false;
-    let waiting = null;      // { expect, resolve, reject }
+    const waiting = []; // RFC 2920 responses arrive in command order, including failures.
     const log = [];
 
     const onAbort = () => fail(mail.signal.reason || new DOMException('Email send cancelled', 'AbortError'));
@@ -176,9 +182,7 @@ function smtpSend(cfg, mail) {
       clearTimeout(timer);
       mail.signal?.removeEventListener('abort', onAbort);
       try { socket.destroy(); } catch { /* بسته بوده */ }
-      const waiter = waiting;
-      waiting = null;
-      if (waiter) waiter.rej(err);
+      for (const w of waiting.splice(0)) w.rej(err);
       reject(err);
     }
 
@@ -193,15 +197,14 @@ function smtpSend(cfg, mail) {
 
     /** منتظر یک پاسخ کامل با کدِ مورد انتظار. `stage` فقط برای دسته‌بندیِ خطاست. */
     function expect(codes, stage = '') {
-      return new Promise((res, rej) => { waiting = { codes, res, rej, stage }; });
+      return new Promise((res, rej) => { waiting.push({ codes, res, rej, stage }); });
     }
 
     function onLineBlock(text) {
       const code = Number(text.slice(0, 3));
       log.push(text.trim().slice(0, 200));
-      if (!waiting) return;
-      const w = waiting;
-      waiting = null;
+      const w = waiting.shift();
+      if (!w) return;
       if (w.codes.includes(code)) { w.res(text); return; }
       /*
        *  ⛔ خطا دسته‌بندی می‌شود، نه فقط متن (۱۴۰۵/۰۷/۱۷). صفِ کدِ ورود
@@ -236,7 +239,7 @@ function smtpSend(cfg, mail) {
       });
       s.on('error', (err) => fail(new Error(`اتصال به سرور ایمیل نشد: ${err.message}`)));
       s.on('close', () => {
-        if (!done && waiting) fail(new Error('سرور ایمیل ارتباط را بست'));
+        if (!done && waiting.length) fail(new Error('سرور ایمیل ارتباط را بست'));
       });
     }
 
@@ -276,8 +279,10 @@ function smtpSend(cfg, mail) {
         }
 
         if (cfg.user) {
-          //  AUTH LOGIN همه‌جا هست؛ PLAIN هم اگر آن یکی نبود
-          if (/AUTH[ =-].*LOGIN/i.test(greeting)) {
+          // An initial response saves two round trips on authenticated TLS.
+          const fastAuth = Number.isFinite(mail.expiresAt) && socket.encrypted && socket.authorized &&
+            /^250[ -]AUTH[ =](?:[^\r\n]*[ \t])?PLAIN(?:[ \t]|$)/im.test(greeting);
+          if (!fastAuth && /AUTH[ =-].*LOGIN/i.test(greeting)) {
             send('AUTH LOGIN');
             await expect([334]);
             send(Buffer.from(cfg.user, 'utf8').toString('base64'));
@@ -290,14 +295,23 @@ function smtpSend(cfg, mail) {
           }
         }
 
-        send(`MAIL FROM:<${cfg.from}>`);
-        await expect([250]);
-        send(`RCPT TO:<${mail.to}>`);
-        await expect([250, 251], 'rcpt');
-        send('DATA');
-        await expect([354]);
-        socket.write(buildMessage(cfg, mail));
-        socket.write('\r\n.\r\n');
+        const from = `MAIL FROM:<${cfg.from}>`;
+        const to = `RCPT TO:<${mail.to}>`;
+        checkDeadline(mail);
+        if (Number.isFinite(mail.expiresAt) && /^250[ -]PIPELINING\s*$/im.test(greeting)) {
+          // Only the envelope. Never transmit the code until all three replies succeeded.
+          send([from, to, 'DATA'].join('\r\n'));
+          await Promise.all([expect([250]), expect([250, 251], 'rcpt'), expect([354])]);
+        } else {
+          send(from);
+          await expect([250]);
+          send(to);
+          await expect([250, 251], 'rcpt');
+          send('DATA');
+          await expect([354]);
+        }
+        checkDeadline(mail);
+        socket.write(buildMessage(cfg, mail) + '\r\n.\r\n');
         await expect([250]);
         send('QUIT');
 
@@ -453,6 +467,8 @@ function maskAddress(to) {
 async function send(mail) {
   mail.signal?.throwIfAborted();
   const cfg = await current();
+  mail.signal?.throwIfAborted();
+  checkDeadline(mail);
   const to = String(mail.to || '').trim();
   if (!to || !to.includes('@')) throw new Error('نشانی ایمیل درست نیست');
 
