@@ -65,17 +65,22 @@ class OfflineBusinessSelectorUiTest {
       try {
         LedgerOwner.remember(ctx, user, "shp_base")
         val created = """{"id":"shp_w_created","name":"New phone shop","role":"owner","businessType":"mobile"}"""
-        var extra = ""
+        val extra = java.util.concurrent.atomic.AtomicReference("")
+        backend.server.on("/api/v1/shop/active") { request ->
+          val id = kotlinx.serialization.json.Json.parseToJsonElement(request.body)
+            .let { it as kotlinx.serialization.json.JsonObject }.getValue("shopId")
+          200 to """{"activeShopId":$id}"""
+        }
         backend.server.on("/api/v1/shop/workspaces") { request ->
           if (request.method == "POST") {
             check(request.body.contains("mobile") && request.body.contains("New phone shop"))
-            extra = "," + created
+            extra.set("," + created)
             201 to """{"workspace":$created}"""
           } else 200 to """{"enabled":$enabled,"canCreate":true,"visibleTypes":["retail","mobile","wholesale"],"workspaces":[
             {"id":"shp_base","name":"Original","role":"owner","businessType":"retail"},
             {"id":"shp_w_first","name":"Warehouse A","role":"owner","businessType":"wholesale"},
             {"id":"shp_w_second","name":"Warehouse B","role":"owner","businessType":"wholesale"},
-            {"id":"shp_w_other","name":"Staff only","role":"staff","businessType":"mobile"}$extra]}"""
+            {"id":"shp_w_other","name":"Staff only","role":"staff","businessType":"mobile"}${extra.get()}]}"""
         }
         rule.setContent {
           CompositionLocalProvider(LocalContext provides ctx) {
@@ -122,7 +127,7 @@ class OfflineBusinessSelectorUiTest {
     click(StrBusiness.create)
     waitFor(StrBusiness.mine)
     assertEquals("shp_w_created", LedgerOwner.currentShop(DesktopContext))
-    click(StrBusiness.mine)
+    rule.onNodeWithText(StrBusiness.mine).performClick()
     waitFor(StrBusiness.selectType)
     click(StrBusiness.selectType)
     click(StrBusiness.retail)
