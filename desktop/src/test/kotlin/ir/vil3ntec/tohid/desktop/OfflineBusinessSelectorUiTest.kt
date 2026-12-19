@@ -64,6 +64,7 @@ class OfflineBusinessSelectorUiTest {
     TestBackend().use { backend ->
       try {
         LedgerOwner.remember(ctx, user, "shp_base")
+        kotlinx.coroutines.runBlocking { store.load() }
         val created = """{"id":"shp_w_created","name":"New phone shop","role":"owner","businessType":"mobile"}"""
         val extra = java.util.concurrent.atomic.AtomicReference("")
         backend.server.on("/api/v1/shop/active") { request ->
