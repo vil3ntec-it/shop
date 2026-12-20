@@ -59,7 +59,7 @@ fun DeskStatusBar(d: ShopData, compact: Boolean = false) {
         Box(Modifier.size(9.dp).clip(CircleShape).background(dot))
         if (!compact) {
           Spacer(Modifier.width(8.dp))
-          Text(head, Modifier.widthIn(max = 156.dp), style = ir.vil3ntec.tohid.ui.desk.DeskType.label,
+          Text(if (signedIn) head else StrNav.noAccount, Modifier.widthIn(max = 156.dp), style = ir.vil3ntec.tohid.ui.desk.DeskType.label,
             color = c.ink, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.ArrowDropDown, label, tint = c.icon)

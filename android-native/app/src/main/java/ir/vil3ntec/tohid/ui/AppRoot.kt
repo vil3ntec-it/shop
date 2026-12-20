@@ -98,6 +98,8 @@ import ir.vil3ntec.tohid.core.i18n.Str
  *  سربرگِ آبیِ قدیم (`TohidTopBar`) روی گوشی دیگر نیست: هر صفحه `V3Scaffold`
  *  خودش را دارد و نوارهای اشتراک/به‌روزرسانی در جای `notice` ِ همان سربرگ‌اند.
  */
+internal val LocalDesktopBack = androidx.compose.runtime.staticCompositionLocalOf<(() -> Boolean)?> { null }
+
 @Composable
 fun AppRoot(
   store: ShopStore,
@@ -648,10 +650,11 @@ private fun AppRootActive(
           //  کامپیوتر: سربرگِ همین ستون (عنوان، مسیر، جست‌وجو، کارِ اصلی)، سپس نوارِ اشتراک و نسخهٔ تازه، سپس صفحه
           val crumbs = nav.stack.entries.dropLast(1).filter { nav.resolve(it)?.route?.kind != ir.vil3ntec.tohid.ui.v3.nav.RouteKind.SHEET }
             .filter(availability::visible).takeLast(2).mapNotNull { p -> nav.resolve(p)?.route?.title?.invoke()?.takeIf { it.isNotBlank() }?.let { it to p } }
+          val desktopBack = LocalDesktopBack.current
           DeskHeader(
             title = title,
             d = data,
-            onBack = if (nav.canBack) ({ nav.back() }) else null,
+            onBack = if (nav.canBack) ({ if (desktopBack?.invoke() != true) nav.back() }) else null,
             onMenu = { onMenuPress() },
             onSearch = { AppNav.palette.value = true },
             onOpen = { nav.open(it) },

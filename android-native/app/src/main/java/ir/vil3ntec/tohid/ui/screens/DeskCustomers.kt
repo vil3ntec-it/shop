@@ -566,7 +566,7 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
               footer = buildList {
                 if (wide) add("")
                 add(""); add(""); add(ir.vil3ntec.tohid.core.i18n.StrInvoices.total); add("")
-                add(money(ledger.sumOf { it.give } - ledger.sumOf { it.receive })); add(money(s.balance))
+                add(money(ledger.sumOf { it.receive } - ledger.sumOf { it.give })); add(money(s.balance))
                 if (wide) add(book?.overdueAmount?.takeIf { it.minor > 0 }?.let { ir.vil3ntec.tohid.core.i18n.StrCustomerPages.overdueAmount(DebtBook.show(it)) }.orEmpty())
               },
               empty = { V3EmptyState(Icons.AutoMirrored.Outlined.ReceiptLong, ir.vil3ntec.tohid.core.i18n.StrCustomerPages.ledgerEmpty) },
@@ -589,7 +589,7 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
                   if (l.invoiceLabel != null && sale != null) DeskLink("#${l.invoiceLabel}", { picked = sale.id; showInvoice = sale })
                   else DeskCell(l.invoiceLabel?.let { "#$it" }.orEmpty(), muted = true)
                 }
-                ir.vil3ntec.tohid.core.i18n.StrDesk.colAmount -> DeskCell((if (give) "+" else "−") + money(if (give) l.give else l.receive), color = ink, strong = true)
+                ir.vil3ntec.tohid.core.i18n.StrDesk.colAmount -> DeskCell(ir.vil3ntec.tohid.ui.v3.money.MoneyText.customerTransaction(l.tx), color = ink, strong = true)
                 ir.vil3ntec.tohid.core.i18n.StrSimpleAsk.vDebtRemaining -> DeskCell(money(l.balance), strong = true)
                 else -> book?.entry(l.tx.id)?.takeIf { it.give && it.amount.minor > 0 }?.let { e ->
                   val due = e.dueDate?.let { formatDate(it) + " · " }.orEmpty()

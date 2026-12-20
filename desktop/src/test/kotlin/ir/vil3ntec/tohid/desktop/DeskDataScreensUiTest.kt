@@ -224,6 +224,7 @@ class DeskDataScreensUiTest {
     assertTrue(!has(StrMoney.statPeople))
     assertTrue(has(StrMoney.given) && has(StrMoney.received) && has(StrMoney.transactions))
     assertTrue(has(StrMoney.giveTag))
+    assertTrue(has("\u2066−", substring = true))
     //  «فاکتورها» فقط زبانه و پیوندِ ردیفِ «برد» (کهنه‌ترین ردیف، بالای دفتر) — فهرستِ جدای فاکتور نیست
     assertTrue(has("#12"))
     //  ردیفِ «رسید» پایین‌ترِ دفتر است (جدولِ تنبل) — تا آن پیمایش
@@ -232,6 +233,7 @@ class DeskDataScreensUiTest {
     }
     waitForIdle()
     assertTrue(has(StrMoney.receiveTag))
+    assertTrue(has("\u2066+", substring = true))
     assertTrue(has(StrCustomerPages.receivePayment) && has(StrCustomerPages.manualCredit))
     tap(Str.invoices, substring = true)
     await(StrCustomerPages.payable)

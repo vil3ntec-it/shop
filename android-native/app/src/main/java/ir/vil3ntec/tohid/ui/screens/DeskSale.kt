@@ -510,11 +510,12 @@ fun DeskSaleScreen(
         ir.vil3ntec.tohid.hw.CustomerFacing.sold(r.data.sales.last().finalTotal)
         selected = null; discountText = ""; discountAmount = false; paidText = ""; payment = SalesEngine.Payment.CASH; invoiceSeller = ""; approval = null; capSlips = emptyMap()
         payOpen = false
+        val cartPageAtPayment = cartPage
         cartPage = false
         lastInvoice = r.data to r.saleId
         val change = st?.change ?: 0L
         toast(StrPos.saleRecorded(money(r.data.sales.last().finalTotal)) + (if (change > 0) " — " + StrPos.changeDue(money(ir.vil3ntec.tohid.data.PayFlow.major(change))) else "") + " — " + StrPos.f8Print)
-        refocus()
+        if (!cartPageAtPayment) refocus()
       }
     } }
   }
