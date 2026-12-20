@@ -53,11 +53,6 @@ internal fun ManagementProducts(
 ) {
   val tint = accent(group, catalog)
   var list by rememberSaveable(group, catalog) { mutableStateOf(false) }
-  val context = LocalContext.current
-  val scope = rememberCoroutineScope()
-  val toasts = LocalV3Toasts.current
-  val save = rememberReportImageSaver { message -> toasts?.show(message) }
-  var preparing by remember { mutableStateOf(false) }
   val content = Modifier.fillMaxSize().padding(pad)
   if (rows.isNullOrEmpty()) {
     Box(content.padding(20.dp), contentAlignment = Alignment.TopCenter) {
@@ -66,42 +61,9 @@ internal fun ManagementProducts(
     }
     return
   }
-  fun export(image: Boolean) {
-    if (preparing) return
-    preparing = true
-    scope.launch {
-      try {
-        val sheet = withContext(Dispatchers.Default) { managementSheet(rows, today) }
-        if (image) save(sheet, title) else ReportPrint.print(context, sheet, title)
-      } catch (cancel: CancellationException) {
-        throw cancel
-      } catch (_: Exception) {
-        toasts?.show(if (image) StrStockDecisions.saveFailed else StrPrint.notPrinted)
-      } finally { preparing = false }
-    }
-  }
   Box(content, contentAlignment = Alignment.TopCenter) {
     Column(Modifier.widthIn(max = 920.dp).fillMaxSize().padding(horizontal = 14.dp)) {
-      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(StrReports.itemCount(rows.size), Modifier.weight(1f), style = V3Type.subhead, color = managementMuted)
-        TextButton(onClick = { list = !list }) {
-          Icon(if (list) Icons.Outlined.GridView else Icons.AutoMirrored.Outlined.List, null, Modifier.size(20.dp))
-          Spacer(Modifier.width(6.dp))
-          Text(if (list) StrProducts.viewGrid else StrStockDecisions.fullList)
-        }
-      }
-      if (list) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = { export(false) }, enabled = !preparing, modifier = Modifier.weight(1f)) {
-          Icon(Icons.Outlined.Print, null, Modifier.size(18.dp))
-          Spacer(Modifier.width(6.dp))
-          Text(StrSale.print)
-        }
-        OutlinedButton(onClick = { export(true) }, enabled = !preparing, modifier = Modifier.weight(1f)) {
-          Icon(Icons.Outlined.Image, null, Modifier.size(18.dp))
-          Spacer(Modifier.width(6.dp))
-          Text(StrSale.saveImage)
-        }
-      }
+      ProductListTools(title, rows.size, list, { list = !list }) { managementSheet(rows, today) }
       val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
       LazyVerticalGrid(
         columns = if (list) GridCells.Fixed(1) else GridCells.Adaptive(138.dp * scale),
@@ -120,16 +82,66 @@ internal fun ManagementProducts(
 }
 
 @Composable
-private fun ProductTile(row: ManagementItem, tint: Color, open: () -> Unit) {
+internal fun ProductListTools(
+  title: String, count: Int, list: Boolean, toggle: () -> Unit, sheetForExport: () -> ir.vil3ntec.tohid.data.ReportCsv.Sheet,
+) {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val toasts = LocalV3Toasts.current
+  val save = rememberReportImageSaver { message -> toasts?.show(message) }
+  var preparing by remember { mutableStateOf(false) }
+  fun export(image: Boolean) {
+    if (preparing) return
+    preparing = true
+    scope.launch {
+      try {
+        val sheet = withContext(Dispatchers.Default) { sheetForExport() }
+        if (image) save(sheet, title) else ReportPrint.print(context, sheet, title)
+      } catch (cancel: CancellationException) {
+        throw cancel
+      } catch (_: Exception) {
+        toasts?.show(if (image) StrStockDecisions.saveFailed else StrPrint.notPrinted)
+      } finally { preparing = false }
+    }
+  }
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Text(StrReports.itemCount(count), Modifier.weight(1f), style = V3Type.subhead, color = managementMuted)
+    TextButton(onClick = { toggle() }) {
+      Icon(if (list) Icons.Outlined.GridView else Icons.AutoMirrored.Outlined.List, null, Modifier.size(20.dp))
+      Spacer(Modifier.width(6.dp))
+      Text(if (list) StrProducts.viewGrid else StrStockDecisions.fullList)
+    }
+  }
+  if (list) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    OutlinedButton(onClick = { export(false) }, enabled = !preparing, modifier = Modifier.weight(1f)) {
+      Icon(Icons.Outlined.Print, null, Modifier.size(18.dp))
+      Spacer(Modifier.width(6.dp))
+      Text(StrSale.print)
+    }
+    OutlinedButton(onClick = { export(true) }, enabled = !preparing, modifier = Modifier.weight(1f)) {
+      Icon(Icons.Outlined.Image, null, Modifier.size(18.dp))
+      Spacer(Modifier.width(6.dp))
+      Text(StrSale.saveImage)
+    }
+  }
+}
+
+@Composable
+internal fun ProductTile(
+  row: ManagementItem, tint: Color, open: () -> Unit, modifier: Modifier = Modifier,
+  leading: (@Composable () -> Unit)? = null, action: (@Composable () -> Unit)? = null,
+) {
   val paper = managementPaper
   var details by remember { mutableStateOf(false) }
-  Surface(shape = RoundedCornerShape(16.dp), shadowElevation = 1.dp,
+  // The swipe container already clips its corners. A second round clip exposes the action underneath.
+  Surface(modifier = modifier, shape = if (leading != null) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(16.dp), shadowElevation = 1.dp,
     color = tint.copy(alpha = if (paper == Color.White) .075f else .15f).compositeOver(paper)) {
-    Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open)
+    Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = row.product.name, onClick = open)
       .heightIn(min = 104.dp).padding(horizontal = 9.dp, vertical = 12.dp),
       horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+      leading?.invoke()
       Text(row.product.name, style = V3Type.body, color = managementInk, textAlign = TextAlign.Center,
-        maxLines = 2, overflow = TextOverflow.Ellipsis)
+        minLines = if (leading != null) 2 else 1, maxLines = 2, overflow = TextOverflow.Ellipsis)
       Spacer(Modifier.height(6.dp))
       if (row.metric.isNotBlank()) Text(row.metric, style = V3Type.footnote, color = managementMuted, textAlign = TextAlign.Center)
       Text(row.value, style = V3Type.headline, color = managementInk, textAlign = TextAlign.Center)
@@ -137,8 +149,10 @@ private fun ProductTile(row: ManagementItem, tint: Color, open: () -> Unit) {
         Spacer(Modifier.height(7.dp))
         HorizontalDivider(color = tint.copy(alpha = .18f))
         Spacer(Modifier.height(6.dp))
-        Text(row.detail, style = V3Type.footnote, color = managementMuted, textAlign = TextAlign.Center)
+        Text(row.detail, style = V3Type.footnote, color = managementMuted, textAlign = TextAlign.Center,
+          minLines = if (leading != null) 2 else 1)
       }
+      action?.invoke()
       if (row.extra.isNotEmpty()) TextButton(onClick = { details = true }) { Text(StrMoney.details) }
     }
   }

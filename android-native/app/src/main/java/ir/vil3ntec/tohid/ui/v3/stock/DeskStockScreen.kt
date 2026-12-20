@@ -166,6 +166,7 @@ internal fun DeskStockScreen(
   var filterKey by rememberSaveable(initialFilter) { mutableStateOf(initialFilter.key) }
   var category by rememberSaveable { mutableStateOf<String?>(null) }
   var sort by rememberSaveable { mutableStateOf(DeskStockSort.NAME) }
+  var list by rememberSaveable { mutableStateOf(false) }
   var asc by rememberSaveable { mutableStateOf(true) }
   val profile = BusinessProfile.current(androidx.compose.ui.platform.LocalContext.current)
   val filter = StockFilter.of(filterKey, profile.datedStock)
@@ -270,7 +271,11 @@ internal fun DeskStockScreen(
           if (rows.isEmpty()) DeskEmpty(Icons.Outlined.SearchOff, StrKit.nothingFound, StrStock.noMatchBody, tone, action = StrStock.clearFilters, onAction = {
             query = ""; filterKey = StockFilter.ALL.key; category = null; place = null
           })
-          else StockTable(rows, selected, sort, asc, profile, onSort = { s -> if (sort == s) asc = !asc else { sort = s; asc = true } }, actions = actions)
+          else Column(Modifier.fillMaxSize()) {
+            StockListTools(rows, today, filter, category, place, list, { list = !list })
+            if (list) StockTable(rows, selected, sort, asc, profile, onSort = { s -> if (sort == s) asc = !asc else { sort = s; asc = true } }, actions = actions)
+            else StockGrid(rows, selected, actions, PaddingValues(DeskSpace.x2), desktop = true)
+          }
         }
       }
       if (selected != null) {

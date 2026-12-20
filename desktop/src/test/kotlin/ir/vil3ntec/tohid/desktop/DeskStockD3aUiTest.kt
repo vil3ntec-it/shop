@@ -134,6 +134,21 @@ class DeskStockD3aUiTest {
     assertTrue(calls.last().startsWith("entry:p"))
   }
 
+  @Test fun filteredStockCanSwitchBetweenTilesAndPrintableTable() {
+    val d = StockDemo.full()
+    open(d)
+    tap(clickPrefix(StrDeskWork.outStock + ": "))
+    val names = StockListModel.visible(StockListModel.overview(d, todayIso()).rows, StockFilter.OUT, "").map { it.product.name }.toSet()
+    fun visible() = rows(d).map { it.config.getOrNull(SemanticsActions.OnClick)?.label }.toSet()
+    assertEquals(names, visible())
+    menu(ir.vil3ntec.tohid.core.i18n.StrStockDecisions.fullList)
+    assertEquals(names, visible())
+    assertTrue(shown(ir.vil3ntec.tohid.core.i18n.StrSale.print))
+    assertTrue(shown(ir.vil3ntec.tohid.core.i18n.StrSale.saveImage))
+    menu(ir.vil3ntec.tohid.core.i18n.StrProducts.viewGrid)
+    assertEquals(names, visible())
+  }
+
   @Test fun `ردیفِ انبار آرام است — تنها یک کارِ خنثی («ورود»)`() {
     val d = StockDemo.full()
     open(d)
