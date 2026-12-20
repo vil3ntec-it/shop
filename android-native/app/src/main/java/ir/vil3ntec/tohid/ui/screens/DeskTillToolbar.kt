@@ -22,22 +22,24 @@ internal fun DeskTillToolbar(cartPage: Boolean, switch: (Boolean) -> Unit, count
   val c = Desk.colors
   val primary = DeskButtonKind.PRIMARY
   val secondary = DeskButtonKind.SECONDARY
-  Row(
-    Modifier.fillMaxWidth().padding(bottom = DeskSpace.x3),
-    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2),
+  @OptIn(ExperimentalLayoutApi::class)
+  FlowRow(
+    Modifier.fillMaxWidth().padding(bottom = DeskSpace.x2),
+    itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2, Alignment.CenterHorizontally),
+    verticalArrangement = Arrangement.spacedBy(DeskSpace.x1),
   ) {
     DeskButton(Str.products, { switch(false) }, icon = Icons.Filled.Storefront, kind = if (cartPage) secondary else primary)
     DeskButton(StrSale.cart + "  ·  " + ir.vil3ntec.tohid.plain(count), { switch(true) },
       icon = Icons.Filled.ShoppingBasket, kind = if (cartPage) primary else secondary)
-    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-      val note = menu.notices.joinToString(" · ")
-      if (note.isNotEmpty()) DeskTooltip(note) {
-        Text(note, style = DeskType.secondary, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (!cartPage) {
+      Row(Modifier.padding(horizontal = DeskSpace.x2), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
+        Text(StrSale.payable, style = DeskType.label, color = c.inkSecondary)
+        Text(money(amount) + " ؋", style = DeskType.kpiSmall, color = c.brandInk)
       }
     }
-    if (!cartPage) {
-      Text(StrSale.payable, style = DeskType.label, color = c.inkSecondary)
-      Text(money(amount) + " ؋", style = DeskType.kpiSmall, color = c.brandInk)
+    val note = menu.notices.joinToString(" · ")
+    if (note.isNotEmpty()) DeskTooltip(note) {
+      Text(note, Modifier.widthIn(max = 244.dp), style = DeskType.secondary, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     val actions = menu.actions
     if (actions.isNotEmpty()) {

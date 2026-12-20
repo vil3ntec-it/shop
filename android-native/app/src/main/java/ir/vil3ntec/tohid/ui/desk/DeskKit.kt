@@ -157,7 +157,7 @@ fun DeskCard(
 /** سرخطِ کارت/بخش — ۱۶ نیم‌پررنگ، یک خط */
 @Composable
 fun DeskSectionTitle(text: String, modifier: Modifier = Modifier, color: Color = Desk.colors.ink) {
-  Text(text, modifier, style = DeskType.sectionTitle, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+  Text(text, modifier, textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = DeskType.sectionTitle, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /** میان‌برِ صفحه‌کلید («Ctrl+2») — همیشه چپ‌به‌راست، روی دکمهٔ اصلی با [onPrimary] */
@@ -422,16 +422,17 @@ fun DeskKpiCard(kpi: DeskKpi, modifier: Modifier = Modifier, onClick: (() -> Uni
       .deskCard(c)
       .then(if (onClick != null) Modifier.deskClickable(label = kpi.label, shape = DeskRadius.cardShape, onClick = onClick) else Modifier)
       .drawAccentTop(kpi.tone.solid)
-      .padding(start = DeskSpace.card, end = DeskSpace.card, top = DeskSpace.card - 2.dp, bottom = DeskSpace.x4),
+      .padding(horizontal = DeskSpace.x3, vertical = DeskSpace.x2),
+    horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      DeskIconTile(kpi.icon, kpi.tone, size = 32.dp, iconSize = 18.dp)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+      DeskIconTile(kpi.icon, kpi.tone, size = 26.dp, iconSize = 16.dp)
       Spacer(Modifier.width(DeskSpace.x3))
-      Text(kpi.label, Modifier.weight(1f), style = DeskType.label, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      Text(kpi.label, Modifier.weight(1f, fill = false), style = DeskType.label, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
-    Spacer(Modifier.height(DeskSpace.x3))
-    Row(verticalAlignment = Alignment.Bottom) {
-      Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
+    Spacer(Modifier.height(DeskSpace.x1))
+    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.Center) {
+      Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.Bottom) {
         Text(kpi.value, style = DeskType.kpi, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).alignByBaseline())
         if (kpi.unit != null) {
           Spacer(Modifier.width(DeskSpace.x1))
@@ -443,8 +444,10 @@ fun DeskKpiCard(kpi: DeskKpi, modifier: Modifier = Modifier, onClick: (() -> Uni
         DeskSparkline(kpi.spark, kpi.tone.solid, Modifier.width(72.dp).height(28.dp).padding(bottom = 4.dp))
       }
     }
-    Spacer(Modifier.height(DeskSpace.x2))
-    DeskDelta(kpi.pct, kpi.versus, higherIsBetter = kpi.higherIsBetter, fallback = kpi.fallback)
+    if (kpi.pct != null || !kpi.fallback.isNullOrBlank()) {
+      Spacer(Modifier.height(DeskSpace.x1))
+      DeskDelta(kpi.pct, kpi.versus, higherIsBetter = kpi.higherIsBetter, fallback = kpi.fallback)
+    }
     if (footer != null) {
       Spacer(Modifier.weight(1f).heightIn(min = DeskSpace.x3))
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2), content = footer)

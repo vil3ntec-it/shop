@@ -99,6 +99,7 @@ import ir.vil3ntec.tohid.ui.desk.DeskSpace
 import ir.vil3ntec.tohid.ui.desk.DeskStatBox
 import ir.vil3ntec.tohid.ui.desk.DeskTextField
 import ir.vil3ntec.tohid.ui.desk.DeskToolbar
+import ir.vil3ntec.tohid.ui.desk.DeskDisclosure
 import ir.vil3ntec.tohid.ui.desk.DeskType
 import ir.vil3ntec.tohid.ui.desk.deskCard
 import ir.vil3ntec.tohid.ui.desk.deskClickable
@@ -268,27 +269,25 @@ private fun CustomerCards(
       },
     verticalArrangement = Arrangement.spacedBy(DeskSpace.x2),
   ) {
-    DeskSearchField(search, { search = it }, ir.vil3ntec.tohid.core.i18n.StrCustomerPages.searchHint, Modifier.fillMaxWidth(), searchFocus)
-    DeskToolbar(
-      end = {
-        if (view.toggleVisible) DeskSegmented(listOf(ViewMode.TABLE to ir.vil3ntec.tohid.core.i18n.Str.tableView, ViewMode.CARD to ir.vil3ntec.tohid.core.i18n.Str.cardView), view.mode, { view.set(it) })
-      },
-    ) {
-      DeskDropdown(filter, Filter.entries.map { DeskOption(it, it.label) }, { filter = it }, label = StrDeskData.show)
-      DeskDropdown(sort, Sort.entries.map { DeskOption(it, it.label) }, { sort = it }, label = StrDeskData.sortLabel)
-    }
-    if (crm) CrmListTools(d, tagFilter, { tagFilter = it }, onMerge = { mergeOpen = true })
-    if (adding) NewCustomerRow(store, d, toast, onCancel = { adding = false }) { onOpen(it); adding = false }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      DeskNote(
-        ir.vil3ntec.tohid.core.i18n.StrCustomerPages.listHint(list.size, all?.size ?: 0, if (view.mode == ViewMode.TABLE) ir.vil3ntec.tohid.core.i18n.StrCustomerPages.rowWord else ir.vil3ntec.tohid.core.i18n.StrCustomerPages.cardWord),
-        Modifier.weight(1f),
-        maxLines = 2,
-      )
-      if (!adding) DeskLink(ir.vil3ntec.tohid.core.i18n.StrMoney.newDebtor, { adding = true })
+    var filtersOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val activeFilters = listOf(filter != Filter.ALL, sort != Sort.DEBT, tagFilter != null).count { it }
+    val filterLabel = ir.vil3ntec.tohid.core.i18n.StrHistory.filter + if (activeFilters == 0) "" else " · " + plain(activeFilters)
+    DeskToolbar {
+      DeskSearchField(search, { search = it }, ir.vil3ntec.tohid.core.i18n.StrCustomerPages.searchHint, Modifier.width(320.dp), searchFocus)
+      DeskDisclosure(filterLabel, filtersOpen) { filtersOpen = it }
+      if (!adding) DeskButton(ir.vil3ntec.tohid.core.i18n.StrMoney.newDebtor, add, kind = DeskButtonKind.PRIMARY)
+      if (view.toggleVisible) DeskSegmented(listOf(ViewMode.TABLE to ir.vil3ntec.tohid.core.i18n.Str.tableView, ViewMode.CARD to ir.vil3ntec.tohid.core.i18n.Str.cardView), view.mode, { view.set(it) })
       DeskIconButton(Icons.Outlined.TableChart, ir.vil3ntec.tohid.core.i18n.StrInvoices.excelKey, ::excel)
     }
-
+    if (filtersOpen) {
+      DeskToolbar {
+        DeskDropdown(filter, Filter.entries.map { DeskOption(it, it.label) }, { filter = it }, label = StrDeskData.show)
+        DeskDropdown(sort, Sort.entries.map { DeskOption(it, it.label) }, { sort = it }, label = StrDeskData.sortLabel)
+        DeskNote(StrDeskData.rowsShown(plain(list.size)))
+      }
+      if (crm) CrmListTools(d, tagFilter, { tagFilter = it }, onMerge = { mergeOpen = true })
+    }
+    if (adding) NewCustomerRow(store, d, toast, onCancel = { adding = false }) { onOpen(it); adding = false }
     val c = Desk.colors
     when {
       all == null -> DeskSkeleton(Modifier.fillMaxWidth().weight(1f))
@@ -450,61 +449,70 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
       },
   ) {
     //  سرِ پرونده
-    Row(Modifier.fillMaxWidth().padding(start = DeskSpace.card, end = DeskSpace.x3, top = DeskSpace.x4, bottom = DeskSpace.x3), verticalAlignment = Alignment.CenterVertically) {
-      DeskLetterTile(debtor.name, tone.ink, tone.fill, size = DeskSize.tileLarge)
-      Spacer(Modifier.width(DeskSpace.x3))
-      Column(Modifier.weight(1f)) {
-        Text(debtor.name, style = DeskType.sectionTitle, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(listOf(ir.vil3ntec.tohid.ui.components.customerPhone(debtor.phone, ir.vil3ntec.tohid.ui.components.rememberCanSeeContacts()), DebtorEngine.stateText(s.balance), debtor.notes).filter { it.isNotBlank() }.joinToString(" • "),
-          style = DeskType.secondary, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        CrmExtraLine(debtor)
+    var detailsOpen by remember(id) { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = DeskSpace.x3, vertical = DeskSpace.x2), verticalAlignment = Alignment.CenterVertically) {
+      Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+        DeskDisclosure(ir.vil3ntec.tohid.core.i18n.StrDebtor.details, detailsOpen) { detailsOpen = it }
       }
-      //  مانده — به رنگِ حساب (سرخ بدهکار، سبز صاف)، همان معنای کارتِ گوشی
-      Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(horizontal = DeskSpace.x3)) {
-        Text(ir.vil3ntec.tohid.core.i18n.StrSimpleAsk.vDebtRemaining, style = DeskType.label, color = c.inkSecondary, maxLines = 1)
-        Text("${money(s.balance)} ؋", style = DeskType.kpiSmall, color = tone.ink, maxLines = 1)
+      Row(Modifier.weight(2f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        DeskLetterTile(debtor.name, tone.ink, tone.fill, size = DeskSize.control)
+        Spacer(Modifier.width(DeskSpace.x2))
+        Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
+          Text(debtor.name, style = DeskType.sectionTitle, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          Text(listOf(ir.vil3ntec.tohid.ui.components.customerPhone(debtor.phone, ir.vil3ntec.tohid.ui.components.rememberCanSeeContacts()), DebtorEngine.stateText(s.balance)).filter { it.isNotBlank() }.joinToString(" • "),
+            style = DeskType.secondary, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
       }
-      DeskIconButton(Icons.Outlined.Close, ir.vil3ntec.tohid.core.i18n.StrCustomerPages.escBack, onBack)
+      Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
+          Text(ir.vil3ntec.tohid.core.i18n.StrSimpleAsk.vDebtRemaining, style = DeskType.label, color = c.inkSecondary, maxLines = 1)
+          Text("${money(s.balance)} ؋", style = DeskType.kpiSmall, color = tone.ink, maxLines = 1)
+        }
+        DeskIconButton(Icons.Outlined.Close, ir.vil3ntec.tohid.core.i18n.StrCustomerPages.escBack, onBack)
+      }
     }
     DeskDivider()
-    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(horizontal = DeskSpace.card, vertical = DeskSpace.x4)) {
-    //  پنجرهٔ کوتاه (۷۶۸) ⇒ چهار عددِ آرام یک خطِ کم‌رنگ می‌شوند تا جدول جا داشته باشد
-    val tall = maxHeight >= 720.dp
+    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(horizontal = DeskSpace.card, vertical = DeskSpace.x2)) {
     val wide = maxWidth >= 900.dp
     val account = remember(d, id) { DebtorEngine.account(d, id) }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(DeskSpace.x3)) {
       account?.let { a ->
-        Row(Modifier.fillMaxWidth().height(88.dp), horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3)) {
+        DeskKpiRow {
           MiniStat(ir.vil3ntec.tohid.core.i18n.StrMoney.given, money(a.given) + " ؋", Modifier.weight(1f))
           MiniStat(ir.vil3ntec.tohid.core.i18n.StrMoney.received, money(a.received) + " ؋", Modifier.weight(1f))
           MiniStat(ir.vil3ntec.tohid.core.i18n.StrMoney.transactions, plain(a.transactions.size), Modifier.weight(1f))
         }
       }
-      if (tall) DeskKpiRow {
-          MiniStat(ir.vil3ntec.tohid.core.i18n.StrSimpleAsk.vPurchaseTotal, "${money(s.bought)} ؋", Modifier.weight(1f))
-          MiniStat(ir.vil3ntec.tohid.core.i18n.Str.invoices, plain(s.invoices), Modifier.weight(0.8f))
-          MiniStat(ir.vil3ntec.tohid.core.i18n.StrPriceCheck.lastPurchase, s.lastPurchase?.let { formatDate(it) } ?: "—", Modifier.weight(1f))
-          MiniStat(ir.vil3ntec.tohid.core.i18n.StrCustomerPages.lastPaid, s.lastPaid?.let { formatDate(it) } ?: "—", Modifier.weight(1f))
-      } else DeskNote(
-        listOf(
-          ir.vil3ntec.tohid.core.i18n.StrSimpleAsk.vPurchaseTotal + ": " + money(s.bought) + " ؋",
-          ir.vil3ntec.tohid.core.i18n.Str.invoices + ": " + plain(s.invoices),
-          ir.vil3ntec.tohid.core.i18n.StrPriceCheck.lastPurchase + ": " + (s.lastPurchase?.let { formatDate(it) } ?: "—"),
-          ir.vil3ntec.tohid.core.i18n.StrCustomerPages.lastPaid + ": " + (s.lastPaid?.let { formatDate(it) } ?: "—"),
-        ).joinToString(" • "),
-      )
       book?.let { DebtBookBanner(it) }
+      var toolsOpen by remember(id) { mutableStateOf(false) }
       DeskToolbar {
         DeskButton(ir.vil3ntec.tohid.core.i18n.StrCustomerPages.receivePayment, { entry = DebtorEngine.Kind.RECEIVE }, kind = DeskButtonKind.PRIMARY, icon = Icons.Outlined.SouthWest, shortcut = "F7")
         DeskButton(ir.vil3ntec.tohid.core.i18n.StrCustomerPages.manualCredit, { entry = DebtorEngine.Kind.GIVE }, icon = Icons.Outlined.NorthEast, shortcut = "F6")
-        DeskButton(ir.vil3ntec.tohid.core.i18n.StrExpenses.auditCreditLimitSet, { limitOpen = true })
-        if (crm) DeskButton(ir.vil3ntec.tohid.core.i18n.StrCustomerPages.secondNumber, { profileOpen = true })
-        StatementImageButton(d, id, ::toast)
-        CrmPricingButton(store, d, id, ::toast)
-        CustomerPricesButton(store, d, id, ::toast, Modifier) // POS-18: همان دکمهٔ پروندهٔ گوشی، پیش‌فرض خاموش
-        CustomerCardButton(store, d, id, ::toast, Modifier) // CRM-16، پیش‌فرض خاموش
-        StoreCreditGrantButton(store, d, id, ::toast, Modifier) // PRM-15: همان دکمهٔ پروندهٔ گوشی (`GiftCardPref`)
-        CustomerErasureButton(d.debtors.find { it.id == id }?.phone) // SEC-10، فقط صاحب و پرچمِ روشن
+        DeskDisclosure(ir.vil3ntec.tohid.core.i18n.StrA11y.moreActions, toolsOpen) { toolsOpen = it }
+      }
+      if (toolsOpen || detailsOpen) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 148.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
+          if (detailsOpen) {
+            if (debtor.notes.isNotBlank()) DeskNote(debtor.notes, maxLines = 3)
+            CrmExtraLine(debtor)
+            DeskToolbar {
+              DeskNote(ir.vil3ntec.tohid.core.i18n.StrSimpleAsk.vPurchaseTotal + ": " + money(s.bought) + " ؋")
+              DeskNote(ir.vil3ntec.tohid.core.i18n.Str.invoices + ": " + plain(s.invoices))
+              DeskNote(ir.vil3ntec.tohid.core.i18n.StrPriceCheck.lastPurchase + ": " + (s.lastPurchase?.let { formatDate(it) } ?: "—"))
+              DeskNote(ir.vil3ntec.tohid.core.i18n.StrCustomerPages.lastPaid + ": " + (s.lastPaid?.let { formatDate(it) } ?: "—"))
+            }
+          }
+          if (toolsOpen) DeskToolbar {
+            DeskButton(ir.vil3ntec.tohid.core.i18n.StrExpenses.auditCreditLimitSet, { limitOpen = true })
+            if (crm) DeskButton(ir.vil3ntec.tohid.core.i18n.StrCustomerPages.secondNumber, { profileOpen = true })
+            StatementImageButton(d, id, ::toast)
+            CrmPricingButton(store, d, id, ::toast)
+            CustomerPricesButton(store, d, id, ::toast, Modifier)
+            CustomerCardButton(store, d, id, ::toast, Modifier)
+            StoreCreditGrantButton(store, d, id, ::toast, Modifier)
+            CustomerErasureButton(d.debtors.find { it.id == id }?.phone)
+          }
+        }
       }
       entry?.let { kind ->
         key(id, kind) {
@@ -758,9 +766,8 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
 @Composable
 private fun MiniStat(label: String, value: String, modifier: Modifier) {
   val c = Desk.colors
-  Column(modifier.fillMaxHeight().clip(DeskRadius.cardShape).background(c.surfaceAlt).padding(horizontal = DeskSpace.x4, vertical = DeskSpace.x4)) {
+  Column(modifier.fillMaxHeight().clip(DeskRadius.cardShape).background(c.surfaceAlt).padding(horizontal = DeskSpace.x2, vertical = DeskSpace.x1), horizontalAlignment = Alignment.CenterHorizontally) {
     Text(label, style = DeskType.label, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    Spacer(Modifier.height(DeskSpace.x2))
     Text(value, style = DeskType.kpiSmall.copy(fontSize = DeskType.sectionTitle.fontSize), color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
   }
 }

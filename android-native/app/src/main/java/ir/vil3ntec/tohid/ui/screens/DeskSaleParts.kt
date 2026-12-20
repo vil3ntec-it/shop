@@ -483,7 +483,7 @@ internal fun DeskCartPanel(
   val c = Desk.colors
   Column(modifier.deskCard(c)) {
     Column(Modifier.padding(start = DeskSpace.x4, end = DeskSpace.x4, top = DeskSpace.x3)) {
-      Row(Modifier.fillMaxWidth().heightIn(min = DeskSize.control), verticalAlignment = Alignment.CenterVertically) {
+      Row(Modifier.fillMaxWidth().heightIn(min = DeskSize.control), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         DeskIconTile(Icons.Filled.ShoppingBasket, tone, size = 28.dp, iconSize = 16.dp)
         Spacer(Modifier.width(DeskSpace.x2))
         DeskSectionTitle(StrSale.cart)
@@ -491,18 +491,20 @@ internal fun DeskCartPanel(
         Text(StrSale.linesCount(itemCount), style = DeskType.secondary, color = c.inkSecondary, maxLines = 1)
         Spacer(Modifier.width(DeskSpace.x2))
         //  کارهای سربرگ در پایانِ ردیف؛ جا نشد ⇒ افقی می‌لغزند (نه بریده)
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+        Box(Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
           Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, content = headerActions)
         }
       }
       Spacer(Modifier.height(DeskSpace.x2))
-      customer()
+      Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Column { customer() } }
       Spacer(Modifier.height(DeskSpace.x2))
     }
     Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = DeskSpace.x2)) { items() }
     DeskDivider()
     Column(Modifier.fillMaxWidth().background(c.surfaceAlt.copy(alpha = if (c.isDark) 0.35f else 0.55f)).padding(horizontal = DeskSpace.x4, vertical = DeskSpace.x3)) {
-      summary()
+      Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Column(Modifier.widthIn(max = 580.dp).fillMaxWidth()) { summary() }
+      }
       methods()
       Spacer(Modifier.height(DeskSpace.x3))
       actions()

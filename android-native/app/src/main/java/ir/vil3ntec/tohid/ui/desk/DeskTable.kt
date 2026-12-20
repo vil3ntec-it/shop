@@ -39,7 +39,7 @@ fun DeskTableHead(columns: List<DeskColumn>, modifier: Modifier = Modifier) {
     horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3),
   ) {
     columns.forEach { col ->
-      Box(cellOf(col), contentAlignment = if (col.end) Alignment.CenterEnd else Alignment.CenterStart) {
+      Box(cellOf(col), contentAlignment = Alignment.Center) {
         Text(col.title, style = DeskType.tableHead, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
     }

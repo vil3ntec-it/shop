@@ -187,8 +187,14 @@ class DeskShellUiTest {
     }
     waitForIdle()
     assertEquals(0, onAllNodes(hasContentDescription(StrDesk.showMenu)).fetchSemanticsNodes().size)
+    fun checkTitle() {
+      val centre = onAllNodes(hasText("خانه"))[0].fetchSemanticsNode().boundsInRoot.center.x
+      assertEquals(683f, centre, 1f)
+    }
+    checkTitle()
     hidden = true
     waitForIdle()
+    checkTitle()
     onAllNodes(hasContentDescription(StrDesk.showMenu) and hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick)
     assertEquals(1, menus)
   }
