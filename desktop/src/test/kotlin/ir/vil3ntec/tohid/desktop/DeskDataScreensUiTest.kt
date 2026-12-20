@@ -229,11 +229,12 @@ class DeskDataScreensUiTest {
     assertTrue(!has(StrMoney.statPeople))
     val tools = ir.vil3ntec.tohid.core.i18n.StrA11y.moreActions
     val limit = ir.vil3ntec.tohid.core.i18n.StrExpenses.auditCreditLimitSet
-    assertTrue(!has(limit))
+    assertTrue(!has(limit) && !has(StrHistory.print))
     tap(tools)
     await(limit)
+    assertTrue(has(StrHistory.print))
     tap(tools)
-    assertTrue(!has(limit))
+    assertTrue(!has(limit) && !has(StrHistory.print))
     assertTrue(has(StrMoney.given) && has(StrMoney.received) && has(StrMoney.transactions))
     assertTrue(has(StrMoney.giveTag))
     assertTrue(has("\u2066−", substring = true))

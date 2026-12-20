@@ -484,8 +484,18 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
         }
       }
       book?.let { DebtBookBanner(it) }
+      val invoices = remember(d, id) { CustomerEngine.invoices(d, id) }
+      val ledger = remember(d, id) { CustomerEngine.ledger(d, id) }
+      val items = remember(d, id) { CustomerEngine.items(d, id) }
       var toolsOpen by remember(id) { mutableStateOf(false) }
       DeskToolbar {
+        DeskSegmented(
+          FileTab.values().map { t ->
+            val n = when (t) { FileTab.LEDGER -> ledger.size; FileTab.INVOICES -> invoices.size; FileTab.ITEMS -> items.size }
+            t to "${t.label} (${plain(n)})"
+          },
+          tab, { tab = it },
+        )
         DeskButton(ir.vil3ntec.tohid.core.i18n.StrCustomerPages.receivePayment, { entry = DebtorEngine.Kind.RECEIVE }, kind = DeskButtonKind.PRIMARY, icon = Icons.Outlined.SouthWest, shortcut = "F7")
         DeskButton(ir.vil3ntec.tohid.core.i18n.StrCustomerPages.manualCredit, { entry = DebtorEngine.Kind.GIVE }, icon = Icons.Outlined.NorthEast, shortcut = "F6")
         DeskDisclosure(ir.vil3ntec.tohid.core.i18n.StrA11y.moreActions, toolsOpen) { toolsOpen = it }
@@ -495,6 +505,7 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
           if (detailsOpen) {
             if (debtor.notes.isNotBlank()) DeskNote(debtor.notes, maxLines = 3)
             CrmExtraLine(debtor)
+            if (tab == FileTab.LEDGER) DeskNote(ir.vil3ntec.tohid.core.i18n.StrCustomerPages.ledgerNote, maxLines = 4)
             DeskToolbar {
               DeskNote(ir.vil3ntec.tohid.core.i18n.StrSimpleAsk.vPurchaseTotal + ": " + money(s.bought) + " ؋")
               DeskNote(ir.vil3ntec.tohid.core.i18n.Str.invoices + ": " + plain(s.invoices))
@@ -503,6 +514,8 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
             }
           }
           if (toolsOpen) DeskToolbar {
+            DeskButton(ir.vil3ntec.tohid.core.i18n.StrHistory.print, ::print, icon = Icons.Outlined.Print, shortcut = "Ctrl+P")
+            DeskButton(ir.vil3ntec.tohid.core.i18n.StrReports.excel, ::excel, icon = Icons.Outlined.TableChart, shortcut = "Ctrl+E")
             DeskButton(ir.vil3ntec.tohid.core.i18n.StrExpenses.auditCreditLimitSet, { limitOpen = true })
             if (crm) DeskButton(ir.vil3ntec.tohid.core.i18n.StrCustomerPages.secondNumber, { profileOpen = true })
             StatementImageButton(d, id, ::toast)
@@ -531,24 +544,6 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
       //  CRM-15: بخشِ «چه کسی دید» در پرونده نیست (تصمیمِ صاحب‌کار ۱۴۰۵/۰۸/۲۳)؛ ثبتِ دیدنِ بالا همان (فقط «سابقهٔ عملیات»)
 
       //  زبانه‌ها
-      val invoices = remember(d, id) { CustomerEngine.invoices(d, id) }
-      val ledger = remember(d, id) { CustomerEngine.ledger(d, id) }
-      val items = remember(d, id) { CustomerEngine.items(d, id) }
-      DeskToolbar(
-        end = {
-          DeskButton(ir.vil3ntec.tohid.core.i18n.StrHistory.print, ::print, icon = Icons.Outlined.Print, shortcut = "Ctrl+P")
-          DeskButton(ir.vil3ntec.tohid.core.i18n.StrReports.excel, ::excel, icon = Icons.Outlined.TableChart, shortcut = "Ctrl+E")
-        },
-      ) {
-        DeskSegmented(
-          FileTab.values().map { t ->
-            val n = when (t) { FileTab.LEDGER -> ledger.size; FileTab.INVOICES -> invoices.size; FileTab.ITEMS -> items.size }
-            t to "${t.label} (${plain(n)})"
-          },
-          tab, { tab = it },
-        )
-      }
-
       BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
         when (tab) {
           FileTab.LEDGER -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
@@ -609,7 +604,6 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
                 } ?: DeskCell("")
               }
             }
-            DeskNote(ir.vil3ntec.tohid.core.i18n.StrCustomerPages.ledgerNote, maxLines = 2)
             //  جزئیاتِ ردیفِ برگزیده — زیرِ جدول (پهنای پنل برای جدول می‌ماند)
             val e = pickedTx?.let { book?.entry(it) }
             if (book != null && e != null) {

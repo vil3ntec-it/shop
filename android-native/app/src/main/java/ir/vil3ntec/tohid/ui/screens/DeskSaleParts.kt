@@ -3,7 +3,7 @@ package ir.vil3ntec.tohid.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -89,7 +89,7 @@ import ir.vil3ntec.tohid.ui.desk.DeskHue
 import ir.vil3ntec.tohid.ui.desk.DeskIconButton
 import ir.vil3ntec.tohid.ui.desk.DeskIconTile
 import ir.vil3ntec.tohid.ui.desk.DeskRadius
-import ir.vil3ntec.tohid.ui.desk.DeskSectionTitle
+import ir.vil3ntec.tohid.ui.desk.DeskToolbar
 import ir.vil3ntec.tohid.ui.desk.DeskSegmented
 import ir.vil3ntec.tohid.ui.desk.DeskShortcut
 import ir.vil3ntec.tohid.ui.desk.DeskSize
@@ -97,7 +97,6 @@ import ir.vil3ntec.tohid.ui.desk.DeskSpace
 import ir.vil3ntec.tohid.ui.desk.DeskStepper
 import ir.vil3ntec.tohid.ui.desk.DeskTableHead
 import ir.vil3ntec.tohid.ui.desk.DeskType
-import ir.vil3ntec.tohid.ui.desk.DeskValueRow
 import ir.vil3ntec.tohid.ui.desk.deskCard
 import ir.vil3ntec.tohid.ui.desk.deskClickable
 
@@ -402,7 +401,7 @@ internal fun DeskCartTable(
                 }
               }
             }
-            Box(Modifier.width(CART_QTY), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.width(CART_QTY), contentAlignment = Alignment.Center) {
               DeskStepper(
                 text = if (line.unit.isNotBlank()) "${qty(line.quantity)} ${line.unit}" else qty(line.quantity),
                 minusLabel = StrSale.oneLess(line.name), plusLabel = StrSale.oneMore(line.name),
@@ -412,14 +411,14 @@ internal fun DeskCartTable(
               )
             }
             //  زدنِ قیمت ⇐ برگهٔ تعداد و قیمت (همان F3)
-            Box(Modifier.width(CART_PRICE), contentAlignment = Alignment.CenterEnd) {
+            Box(Modifier.width(CART_PRICE), contentAlignment = Alignment.Center) {
               Text(
                 money(line.price), Modifier.deskClickable(label = StrSale.editQtyPrice, onClick = { onEdit(line.id) }).padding(horizontal = DeskSpace.x1, vertical = 2.dp),
                 style = DeskType.table, color = if (line.customPrice) c.brandInk else c.ink, textAlign = TextAlign.End, maxLines = 1,
               )
             }
-            Text(if (line.discount > 0) money(line.discount) else "—", Modifier.width(CART_OFF), style = DeskType.table, color = c.inkSecondary, textAlign = TextAlign.End, maxLines = 1)
-            Text(money(line.total), Modifier.width(CART_TOTAL), style = DeskType.number, color = c.ink, textAlign = TextAlign.End, maxLines = 1)
+            Text(if (line.discount > 0) money(line.discount) else "—", Modifier.width(CART_OFF), style = DeskType.table, color = c.inkSecondary, textAlign = TextAlign.Center, maxLines = 1)
+            Text(money(line.total), Modifier.width(CART_TOTAL), style = DeskType.number, color = c.ink, textAlign = TextAlign.Center, maxLines = 1)
           }
           DeskDivider(Modifier.padding(horizontal = DeskSpace.x3))
         }
@@ -470,10 +469,9 @@ internal fun DeskCustomerPicker(name: String?, detail: String?, pickHint: String
 /** قابِ سبد: کارت با سرخط (شمار و کارها)، مشتری، جدولِ اقلام، جمع‌ها، روشِ پرداخت و دکمه‌ها — هر بخش یک جا */
 @Composable
 internal fun DeskCartPanel(
-  itemCount: Int,
-  tone: DeskHue,
   modifier: Modifier = Modifier,
-  headerActions: @Composable RowScope.() -> Unit,
+  toolsOpen: Boolean,
+  headerActions: @Composable () -> Unit,
   customer: @Composable ColumnScope.() -> Unit,
   items: @Composable ColumnScope.() -> Unit,
   summary: @Composable ColumnScope.() -> Unit,
@@ -482,32 +480,29 @@ internal fun DeskCartPanel(
 ) {
   val c = Desk.colors
   Column(modifier.deskCard(c)) {
-    Column(Modifier.padding(start = DeskSpace.x4, end = DeskSpace.x4, top = DeskSpace.x3)) {
-      Row(Modifier.fillMaxWidth().heightIn(min = DeskSize.control), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        DeskIconTile(Icons.Filled.ShoppingBasket, tone, size = 28.dp, iconSize = 16.dp)
-        Spacer(Modifier.width(DeskSpace.x2))
-        DeskSectionTitle(StrSale.cart)
-        Spacer(Modifier.width(DeskSpace.x2))
-        Text(StrSale.linesCount(itemCount), style = DeskType.secondary, color = c.inkSecondary, maxLines = 1)
-        Spacer(Modifier.width(DeskSpace.x2))
-        //  کارهای سربرگ در پایانِ ردیف؛ جا نشد ⇒ افقی می‌لغزند (نه بریده)
-        Box(Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
-          Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, content = headerActions)
-        }
+    if (toolsOpen) {
+      DeskToolbar(Modifier.heightIn(max = 120.dp).verticalScroll(rememberScrollState()).padding(DeskSpace.x2)) {
+        headerActions()
       }
-      Spacer(Modifier.height(DeskSpace.x2))
-      Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Column { customer() } }
-      Spacer(Modifier.height(DeskSpace.x2))
+      DeskDivider()
     }
+    customer()
+    Spacer(Modifier.height(DeskSpace.x2))
     Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = DeskSpace.x2)) { items() }
-    DeskDivider()
-    Column(Modifier.fillMaxWidth().background(c.surfaceAlt.copy(alpha = if (c.isDark) 0.35f else 0.55f)).padding(horizontal = DeskSpace.x4, vertical = DeskSpace.x3)) {
-      Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Column(Modifier.widthIn(max = 580.dp).fillMaxWidth()) { summary() }
+    Column(
+      Modifier.align(Alignment.CenterHorizontally).padding(DeskSpace.x2)
+        .widthIn(max = 920.dp).fillMaxWidth()
+        .background(c.surfaceAlt, DeskRadius.controlShape)
+        .border(DeskSize.hairline, c.hairline, DeskRadius.controlShape)
+        .padding(horizontal = DeskSpace.x3, vertical = DeskSpace.x2),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(DeskSpace.x2),
+    ) {
+      Column(Modifier.heightIn(max = 140.dp).verticalScroll(rememberScrollState())) { summary() }
+      DeskToolbar {
+        Column(Modifier.widthIn(max = 336.dp).fillMaxWidth()) { methods() }
+        Column(Modifier.widthIn(max = 540.dp).fillMaxWidth()) { actions() }
       }
-      methods()
-      Spacer(Modifier.height(DeskSpace.x3))
-      actions()
     }
   }
 }
@@ -516,15 +511,19 @@ internal fun DeskCartPanel(
 @Composable
 internal fun DeskTotals(rows: List<PosSummaryRow>, payable: Double, extra: @Composable ColumnScope.() -> Unit = {}) {
   val c = Desk.colors
-  Column(Modifier.fillMaxWidth()) {
+  DeskToolbar {
     rows.forEach { r ->
-      DeskValueRow(r.label, "${if (r.negative) "−" else ""}${money(r.amount)} ؋", valueColor = if (r.negative) c.negative else null)
+      Row(Modifier.padding(horizontal = DeskSpace.x2), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
+        Text(r.label, style = DeskType.secondary, color = c.inkSecondary)
+        Text("${if (r.negative) "−" else ""}${money(r.amount)} ؋", style = DeskType.number, color = if (r.negative) c.negative else c.ink)
+      }
     }
-    extra()
-    Spacer(Modifier.height(DeskSpace.x2))
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-      Text(StrSale.payable, Modifier.weight(1f), style = DeskType.bodyStrong, color = c.ink, maxLines = 1)
-      Text("${money(payable)} ؋", style = DeskType.kpi, color = c.ink, maxLines = 1)
+    Column(Modifier.widthIn(max = 444.dp)) { extra() }
+    Row(Modifier.padding(horizontal = DeskSpace.x2), verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
+      Text(StrSale.payable, style = DeskType.bodyStrong, color = c.ink)
+      Text("${money(payable)} ؋", style = DeskType.kpiSmall, color = c.brandInk)
     }
   }
 }
@@ -591,7 +590,7 @@ internal fun rememberDeskPayTiles(
 internal fun DeskPayTiles(tiles: List<ir.vil3ntec.tohid.core.pay.TillMethods.Tile>, enabled: Boolean, tone: DeskHue, onPick: (ir.vil3ntec.tohid.core.pay.TillMethods.Tile) -> Unit) {
   if (tiles.isEmpty()) return
   val c = Desk.colors
-  Column(Modifier.fillMaxWidth().padding(top = DeskSpace.x2), verticalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
+  Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
     tiles.chunked(3).forEach { line ->
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
         line.forEach { t ->
@@ -600,7 +599,7 @@ internal fun DeskPayTiles(tiles: List<ir.vil3ntec.tohid.core.pay.TillMethods.Til
           Row(
             Modifier
               .weight(1f)
-              .height(40.dp)
+              .height(52.dp)
               .clip(DeskRadius.controlShape)
               .background(c.surface)
               .border(DeskSize.hairline, c.hairline, DeskRadius.controlShape)
@@ -614,7 +613,7 @@ internal fun DeskPayTiles(tiles: List<ir.vil3ntec.tohid.core.pay.TillMethods.Til
             Text(name, style = DeskType.bodyStrong, color = c.ink, maxLines = 1)
           }
         }
-        repeat(3 - line.size) { Spacer(Modifier.weight(1f)) }
+
       }
     }
     tiles.firstOrNull { it.until != null }?.until?.let { until ->
@@ -693,8 +692,8 @@ internal fun DeskInlineNumber(
   lead: (@Composable RowScope.() -> Unit)? = null,
 ) {
   val c = Desk.colors
-  Row(Modifier.fillMaxWidth().padding(top = DeskSpace.x1), verticalAlignment = Alignment.CenterVertically) {
-    Text(label, Modifier.weight(1f), style = DeskType.secondary, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+  Row(verticalAlignment = Alignment.CenterVertically) {
+    Text(label, Modifier.weight(1f, fill = false).padding(end = DeskSpace.x2), style = DeskType.secondary, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     if (lead != null) {
       lead()
       Spacer(Modifier.width(DeskSpace.x2))

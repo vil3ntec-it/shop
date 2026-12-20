@@ -122,6 +122,7 @@ fun DeskSaleScreen(
   var cartPage by remember { mutableStateOf(cart.isNotEmpty()) }
   var focusDiscount by remember { mutableStateOf(false) }
   val cartFocus = remember { FocusRequester() }
+  var cartToolsOpen by remember(cartPage) { mutableStateOf(false) }
   val commands = remember { ir.vil3ntec.tohid.ui.components.pos.TillMenu() }
   //  HW-10: نمایشگرِ مشتری (پنجرهٔ دوم) — فقط وقتی باز است کاری می‌کند
   val customerOpen by ir.vil3ntec.tohid.hw.CustomerFacing.open
@@ -684,9 +685,8 @@ fun DeskSaleScreen(
   @Composable
   fun Cart(modifier: Modifier) {
     DeskCartPanel(
-      itemCount = cart.size,
-      tone = tone,
       modifier = modifier,
+      toolsOpen = cartToolsOpen,
       headerActions = {
         DeskCartAction(StrSale.freeItemAlt, Icons.Filled.AddBox, KeyMap.SALE_FREE_ITEM.hint) { freeLine = true }
         if (returnsV2) DeskCartAction(StrInvoices.returnItems, Icons.Filled.SwapHoriz, KeyMap.SALE_RETURN_MODE.hint) { returnMode = true }
@@ -697,13 +697,10 @@ fun DeskSaleScreen(
           }
         }
         DeskCartAction(StrPos.emptyCart, Icons.Filled.DeleteOutline, if (moreKeys) KeyMap.SALE_CLEAR.hint else null, enabled = cart.isNotEmpty()) { confirmClear = true }
+        Box(Modifier.widthIn(max = 200.dp)) { ir.vil3ntec.tohid.ui.components.pos.InvoiceNoteButton(cartStore.note.collectAsState().value, cart.isNotEmpty()) { cartStore.setNote(it).also { refocus() } } }
+        ir.vil3ntec.tohid.ui.components.pos.LineSellerButton(cart.isNotEmpty()) { lineSellerFor = selected; lineSellerOpen = true } // POS-23 (Shift+F2)
       },
       customer = {
-        //  مشتری و (با تنظیمِ روشن) یادداشتِ فاکتور و فروشندهٔ ردیف در یک ردیف — جای جدول را نمی‌گیرند
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Box(Modifier.widthIn(max = 200.dp)) { ir.vil3ntec.tohid.ui.components.pos.InvoiceNoteButton(cartStore.note.collectAsState().value, cart.isNotEmpty()) { cartStore.setNote(it).also { refocus() } } }
-          ir.vil3ntec.tohid.ui.components.pos.LineSellerButton(cart.isNotEmpty()) { lineSellerFor = selected; lineSellerOpen = true } // POS-23 (Shift+F2)
-        }
         ir.vil3ntec.tohid.ui.components.pos.LoyaltyBar(loyalty, Modifier.padding(top = 6.dp)) // PRM-13
       },
       items = {
@@ -772,7 +769,7 @@ fun DeskSaleScreen(
         DeskPayTiles(payTiles.filter { it.primary }, enabled = cart.isNotEmpty() && !posting, tone = tone) { t ->
           payInitial = t; payOpen = true
         }
-        Text(StrPos.mixedPayHint, Modifier.padding(top = DeskSpace.x2), style = DeskType.secondary, color = dc.inkSecondary) // روش‌ها در گامِ پرداخت‌اند
+        if (cartToolsOpen) Text(StrPos.mixedPayHint, Modifier.padding(top = DeskSpace.x1), style = DeskType.secondary, color = dc.inkSecondary) // روش‌ها در گامِ پرداخت‌اند
       },
       actions = {
         DeskPayActions(
@@ -868,7 +865,7 @@ fun DeskSaleScreen(
       ir.vil3ntec.tohid.ui.components.pos.LayawayBar(d, store, cartStore, ::toast)
       ir.vil3ntec.tohid.ui.components.pos.PriceListAtPos(cartStore, d, cart, cartDebtorId, toggles = priceListToggles)
     }
-    DeskTillToolbar(cartPage, { cartPage = it }, cart.size, totals.finalTotal + rounding, commands)
+    DeskTillToolbar(cartPage, { cartPage = it }, cart.size, totals.finalTotal + rounding, commands, cartToolsOpen) { cartToolsOpen = it }
     if (cartPage) {
       androidx.activity.compose.BackHandler { cartPage = false }
       Box(Modifier.weight(1f).fillMaxWidth().focusRequester(cartFocus).focusable()) {

@@ -18,7 +18,9 @@ import ir.vil3ntec.tohid.ui.components.pos.TillMenu
 import ir.vil3ntec.tohid.ui.desk.*
 
 @Composable
-internal fun DeskTillToolbar(cartPage: Boolean, switch: (Boolean) -> Unit, count: Int, amount: Double, menu: TillMenu) {
+internal fun DeskTillToolbar(cartPage: Boolean, switch: (Boolean) -> Unit, count: Int, amount: Double, menu: TillMenu,
+  toolsOpen: Boolean, onToolsChange: (Boolean) -> Unit,
+) {
   val c = Desk.colors
   val primary = DeskButtonKind.PRIMARY
   val secondary = DeskButtonKind.SECONDARY
@@ -31,7 +33,9 @@ internal fun DeskTillToolbar(cartPage: Boolean, switch: (Boolean) -> Unit, count
     DeskButton(Str.products, { switch(false) }, icon = Icons.Filled.Storefront, kind = if (cartPage) secondary else primary)
     DeskButton(StrSale.cart + "  ·  " + ir.vil3ntec.tohid.plain(count), { switch(true) },
       icon = Icons.Filled.ShoppingBasket, kind = if (cartPage) primary else secondary)
-    if (!cartPage) {
+    if (cartPage) {
+      DeskDisclosure(ir.vil3ntec.tohid.core.i18n.StrA11y.moreActions, toolsOpen, onToolsChange)
+    } else {
       Row(Modifier.padding(horizontal = DeskSpace.x2), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
         Text(StrSale.payable, style = DeskType.label, color = c.inkSecondary)
         Text(money(amount) + " ؋", style = DeskType.kpiSmall, color = c.brandInk)
