@@ -402,7 +402,7 @@ fun V3Chevron(tint: Color = PhoneV3.colors.chevron) {
 private val ACTION_WIDTH = 76.dp
 
 @Composable
-private fun V3Swipeable(
+internal fun V3Swipeable(
   start: List<V3SwipeAction>,
   end: List<V3SwipeAction>,
   modifier: Modifier,

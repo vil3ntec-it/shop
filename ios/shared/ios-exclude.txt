@@ -30,3 +30,4 @@ ui/screens/Haptics.kt  # الگوی خامِ VibrationEffect.createWaveform؛ iO
 core/net/HttpBodyAndroid.kt  # java.util.zip ِ JVM برای پاسخِ gzip ِ `HttpEngine`؛ iOS: core/net/HttpBodyIos.kt (NSURLSession خودش باز می‌کند)
 pay/platform/ShopQrPicture.kt  # عکسِ QR ِ حساب‌پیِ دکان (۱۴۰۵/۰۸/۲۶): ML Kit، android.graphics و گالریِ سیستم؛ iOS: pay/platform/ShopQrPictureIos.kt (هنوز خواندنِ QR از عکس نیست ⇒ `CAN_READ = false`: دکمه پنهان و صندوق همان QR ِ کشیده از متن)
 sync/v3/V3GzipAndroid.kt  # java.util.zip ِ JVM؛ iOS: sync/v3/V3GzipIos.kt (push ِ v3 همیشه ساده — MIN_CHARS هرگز نمی‌رسد؛ سرور هر دو را می‌پذیرد)
+print/ReportImagesAndroid.kt  # انتخاب پوشه در اندروید؛ آیفون از ReportImagesIos.kt برای ذخیرهٔ صفحه‌ها استفاده می‌کند

@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.*
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -13,9 +11,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.core.i18n.*
 import ir.vil3ntec.tohid.core.nav.RoutePaths
-import ir.vil3ntec.tohid.core.purchase.DemandForecast
+import ir.vil3ntec.tohid.ui.v3.products.ProductsListModel.Filter
+import ir.vil3ntec.tohid.ui.screens.rememberOffMainFor
 import ir.vil3ntec.tohid.data.*
-import ir.vil3ntec.tohid.qty
 import ir.vil3ntec.tohid.todayIso
 import ir.vil3ntec.tohid.ui.platform.rememberPurchaseOrderHost
 import ir.vil3ntec.tohid.ui.screens.rememberOffMain
@@ -27,16 +25,37 @@ fun AdminScreen(d: ShopData, onBack: (() -> Unit)?, onOpen: (String) -> Unit, gr
   val dated = ir.vil3ntec.tohid.data.BusinessProfile.of(BusinessDesks.type(androidx.compose.ui.platform.LocalContext.current)).datedStock
   val group = StockGroup.values().find { it.name == groupName && (it != StockGroup.EXPIRY || dated) }
   val mobile = !ir.vil3ntec.tohid.ui.v3.nav.LocalDeskLayout.current
+  val filter = listOf(Filter.ALL, Filter.LOW, Filter.OUT).firstOrNull { groupName == "CATALOG_" + it.name }
+  if (filter != null) {
+    val title = when (filter) {
+      Filter.LOW -> StrSheets.lowStock
+      Filter.OUT -> StrSheets.outOfStock
+      else -> StrStockDecisions.allProducts
+    }
+    val rows = rememberOffMainFor(filter, d) { catalogItems(d, filter) }
+    V3Scaffold(title = title, onBack = onBack, overflow = listOf(
+      V3MenuItem(Icons.Outlined.Inventory2, StrProducts.listTitle) { onOpen(ProductsPaths.list(filter.id)) },
+    )) { pad -> ManagementProducts(title, today, rows, pad, onOpen, catalog = filter) }
+    return
+  }
   if (dated && groupName == EXPIRY_REGISTER) {
-    ExpiryRegister(d, today, onBack, onOpen)
+    val rows = rememberOffMain(d, today) { currentLots(d, today).values.map { expiryItem(it) } }
+    V3Scaffold(title = expiryTitle, onBack = onBack) { pad ->
+      ManagementProducts(expiryTitle, today, rows, pad, onOpen, StockGroup.EXPIRY)
+    }
     return
   }
-  val groups = rememberOffMain(d, today, ExpiryEngine.nearDays, dated) { stockGroups(stockDecisions(d, today, dated)) }
-  if (mobile && group == null) {
-    ManagementOverview(d, today, dated, groups, onBack, onOpen)
+  if (group == null) {
+    val groups = rememberOffMain(d, today, ExpiryEngine.nearDays, dated) { stockGroups(stockDecisions(d, today, dated)) }
+    if (mobile) ManagementOverview(d, today, dated, groups, onBack, onOpen)
+    else V3Scaffold(title = Str.adminCenter, onBack = onBack) { pad ->
+      if (groups == null) Text(StrReports.loading, Modifier.padding(pad).padding(16.dp))
+      else StockCards(groups, dated, Modifier.fillMaxSize().padding(pad)) { category ->
+        onOpen(RoutePaths.withQuery(AnalyticsPaths.ADMIN, "group" to category.name))
+      }
+    }
     return
   }
-  val shown = groups?.get(group)
   val caption = when (group) {
     StockGroup.BUY -> StrStockDecisions.buyHelp
     StockGroup.LOW -> StrStockDecisions.lowHelp
@@ -47,48 +66,20 @@ fun AdminScreen(d: ShopData, onBack: (() -> Unit)?, onOpen: (String) -> Unit, gr
     StockGroup.UNSOLD -> StrStockDecisions.unsoldHelp
     StockGroup.IDLE -> StrStockDecisions.idleHelp
     StockGroup.STOCK -> StrStockDecisions.stockHelp
-    null -> null
   }
-  V3Scaffold(title = group?.let { it.title() } ?: Str.adminCenter, subtitle = caption, onBack = onBack) { pad ->
-    if (group == StockGroup.BUY) {
-      PurchaseAdvice(d, today, pad, onOpen)
-    } else if (group == null && groups != null) {
-      StockCards(groups, dated, Modifier.fillMaxSize().padding(pad)) { category ->
-        onOpen(RoutePaths.withQuery(AnalyticsPaths.ADMIN, "group" to category.name))
+  V3Scaffold(title = group.title(), subtitle = caption, onBack = onBack) { pad ->
+    if (group == StockGroup.BUY) PurchaseAdvice(d, today, pad, onOpen)
+    else {
+      val rows = rememberOffMainFor(group, d, today, dated, ExpiryEngine.nearDays) { step ->
+        stockGroups(stockDecisions(d, today, dated)).getValue(group).map { step(); decisionItem(it, group) }
       }
-    } else LazyColumn(Modifier.fillMaxSize(), contentPadding = pad) {
-      if (!mobile && group == StockGroup.EXPIRY && dated) item {
-        V3NavRow(expiryTitle, Icons.Outlined.DateRange, hue = null, onClick = {
-          onOpen(RoutePaths.withQuery(AnalyticsPaths.ADMIN, "group" to EXPIRY_REGISTER))
-        })
-      }
-      when {
-        groups == null -> item { Text(StrReports.loading, Modifier.padding(16.dp)) }
-        shown.isNullOrEmpty() -> item { Text(StrStockDecisions.noMatches, Modifier.padding(16.dp)) }
-        else -> items(shown, key = { it.product.id }) { row ->
-          val p = row.product
-          val help = when (group) {
-            StockGroup.IDLE -> StrStockDecisions.daysSinceMovement + " · " + row.daysSinceMovement
-            StockGroup.LOW -> StrStockDecisions.minimumStock + " · " + qty(p.minStock) + " " + p.unit
-            StockGroup.EXPIRY -> null
-            else -> StrStockDecisions.netSales + " · " + qty(row.sold) + " " + p.unit
-          }
-          V3ListRow(p.name, subtitle = help, value = StrStockDecisions.stock + " " + qty(row.stock) + " " + p.unit,
-            below = if (group != StockGroup.EXPIRY) null else ({
-              Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                for (lot in row.lots.sortedBy { it.daysLeft }) {
-                  val time = when {
-                    lot.expired -> StrStockDecisions.expired
-                    lot.daysLeft == 0L -> StrStockDecisions.expiresToday
-                    else -> lot.daysLeft.toString() + " " + StrStockDecisions.daysToExpiry
-                  }
-                  Text("$time · ${lot.entry.expiryDate} · ${qty(lot.remaining)} ${p.unit}", style = V3Type.callout)
-                }
-              }
-            }),
-            onClick = { onOpen(ProductsPaths.item(p.id)) })
-          V3Divider()
+      Column(Modifier.fillMaxSize().padding(pad)) {
+        if (!mobile && group == StockGroup.EXPIRY) {
+          V3NavRow(expiryTitle, Icons.Outlined.DateRange, hue = null, onClick = {
+            onOpen(RoutePaths.withQuery(AnalyticsPaths.ADMIN, "group" to EXPIRY_REGISTER))
+          })
         }
+        ManagementProducts(group.title(), today, rows, PaddingValues(0.dp), onOpen, group)
       }
     }
   }
@@ -101,34 +92,17 @@ private fun PurchaseAdvice(d: ShopData, today: String, pad: PaddingValues, onOpe
   var snapshot by remember(repo, attempt) { mutableStateOf<PurchaseOrderBook.PlanningSnapshot?>(null) }
   LaunchedEffect(repo, attempt) { snapshot = repo.planningSnapshot() }
   val orders = snapshot?.takeIf { it.complete }?.orders
-  val advice = rememberOffMain(d, today, orders) { orders?.let { PurchaseSuggest.rows(d, it, today, smart = true) } }
-  LazyColumn(Modifier.fillMaxSize(), contentPadding = pad) {
-    when {
-      snapshot?.complete == false -> item {
-        Column(Modifier.padding(16.dp)) {
-          Text(StrPurchasePages.incompleteOrders)
-          TextButton(onClick = { attempt++ }) { Text(StrTrust.retry) }
-        }
-      }
-      advice == null -> item { Text(StrReports.loading, Modifier.padding(16.dp)) }
-      advice.isEmpty() -> item { Text(StrPurchasePages.noActiveItems, Modifier.padding(16.dp)) }
-      else -> items(advice, key = { it.product.id }) { row ->
-        val f = row.forecast
-        val decision = if (row.due) StrStockDecisions.suggestedPurchase + " " + qty(f.qtyMilli / 1000.0) + " " + row.product.unit
-          else StrStockDecisions.hold
-        val cover = if (f.daysLeft == null) StrStockDecisions.insufficientSales
-          else StrStockDecisions.estimatedCover + " " + DemandForecast.coverText(f)
-        V3ListRow(row.product.name, subtitle = decision, below = {
-          Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-            Text(cover + " · " + DemandForecast.confidenceText(f.confidence), style = V3Type.callout)
-            Text(DemandForecast.why(f), style = V3Type.subhead)
-          }
-        },
-          onClick = { onOpen(ProductsPaths.item(row.product.id)) })
-        V3Divider()
-      }
+  if (snapshot?.complete == false) {
+    Column(Modifier.padding(pad).padding(16.dp)) {
+      Text(StrPurchasePages.incompleteOrders)
+      TextButton(onClick = { attempt++ }) { Text(StrTrust.retry) }
     }
+    return
   }
+  val advice = rememberOffMain(d, today, orders) {
+    orders?.let { PurchaseSuggest.rows(d, it, today, smart = true).map(::purchaseItem) }
+  }
+  ManagementProducts(StrStockDecisions.buyTitle, today, advice, pad, onOpen, StockGroup.BUY)
 }
 
 @Composable

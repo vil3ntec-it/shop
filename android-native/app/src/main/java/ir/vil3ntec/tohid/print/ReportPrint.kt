@@ -1,6 +1,8 @@
 package ir.vil3ntec.tohid.print
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -83,6 +85,28 @@ object ReportPrint {
     StrPrint.pdfReady
   }.getOrElse { StrPrint.pdfFailed(it.message ?: StrPrint.unknownReason) }
 
+  /** Draw one page at a time. Never allocate a bitmap the height of the whole catalogue. */
+  internal fun images(context: Context, sheet: ReportCsv.Sheet, title: String, emit: (Int, ByteArray) -> Unit) {
+    val bitmap = Bitmap.createBitmap(1190, 1684, Bitmap.Config.ARGB_8888)
+    try {
+      val canvas = Canvas(bitmap)
+      canvas.scale(2f, 2f)
+      canvas.drawColor(Color.WHITE)
+      var pageNo = 0
+      fun flush() {
+        val bytes = java.io.ByteArrayOutputStream()
+        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes))
+        emit(++pageNo, bytes.toByteArray())
+      }
+      TableAdapter(context.applicationContext, sheet, title).drawTable(canvas, 595, 842, null) {
+        flush()
+        canvas.drawColor(Color.WHITE)
+        canvas
+      }
+      flush()
+    } finally { bitmap.recycle() }
+  }
+
   private class TableAdapter(
     private val context: Context,
     private val sheet: ReportCsv.Sheet,
@@ -127,6 +151,17 @@ object ReportPrint {
     }
 
     fun draw(pdf: PrintedPdfDocument, cancel: CancellationSignal?) {
+      var page = pdf.startPage(0)
+      try {
+        drawTable(page.canvas, page.canvas.width, page.canvas.height, cancel) { number ->
+          pdf.finishPage(page)
+          page = pdf.startPage(number)
+          page.canvas
+        }
+      } finally { pdf.finishPage(page) }
+    }
+
+    fun drawTable(first: Canvas, pageWidth: Int, pageHeight: Int, cancel: CancellationSignal?, next: (Int) -> Canvas) {
       val face = runCatching {
         androidx.core.content.res.ResourcesCompat.getFont(context, ir.vil3ntec.tohid.R.font.vazirmatn_regular)
       }.getOrNull() ?: Typeface.DEFAULT
@@ -142,11 +177,10 @@ object ReportPrint {
       val cols = header.size.coerceAtLeast(1)
 
       var number = 0
-      var page = pdf.startPage(number)
-      var canvas = page.canvas
+      var canvas = first
       val margin = 28f
-      val width = canvas.width - 2 * margin
-      val bottom = canvas.height - margin
+      val width = pageWidth - 2 * margin
+      val bottom = pageHeight - margin
       val colW = width / cols
       var y = margin
 
@@ -174,10 +208,7 @@ object ReportPrint {
       }
 
       fun newPage() {
-        pdf.finishPage(page)
-        number++
-        page = pdf.startPage(number)
-        canvas = page.canvas
+        canvas = next(++number)
         y = margin
         y += row(header, head, true)
       }
@@ -199,7 +230,6 @@ object ReportPrint {
           y += row(r, text, false)
         }
       }
-      pdf.finishPage(page)
     }
   }
 }

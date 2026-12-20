@@ -91,6 +91,30 @@ object ReportPrint {
     ir.vil3ntec.tohid.ui.Platform.saveFile("${sheet.name}.pdf", pdf(context, sheet, title))?.let { StrPrint.savedAt(it) } ?: StrPrint.notSaved
   }.getOrElse { if (it is TooManyPages) it.message.orEmpty() else StrPrint.pdfFailed(it.message ?: StrPrint.unknownReason) }
 
+  internal fun images(sheet: ReportCsv.Sheet, title: String, emit: (Int, ByteArray) -> Unit) {
+    val pf = PageFormat().apply {
+      paper = java.awt.print.Paper().apply {
+        setSize(595.0, 842.0)
+        setImageableArea(28.0, 28.0, 539.0, 786.0)
+      }
+    }
+    val printable = TablePrintable(sheet, title)
+    val image = java.awt.image.BufferedImage(1190, 1684, java.awt.image.BufferedImage.TYPE_INT_RGB)
+    var index = 0
+    while (true) {
+      val g = image.createGraphics()
+      try {
+        g.color = Color.WHITE
+        g.fillRect(0, 0, image.width, image.height)
+        g.scale(2.0, 2.0)
+        if (printable.print(g, pf, index) == Printable.NO_SUCH_PAGE) return
+      } finally { g.dispose() }
+      val bytes = java.io.ByteArrayOutputStream()
+      check(javax.imageio.ImageIO.write(image, "png", bytes))
+      emit(++index, bytes.toByteArray())
+    }
+  }
+
   private fun send(sheet: ReportCsv.Sheet, title: String) {
     //  پنجرهٔ چاپ نخِ صفحه را نگه نمی‌دارد
     Thread({

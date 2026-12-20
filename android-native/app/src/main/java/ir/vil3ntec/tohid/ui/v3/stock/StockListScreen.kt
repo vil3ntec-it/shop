@@ -2,6 +2,7 @@ package ir.vil3ntec.tohid.ui.v3.stock
 
 import ir.vil3ntec.tohid.data.BusinessProfile
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -103,6 +104,7 @@ fun StockListScreen(
   // جای پیمایش پس از برگشت از فرم ورود حفظ می‌شود.
   val listState = rememberLazyListState()
   val stagger = rememberV3Stagger()
+  var list by rememberSaveable { mutableStateOf(false) }
   V3Scaffold(
     title = Str.warehouse,
     modifier = modifier,
@@ -131,6 +133,7 @@ fun StockListScreen(
       }
       else -> StockList(
         overview = ready,
+        today = today, list = list, toggle = { list = !list },
         profile = profile,
         filter = filter,
         query = query,
@@ -151,6 +154,7 @@ fun StockListScreen(
 
 /** نشانِ آزمونِ فهرستِ انبار (فقط `testTag`) */
 object StockListSpec {
+  const val TILE_TAG = "stock-tile"
   const val LIST_TAG = "stock-list"
   const val FOOTER_TAG = "stock-footer"
 }
@@ -202,6 +206,7 @@ internal fun filterLabel(f: StockFilter): String = when (f) {
 
 @Composable
 private fun StockList(
+  today: String, list: Boolean, toggle: () -> Unit,
   overview: StockOverview,
   profile: BusinessProfile,
   filter: StockFilter,
@@ -218,38 +223,49 @@ private fun StockList(
   onClear: () -> Unit,
 ) {
   val rows = remember(overview, filter, query, category, place, profile) { StockListModel.visible(StockListModel.atPlace(overview, place), filter, query, category, profile != BusinessProfile.RETAIL) }
-  //  ۶۸c: ردیف‌ها یک فهرستِ پیوسته با خطِ مویی (کالبدِ `V3DataRow`)، نه کارتِ جدا با فاصله؛ فاصلهٔ ۸ فقط میانِ کارت‌های بالا
-  LazyColumn(Modifier.fillMaxSize().testTag(StockListSpec.LIST_TAG), state = listState, contentPadding = contentPadding) {
-    //  ۱۴۰۵/۰۸/۲۴ (صاحب‌کار: «سربرگِ گدام رو می‌خوام چی کار آخه؟»): گوشی بی کارتِ خلاصهٔ بالا — همان عددها یک خطِ کم‌رنگ در پایانِ
-    //  فهرست ([StockListFooter]) و هشدارهای «تمام‌شده/کم» همان تراشه‌های شمارداری فیلتر. کامپیوتر (دو ستون) کارت را نگه می‌دارد.
-    if (wide) item(key = "stats") {
-      StockStatsCard(overview.summary, onFilter, Modifier.padding(bottom = 12.dp).v3Stagger(stagger, "stats", 0))
-    }
-    if (wide) item(key = "desk-actions") {
-      //  کامپیوتر: کارهای «…» همین‌جا دیده می‌شوند — تراشهٔ کار با آیکن، با پیمایشِ افقی اگر جا نشد
-      V3ChipRow(Modifier.padding(bottom = 8.dp), contentPadding = PaddingValues(0.dp)) {
-        V3Chip(StrStock.menuCount, selected = false, icon = Icons.AutoMirrored.Outlined.FactCheck, onClick = actions.count)
-        actions.extras.forEach { x -> V3Chip(x.label, selected = false, icon = x.icon, onClick = x.onClick) }
+  Column(Modifier.fillMaxSize()) {
+    if (rows.isNotEmpty()) {
+      StockListTools(rows, today, filter, category, place, list, toggle)
+      if (!list) {
+        StockGrid(rows, selectedId, actions, contentPadding, desktop = false) {
+          StockListFooter(overview.summary)
+        }
+        return@Column
       }
     }
-    item(key = "header") { Box(Modifier.padding(bottom = 8.dp)) { actions.header() } }
-    if (rows.isEmpty()) item(key = "no-match") {
-      V3EmptyState(Icons.Outlined.SearchOff, StrKit.nothingFound, body = StrStock.noMatchBody, action = StrStock.clearFilters, onAction = onClear)
+    //  ۶۸c: ردیف‌ها یک فهرستِ پیوسته با خطِ مویی (کالبدِ `V3DataRow`)، نه کارتِ جدا با فاصله؛ فاصلهٔ ۸ فقط میانِ کارت‌های بالا
+    LazyColumn(Modifier.fillMaxSize().testTag(StockListSpec.LIST_TAG), state = listState, contentPadding = contentPadding) {
+      //  ۱۴۰۵/۰۸/۲۴ (صاحب‌کار: «سربرگِ گدام رو می‌خوام چی کار آخه؟»): گوشی بی کارتِ خلاصهٔ بالا — همان عددها یک خطِ کم‌رنگ در پایانِ
+      //  فهرست ([StockListFooter]) و هشدارهای «تمام‌شده/کم» همان تراشه‌های شمارداری فیلتر. کامپیوتر (دو ستون) کارت را نگه می‌دارد.
+      if (wide) item(key = "stats") {
+        StockStatsCard(overview.summary, onFilter, Modifier.padding(bottom = 12.dp).v3Stagger(stagger, "stats", 0))
+      }
+      if (wide) item(key = "desk-actions") {
+        //  کامپیوتر: کارهای «…» همین‌جا دیده می‌شوند — تراشهٔ کار با آیکن، با پیمایشِ افقی اگر جا نشد
+        V3ChipRow(Modifier.padding(bottom = 8.dp), contentPadding = PaddingValues(0.dp)) {
+          V3Chip(StrStock.menuCount, selected = false, icon = Icons.AutoMirrored.Outlined.FactCheck, onClick = actions.count)
+          actions.extras.forEach { x -> V3Chip(x.label, selected = false, icon = x.icon, onClick = x.onClick) }
+        }
+      }
+      item(key = "header") { Box(Modifier.padding(bottom = 8.dp)) { actions.header() } }
+      if (rows.isEmpty()) item(key = "no-match") {
+        V3EmptyState(Icons.Outlined.SearchOff, StrKit.nothingFound, body = StrStock.noMatchBody, action = StrStock.clearFilters, onAction = onClear)
+      }
+      itemsIndexed(rows, key = { _, r -> r.product.id }) { index, row ->
+        val id = row.product.id
+        StockRowItem(
+          row = row,
+          selected = id == selectedId,
+          onOpen = { actions.open(id) },
+          onEntry = { actions.entry(id) },
+          onAdjust = { actions.adjust(id) },
+          modifier = Modifier.v3AnimateItem(this).v3Stagger(stagger, id, index),
+          first = index == 0,
+          last = index == rows.lastIndex,
+        )
+      }
+      if (!wide && rows.isNotEmpty()) item(key = "footer") { StockListFooter(overview.summary) }
+      item(key = "end") { Spacer(Modifier.height(8.dp)) }
     }
-    itemsIndexed(rows, key = { _, r -> r.product.id }) { index, row ->
-      val id = row.product.id
-      StockRowItem(
-        row = row,
-        selected = id == selectedId,
-        onOpen = { actions.open(id) },
-        onEntry = { actions.entry(id) },
-        onAdjust = { actions.adjust(id) },
-        modifier = Modifier.v3AnimateItem(this).v3Stagger(stagger, id, index),
-        first = index == 0,
-        last = index == rows.lastIndex,
-      )
-    }
-    if (!wide && rows.isNotEmpty()) item(key = "footer") { StockListFooter(overview.summary) }
-    item(key = "end") { Spacer(Modifier.height(8.dp)) }
   }
 }

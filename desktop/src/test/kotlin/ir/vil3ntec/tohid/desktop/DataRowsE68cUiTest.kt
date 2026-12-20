@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.SemanticsMatcher
@@ -181,7 +182,14 @@ class DataRowsE68cUiTest {
 
   @Test fun productsFollowTheAnatomy() = route("products", StockDemo.full(), "کالاها", 3)
 
-  @Test fun stockFollowsTheAnatomy() = route("stock", StockDemo.full(), "انبار", 3)
+  @Test fun stockFollowsTheAnatomyInListMode() {
+    phone("stock", StockDemo.full())
+    val toggle = hasText(ir.vil3ntec.tohid.core.i18n.StrStockDecisions.fullList) and hasClickAction()
+    rule.waitUntil(15_000) { rule.onAllNodes(toggle).fetchSemanticsNodes().isNotEmpty() }
+    rule.onNode(toggle).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+    rule.waitUntil(15_000) { rows().size >= 3 }
+    assertAnatomy("انبار", 3)
+  }
 
   private fun route(path: String, data: ShopData, where: String, minRows: Int) {
     phone(path, data)

@@ -52,6 +52,8 @@ import ir.vil3ntec.tohid.ui.v3.V3DataRowSpec
 import ir.vil3ntec.tohid.ui.v3.products.ProductsListSpec
 import ir.vil3ntec.tohid.ui.v3.products.QuickProductSpec
 import ir.vil3ntec.tohid.ui.v3.stock.StockListSpec
+import ir.vil3ntec.tohid.core.i18n.StrStockDecisions
+import ir.vil3ntec.tohid.core.i18n.StrSale
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -207,10 +209,19 @@ class CatalogPhoneP2UiTest {
 
   @Test fun theStockListHasNoSummaryCardOnThePhoneAndTheFooterKeepsTheNumbers() {
     phone("stock", StockDemo.full())
+    rule.waitUntil(15_000) { bounds(StockListSpec.TILE_TAG).size >= 3 }
+    val tiles = bounds(StockListSpec.TILE_TAG)
+    assertTrue(tiles.all { dp(it.width) <= 180f })
+    assertEquals(tiles[0].top, tiles[1].top, 1f)
+    click(StrStockDecisions.fullList)
     awaitRows(3)
+    assertTrue(count(StrSale.print) > 0 && count(StrSale.saveImage) > 0)
     assertEquals("کارتِ «ارزشِ تقریبی» ِ بالا", 0, count(StrStock.statValue))
     assertEquals(0, count(StrStock.statCartons))
     phone("stock", one())
+    rule.waitUntil(15_000) { bounds(StockListSpec.TILE_TAG).size == 1 }
+    assertTrue(dp(bounds(StockListSpec.TILE_TAG).single().width) <= 180f)
+    click(StrStockDecisions.fullList)
     awaitRows(1)
     assertEquals(0, count(StrStock.statValue))
     val footer = StrStock.listFooter(money(1.0), qty(10.0), qty(150.0), money(15_000.0))
@@ -281,7 +292,7 @@ class CatalogPhoneP2UiTest {
     assertTrue(count(StrReach.imageImport) > 0)
     assertEquals(0, count(StrReach.bulkProducts))
     phone("stock", StockDemo.full())
-    awaitRows(3)
+    rule.waitUntil(15_000) { bounds(StockListSpec.TILE_TAG).size >= 3 }
     click(StrKit.more)
     assertTrue(count(StrStock.menuCount) > 0)
     assertEquals(0, count(StrStock.menuImport))
