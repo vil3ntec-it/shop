@@ -58,8 +58,9 @@ internal fun <T> PersonalSectionList(
   LaunchedEffect(scrollToEnd, scroll.maxValue) {
     if (scrollToEnd && scroll.maxValue < Int.MAX_VALUE) scroll.scrollTo(scroll.maxValue)
   }
+  val deskTiles = page == "more" && ir.vil3ntec.tohid.ui.v3.nav.LocalDeskLayout.current && !editing
   Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-    Column(Modifier.widthIn(max = 560.dp).fillMaxSize().padding(horizontal = 16.dp)) {
+    Column(Modifier.widthIn(max = if (deskTiles) 1500.dp else 560.dp).fillMaxSize().padding(horizontal = 16.dp)) {
       if (editing || showOrderMenu) Box(Modifier.align(Alignment.End).height(48.dp), contentAlignment = Alignment.Center) {
         var menu by remember { mutableStateOf(false) }
         if (editing) TextButton(onClick = { editing = false }) { Text(StrKit.done, color = PhoneV3.colors.accentDeep) }
@@ -91,7 +92,19 @@ internal fun <T> PersonalSectionList(
                 }
               }
             }
-            SectionDragColumn(ordered, { title(entries.getValue(it)) }, 8.dp, scroll, viewport, startEditing, ::moveCard) { key, handle ->
+            if (deskTiles) {
+              BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val columns = ((maxWidth + 12.dp) / 260.dp).toInt().coerceIn(1, 5)
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                  ordered.chunked(columns).forEach { line ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                      line.forEach { key -> Box(Modifier.weight(1f)) { content(entries.getValue(key)) } }
+                      repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                  }
+                }
+              }
+            } else SectionDragColumn(ordered, { title(entries.getValue(it)) }, 8.dp, scroll, viewport, startEditing, ::moveCard) { key, handle ->
               val entry = entries.getValue(key)
               V3Card(modifier = handle, padding = PaddingValues(0.dp)) {
                 MoveMenu(ordered, key, editing, ::moveCard) { open ->

@@ -110,13 +110,7 @@ import ir.vil3ntec.tohid.ui.v3.V3EmptyState
 /**
  *  مشتری‌ها و قرض‌داران — کامپیوتر (`claude/e-desk-d3b`).
  *
- *  خواستهٔ صاحب مخزن: «بیرون حساب‌هاشون مربعی باشه مثل موبایل و داخلش کادری یا شبیه اکسل ستونی و بردگی تاریخ… و فاکتور
- *  یارو هم باشه…»؛ و ۱۴۰۵/۰۸/۲۴: ظاهرِ قرض‌دارانِ گوشی (کارتِ مربعیِ سرخ/سبز، ردیفِ «برد» سرخ و «رسید» سبز، سه جعبهٔ رنگی)
- *  همان بماند. روی کامپیوتر همان هویت، چیده برای میز:
- *  • **بالا**: سه جعبهٔ رنگی (تعداد آبی، جمعِ قرض سرخ، رسیدها سبز) — همان `DebtorsStatsCard`.
- *  • **فهرست در آغاز**: جست‌وجو (Ctrl+F)، صافی و ترتیب (کادرِ کشویی)، «قرض‌دار تازه» (Ctrl+N)، اکسل؛ نمای ردیف (ردیفِ
- *    آرام با کاشیِ حرفِ سرخ/سبز و مانده) یا کارت (مربعِ سرخ/سبز). فهرست تنبل است (۵ هزار مشتری هم) و حسابش بیرون از رشتهٔ صفحه.
- *  • **پرونده در کنار**: نام و مانده به رنگِ حساب، کارها (F7 دریافت، F6 قرضِ دستی، سقف، …؛ Ctrl+P چاپ و Ctrl+E اکسلِ
+ *  Separate directory and customer workspace. Keyboard commands and totals belong to the active workspace.
  *    **همان زبانه**، Esc بستن) و سه زبانه: «صورت‌حساب» (ردیفِ «برد» سرخ، «رسید» سبز؛ فاکتور فقط درونِ ردیفِ «برد» و
  *    زبانهٔ «فاکتورها» — فهرستِ جدایی نیست)، «فاکتورها» و «اقلامِ برداشته».
  *
@@ -134,7 +128,14 @@ fun DeskCustomersScreen(store: ShopStore, d: ShopData, snackbar: SnackbarHostSta
     else if (shotOpen == "close") openId = null
   }
   val open = openId?.let { id -> d.debtors.find { it.id == id } }
-  //  سه جعبهٔ رنگیِ قرض‌داران — همان هویتِ گوشی که صاحب‌کار پسندید (`DebtorsStatsCard`): آبی، سرخ، سبز
+  val directory = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+  if (open != null) {
+    androidx.activity.compose.BackHandler { openId = null }
+    DeskPage {
+      key(open.id) { CustomerFile(store, d, snackbar, open.id, onOpenOrder) { openId = null } }
+    }
+    return
+  }
   val summary = rememberDeskLoad(d) { DebtorListModel.summary(d) }
   //  «خریدِ مشتری‌ها در این ماه» — همان عددِ کارتِ پیشین
   val month = ir.vil3ntec.tohid.todayIso().take(7)
@@ -143,15 +144,8 @@ fun DeskCustomersScreen(store: ShopStore, d: ShopData, snackbar: SnackbarHostSta
   val all = rememberDeskLoad(d) { CustomerCrm.active(d).map { it.id }.toSet().let { on -> CustomerEngine.summaries(d).filter { it.id in on } } }
   DeskPage {
     CustomerStats(summary, all, monthBought)
-    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-      val listW = (maxWidth * 0.34f).coerceIn(340.dp, 440.dp)
-      Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
-        CustomerCards(store, d, all, openId, ::toast, Modifier.width(listW).fillMaxHeight()) { openId = it }
-        Box(Modifier.weight(1f).fillMaxHeight()) {
-          if (open == null) DeskPaneHint(Icons.Outlined.PeopleOutline, StrDeskData.pickCustomer, Modifier.fillMaxSize())
-          else key(open.id) { CustomerFile(store, d, snackbar, open.id, onOpenOrder) { openId = null } }
-        }
-      }
+    directory.SaveableStateProvider("customers") {
+      CustomerCards(store, d, all, null, ::toast, Modifier.fillMaxWidth().weight(1f)) { openId = it }
     }
   }
 }
@@ -211,15 +205,15 @@ private fun CustomerCards(
   onOpen: (String) -> Unit,
 ) {
   val context = LocalContext.current
-  var search by remember { mutableStateOf("") }
-  var filter by remember { mutableStateOf(Filter.ALL) }
-  var sort by remember { mutableStateOf(Sort.DEBT) }
+  var search by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+  var filter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(Filter.ALL) }
+  var sort by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(Sort.DEBT) }
   var adding by remember { mutableStateOf(false) }
   //  نمای کارتی/جدولی (VISUAL-DIRECTION §۱٫۵) — پیش‌فرضِ مدیریت جدول؛ جست‌وجو، صافی و ترتیب با عوض‌شدنِ نما دست نمی‌خورند
-  val view = rememberViewMode("customers", ScreenKind.MANAGEMENT)
+  val view = rememberViewMode("customers", ScreenKind.MANAGEMENT, defaultMode = ViewMode.CARD)
   //  پروندهٔ CRM (CRM-02/10/11) — فقط با «گزارش‌های مشتری» روشن (`ShopPolicy.crmReports`، پیش‌فرض خاموش)
   val crm = ShopPolicy.crmReports(context)
-  var tagFilter by remember { mutableStateOf<String?>(null) }
+  var tagFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
   var mergeOpen by remember { mutableStateOf(false) }
   val searchFocus = remember { FocusRequester() }
 
@@ -308,15 +302,7 @@ private fun CustomerCards(
         val sel = list.indexOfFirst { it.id == selectedId }
         LaunchedEffect(selectedId) { if (sel >= 0) { val seen = state.layoutInfo.visibleItemsInfo; if (seen.isEmpty() || sel < seen.first().index || sel > seen.last().index) state.scrollToItem(sel) } }
         LazyColumn(
-          Modifier.fillMaxWidth().weight(1f).deskCard(c).padding(vertical = DeskSpace.x1)
-            .onPreviewKeyEvent { e ->
-              if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-              when (e.key) {
-                Key.DirectionDown -> { list.getOrNull((sel + 1).coerceAtMost(list.lastIndex))?.let { onOpen(it.id) }; true }
-                Key.DirectionUp -> { list.getOrNull((sel - 1).coerceAtLeast(0))?.let { onOpen(it.id) }; true }
-                else -> false
-              }
-            },
+          Modifier.fillMaxWidth().weight(1f).deskCard(c).padding(vertical = DeskSpace.x1),
           state = state,
         ) {
           items(list, key = { it.id }) { r ->
@@ -338,7 +324,7 @@ private fun CustomerCards(
         }
       }
       else -> LazyVerticalGrid(
-        columns = GridCells.Adaptive(176.dp),
+        columns = GridCells.Adaptive(208.dp),
         horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3),
         verticalArrangement = Arrangement.spacedBy(DeskSpace.x3),
         modifier = Modifier.fillMaxWidth().weight(1f),
@@ -358,14 +344,18 @@ private fun CustomerCard(s: CustomerEngine.Summary, selected: Boolean, onClick: 
   val shape = DeskRadius.cardShape
   Column(
     Modifier
-      .aspectRatio(1f)
+      .height(190.dp)
       .clip(shape)
-      .background(tone.fill)
-      .border(if (selected) DeskSize.focusRing else DeskSize.hairline, if (selected) c.brand else tone.ink, shape)
+      .background(c.surface)
+      .border(if (selected) DeskSize.focusRing else DeskSize.hairline, if (selected) c.brand else c.hairline, shape)
       .deskClickable(label = s.name, shape = shape, selected = false, onClick = onClick)
       .padding(DeskSpace.x4),
   ) {
-    Text(s.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = DeskType.bodyStrong, color = c.ink)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      DeskLetterTile(s.name, tone.ink, tone.fill)
+      Spacer(Modifier.width(DeskSpace.x2))
+      Text(s.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = DeskType.bodyStrong, color = c.ink)
+    }
     Text(ir.vil3ntec.tohid.ui.components.customerPhone(s.phone, ir.vil3ntec.tohid.ui.components.rememberCanSeeContacts()).ifBlank { ir.vil3ntec.tohid.core.i18n.StrCustomerPages.noPhone }, maxLines = 1, style = DeskType.secondary, color = c.inkSecondary)
     Spacer(Modifier.weight(1f))
     Text(
@@ -479,14 +469,22 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
     DeskDivider()
     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(horizontal = DeskSpace.card, vertical = DeskSpace.x4)) {
     //  پنجرهٔ کوتاه (۷۶۸) ⇒ چهار عددِ آرام یک خطِ کم‌رنگ می‌شوند تا جدول جا داشته باشد
-    val tall = maxHeight >= 560.dp
+    val tall = maxHeight >= 720.dp
     val wide = maxWidth >= 900.dp
+    val account = remember(d, id) { DebtorEngine.account(d, id) }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(DeskSpace.x3)) {
+      account?.let { a ->
+        Row(Modifier.fillMaxWidth().height(88.dp), horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3)) {
+          MiniStat(ir.vil3ntec.tohid.core.i18n.StrMoney.given, money(a.given) + " ؋", Modifier.weight(1f))
+          MiniStat(ir.vil3ntec.tohid.core.i18n.StrMoney.received, money(a.received) + " ؋", Modifier.weight(1f))
+          MiniStat(ir.vil3ntec.tohid.core.i18n.StrMoney.transactions, plain(a.transactions.size), Modifier.weight(1f))
+        }
+      }
       if (tall) DeskKpiRow {
-        MiniStat(ir.vil3ntec.tohid.core.i18n.StrSimpleAsk.vPurchaseTotal, "${money(s.bought)} ؋", Modifier.weight(1f))
-        MiniStat(ir.vil3ntec.tohid.core.i18n.Str.invoices, plain(s.invoices), Modifier.weight(0.8f))
-        MiniStat(ir.vil3ntec.tohid.core.i18n.StrPriceCheck.lastPurchase, s.lastPurchase?.let { formatDate(it) } ?: "—", Modifier.weight(1f))
-        MiniStat(ir.vil3ntec.tohid.core.i18n.StrCustomerPages.lastPaid, s.lastPaid?.let { formatDate(it) } ?: "—", Modifier.weight(1f))
+          MiniStat(ir.vil3ntec.tohid.core.i18n.StrSimpleAsk.vPurchaseTotal, "${money(s.bought)} ؋", Modifier.weight(1f))
+          MiniStat(ir.vil3ntec.tohid.core.i18n.Str.invoices, plain(s.invoices), Modifier.weight(0.8f))
+          MiniStat(ir.vil3ntec.tohid.core.i18n.StrPriceCheck.lastPurchase, s.lastPurchase?.let { formatDate(it) } ?: "—", Modifier.weight(1f))
+          MiniStat(ir.vil3ntec.tohid.core.i18n.StrCustomerPages.lastPaid, s.lastPaid?.let { formatDate(it) } ?: "—", Modifier.weight(1f))
       } else DeskNote(
         listOf(
           ir.vil3ntec.tohid.core.i18n.StrSimpleAsk.vPurchaseTotal + ": " + money(s.bought) + " ؋",
@@ -561,7 +559,7 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
               cols, ledger.size, Modifier.fillMaxWidth().weight(1f),
               key = { ledger[it].tx.id },
               selected = sel,
-              onPick = { pickedTx = ledger[it].tx.id },
+              opensWorkspace = false, onPick = { pickedTx = ledger[it].tx.id },
               rowLabel = { i -> ledger[i].let { l -> (if (l.give > 0) ir.vil3ntec.tohid.core.i18n.StrMoney.giveTag else ir.vil3ntec.tohid.core.i18n.StrMoney.receiveTag) + " " + money(if (l.give > 0) l.give else l.receive) } },
               //  هویتِ دفترِ قرضِ گوشی: ردیفِ «برد» سرخِ کم‌رنگ، «رسید» سبزِ کم‌رنگ
               wash = { i -> if (ledger[i].give > 0) debt.oweTint else debt.settledTint },
@@ -626,9 +624,7 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
             }
           }
 
-          FileTab.INVOICES -> { val side = maxWidth >= 1000.dp; Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
-            //  زبانه باز شد و فاکتوری انتخاب نشده ⇐ تازه‌ترین، تا اقلامش همان‌جا دیده شود
-            LaunchedEffect(invoices) { if (picked == null || invoices.none { it.id == picked }) picked = invoices.firstOrNull()?.id }
+          FileTab.INVOICES -> { Row(Modifier.fillMaxSize()) {
             val counts = remember(d) { d.saleItems.groupingBy { it.saleId }.eachCount() }
             val cols = buildList {
               add(DeskColumn(ir.vil3ntec.tohid.core.i18n.StrInvoices.colInvoice, width = 80.dp))
@@ -645,7 +641,7 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
               cols, invoices.size, Modifier.weight(1f).fillMaxHeight(),
               key = { invoices[it].id },
               selected = invoices.indexOfFirst { it.id == picked }.takeIf { it >= 0 },
-              onPick = { picked = invoices[it].id; if (!side) showInvoice = invoices[it] },
+              opensWorkspace = true, onPick = { picked = invoices[it].id; showInvoice = invoices[it] },
               onOpen = { showInvoice = invoices[it] },
               rowLabel = { "#${invoices[it].invoiceLabel() ?: "—"}" },
               footer = buildList {
@@ -671,10 +667,6 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
                 else -> DeskCell(when { off -> ir.vil3ntec.tohid.core.i18n.StrSale.cancelled; v.isOnlineOrder() -> StrDebtor.online; else -> ir.vil3ntec.tohid.core.i18n.StrInvoices.recorded }, muted = true)
               }
             }
-            //  اقلامِ فاکتورِ انتخاب‌شده — کنارِ جدول وقتی جا هست؛ وگرنه زدنِ ردیف خودِ فاکتور را باز می‌کند
-            if (side) invoices.find { it.id == picked }?.let { sale ->
-              InvoicePeek(d, sale, Modifier.width(360.dp).fillMaxHeight()) { showInvoice = sale }
-            }
           } }
 
           FileTab.ITEMS -> {
@@ -689,7 +681,7 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
             }
             DeskGrid(
               cols, items.size, Modifier.fillMaxSize(),
-              onPick = { i -> picked = items[i].saleId; tab = FileTab.INVOICES },
+              opensWorkspace = true, onPick = { i -> picked = items[i].saleId; tab = FileTab.INVOICES },
               rowLabel = { items[it].name },
               footer = buildList { add(""); add(""); add(ir.vil3ntec.tohid.core.i18n.StrInvoices.total); add(""); if (wide) add(""); add(money(items.sumOf { it.total })); add("") },
               empty = { V3EmptyState(Icons.AutoMirrored.Outlined.ReceiptLong, ir.vil3ntec.tohid.core.i18n.StrCustomerPages.itemsEmpty) },

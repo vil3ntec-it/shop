@@ -126,6 +126,26 @@ internal fun DeskExpensesScreen(d: ShopData, monthArg: String?, categoryArg: Str
       }
     },
   ) {
+    val sel = shown.find { it.id == picked }
+    if (sel != null) {
+      androidx.activity.compose.BackHandler(enabled = confirm == null) { picked = null }
+      DeskPane(
+      title = sel.title.ifBlank { sel.category.ifBlank { StrMoney.expenseFallback } },
+      subtitle = formatDate(sel.date),
+      onClose = { picked = null },
+      actions = {
+        DeskButton(StrMoney.edit, { actions.onOpen(sel.id) }, Modifier.weight(1f), kind = DeskButtonKind.PRIMARY, icon = Icons.Outlined.Edit)
+        DeskButton(StrMoney.delete, { confirm = sel }, Modifier.weight(1f), icon = Icons.Outlined.DeleteOutline)
+      },
+      modifier = Modifier.fillMaxSize(),
+    ) {
+      DeskInfoRow(ir.vil3ntec.tohid.core.i18n.StrDesk.colAmount, MoneyText.afn(sel.amount), strong = true)
+      DeskInfoRow(StrMoney.category, sel.category.ifBlank { StrReports.noCategory })
+      DeskInfoRow(StrInvoices.colDate, formatDate(sel.date))
+      if (sel.notes.isNotBlank()) DeskInfoRow(StrMoney.notes, sel.notes)
+      }
+      return@DeskPage
+    }
     DeskKpiRow {
       val m = Modifier.weight(1f).fillMaxHeight()
       val pct = if (prev > 0.0) (((total - prev) * 100.0) / prev).toInt() else null
@@ -158,7 +178,6 @@ internal fun DeskExpensesScreen(d: ShopData, monthArg: String?, categoryArg: Str
     }
     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
       val paneW = deskPaneWidth(maxWidth)
-      val sel = shown.find { it.id == picked }
       Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
         val cols = listOf(
           DeskColumn(StrInvoices.colDate, width = 112.dp), DeskColumn(StrDeskData.colTitle, weight = 1f),
@@ -168,7 +187,7 @@ internal fun DeskExpensesScreen(d: ShopData, monthArg: String?, categoryArg: Str
           cols, shown.size, Modifier.weight(1f).fillMaxHeight(),
           key = { shown[it].id },
           selected = shown.indexOfFirst { it.id == picked }.takeIf { it >= 0 },
-          onPick = { picked = shown[it].id },
+          opensWorkspace = true, onPick = { picked = shown[it].id },
           onOpen = { actions.onOpen(shown[it].id) },
           rowLabel = { shown[it].title.ifBlank { shown[it].category } },
           footer = listOf(StrInvoices.total, "", "", money(shown.sumOf { it.amount })),
@@ -183,21 +202,7 @@ internal fun DeskExpensesScreen(d: ShopData, monthArg: String?, categoryArg: Str
           }
         }
         Box(Modifier.width(paneW).fillMaxHeight()) {
-          if (sel != null) DeskPane(
-            title = sel.title.ifBlank { sel.category.ifBlank { StrMoney.expenseFallback } },
-            subtitle = formatDate(sel.date),
-            onClose = { picked = null },
-            actions = {
-              DeskButton(StrMoney.edit, { actions.onOpen(sel.id) }, Modifier.weight(1f), kind = DeskButtonKind.PRIMARY, icon = Icons.Outlined.Edit)
-              DeskButton(StrMoney.delete, { confirm = sel }, Modifier.weight(1f), icon = Icons.Outlined.DeleteOutline)
-            },
-            modifier = Modifier.fillMaxSize(),
-          ) {
-            DeskInfoRow(ir.vil3ntec.tohid.core.i18n.StrDesk.colAmount, MoneyText.afn(sel.amount), strong = true)
-            DeskInfoRow(StrMoney.category, sel.category.ifBlank { StrReports.noCategory })
-            DeskInfoRow(StrInvoices.colDate, formatDate(sel.date))
-            if (sel.notes.isNotBlank()) DeskInfoRow(StrMoney.notes, sel.notes)
-          } else DeskCard(Modifier.fillMaxSize(), title = StrMoney.byCategory, icon = Icons.Outlined.PieChart, tone = tone,
+          DeskCard(Modifier.fillMaxSize(), title = StrMoney.byCategory, icon = Icons.Outlined.PieChart, tone = tone,
             action = { if (category != null) DeskLink(StrMoney.allCategories, { category = null }) }) {
             if (byCategory.isEmpty()) DeskNote(StrMoney.noExpensesMonth)
             //  زدنِ هر دسته = پالایهٔ همان دسته (همان کارِ تراشهٔ دستهٔ گوشی)؛ دستهٔ برگزیده پررنگ
@@ -281,7 +286,7 @@ internal fun DeskReceiptsScreen(
     val narrowed = year != null || month != null || term.isNotEmpty()
     DeskGrid(
       cols, shown.size, Modifier.fillMaxWidth().weight(1f),
-      key = { tab.key + shown[it].id },
+      opensWorkspace = true, key = { tab.key + shown[it].id },
       onPick = { i ->
         val r = shown[i]
         when {

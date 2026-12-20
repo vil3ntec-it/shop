@@ -91,26 +91,31 @@ internal fun DeskBranchTransfers(
   var form by remember { mutableStateOf<String?>(null) }
   DeskPage {
     val list = state?.list
-    if (state != null && list != null) {
-      DeskKpiRow {
-        DeskStatTile(StrBranchTransfers.incomingLabel, state.incomingOpen.toString(), Icons.Outlined.MoveToInbox, tone, Modifier.weight(1f),
-          selected = state.filter == TransferFilter.INCOMING, onClick = { state.filter = TransferFilter.INCOMING; selected = null })
-        DeskStatTile(StrBranchTransfers.outgoing, state.outgoingOpen.toString(), Icons.Outlined.Outbox, tone, Modifier.weight(1f),
-          selected = state.filter == TransferFilter.OUTGOING, onClick = { state.filter = TransferFilter.OUTGOING; selected = null })
-        DeskStatTile(StrBranchTransfers.drafts, state.draftCount.toString(), Icons.Outlined.Drafts, tone, Modifier.weight(1f),
-          selected = state.filter == TransferFilter.DRAFTS, onClick = { state.filter = TransferFilter.DRAFTS; selected = null })
-      }
-    }
-    DeskToolbar(end = {
-      DeskButton(StrBranchTransfers.refresh, onRefresh, icon = Icons.Outlined.Refresh)
-      if (move && state != null && !state.off) {
-        DeskButton(StrBranchTransfers.newTransfer, { form = ""; selected = null }, icon = Icons.Outlined.Add, kind = DeskButtonKind.PRIMARY)
-      }
-    }) {
+    val showRecord = repo != null && (form != null || selected != null)
+    if (showRecord) {
+      androidx.activity.compose.BackHandler { form = null; selected = null }
+    } else {
       if (state != null && list != null) {
-        TransferFilter.entries.forEach { f ->
-          DeskChip(BranchTransfersState.label(f), state.filter == f, { state.filter = f; selected = null }, tone = tone,
-            count = state.of(f).size.takeIf { it > 0 && f != TransferFilter.CLOSED })
+        DeskKpiRow {
+          DeskStatTile(StrBranchTransfers.incomingLabel, state.incomingOpen.toString(), Icons.Outlined.MoveToInbox, tone, Modifier.weight(1f),
+            selected = state.filter == TransferFilter.INCOMING, onClick = { state.filter = TransferFilter.INCOMING; selected = null })
+          DeskStatTile(StrBranchTransfers.outgoing, state.outgoingOpen.toString(), Icons.Outlined.Outbox, tone, Modifier.weight(1f),
+            selected = state.filter == TransferFilter.OUTGOING, onClick = { state.filter = TransferFilter.OUTGOING; selected = null })
+          DeskStatTile(StrBranchTransfers.drafts, state.draftCount.toString(), Icons.Outlined.Drafts, tone, Modifier.weight(1f),
+            selected = state.filter == TransferFilter.DRAFTS, onClick = { state.filter = TransferFilter.DRAFTS; selected = null })
+        }
+      }
+      DeskToolbar(end = {
+        DeskButton(StrBranchTransfers.refresh, onRefresh, icon = Icons.Outlined.Refresh)
+        if (move && state != null && !state.off) {
+          DeskButton(StrBranchTransfers.newTransfer, { form = ""; selected = null }, icon = Icons.Outlined.Add, kind = DeskButtonKind.PRIMARY)
+        }
+      }) {
+        if (state != null && list != null) {
+          TransferFilter.entries.forEach { f ->
+            DeskChip(BranchTransfersState.label(f), state.filter == f, { state.filter = f; selected = null }, tone = tone,
+              count = state.of(f).size.takeIf { it > 0 && f != TransferFilter.CLOSED })
+          }
         }
       }
     }
@@ -145,7 +150,7 @@ internal fun DeskBranchTransfers(
             columns, rows.size, Modifier.fillMaxSize(),
             key = { rows[it].id },
             selected = rows.indexOfFirst { it.id == pick }.takeIf { it >= 0 },
-            onPick = { selected = rows[it].id; form = null },
+            opensWorkspace = true, onPick = { selected = rows[it].id; form = null },
             onOpen = { selected = rows[it].id; form = null },
             rowLabel = { BranchTransfersState.title(rows[it]) },
             empty = {

@@ -53,7 +53,6 @@ import ir.vil3ntec.tohid.ui.components.common.PhoneNav
 import ir.vil3ntec.tohid.ui.desk.DeskSize
 import ir.vil3ntec.tohid.ui.screens.DeskHeader
 import ir.vil3ntec.tohid.ui.screens.DeskRail
-import ir.vil3ntec.tohid.ui.screens.DeskStatusBar
 import ir.vil3ntec.tohid.ui.screens.RailMode
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
 import ir.vil3ntec.tohid.ui.theme.ThemeChoice
@@ -203,7 +202,6 @@ class EPayShotsTest {
             }
           }
         }
-        DeskStatusBar(data)
       }
     }
   }

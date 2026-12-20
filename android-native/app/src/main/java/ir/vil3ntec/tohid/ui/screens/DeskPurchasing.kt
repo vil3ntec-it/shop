@@ -172,17 +172,20 @@ fun DeskPurchasingScreen(
       if (e.type == KeyEventType.KeyDown && e.isPrimaryModifier && e.key == Key.N) { add(); true } else false
     },
   ) {
-    PurchaseKpis(d)
-    DeskToolbar(
-      end = {
-        //  PUR-02/04: فقط با پرچمِ سرورِ `shop.purchase_orders` دیده می‌شود
-        PurchaseOrdersEntry(store, d, ::toast)
-        DeskButton(StrPurchasePages.newPurchaseKey, add, kind = DeskButtonKind.PRIMARY)
-      },
-    ) {
-      DeskSegmented(listOf(0 to StrPurchasePages.purchaseInvoices, 1 to StrPurchasePages.suppliers), tab, { tab = it })
+    val directory: @Composable () -> Unit = {
+      PurchaseKpis(d)
+      DeskToolbar(
+        end = {
+          //  PUR-02/04: فقط با پرچمِ سرورِ `shop.purchase_orders` دیده می‌شود
+          PurchaseOrdersEntry(store, d, ::toast)
+          DeskButton(StrPurchasePages.newPurchaseKey, add, kind = DeskButtonKind.PRIMARY)
+        },
+      ) {
+        DeskSegmented(listOf(0 to StrPurchasePages.purchaseInvoices, 1 to StrPurchasePages.suppliers), tab, { tab = it })
+      }
     }
-    if (tab == 0) PurchaseInvoices(d, ::toast, onConfirmDelivery) else Suppliers(store, d, ::toast, onSupplierLedger, onNewSupplier, onPaySupplier)
+    if (tab == 0) PurchaseInvoices(d, ::toast, onConfirmDelivery, directory)
+    else Suppliers(store, d, ::toast, onSupplierLedger, onNewSupplier, onPaySupplier, directory)
   }
 }
 
@@ -210,7 +213,7 @@ private fun PurchaseKpis(d: ShopData) {
 /* ══════════════════════════ فهرستِ فاکتورها ══════════════════════════ */
 
 @Composable
-private fun ColumnScope.PurchaseInvoices(d: ShopData, toast: (String) -> Unit, onConfirmDelivery: ((String) -> Unit)?) {
+private fun ColumnScope.PurchaseInvoices(d: ShopData, toast: (String) -> Unit, onConfirmDelivery: ((String) -> Unit)?, directory: @Composable () -> Unit) {
   var supplier by remember { mutableStateOf<String?>(null) }
   var picked by remember { mutableStateOf<String?>(null) }
   val list = rememberDeskLoad(d, supplier) { PurchaseBook.invoices(d, supplier) }.orEmpty()
@@ -226,6 +229,16 @@ private fun ColumnScope.PurchaseInvoices(d: ShopData, toast: (String) -> Unit, o
   LaunchedEffect(shotPick, list.isNotEmpty()) { if (shotPick == "first") list.firstOrNull()?.let { picked = it.key } }
   val c = Desk.colors
 
+  val inv = list.find { it.key == picked }
+  if (inv != null) {
+    androidx.activity.compose.BackHandler { picked = null }
+    PurchasePane(
+      d, inv, names, remaining, today, toast, onClose = { picked = null },
+      awaiting = inv.key in awaiting, onConfirmDelivery = onConfirmDelivery?.let { confirm -> { confirm(inv.key) } },
+    )
+    return
+  }
+  directory()
   //  یادآورِ سررسید (PUR-07) — فقط وقتی فاکتوری سررسید دارد
   SupplierDueReminder(d, today) { supplier = it }
   DeskToolbar(
@@ -244,11 +257,7 @@ private fun ColumnScope.PurchaseInvoices(d: ShopData, toast: (String) -> Unit, o
     )
     DeskNote(StrDeskData.rowsShown(ir.vil3ntec.tohid.plain(list.size)))
   }
-  val inv = list.find { it.key == picked }
-  BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-   val paneW = ir.vil3ntec.tohid.ui.desk.deskPaneWidth(maxWidth)
-   Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
-   Box(Modifier.weight(1f).fillMaxHeight()) {
+  Box(Modifier.fillMaxWidth().weight(1f)) {
     val cols = listOf(
       DeskColumn(StrInvoices.colInvoice, width = 88.dp), DeskColumn(StrInvoices.colDate, width = 104.dp), DeskColumn(StrMoney.supplierLabel, weight = 1f),
       DeskColumn(StrPurchasePages.rows, width = 60.dp, end = true), DeskColumn(StrInvoices.total, width = 120.dp, end = true),
@@ -258,7 +267,7 @@ private fun ColumnScope.PurchaseInvoices(d: ShopData, toast: (String) -> Unit, o
       cols, list.size, Modifier.fillMaxSize(),
       key = { list[it].key },
       selected = list.indexOfFirst { it.key == picked }.takeIf { it >= 0 },
-      onPick = { picked = list[it].key },
+      opensWorkspace = true, onPick = { picked = list[it].key },
       rowLabel = { list[it].let { v -> if (v.no > 0) "#${v.no}" else Str.purchases } },
       footer = listOf(StrInvoices.total, "", "", "", money(list.sumOf { it.total }), money(list.sumOf { it.paid }), money(list.sumOf { it.debt })),
       empty = { ir.vil3ntec.tohid.ui.v3.V3EmptyState(Icons.Outlined.LocalShipping, StrPurchasePages.noPurchasesYet) },
@@ -278,14 +287,6 @@ private fun ColumnScope.PurchaseInvoices(d: ShopData, toast: (String) -> Unit, o
       }
     }
    }
-   if (inv != null) Box(Modifier.width(paneW).fillMaxHeight()) {
-     PurchasePane(
-       d, inv, names, remaining, today, toast, onClose = { picked = null },
-       awaiting = inv.key in awaiting, onConfirmDelivery = onConfirmDelivery?.let { confirm -> { confirm(inv.key) } },
-     )
-   }
-   }
-  }
 }
 
 /** پنلِ فاکتورِ خریدِ برگزیده: ردیف‌ها، جمع‌ها، سررسید و چاپ/اکسل */
@@ -589,6 +590,7 @@ private fun ColumnScope.Suppliers(
   onSupplierLedger: ((String) -> Unit)?,
   onNewSupplier: (() -> Unit)?,
   onPaySupplier: ((String) -> Unit)?,
+  directory: @Composable () -> Unit,
 ) {
   val scope = rememberCoroutineScope()
   var openId by remember { mutableStateOf<String?>(null) }
@@ -599,10 +601,19 @@ private fun ColumnScope.Suppliers(
   val open = all.find { it.supplier.id == openId }
   val c = Desk.colors
 
-  BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-    val listW = (maxWidth * 0.34f).coerceIn(320.dp, 420.dp)
-    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
-      Column(Modifier.width(listW).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
+  if (open != null) {
+    androidx.activity.compose.BackHandler { openId = null }
+    key(open.supplier.id) {
+      SupplierFile(
+        store, d, open, today, toast,
+        onSupplierLedger?.let { go -> { go(open.supplier.id) } },
+        onPaySupplier?.let { go -> { go(open.supplier.id) } },
+      ) { openId = null }
+    }
+    return
+  }
+  directory()
+  Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
         if (onNewSupplier != null) {
           DeskButton(StrMoney.newSupplier, onNewSupplier, kind = DeskButtonKind.PRIMARY)
         } else {
@@ -623,9 +634,14 @@ private fun ColumnScope.Suppliers(
         }
         if (all.isEmpty()) Box(Modifier.fillMaxWidth().weight(1f).deskCard(c), contentAlignment = Alignment.Center) {
           ir.vil3ntec.tohid.ui.v3.V3EmptyState(Icons.Outlined.Storefront, StrPurchasePages.noBuyOrPay)
-        } else LazyColumn(Modifier.fillMaxWidth().weight(1f).deskCard(c).padding(vertical = DeskSpace.x1)) {
+        } else LazyVerticalGrid(
+          columns = GridCells.Adaptive(316.dp),
+          modifier = Modifier.fillMaxWidth().weight(1f),
+          horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3),
+          verticalArrangement = Arrangement.spacedBy(DeskSpace.x3),
+        ) {
           items(all, key = { it.supplier.id }) { s ->
-            DeskCalmRow(
+            Box(Modifier.deskCard(c).padding(DeskSpace.x2)) { DeskCalmRow(
               title = s.supplier.name,
               sub = listOf(ir.vil3ntec.tohid.LocaleText.phoneDisplay(s.supplier.phone), s.lastPurchase?.let { ir.vil3ntec.tohid.ui.v3.RowWhen.of(it, today) }.orEmpty())
                 .filter { it.isNotBlank() }.joinToString(" • ").ifBlank { StrCustomerPages.noPhone },
@@ -636,25 +652,13 @@ private fun ColumnScope.Suppliers(
               //  کاشیِ حرفِ خنثی — سبز/سرخ این‌جا معنای حسابِ مشتری را می‌گرفت
               leading = { DeskLetterTile(s.supplier.name, c.inkSecondary, c.surfaceAlt) },
               onClick = { openId = s.supplier.id },
-            )
+            ) }
           }
         }
-      }
-      Box(Modifier.weight(1f).fillMaxHeight()) {
-        if (open == null) DeskPaneHint(Icons.Outlined.Storefront, StrDeskData.pickSupplier, Modifier.fillMaxSize())
-        else key(open.supplier.id) {
-          SupplierFile(
-            store, d, open, today, toast,
-            onSupplierLedger?.let { go -> { go(open.supplier.id) } },
-            onPaySupplier?.let { go -> { go(open.supplier.id) } },
-          ) { openId = null }
-        }
-      }
-    }
   }
 }
 
-/** صورت‌حسابِ یک تأمین‌کننده — پنلِ کنارِ فهرست */
+/** صورت‌حسابِ یک تأمین‌کننده */
 @Composable
 private fun SupplierFile(
   store: ShopStore, d: ShopData, open: PurchaseBook.SupplierSummary, today: String,
@@ -768,7 +772,7 @@ private fun SupplierFile(
       )
       DeskGrid(
         cols, ledger.size, Modifier.fillMaxWidth().weight(1f),
-        rowLabel = { ledger[it].text },
+        opensWorkspace = false, rowLabel = { ledger[it].text },
         footer = listOf("", "", StrInvoices.total, money(ledger.sumOf { it.bill }), money(ledger.sumOf { it.pay }), money(open.balance)),
         empty = { ir.vil3ntec.tohid.ui.v3.V3EmptyState(Icons.AutoMirrored.Outlined.ReceiptLong, StrPurchasePages.noBuyOrPay) },
       ) { i, col ->

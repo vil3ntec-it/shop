@@ -160,6 +160,9 @@ class DeskSaleD3aUiTest {
     rule.waitForIdle()
   }
 
+  private fun openCart() = tap(SemanticsMatcher("cart switch") { it.config.getOrNull(SemanticsActions.OnClick)?.label?.startsWith(StrSale.cart + "  ·") == true })
+  private fun openCatalogue() = tap(clickLabel(Str.products))
+
   private fun shown(text: String) = rule.onAllNodes(hasText(text, substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
   @Test fun `صفحه‌کلید — اسکن، ۳ ضرب، + و F9 ⇒ فروشِ نقد ثبت و سبد خالی و فوکوس در کادر`() {
@@ -174,11 +177,15 @@ class DeskSaleD3aUiTest {
     rule.waitForIdle()
     assertEquals(listOf(milk.id to 1.0, tea.id to 4.0), t.cart.lines.value.map { it.productId to it.quantity })
     //  جدولِ سبد: نام، جمعِ ردیف و «مبلغِ قابلِ پرداخت»
+    assertTrue(!shown(StrTillPay.tileCredit))
+    openCart()
     assertTrue(shown(tea.name))
     assertTrue(shown(ir.vil3ntec.tohid.money(4 * 80.0)))
     assertTrue(shown(StrSale.payable))
     //  e-paystep: F9 ⇒ گامِ پرداخت (هنوز هیچ ثبت نشده)؛ Enter ِ کادرِ نقدِ خالی ⇒ نقدِ دقیق، Enter ِ دوم ⇒ «دریافت شد» و ثبت
-    scan.performKeyInput { pressKey(Key.F9) }
+    openCatalogue()
+    val activeScan = scanBox()
+    activeScan.performKeyInput { pressKey(Key.F9) }
     rule.waitUntil(10_000) { shown("${StrTillPay.received} (Enter)") }
     assertEquals(before, t.store.data.value.sales.size)
     Thread.sleep(CashKeys.ENTER_GUARD_MS + 60) // PAY-04: Enter ِ همان دمِ باز شدن خورده می‌شود
@@ -195,7 +202,8 @@ class DeskSaleD3aUiTest {
     assertEquals("cash", sale.paymentMethod)
     rule.waitUntil(30_000) { t.cart.lines.value.isEmpty() }
     rule.waitForIdle()
-    scan.assertIsFocused()
+    activeScan.assertIsFocused()
+    openCart()
     //  «چاپِ فاکتورِ آخر» پس از فروش زدنی است و فاکتور را باز می‌کند
     tap(clickLabel(StrPos.printLastInvoice))
     assertTrue("فاکتورِ آخر باز نشد", shown(tea.name))
@@ -210,6 +218,7 @@ class DeskSaleD3aUiTest {
     for (label in listOf(Str.tableView, Str.cardView, Str.all, StrDeskWork.keyCustomer, StrDeskWork.keyFreeItem, StrDeskWork.keyEditRow, StrDeskWork.keyAll)) {
       assertTrue("«$label» نیست", shown(label))
     }
+    openCart()
     //  دکمه‌های سبد، مشتری، روش‌ها، ثبت و چاپ — هر کدام با نامِ دسترسی و زدنی
     //  e-paystep: «ثبت فروش» ⇒ «پرداخت ‹مبلغ›» (گامِ پرداخت)؛ «نقدی | نسیه» ⇒ کاشی‌های همهٔ روش‌ها
     for (label in listOf(StrSale.freeItemAlt, StrPos.emptyCart, StrTillPay.payAmount("${ir.vil3ntec.tohid.money(2 * 45.0)} ؋"), StrPos.printLastInvoice, StrSale.oneMore(milk.name), StrSale.oneLess(milk.name), StrSale.editQtyPrice)) {
@@ -220,10 +229,12 @@ class DeskSaleD3aUiTest {
     tap(clickLabel(StrSale.oneMore(milk.name)))
     assertEquals(3.0, t.cart.lines.value.single().quantity, 0.0)
     //  نمای کارتی ⇒ کارت‌ها با «افزودن به سبد»؛ زدنِ کارتِ چای ⇒ ردیفِ تازه
+    openCatalogue()
     tap(hasText(Str.cardView) and hasClickAction())
     tap(SemanticsMatcher("کارتِ چای") { n -> n.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it.startsWith(tea.name) } == true && n.config.getOrNull(SemanticsActions.OnClick)?.label == StrSale.addToCart })
     assertEquals(setOf(milk.id, tea.id), t.cart.lines.value.map { it.productId }.toSet())
     tap(hasText(Str.tableView) and hasClickAction())
+    openCart()
     //  قلمِ آزاد ⇒ پنجرهٔ خودش
     tap(clickLabel(StrSale.freeItemAlt))
     assertTrue(shown(StrSale.freeItem))

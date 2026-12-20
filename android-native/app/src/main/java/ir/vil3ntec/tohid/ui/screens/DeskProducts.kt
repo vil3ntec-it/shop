@@ -3,6 +3,7 @@ package ir.vil3ntec.tohid.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -180,6 +181,21 @@ fun DeskProductsScreen(
     ir.vil3ntec.tohid.ui.Platform.saveFile("${sheet.name}.xlsx", ir.vil3ntec.tohid.data.Xlsx.of(sheet))?.let { toast(ir.vil3ntec.tohid.core.i18n.StrSale.savedTo(it)) }
   }
 
+  val open = openId?.let { id -> d.products.find { it.id == id } }
+  if (open != null) {
+    androidx.activity.compose.BackHandler { openId = null }
+    Box(Modifier.fillMaxSize().padding(DeskSpace.page), contentAlignment = Alignment.TopCenter) {
+      key(open.id) {
+        EditPanel(
+          store, d, open, stockOf(open.id), ::toast,
+          onClose = { openId = null },
+          onWarehouse = { onOpenWarehouse(open.id) },
+          onDetail = { onOpenProduct(open.id) },
+        )
+      }
+    }
+    return
+  }
   Column(
     Modifier
       .fillMaxSize()
@@ -321,20 +337,6 @@ fun DeskProductsScreen(
           ir.vil3ntec.tohid.core.i18n.StrProductPages.keysHint,
           Modifier.padding(top = DeskSpace.x2), style = DeskType.caption, color = dc.inkSecondary,
         )
-      }
-
-      /* ─────────── پنلِ ویرایش ─────────── */
-      val open = openId?.let { id -> d.products.find { it.id == id } }
-      if (open != null) {
-        Spacer(Modifier.width(DeskSpace.gap))
-        key(open.id) {
-          EditPanel(
-            store, d, open, stockOf(open.id), ::toast,
-            onClose = { openId = null },
-            onWarehouse = { onOpenWarehouse(open.id) },
-            onDetail = { onOpenProduct(open.id) },
-          )
-        }
       }
     }
   }
@@ -568,13 +570,15 @@ private fun EditPanel(
     }
   }
 
+  val editorFocus = remember { FocusRequester() }
+  LaunchedEffect(p.id) { editorFocus.requestFocus() }
   DeskSidePanel(
     title = ir.vil3ntec.tohid.core.i18n.StrProductPages.editItem,
     closeLabel = ir.vil3ntec.tohid.core.i18n.StrProductPages.closeEsc,
     onClose = onClose,
     subtitle = ir.vil3ntec.tohid.core.i18n.StrProductPages.stockIs(qty(stock), p.unit),
     modifier = Modifier
-      .width(360.dp).fillMaxHeight()
+      .widthIn(max = 960.dp).fillMaxSize()
       .onPreviewKeyEvent { e ->
         if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
         when {
@@ -583,7 +587,7 @@ private fun EditPanel(
           e.key == Key.Enter || e.key == Key.NumPadEnter -> { save(); true }
           else -> false
         }
-      },
+      }.focusRequester(editorFocus).focusable(),
   ) {
     Column(Modifier.padding(DeskSpace.card).verticalScroll(rememberScrollState())) {
       @Composable fun F(v: String, set: (String) -> Unit, label: String, numeric: Boolean = false) {

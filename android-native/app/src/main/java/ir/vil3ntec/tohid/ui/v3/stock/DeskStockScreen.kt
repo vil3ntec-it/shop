@@ -144,7 +144,7 @@ private val W_ACTION = 88.dp
 private const val W_NAME = 3.2f
 
 /**
- *  صفحهٔ انبارِ کامپیوتر. [selected] کالای بازِ پنل (`stock/{id}`)؛ [onClose] پنل را می‌بندد. [extrasLabel] دکمهٔ «…» ِ کارهای
+ *  The route selects either the warehouse directory or a single stock record.
  *  افزوده (`StockExtras`) فقط وقتی کاری هست.
  */
 @Composable
@@ -174,6 +174,12 @@ internal fun DeskStockScreen(
     value = withContext(Dispatchers.Default) { StockListModel.overview(data, today, places, profile.datedStock) }
   }
   val categories = remember(data) { StockListModel.usedCategories(data) }
+  if (selected != null) {
+    Box(Modifier.fillMaxSize().padding(DeskSpace.page).deskCard(dc)) {
+      StockItemScreen(data, today, selected, itemActions, onBack = onClose)
+    }
+    return
+  }
   val searchFocus = remember { FocusRequester() }
   //  Ctrl+N ِ این صفحه (`AppNav.addAction`) ⇐ «ورود کالا»
   val entryNew = remember(actions) { { actions.entry(null) } }
@@ -276,12 +282,6 @@ internal fun DeskStockScreen(
             if (list) StockTable(rows, selected, sort, asc, profile, onSort = { s -> if (sort == s) asc = !asc else { sort = s; asc = true } }, actions = actions)
             else StockGrid(rows, selected, actions, PaddingValues(DeskSpace.x2), desktop = true)
           }
-        }
-      }
-      if (selected != null) {
-        Spacer(Modifier.width(DeskSpace.gap))
-        Box(Modifier.width(420.dp).fillMaxHeight().deskCard(dc)) {
-          StockItemScreen(data, today, selected, itemActions, onBack = onClose)
         }
       }
     }

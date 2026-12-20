@@ -43,7 +43,6 @@ import ir.vil3ntec.tohid.desktop.TestBackend
 import ir.vil3ntec.tohid.ui.screens.DeskHeader
 import ir.vil3ntec.tohid.ui.screens.DeskPurchasingScreen
 import ir.vil3ntec.tohid.ui.screens.DeskRail
-import ir.vil3ntec.tohid.ui.screens.DeskStatusBar
 import ir.vil3ntec.tohid.ui.screens.LocalInvoicePhotoPicker
 import ir.vil3ntec.tohid.ui.screens.PageWidth
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
@@ -158,7 +157,6 @@ class OcrShotsTest {
             Box(Modifier.weight(1f)) { PageWidth { body() } }
           }
         }
-        DeskStatusBar(data)
       }
     }
   }
