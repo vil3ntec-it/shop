@@ -3,6 +3,7 @@ package ir.vil3ntec.tohid.ui.v3.money
 import ir.vil3ntec.tohid.core.i18n.StrMoney
 import ir.vil3ntec.tohid.core.money.Money
 import ir.vil3ntec.tohid.data.DebtBook
+import ir.vil3ntec.tohid.data.DebtTransaction
 import ir.vil3ntec.tohid.displayDate
 import ir.vil3ntec.tohid.formatMonth
 import ir.vil3ntec.tohid.money
@@ -19,6 +20,9 @@ internal object MoneyText {
 
   /** مبلغِ علامت‌دار «+۱٬۲۰۰» / «−۴۰۰» — جداشده به چپ‌به‌راست تا علامت در صفحهٔ راست‌به‌چپ پیشِ عدد بماند */
   fun signed(value: Double, plus: Boolean): String = "\u2066${if (plus) "+" else "−"}${money(value)}\u2069"
+
+  /** از دید دکان، بُرد خروجی و رسید ورودی است. مانده همچنان از دفتر بدهی می‌آید. */
+  fun customerTransaction(tx: DebtTransaction): String = signed(kotlin.math.abs(tx.amount), plus = tx.type == "receive")
 
   /** تاریخِ خورشیدی، یا «—» برای ردیفِ بی‌تاریخ (پشتیبانِ خیلی قدیمی) */
   fun date(iso: String): String = if (iso.isBlank()) DebtorLedgerModel.UNDATED else displayDate(iso)

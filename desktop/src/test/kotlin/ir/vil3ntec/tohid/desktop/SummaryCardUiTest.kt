@@ -59,7 +59,7 @@ import kotlin.math.abs
  *  ۶۵s (صاحب‌کار: «همه سربرگ‌های توی برنامه همه‌شون وسط باشن و کشویی یعنی جمع بشن و بیان بیرون هر وقت که خواست») —
  *  کارتِ خلاصه (`V3Summary`) در پنجرهٔ ۳۶۰dp ِ راست‌به‌چپ، مثلِ گوشی:
  *   • برچسب، عدد، خطِ کم‌رنگ و کارِ کوچک همه وسطِ کارتِ تمام‌پهنا (مرزِ گره، نه عکس) — نه چسبیده به یک سو؛
- *   • زدنِ سرخط ⇒ یک خطِ «برچسب · عدد»، زدنِ دوباره ⇒ همهٔ کارت؛
+ *   • زدنِ سرخط ⇒ یک خط با مبلغ وسط کارت، زدنِ دوباره ⇒ همهٔ کارت؛
  *   • حالت با بازترکیب و بیرون/درون رفتنِ کارت می‌ماند و از ترجیحِ همین دستگاه (`SummaryFold`) برمی‌گردد؛
  *   • با «کاهشِ حرکت» همان دم جمع می‌شود و با حرکت، بزرگ/کوچک شدن انیمیشن دارد؛
  *   • صفحه‌خوان: نقشِ «دکمه»، حالتِ «باز/بسته»، سرخط، نامِ کار، هدفِ لمسیِ دست‌کم ۴۸dp؛
@@ -103,7 +103,7 @@ class SummaryCardUiTest {
 
   private val picked = mutableListOf<String>()
 
-  private fun show(key: String?, section: V3Section? = null, corner: Boolean = false, bars: List<V3Bar> = emptyList(), centerCollapsedValue: Boolean = false) {
+  private fun show(key: String?, section: V3Section? = null, corner: Boolean = false, bars: List<V3Bar> = emptyList()) {
     rule.setContent {
       CompositionLocalProvider(LocalContext provides ctx) {
         TohidTheme(ThemeChoice.LIGHT) {
@@ -115,7 +115,6 @@ class SummaryCardUiTest {
                   caption = caption,
                   actions = listOf(V3SummaryAction(action) {}),
                   collapseKey = key,
-                  centerCollapsedValue = centerCollapsedValue,
                   section = section,
                   corner = if (!corner) null else ({
                     V3Dropdown(MONTH, listOf(V3Choice("m", MONTH), V3Choice("n", "میزان 1405")), "m", {}, label = "ماه")
@@ -157,13 +156,7 @@ class SummaryCardUiTest {
     return out.single().lineCount
   }
 
-  /** p0r3 (صاحب‌کار): بسته فقط مبلغ است — بی برچسبِ «جمعِ …» — در سوی پایانِ کارت کنارِ پیکان (چپ در فارسی) */
   private fun collapsed() = value
-
-  private fun assertCollapsedAtTheEnd(n: SemanticsNode, c: Rect = card()) {
-    assertTrue("مبلغِ بسته نه وسط، در سوی پایان (چپ): ${n.boundsInRoot.center.x} در برابرِ ${c.center.x}", n.boundsInRoot.center.x < c.center.x - px(40f))
-    assertTrue("برچسبِ «جمعِ …» در حالتِ بسته نیست", textNodes(label).isEmpty())
-  }
 
   @Test fun everyPartIsCentredInTheFullWidthCard() {
     show("test65s/a")
@@ -182,7 +175,7 @@ class SummaryCardUiTest {
   }
 
   @Test fun receiptTotalStaysCentredWhenCollapsedAndReopened() {
-    show("test65s/b", centerCollapsedValue = true)
+    show("test65s/b", section = V3Section.RECEIPTS)
     assertCentred("expanded", textNode(value).boundsInRoot)
     rule.onNode(header).performClick()
     rule.waitForIdle()
@@ -201,7 +194,8 @@ class SummaryCardUiTest {
     assertEquals(StrA11y.collapsed, state())
     val line = textNode(collapsed())
     assertEquals("بسته فقط یک خط", 1, lines(line))
-    assertCollapsedAtTheEnd(line)
+    assertCentred("مبلغ بسته", line.boundsInRoot)
+    assertTrue(textNodes(label).isEmpty())
     //  برچسب برای صفحه‌خوان در توضیحِ همان دکمه می‌ماند
     assertEquals(listOf("$label: $value"), headerNode().config.getOrNull(SemanticsProperties.ContentDescription))
     assertTrue("خطِ کم‌رنگ و کار پنهان", textNodes(caption).isEmpty() && !rule.onAllNodes(hasText(action)).fetchSemanticsNodes().any())
@@ -315,7 +309,7 @@ class SummaryCardUiTest {
   private val dropdown = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList)
 
   @Test fun periodDropdownSitsInTheTopRowOppositeTheChevronAndDoesNotFold() {
-    show("test65s/h", section = V3Section.SALES, corner = true)
+    show("test65s/h", section = V3Section.EXPENSES, corner = true)
     val c = card()
     val d = rule.onNode(dropdown).fetchSemanticsNode().boundsInRoot
     assertTrue("کادرِ کشویی درونِ کارت: $d در $c", d.left >= c.left && d.right <= c.right && d.top >= c.top && d.bottom <= c.bottom)
@@ -337,6 +331,7 @@ class SummaryCardUiTest {
     rule.waitForIdle()
     assertEquals(StrA11y.collapsed, state())
     assertTrue(rule.onAllNodes(dropdown).fetchSemanticsNodes().isEmpty())
+    assertCentred("مصارف پس از بستن فهرست ماه", textNode(value).boundsInRoot)
     assertEquals(1, textNodes(collapsed()).size)
   }
 
