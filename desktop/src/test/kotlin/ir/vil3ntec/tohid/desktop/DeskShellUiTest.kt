@@ -226,6 +226,10 @@ class DeskShellUiTest {
     waitUntil(timeoutMillis = 5_000) { top(first) < top(second) }
     click(ir.vil3ntec.tohid.core.i18n.StrKit.done)
     waitUntil(timeoutMillis = 5_000) { centre(first).x > centre(second).x }
+    val moveCard = onAllNodes(hasContentDescription(second + "، " + reorder.editOrder))[0]
+      .fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == reorder.moveUp }
+    runOnIdle { assertTrue(moveCard.action()) }
+    waitUntil(timeoutMillis = 5_000) { centre(second).x > centre(first).x }
     assertTrue(opened.isEmpty())
     click(sections.flatMap { it.cards }.single { it.id == "debtors" }.title)
     assertEquals(listOf("debtors"), opened)

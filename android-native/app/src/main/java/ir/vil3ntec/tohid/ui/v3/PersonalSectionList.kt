@@ -22,6 +22,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -101,7 +104,7 @@ internal fun <T> PersonalSectionList(
               }
             }
             if (deskTiles) {
-              DesktopSectionTiles(ordered, startEditing, ::moveCard) { key -> content(entries.getValue(key)) }
+              DesktopSectionTiles(ordered, { title(entries.getValue(it)) }, startEditing, ::moveCard) { key -> content(entries.getValue(key)) }
             } else SectionDragColumn(ordered, { title(entries.getValue(it)) }, 8.dp, scroll, viewport, startEditing, ::moveCard) { key, handle ->
               val entry = entries.getValue(key)
               V3Card(modifier = handle, padding = PaddingValues(0.dp)) {
@@ -124,6 +127,7 @@ internal fun <T> PersonalSectionList(
 @Composable
 private fun DesktopSectionTiles(
   ids: List<String>,
+  title: (String) -> String,
   edit: () -> Unit,
   move: (String, Int) -> Unit,
   tile: @Composable (String) -> Unit,
@@ -139,7 +143,15 @@ private fun DesktopSectionTiles(
         Row(Modifier.fillMaxWidth().zIndex(if (held in line) 1f else 0f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
           line.forEach { id -> key(id) {
             val active = held == id
+            val index = ids.indexOf(id)
             Box(Modifier.weight(1f).zIndex(if (active) 1f else 0f)
+              .semantics {
+                contentDescription = title(id) + "، " + StrStockDecisions.editOrder
+                customActions = buildList {
+                  if (index > 0) add(CustomAccessibilityAction(StrStockDecisions.moveUp) { reorder(id, index - 1); true })
+                  if (index < ids.lastIndex) add(CustomAccessibilityAction(StrStockDecisions.moveDown) { reorder(id, index + 1); true })
+                }
+              }
               .onGloballyPositioned { centres[id] = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f) }
               .pointerInput(ids, columns) {
                 awaitEachGesture {
