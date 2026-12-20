@@ -221,6 +221,9 @@ class DeskSaleD3aUiTest {
     openCart()
     //  دکمه‌های سبد، مشتری، روش‌ها، ثبت و چاپ — هر کدام با نامِ دسترسی و زدنی
     //  e-paystep: «ثبت فروش» ⇒ «پرداخت ‹مبلغ›» (گامِ پرداخت)؛ «نقدی | نسیه» ⇒ کاشی‌های همهٔ روش‌ها
+    val tools = clickLabel(ir.vil3ntec.tohid.core.i18n.StrA11y.moreActions)
+    assertEquals(0, count(clickLabel(StrPos.emptyCart)))
+    tap(tools)
     for (label in listOf(StrSale.freeItemAlt, StrPos.emptyCart, StrTillPay.payAmount("${ir.vil3ntec.tohid.money(2 * 45.0)} ؋"), StrPos.printLastInvoice, StrSale.oneMore(milk.name), StrSale.oneLess(milk.name), StrSale.editQtyPrice)) {
       assertTrue("«$label» زدنی نیست", count(clickLabel(label)) > 0)
     }
@@ -236,6 +239,8 @@ class DeskSaleD3aUiTest {
     tap(hasText(Str.tableView) and hasClickAction())
     openCart()
     //  قلمِ آزاد ⇒ پنجرهٔ خودش
+    assertEquals(0, count(clickLabel(StrPos.emptyCart)))
+    tap(tools)
     tap(clickLabel(StrSale.freeItemAlt))
     assertTrue(shown(StrSale.freeItem))
     rule.onAllNodes(hasText(Str.cancel) and hasClickAction())[0].performClick(); rule.waitForIdle()
