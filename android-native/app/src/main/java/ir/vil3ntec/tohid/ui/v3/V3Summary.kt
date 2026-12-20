@@ -72,7 +72,7 @@ data class V3SummaryAction(val label: String, val icon: ImageVector? = null, val
  *
  *  ۶۵s (صاحب‌کار: «همه سربرگ‌ها وسط باشن و کشویی … و رنگِ خودشون داشته باشن»): همه‌چیز **وسط‌چین** در کارتِ تمام‌پهنا
  *  ([V3SummaryFrame])؛ [section] ⇒ تهِ‌رنگ، مرز و عددِ همان بخش (`SectionColors`)؛ با [collapseKey] (شناسهٔ پایدارِ صفحه، مثلِ
- *  مسیر) **تاشو** — بسته یک خطِ «برچسب · عدد»، و حالتِ هر صفحه روی همین دستگاه می‌ماند ([SummaryFold]). [corner] (کادرِ
+ *  مسیر) **تاشو** — بسته یک خط با عدد در وسط کارت، و حالتِ هر صفحه روی همین دستگاه می‌ماند ([SummaryFold]). [corner] (کادرِ
  *  کشوییِ دوره) در گوشهٔ مقابلِ پیکان؛ [extra] چیزِ بیشترِ زیرِ عدد (نمودارِ تفکیک `V3SummaryBars`، خانه‌های شمار) که با
  *  بستن پنهان می‌شود.
  */
@@ -94,10 +94,9 @@ fun V3Summary(
   section: V3Section? = null,
   /** گوشهٔ مقابلِ پیکان (کادرِ کشوییِ دوره)؛ با بستن پنهان */
   corner: (@Composable () -> Unit)? = null,
-  centerCollapsedValue: Boolean = false,
 ) {
   val sc = summaryColors(section)
-  V3SummaryFrame(label, value, modifier, collapseKey = collapseKey, section = section, corner = corner, centerCollapsedValue = centerCollapsedValue, bottom = if (actions.isEmpty()) 16.dp else 8.dp) {
+  V3SummaryFrame(label, value, modifier, collapseKey = collapseKey, section = section, corner = corner, bottom = if (actions.isEmpty()) 16.dp else 8.dp) {
     Text(
       value,
       style = v3Text(if (value.length > 14) 24 else 28, FontWeight.SemiBold, 36),
@@ -151,7 +150,6 @@ fun V3SummaryFrame(
   bottom: Dp = 16.dp,
   section: V3Section? = null,
   corner: (@Composable () -> Unit)? = null,
-  centerCollapsedValue: Boolean = false,
   body: @Composable ColumnScope.() -> Unit,
 ) {
   val sc = summaryColors(section)
@@ -189,7 +187,7 @@ fun V3SummaryFrame(
       )
       Spacer(Modifier.height(4.dp))
     } else {
-      SummaryHeader(label, value, open, labelColor ?: sc.label, valueColor ?: sc.strong, sc.chevron, inLanguage, centerCollapsedValue, fold::toggle)
+      SummaryHeader(label, value, open, labelColor ?: sc.label, valueColor ?: sc.strong, sc.chevron, inLanguage, fold::toggle)
     }
     if (open) body()
   }
@@ -197,7 +195,7 @@ fun V3SummaryFrame(
 }
 
 /**
- *  سرخطِ تاشو. بی [corner]: یک ردیف — برچسب (باز) یا «برچسب · عدد» (بسته) وسط و پیکان در گوشهٔ آغاز (راست در فارسی).
+ *  در حالت بسته فقط عدد در مرکز می‌ماند و پیکان در گوشهٔ چپ است. در حالت باز برچسب وسط و پیکان در سمت راست است.
  *  با [corner] و باز: ردیفِ بالا پیکان در آغاز و [corner] در پایان، برچسب وسطِ زیرش (کادرِ کشویی خودش دکمه است و زدنش
  *  کارت را جمع نمی‌کند).
  */
@@ -210,7 +208,6 @@ private fun SummaryHeader(
   valueColor: Color,
   chevron: Color,
   corner: (@Composable () -> Unit)?,
-  centerCollapsedValue: Boolean,
   onToggle: () -> Unit,
 ) {
   val turn by animateFloatAsState(if (open) 180f else 0f, MotionSpec.sheet(), label = "summaryChevron")
@@ -239,11 +236,11 @@ private fun SummaryHeader(
   if (!open) {
     Box(
       press.heightIn(min = 44.dp).semantics { contentDescription = "$label: $value" },
-      contentAlignment = if (centerCollapsedValue) Alignment.Center else Alignment.CenterEnd,
+      contentAlignment = Alignment.Center,
     ) {
       Text(
         value,
-        modifier = Modifier.padding(start = if (centerCollapsedValue) 28.dp else 0.dp, end = 28.dp),
+        modifier = Modifier.padding(horizontal = 28.dp),
         style = v3Text(15, FontWeight.SemiBold, 22).copy(fontFeatureSettings = "tnum"),
         color = valueColor, maxLines = 1, overflow = TextOverflow.Ellipsis,
       )

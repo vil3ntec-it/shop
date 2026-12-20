@@ -253,7 +253,7 @@ private fun LazyListScope.ledgerItems(
     }
     LedgerRow(
       date = MoneyText.date(tx.date),
-      amount = MoneyText.signed(tx.amount, give),
+      amount = MoneyText.customerTransaction(tx),
       //  S89: جفتِ «اصل + سندِ معکوس» در دفترِ مؤثر نیست (بی «مانده»)؛ جایش برچسبِ «معکوس»/«معکوس‌شده» تا سابقه روشن باشد
       after = entry?.let { StrMoney.balanceAfterShort(DebtBook.show(it.balanceAfter)) }
         ?: when {

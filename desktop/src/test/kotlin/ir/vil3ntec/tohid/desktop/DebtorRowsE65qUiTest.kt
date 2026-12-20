@@ -301,7 +301,9 @@ class DebtorRowsE65qUiTest {
     //  یک‌خطیِ ۴۶dp — ردیفِ فاکتوردار هم (فاکتور زیرِ تاریخ می‌نشیند، ردیف بلند نمی‌شود)
     (0 until 2).map { gives[it] }.plus(receives[0]).forEach { assertEquals(46f, it.fetchSemanticsNode().boundsInRoot.height / rule.density.density, 0.6f) }
     //  مبلغ با علامت و ماندهٔ پس از هر ردیف (۴۰۰ ⇒ ۲۵۰ ⇒ ۳۰۰)
-    assertEquals(1, count(ir.vil3ntec.tohid.ui.v3.money.MoneyText.signed(150.0, false)))
+    assertEquals(1, count("\u2066−400\u2069"))
+    assertEquals(1, count("\u2066+150\u2069"))
+    assertEquals(1, count("\u2066−50\u2069"))
     //  (همان ردیف: «مانده ۴۰۰» ِ «فاکتورهای این مشتری» جدا شمرده نمی‌شود)
     fun rowWith(kind: String, after: String) = rule.onAllNodes(hasContentDescription(kind) and hasText(StrMoney.balanceAfterShort(after))).fetchSemanticsNodes().size
     assertEquals(1, rowWith(StrMoney.giveTag, "400"))
@@ -365,6 +367,7 @@ class DebtorRowsE65qUiTest {
   @Test fun tappingTheInvoiceInTheDebtorSheetOpensThatInvoice() {
     val opened = Opened()
     showSheet("q-g", opened)
+    rule.waitUntil(10_000) { count("\u2066−400\u2069") == 1 }
     rule.waitUntil(10_000) { rule.onAllNodes(hasText("فاکتور #12") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
     //  یادداشت («فروش نسیه — فاکتور #12»؛ فقط همان بخش) و سرِ اقلام — هر دو همان فاکتور
     val links = rule.onAllNodes(hasText("فاکتور #12") and hasClickAction())
@@ -374,6 +377,11 @@ class DebtorRowsE65qUiTest {
     rule.waitForIdle()
     assertEquals(listOf("q-s12", "q-s12"), opened.ids)
     assertEquals(1, count("فروش نسیه — "))
+  }
+
+  @Test fun customerReceiptShowsPositiveAmountInDetails() {
+    showSheet("q-r", Opened())
+    rule.waitUntil(10_000) { count("\u2066+150\u2069") == 1 }
   }
 
   @Test fun aMissingInvoiceInTheSheetShowsAQuietNotFound() {
