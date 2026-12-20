@@ -50,6 +50,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
@@ -124,8 +125,7 @@ fun DeskKpiRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -
 /* ───────────────────────────── نوارِ ابزار ───────────────────────────── */
 
 /**
- *  نوارِ پالایه و کار — هرگز بریده نمی‌شود: جا که تنگ شد به ردیفِ بعد می‌پیچد. [start] (جست‌وجو، کادرهای کشویی) در آغاز و
- *  [end] (کارها) در پایان، با جای خالیِ کشسان میانشان.
+ *  نوارِ پالایه و کار — هرگز بریده نمی‌شود: جا که تنگ شد به ردیفِ بعد می‌پیچد. [start] (جست‌وجو، کادرهای کشویی) و [end] (کارها) کنار هم و در وسط هر ردیف.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -136,19 +136,30 @@ fun DeskToolbar(
 ) {
   FlowRow(
     modifier.fillMaxWidth(),
-    horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2),
+    horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2, Alignment.CenterHorizontally),
     verticalArrangement = Arrangement.spacedBy(DeskSpace.x2),
     itemVerticalAlignment = Alignment.CenterVertically,
   ) {
     start()
-    if (end != null) {
-      Spacer(Modifier.weight(1f).widthIn(min = 0.dp).height(DeskSize.control))
-      end()
-    }
+    end?.invoke(this)
   }
 }
 
 /** کادرِ جست‌وجوی ۳۶dp با ذره‌بین و «پاک کردن» */
+@Composable
+internal fun DeskDisclosure(label: String, expanded: Boolean, change: (Boolean) -> Unit) {
+  val c = Desk.colors
+  Row(
+    Modifier.heightIn(min = DeskSize.control)
+      .deskClickable(label = label, selected = expanded, rest = c.surfaceAlt, onClick = { change(!expanded) })
+      .padding(horizontal = DeskSpace.x3, vertical = DeskSpace.x1),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x1),
+  ) {
+    Text(label, style = DeskType.label, color = if (expanded) c.brandInk else c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp).then(if (expanded) Modifier.rotate(180f) else Modifier), tint = c.icon)
+  }
+}
+
 @Composable
 fun DeskSearchField(
   value: String,
@@ -691,7 +702,8 @@ fun DeskStatBox(label: String, value: String, ink: Color, fill: Color, modifier:
       .background(fill)
       .border(DeskSize.hairline, ink, DeskRadius.cardShape)
       .semantics(mergeDescendants = true) {}
-      .padding(horizontal = DeskSpace.card, vertical = DeskSpace.x4),
+      .padding(horizontal = DeskSpace.x3, vertical = DeskSpace.x2),
+    horizontalAlignment = Alignment.CenterHorizontally,
   ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       if (icon != null) {

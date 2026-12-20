@@ -172,7 +172,7 @@ fun DeskPurchasingScreen(
       if (e.type == KeyEventType.KeyDown && e.isPrimaryModifier && e.key == Key.N) { add(); true } else false
     },
   ) {
-    val directory: @Composable () -> Unit = {
+    val directory: @Composable (@Composable () -> Unit) -> Unit = { controls ->
       PurchaseKpis(d)
       DeskToolbar(
         end = {
@@ -181,6 +181,7 @@ fun DeskPurchasingScreen(
           DeskButton(StrPurchasePages.newPurchaseKey, add, kind = DeskButtonKind.PRIMARY)
         },
       ) {
+        controls()
         DeskSegmented(listOf(0 to StrPurchasePages.purchaseInvoices, 1 to StrPurchasePages.suppliers), tab, { tab = it })
       }
     }
@@ -213,7 +214,7 @@ private fun PurchaseKpis(d: ShopData) {
 /* ══════════════════════════ فهرستِ فاکتورها ══════════════════════════ */
 
 @Composable
-private fun ColumnScope.PurchaseInvoices(d: ShopData, toast: (String) -> Unit, onConfirmDelivery: ((String) -> Unit)?, directory: @Composable () -> Unit) {
+private fun ColumnScope.PurchaseInvoices(d: ShopData, toast: (String) -> Unit, onConfirmDelivery: ((String) -> Unit)?, directory: @Composable (@Composable () -> Unit) -> Unit) {
   var supplier by remember { mutableStateOf<String?>(null) }
   var picked by remember { mutableStateOf<String?>(null) }
   val list = rememberDeskLoad(d, supplier) { PurchaseBook.invoices(d, supplier) }.orEmpty()
@@ -238,17 +239,7 @@ private fun ColumnScope.PurchaseInvoices(d: ShopData, toast: (String) -> Unit, o
     )
     return
   }
-  directory()
-  //  یادآورِ سررسید (PUR-07) — فقط وقتی فاکتوری سررسید دارد
-  SupplierDueReminder(d, today) { supplier = it }
-  DeskToolbar(
-    end = {
-      DeskButton(StrPurchasePages.listExcel, {
-        val sh = PurchaseBook.invoicesSheet(d, list, today)
-        Platform.saveFile("${sh.name}.xlsx", Xlsx.of(sh))?.let { toast(StrSale.savedTo(it)) }
-      }, icon = Icons.Outlined.TableChart)
-    },
-  ) {
+  directory {
     DeskDropdown(
       supplier,
       listOf(DeskOption<String?>(null, Str.all)) + d.suppliers.map { DeskOption<String?>(it.id, it.name) },
@@ -256,7 +247,13 @@ private fun ColumnScope.PurchaseInvoices(d: ShopData, toast: (String) -> Unit, o
       label = StrMoney.supplierLabel,
     )
     DeskNote(StrDeskData.rowsShown(ir.vil3ntec.tohid.plain(list.size)))
+    DeskButton(StrPurchasePages.listExcel, {
+      val sh = PurchaseBook.invoicesSheet(d, list, today)
+      Platform.saveFile("${sh.name}.xlsx", Xlsx.of(sh))?.let { toast(StrSale.savedTo(it)) }
+    }, icon = Icons.Outlined.TableChart)
   }
+  //  یادآورِ سررسید (PUR-07) — فقط وقتی فاکتوری سررسید دارد
+  SupplierDueReminder(d, today) { supplier = it }
   Box(Modifier.fillMaxWidth().weight(1f)) {
     val cols = listOf(
       DeskColumn(StrInvoices.colInvoice, width = 88.dp), DeskColumn(StrInvoices.colDate, width = 104.dp), DeskColumn(StrMoney.supplierLabel, weight = 1f),
@@ -590,7 +587,7 @@ private fun ColumnScope.Suppliers(
   onSupplierLedger: ((String) -> Unit)?,
   onNewSupplier: (() -> Unit)?,
   onPaySupplier: ((String) -> Unit)?,
-  directory: @Composable () -> Unit,
+  directory: @Composable (@Composable () -> Unit) -> Unit,
 ) {
   val scope = rememberCoroutineScope()
   var openId by remember { mutableStateOf<String?>(null) }
@@ -612,11 +609,13 @@ private fun ColumnScope.Suppliers(
     }
     return
   }
-  directory()
+  var adding by remember { mutableStateOf(false) }
+  directory {
+    if (onNewSupplier != null) DeskButton(StrMoney.newSupplier, onNewSupplier)
+    else ir.vil3ntec.tohid.ui.desk.DeskDisclosure(StrMoney.newSupplier, adding) { adding = it }
+  }
   Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
-        if (onNewSupplier != null) {
-          DeskButton(StrMoney.newSupplier, onNewSupplier, kind = DeskButtonKind.PRIMARY)
-        } else {
+        if (adding && onNewSupplier == null) {
           var name by remember { mutableStateOf("") }
           var phone by remember { mutableStateOf("") }
           fun add() {

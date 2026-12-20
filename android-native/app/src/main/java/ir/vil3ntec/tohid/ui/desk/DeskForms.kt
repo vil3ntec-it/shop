@@ -468,7 +468,8 @@ fun DeskSidePanel(
   val c = Desk.colors
   Column(modifier.deskCard(c)) {
     Row(Modifier.fillMaxWidth().padding(start = DeskSpace.card, end = DeskSpace.x3, top = DeskSpace.x3, bottom = DeskSpace.x2), verticalAlignment = Alignment.CenterVertically) {
-      Column(Modifier.weight(1f)) {
+      Spacer(Modifier.width(DeskSize.control))
+      Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
         DeskSectionTitle(title)
         if (subtitle != null) Text(subtitle, style = DeskType.secondary, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }

@@ -219,9 +219,21 @@ class DeskDataScreensUiTest {
     for (k in listOf(StrMoney.statPeople, StrMoney.statOwed, StrMoney.statReceived)) assertTrue(k, has(k))
     assertTrue(!has(StrDeskData.pickCustomer))
     await("جلیل احمدی")
+    val filters = ir.vil3ntec.tohid.core.i18n.StrHistory.filter
+    tap(filters)
+    await(StrCustomerPages.sortMostOwed, substring = true)
+    tap(filters)
+    assertTrue(!has(StrCustomerPages.sortMostOwed, substring = true))
     tap("جلیل احمدی")
     await(StrCustomerPages.tabStatement, substring = true)
     assertTrue(!has(StrMoney.statPeople))
+    val tools = ir.vil3ntec.tohid.core.i18n.StrA11y.moreActions
+    val limit = ir.vil3ntec.tohid.core.i18n.StrExpenses.auditCreditLimitSet
+    assertTrue(!has(limit))
+    tap(tools)
+    await(limit)
+    tap(tools)
+    assertTrue(!has(limit))
     assertTrue(has(StrMoney.given) && has(StrMoney.received) && has(StrMoney.transactions))
     assertTrue(has(StrMoney.giveTag))
     assertTrue(has("\u2066−", substring = true))
