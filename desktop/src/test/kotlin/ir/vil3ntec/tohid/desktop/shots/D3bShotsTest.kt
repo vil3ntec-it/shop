@@ -41,7 +41,6 @@ import ir.vil3ntec.tohid.ui.screens.DeskCustomersScreen
 import ir.vil3ntec.tohid.ui.desk.DeskDataShot
 import ir.vil3ntec.tohid.ui.screens.DeskHeader
 import ir.vil3ntec.tohid.ui.screens.DeskRail
-import ir.vil3ntec.tohid.ui.screens.DeskStatusBar
 import ir.vil3ntec.tohid.ui.screens.PageWidth
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
 import ir.vil3ntec.tohid.ui.theme.ThemeChoice
@@ -139,7 +138,6 @@ class D3bShotsTest {
             Box(Modifier.weight(1f)) { PageWidth { if (body != null) body(store) else V3RouteHost(nav, shell, Modifier.fillMaxSize()) } }
           }
         }
-        DeskStatusBar(data)
       }
     }
   }

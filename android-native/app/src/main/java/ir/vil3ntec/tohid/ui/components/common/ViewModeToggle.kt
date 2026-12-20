@@ -66,16 +66,21 @@ fun currentFormFactor(): FormFactor =
  *  @param kind مدیریت (پیش‌فرض جدول) یا فروش (پیش‌فرض کارت)
  */
 @Composable
-fun rememberViewMode(screen: String, kind: ScreenKind): ViewModeState {
+fun rememberViewMode(screen: String, kind: ScreenKind): ViewModeState = rememberViewMode(screen, kind, null)
+
+@Composable
+fun rememberViewMode(screen: String, kind: ScreenKind, defaultMode: ViewMode?): ViewModeState {
   val context = LocalContext.current
   val form = currentFormFactor()
   val user = remember(context) { runCatching { ir.vil3ntec.tohid.sync.SyncStore(context).accountId }.getOrDefault("") }
   val store = remember(context) {
     ViewModePref.Store.of(context.getSharedPreferences(ViewModePref.PREFS, android.content.Context.MODE_PRIVATE))
   }
-  return remember(screen, kind, form, user) {
+  return remember(screen, kind, form, user, defaultMode) {
     ViewModeState(
-      initial = ViewModePref.load(store, user, screen, kind, form),
+      initial = if (defaultMode != null && ViewModePref.toggleVisible(form) &&
+        runCatching { store.get(ViewModePref.key(user, screen)) }.getOrNull() == null) defaultMode
+      else ViewModePref.load(store, user, screen, kind, form),
       toggleVisible = ViewModePref.toggleVisible(form),
     ) { ViewModePref.save(store, user, screen, it, form) }
   }

@@ -78,10 +78,10 @@ object DeskSize {
   val header = 56.dp
   val statusBar = 28.dp
   /** ردیفِ منو */
-  val navItem = 36.dp
+  val navItem = 44.dp
   /** کاشیِ آیکنِ منو */
-  val navTile = 26.dp
-  val navIcon = 16.dp
+  val navTile = 32.dp
+  val navIcon = 20.dp
   /** دکمه و کادرِ معمولی */
   val control = 36.dp
   val controlSmall = 30.dp
@@ -127,7 +127,7 @@ object DeskType {
   /** برچسبِ کنترل و ستون */
   val label: TextStyle @Composable get() = base.at(13, FontWeight.SemiBold, 18)
   /** ردیفِ منو */
-  val navItem: TextStyle @Composable get() = base.at(14, FontWeight.Medium, 20)
+  val navItem: TextStyle @Composable get() = base.at(15, FontWeight.SemiBold, 22)
   /** خانهٔ جدول (رقمِ هم‌پهنا) */
   val table: TextStyle @Composable get() = base.at(14, FontWeight.Medium, 20).tabular()
   val tableHead: TextStyle @Composable get() = base.at(13, FontWeight.SemiBold, 18)

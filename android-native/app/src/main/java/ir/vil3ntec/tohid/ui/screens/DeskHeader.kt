@@ -79,69 +79,77 @@ fun DeskHeader(
   //  PERF-DESK: فقط چهار هشدار، یک بار برای هر دفتر و بیرون از رشتهٔ صفحه (`DeskAlerts`؛ پیش‌تر کلِ تخته روی رشتهٔ صفحه)
   val board = rememberDeskAlerts(d)
   val c = Desk.colors
-  val onSale = page == "sale"
-  val ownSearch = onSale || page in PAGES_WITH_OWN_SEARCH
-  val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+  androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val compact = maxWidth < 980.dp
+    val titleWidth = maxWidth * 0.28f
+    val onSale = page == "sale"
+    val ownSearch = onSale || page in PAGES_WITH_OWN_SEARCH
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
-  Row(
-    Modifier
-      .fillMaxWidth()
-      .height(DeskSize.header)
-      .background(c.chrome)
-      .bottomLine(c.hairline)
-      .padding(horizontal = DeskSpace.x4),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    //  ── آغاز: ☰ (فقط منوی پنهان)، برگشت، مسیر و عنوان ──
-    if (!menuVisible) HeaderIcon(Icons.Filled.Menu, ir.vil3ntec.tohid.core.i18n.StrDesk.showMenu, onClick = onMenu)
-    if (onBack != null) HeaderIcon(Icons.AutoMirrored.Filled.ArrowBack, Str.back, tint = c.ink, onClick = onBack)
-    Spacer(Modifier.width(DeskSpace.x1))
-    Row(Modifier.widthIn(max = 460.dp), verticalAlignment = Alignment.CenterVertically) {
-      crumbs.forEach { (name, path) ->
+    Row(
+      Modifier
+        .fillMaxWidth()
+        .height(DeskSize.header)
+        .background(c.chrome)
+        .bottomLine(c.hairline)
+        .padding(horizontal = DeskSpace.x4),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      //  ── آغاز: ☰ (فقط منوی پنهان)، برگشت، مسیر و عنوان ──
+      if (!menuVisible) HeaderIcon(Icons.Filled.Menu, ir.vil3ntec.tohid.core.i18n.StrDesk.showMenu, onClick = onMenu)
+      if (onBack != null) HeaderIcon(Icons.AutoMirrored.Filled.ArrowBack, Str.back, tint = c.ink, onClick = onBack)
+      Spacer(Modifier.width(DeskSpace.x1))
+      Row(Modifier.widthIn(max = titleWidth), verticalAlignment = Alignment.CenterVertically) {
+        if (!compact) crumbs.takeLast(1).forEach { (name, path) ->
+          Text(
+            name,
+            Modifier.widthIn(max = 108.dp).deskClickable(label = name, role = Role.Button) { onCrumb(path) }.padding(horizontal = 4.dp, vertical = 2.dp),
+            style = DeskType.secondary,
+            color = c.inkSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+          Icon(if (rtl) Icons.Outlined.ChevronLeft else Icons.Outlined.ChevronRight, contentDescription = null, tint = c.icon, modifier = Modifier.size(16.dp))
+        }
         Text(
-          name,
-          Modifier.widthIn(max = 160.dp).deskClickable(label = name, role = Role.Button) { onCrumb(path) }.padding(horizontal = 4.dp, vertical = 2.dp),
-          style = DeskType.secondary,
-          color = c.inkSecondary,
+          title,
+          Modifier.padding(start = 4.dp).semantics { heading() },
+          style = DeskType.pageTitle,
+          color = c.ink,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
-        Icon(if (rtl) Icons.Outlined.ChevronLeft else Icons.Outlined.ChevronRight, contentDescription = null, tint = c.icon, modifier = Modifier.size(16.dp))
       }
-      Text(
-        title,
-        Modifier.padding(start = 4.dp).semantics { heading() },
-        style = DeskType.pageTitle,
-        color = c.ink,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-    }
 
-    //  ── وسط: یک جست‌وجو ──
-    Box(Modifier.weight(1f).padding(horizontal = DeskSpace.x6), contentAlignment = Alignment.Center) {
-      if (!ownSearch) SearchBox(onSearch, Modifier.widthIn(max = DeskSize.searchMax).fillMaxWidth())
+      //  ── وسط: یک جست‌وجو ──
+      Row(Modifier.weight(1f).padding(horizontal = DeskSpace.x2), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
+        if (!ownSearch && !compact) {
+          SearchBox(onSearch, Modifier.weight(1f, fill = false).widthIn(max = DeskSize.searchMax).fillMaxWidth())
+          Spacer(Modifier.width(DeskSpace.x3))
+        } else HeaderIcon(Icons.Outlined.Search, StrNav.searchPlaceholder, shortcut = "Ctrl+K", onClick = onSearch)
+        DeskStatusBar(d, compact)
+      }
+      ir.vil3ntec.tohid.ui.UpdateChip()
+      Spacer(Modifier.width(DeskSpace.x1))
+      Bell(board, onOpen)
+      //  OPS-06: «راهنما» ِ همین صفحه — همان متنِ تأییدشدهٔ F1 در برگه، بی اینترنت؛ صفحهٔ بی راهنمای آماده ⇒ هیچ دکمه
+      val guide = ir.vil3ntec.tohid.core.guide.ScreenGuides.forScreen(ir.vil3ntec.tohid.ui.AppNav.screen.value)
+      var guideOpen by remember { mutableStateOf(false) }
+      if (guide != null) {
+        HeaderIcon(Icons.AutoMirrored.Outlined.HelpOutline, ir.vil3ntec.tohid.core.i18n.StrKit.guide) { guideOpen = true }
+        if (guideOpen) ir.vil3ntec.tohid.ui.v3.V3GuideSheet(guide) { guideOpen = false }
+      }
+      //  میان‌برها — همیشه پیدا (F1)
+      HeaderIcon(Icons.Outlined.Keyboard, StrShell.keyboardShortcuts, shortcut = "F1") { ir.vil3ntec.tohid.ui.AppNav.help.value = true }
+      if (!onSale) {
+        Spacer(Modifier.width(DeskSpace.x2))
+        if (compact) HeaderIcon(Icons.Filled.Add, StrShell.newSale, shortcut = "Ctrl+2") { onOpen("sale") }
+        else DeskButton(StrShell.newSale, onClick = { onOpen("sale") }, icon = Icons.Filled.Add, kind = DeskButtonKind.PRIMARY, shortcut = "Ctrl+2")
+      }
+      Spacer(Modifier.width(DeskSpace.x3))
+      UserChip(onOpen, compact)
     }
-
-    //  ── پایان: کارها ──
-    ir.vil3ntec.tohid.ui.UpdateChip()
-    Spacer(Modifier.width(DeskSpace.x1))
-    Bell(board, onOpen)
-    //  OPS-06: «راهنما» ِ همین صفحه — همان متنِ تأییدشدهٔ F1 در برگه، بی اینترنت؛ صفحهٔ بی راهنمای آماده ⇒ هیچ دکمه
-    val guide = ir.vil3ntec.tohid.core.guide.ScreenGuides.forScreen(ir.vil3ntec.tohid.ui.AppNav.screen.value)
-    var guideOpen by remember { mutableStateOf(false) }
-    if (guide != null) {
-      HeaderIcon(Icons.AutoMirrored.Outlined.HelpOutline, ir.vil3ntec.tohid.core.i18n.StrKit.guide) { guideOpen = true }
-      if (guideOpen) ir.vil3ntec.tohid.ui.v3.V3GuideSheet(guide) { guideOpen = false }
-    }
-    //  میان‌برها — همیشه پیدا (F1)
-    HeaderIcon(Icons.Outlined.Keyboard, StrShell.keyboardShortcuts, shortcut = "F1") { ir.vil3ntec.tohid.ui.AppNav.help.value = true }
-    if (!onSale) {
-      Spacer(Modifier.width(DeskSpace.x2))
-      DeskButton(StrShell.newSale, onClick = { onOpen("sale") }, icon = Icons.Filled.Add, kind = DeskButtonKind.PRIMARY, shortcut = "Ctrl+2")
-    }
-    Spacer(Modifier.width(DeskSpace.x3))
-    UserChip(onOpen)
   }
 }
 
@@ -218,7 +226,7 @@ private fun Bell(board: DashboardEngine.Alerts, onOpen: (String) -> Unit) {
  *  همان فرضِ `ShopRole.current`.
  */
 @Composable
-private fun UserChip(onOpen: (String) -> Unit) {
+private fun UserChip(onOpen: (String) -> Unit, compact: Boolean) {
   val context = androidx.compose.ui.platform.LocalContext.current
   val c = Desk.colors
   val name = remember(context) { runCatching { ir.vil3ntec.tohid.sync.SyncStore(context).accountName }.getOrDefault("").trim() }
@@ -234,6 +242,7 @@ private fun UserChip(onOpen: (String) -> Unit) {
     Box(Modifier.size(32.dp).clip(CircleShape).background(c.selected), contentAlignment = Alignment.Center) {
       Text(shown.take(1), style = DeskType.bodyStrong, color = c.brandInk)
     }
+    if (compact) return@Row
     Spacer(Modifier.width(DeskSpace.x2))
     Column {
       Text(shown, style = DeskType.label, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))

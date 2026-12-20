@@ -1,13 +1,16 @@
 package ir.vil3ntec.tohid.ui.desk
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import ir.vil3ntec.tohid.ui.v3.PersonalGroup
 import ir.vil3ntec.tohid.ui.v3.PersonalSectionList
-import ir.vil3ntec.tohid.ui.v3.V3NavRow
 import ir.vil3ntec.tohid.core.i18n.I18n
 import ir.vil3ntec.tohid.core.i18n.StrDeskOff
 import ir.vil3ntec.tohid.data.ShopData
@@ -34,9 +37,19 @@ fun DeskMoreScreen(d: ShopData, onOpen: (String) -> Unit) {
   }
 
   PersonalSectionList("more", sections.map { PersonalGroup(it.id, it.title, it.cards) }, { it.id }, { it.title }, Modifier.background(c.app)) { card ->
-    V3NavRow(card.title, card.icon ?: deskIcon(card.id), hue = null, value = card.badge,
-      help = if (card.off) StrDeskOff.badge else null, chevron = !card.off,
-      onClick = if (card.off) null else ({ onOpen(card.route) }))
+    val tone = DeskHues.tone(card.id)
+    Row(
+      Modifier.fillMaxWidth().deskCard(c)
+        .deskClickable(label = card.title, enabled = !card.off) { onOpen(card.route) }
+        .heightIn(min = 86.dp).padding(DeskSpace.x4),
+      verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3),
+    ) {
+      DeskIconTile(card.icon ?: deskIcon(card.id), tone)
+      Text(card.title, Modifier.weight(1f), style = DeskType.bodyStrong, color = if (card.off) c.inkSecondary else c.ink)
+      (if (card.off) StrDeskOff.badge else card.badge)?.let {
+        Text(it, style = DeskType.label, color = tone.ink)
+      }
+    }
   }
 }
 

@@ -330,6 +330,7 @@ fun main() {
 
       CompositionLocalProvider(
         LocalContext provides context,
+        ir.vil3ntec.tohid.ui.LocalDesktopBack provides BackDispatcher::dispatch,
         androidx.compose.ui.platform.LocalView provides remember { android.view.View(context) },
         LocalDensity provides density,
         LocalConfiguration provides Configuration(w, h),

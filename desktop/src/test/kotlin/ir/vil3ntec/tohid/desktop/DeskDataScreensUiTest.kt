@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.desktop
 
+import ir.vil3ntec.tohid.ui.DesktopNotification
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
@@ -108,6 +109,23 @@ class DeskDataScreensUiTest {
     }
   }
 
+  @Test fun longSaleMessageFitsTheDesktopWindow() = ui { set ->
+    val host = SnackbarHostState()
+    val message = listOf(StrSale.payable, StrSale.viewInvoice, StrSale.returnOrExchange).joinToString("   ").repeat(4)
+    set {
+      androidx.compose.runtime.LaunchedEffect(host) {
+        host.showSnackbar(message, duration = androidx.compose.material3.SnackbarDuration.Indefinite)
+      }
+      Box(Modifier.fillMaxSize()) { DesktopNotification(host) }
+    }
+    await(message)
+    waitForIdle()
+    val node = onAllNodes(hasText(message))[0].fetchSemanticsNode()
+    val bounds = node.boundsInWindow
+    assertTrue(bounds.toString(), bounds.top >= 8f && bounds.bottom <= 768f && bounds.height >= node.size.height - 1)
+    assertTrue(bounds.toString(), bounds.width >= node.size.width - 1 && bounds.height > 30f)
+  }
+
   private fun ComposeUiTest.has(text: String, substring: Boolean = false) = onAllNodes(hasText(text, substring = substring)).fetchSemanticsNodes().isNotEmpty()
   private fun ComposeUiTest.count(text: String, substring: Boolean = false) = onAllNodes(hasText(text, substring = substring)).fetchSemanticsNodes().size
   private fun ComposeUiTest.await(text: String, substring: Boolean = false) = waitUntil(timeoutMillis = 20_000) { has(text, substring) }
@@ -164,6 +182,9 @@ class DeskDataScreensUiTest {
     tap(StrSale.fixInvoice)
     assertTrue("fix:${sale.id}" in calls.log)
     //  کارهای نوار: صندوق و «…» (چاپِ دوره، برگشتِ بی رسید، فروشِ تازه)
+    assertTrue(!has(StrReports.netSales))
+    tapDesc(Str.close)
+    await(StrReports.netSales)
     tap(StrSale.drawerWord)
     tapDesc(ir.vil3ntec.tohid.core.i18n.StrA11y.moreActions)
     tap(StrDeskData.printPeriod)
@@ -196,10 +217,14 @@ class DeskDataScreensUiTest {
     set { DeskCustomersScreen(store, d, remember { SnackbarHostState() }) }
     await(StrMoney.statOwed)
     for (k in listOf(StrMoney.statPeople, StrMoney.statOwed, StrMoney.statReceived)) assertTrue(k, has(k))
-    assertTrue(has(StrDeskData.pickCustomer))
+    assertTrue(!has(StrDeskData.pickCustomer))
+    await("جلیل احمدی")
     tap("جلیل احمدی")
     await(StrCustomerPages.tabStatement, substring = true)
+    assertTrue(!has(StrMoney.statPeople))
+    assertTrue(has(StrMoney.given) && has(StrMoney.received) && has(StrMoney.transactions))
     assertTrue(has(StrMoney.giveTag))
+    assertTrue(has("\u2066−", substring = true))
     //  «فاکتورها» فقط زبانه و پیوندِ ردیفِ «برد» (کهنه‌ترین ردیف، بالای دفتر) — فهرستِ جدای فاکتور نیست
     assertTrue(has("#12"))
     //  ردیفِ «رسید» پایین‌ترِ دفتر است (جدولِ تنبل) — تا آن پیمایش
@@ -208,9 +233,12 @@ class DeskDataScreensUiTest {
     }
     waitForIdle()
     assertTrue(has(StrMoney.receiveTag))
+    assertTrue(has("\u2066+", substring = true))
     assertTrue(has(StrCustomerPages.receivePayment) && has(StrCustomerPages.manualCredit))
     tap(Str.invoices, substring = true)
     await(StrCustomerPages.payable)
+    tapDesc(StrCustomerPages.escBack)
+    await(StrMoney.statPeople)
   }
 
   @Test fun debtorColoursAreThePhoneRedAndGreen() {
@@ -239,9 +267,11 @@ class DeskDataScreensUiTest {
     await(StrPurchasePages.weOweSuppliers)
     assertTrue(has(StrPurchasePages.thisMonthPurchases))
     tap(StrPurchasePages.suppliers)
-    await(StrDeskData.pickSupplier)
+    await("شرکت پخش البرز")
+    assertTrue(!has(StrDeskData.pickSupplier))
     tap("شرکت پخش البرز")
     await(StrPurchasePages.paySupplierKey)
+    assertTrue(!has(StrPurchasePages.thisMonthPurchases))
     tap(StrPurchasePages.paySupplierKey)
     await(StrCustomerPages.amountAfn)
   }
@@ -305,6 +335,9 @@ class DeskDataScreensUiTest {
     tap(StrMoney.delete)
     await(StrMoney.deleteExpenseTitle)
     onAllNodes(hasText(StrMoney.delete) and hasClickAction()).fetchSemanticsNodes().size.let { assertTrue(it >= 1) }
+    tap(ir.vil3ntec.tohid.core.i18n.StrKit.cancel)
+    tapDesc(Str.close)
+    await(StrMoney.newExpense)
     tap(StrMoney.newExpense)
     assertTrue(log.toString(), "new" in log && log.any { it.startsWith("open:") })
   }

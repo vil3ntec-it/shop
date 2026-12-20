@@ -80,12 +80,13 @@ class PriceCheckEscUiTest {
     assertEquals(ShopData(), d)
   }
 
-  @Test fun deskSaleWiresPriceCheckDismissToTheScanBoxFocus() {
+  @Test fun deskSaleReturnsPriceCheckFocusToTheVisibleWorkspace() {
     val src = File("../android-native/app/src/main/java/ir/vil3ntec/tohid/ui/screens/DeskSale.kt").readText()
     val call = src.substringAfter("PriceCheckDialog(", "").substringBefore("places =")
     assertTrue("پنجرهٔ قیمت‌پرسی در DeskSale پیدا نشد", call.isNotEmpty())
     assertTrue("onDismiss ِ قیمت‌پرسی باید فوکوس را برگرداند", call.contains("onDismiss = { priceCheck = false; refocus() }"))
-    assertTrue(src.contains("fun refocus() { runCatching { searchFocus.requestFocus() } }"))
+    assertTrue(src.contains("fun refocus() { runCatching { (if (cartPage) cartFocus else searchFocus).requestFocus() } }"))
+    assertTrue(src.contains(".focusRequester(cartFocus).focusable()"))
     //  `searchFocus` روی همان کادرِ اسکن/جست‌وجوی صندوق است
     val box = src.substringBefore(".focusRequester(searchFocus)").takeLast(400)
     assertTrue("searchFocus باید روی کادرِ جست‌وجو/اسکن باشد", box.contains("StrSale.deskSearchHint"))

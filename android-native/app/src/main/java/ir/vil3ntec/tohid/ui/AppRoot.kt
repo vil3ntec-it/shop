@@ -60,7 +60,6 @@ import ir.vil3ntec.tohid.ui.screens.DESK_RAIL_WIDTH
 import ir.vil3ntec.tohid.ui.screens.DeliveryGate
 import ir.vil3ntec.tohid.ui.screens.DeskHeader
 import ir.vil3ntec.tohid.ui.screens.DeskRail
-import ir.vil3ntec.tohid.ui.screens.DeskStatusBar
 import ir.vil3ntec.tohid.ui.screens.DraftRecoveryPrompt
 import ir.vil3ntec.tohid.ui.screens.LockSetupScreen
 import ir.vil3ntec.tohid.ui.screens.PageWidth
@@ -99,6 +98,8 @@ import ir.vil3ntec.tohid.core.i18n.Str
  *  سربرگِ آبیِ قدیم (`TohidTopBar`) روی گوشی دیگر نیست: هر صفحه `V3Scaffold`
  *  خودش را دارد و نوارهای اشتراک/به‌روزرسانی در جای `notice` ِ همان سربرگ‌اند.
  */
+internal val LocalDesktopBack = androidx.compose.runtime.staticCompositionLocalOf<(() -> Boolean)?> { null }
+
 @Composable
 fun AppRoot(
   store: ShopStore,
@@ -388,46 +389,15 @@ private fun AppRootActive(
   val wide = Platform.DESKTOP || screenSize() == Screen.WIDE
   val uiPrefs = remember { context.getSharedPreferences("tohid-ui", 0) }
   var railMode by remember { mutableStateOf(uiPrefs.getString("desk_rail", RailMode.FULL) ?: RailMode.FULL) }
-  var railOverlay by remember { mutableStateOf(false) }
   fun setRail(m: String) {
     railMode = m
-    railOverlay = false
     uiPrefs.edit().putString("desk_rail", m).apply()
   }
   val railRequest = AppNav.rail.value
   LaunchedEffect(railRequest) { if (railRequest != null) { setRail(railRequest); AppNav.rail.value = null } }
-  /*
-   *  نسخهٔ ۲ — منو در صندوق (بازبینیِ ۱۴۰۵/۰۷/۲۷): صندوق حالتِ منوی **خودش** را دارد
-   *  (`desk_rail_pos`، پیش‌فرض «فقط آیکن») تا کاتالوگ جا بگیرد؛ بقیهٔ صفحه‌ها همان انتخابِ
-   *  کاربر (`desk_rail`). «پنهان» در همه‌جا پنهان است.
-   */
-  val onSale = Platform.DESKTOP && RoutePaths.base(nav.current) == "sale"
-  var posRail by remember { mutableStateOf(uiPrefs.getString("desk_rail_pos", RailMode.COMPACT) ?: RailMode.COMPACT) }
-  fun setPosRail(m: String) {
-    posRail = m
-    railOverlay = false
-    uiPrefs.edit().putString("desk_rail_pos", m).apply()
-  }
-  /*
-   *  e-desk-d1: پنجرهٔ کامپیوترِ باریک‌تر از `DeskSize.sidebarAutoCompactBelow` ⇒ منو خودبه‌خود فقط‌آیکن (انتخابِ ذخیره‌شده
-   *  دست نمی‌خورد)؛ «باز کردن» در همان پنجره منوی کامل را روی صفحه می‌آورد.
-   */
-  val deskNarrow = Platform.DESKTOP && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < ir.vil3ntec.tohid.ui.desk.DeskSize.sidebarAutoCompactBelow.value
-  val chosenRail = if (onSale && railMode != RailMode.HIDDEN) posRail else railMode
-  val shownRail = if (deskNarrow && chosenRail == RailMode.FULL) RailMode.COMPACT else chosenRail
-  /** حالتِ منوی همین صفحه را عوض می‌کند (صندوق: `desk_rail_pos`؛ بقیه: `desk_rail`) */
-  fun setShownRail(m: String) {
-    if (deskNarrow && m == RailMode.FULL && chosenRail != RailMode.HIDDEN) { railOverlay = true; return }
-    if (onSale && m != RailMode.HIDDEN) setPosRail(m) else setRail(m)
-  }
-  /** ☰: ثابت ⇄ آیکن (برای همین صفحه)؛ در حالتِ پنهان، منو را روی صفحه باز/بسته می‌کند */
-  fun onMenuPress() {
-    when (shownRail) {
-      RailMode.FULL -> setShownRail(RailMode.COMPACT)
-      RailMode.COMPACT -> setShownRail(RailMode.FULL)
-      else -> railOverlay = !railOverlay
-    }
-  }
+  // One explicit preference across every desktop workspace, including checkout.
+  val shownRail = railMode
+  fun onMenuPress() = setRail(if (shownRail == RailMode.FULL) RailMode.COMPACT else RailMode.FULL)
 
   //  نوارِ پایینِ گوشی قابلِ تنظیم است (`NavLayouts`): هر چه در نوار نشسته «تب» است
   val phoneNav = !wide
@@ -620,11 +590,11 @@ private fun AppRootActive(
     topBar = {},
     //  پیام‌ها بالای صفحه می‌آیند، سرِ راهِ هیچ‌چیز نیستند
     snackbarHost = {
-      Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars), contentAlignment = Alignment.TopCenter) {
+      if (!Platform.DESKTOP) Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars), contentAlignment = Alignment.TopCenter) {
         V3SnackbarHost(snackbar)
       }
     },
-    bottomBar = { if (Platform.DESKTOP) DeskStatusBar(data) },
+
   ) { padding ->
     Box(Modifier.padding(padding).fillMaxSize()) {
       if (!loaded) {
@@ -636,7 +606,7 @@ private fun AppRootActive(
         //  PERF-DESK: همان هشدارهای سربرگ، یک بار و بیرون از رشتهٔ صفحه (`DeskAlerts`)
         val railBoard = ir.vil3ntec.tohid.ui.screens.rememberDeskAlerts(data)
         DeskRail(
-          current = V3Modules.railId(current), onPick = { nav.openFromRail(it) }, compact = shownRail == RailMode.COMPACT, mode = shownRail, onMode = ::setShownRail,
+          current = V3Modules.railId(current), onPick = { nav.openFromRail(it) }, compact = shownRail == RailMode.COMPACT, mode = shownRail, onMode = ::setRail,
           path = current,
           badges = mapOf(
             "products" to railBoard.outOfStock.size + railBoard.lowStock.size,
@@ -661,24 +631,6 @@ private fun AppRootActive(
           }
         }
       }
-      if (wide && railOverlay) {
-        androidx.compose.ui.window.Dialog(
-          onDismissRequest = { railOverlay = false },
-          properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-          Box(Modifier.fillMaxSize().clickable { railOverlay = false }) {
-            Box(Modifier.align(Alignment.CenterStart).fillMaxHeight()) {
-              DeskRail(
-                current = V3Modules.railId(current), onPick = { nav.openFromRail(it); railOverlay = false },
-                //  پنجرهٔ باریک: منوی کاملِ روی صفحه همان حالتِ «باز» است
-                mode = if (deskNarrow && chosenRail == RailMode.FULL) RailMode.FULL else shownRail,
-                onMode = { m -> if (deskNarrow && m == RailMode.COMPACT) railOverlay = false else setShownRail(m) },
-                path = current,
-              )
-            }
-          }
-        }
-      }
       val railPad = when {
         !wide -> 0.dp
         shownRail == RailMode.FULL -> if (Platform.DESKTOP) ir.vil3ntec.tohid.ui.desk.DeskSize.sidebar else DESK_RAIL_WIDTH
@@ -698,10 +650,11 @@ private fun AppRootActive(
           //  کامپیوتر: سربرگِ همین ستون (عنوان، مسیر، جست‌وجو، کارِ اصلی)، سپس نوارِ اشتراک و نسخهٔ تازه، سپس صفحه
           val crumbs = nav.stack.entries.dropLast(1).filter { nav.resolve(it)?.route?.kind != ir.vil3ntec.tohid.ui.v3.nav.RouteKind.SHEET }
             .filter(availability::visible).takeLast(2).mapNotNull { p -> nav.resolve(p)?.route?.title?.invoke()?.takeIf { it.isNotBlank() }?.let { it to p } }
+          val desktopBack = LocalDesktopBack.current
           DeskHeader(
             title = title,
             d = data,
-            onBack = if (nav.canBack) ({ nav.back() }) else null,
+            onBack = if (nav.canBack) ({ if (desktopBack?.invoke() != true) nav.back() }) else null,
             onMenu = { onMenuPress() },
             onSearch = { AppNav.palette.value = true },
             onOpen = { nav.open(it) },
@@ -745,8 +698,16 @@ private fun AppRootActive(
       )
     }
   }
+  // Scaffold offsets its host above the bottom bar. A window-sized host there
+  // used to push the top of the desktop notification outside the window.
+  if (Platform.DESKTOP) DesktopNotification(snackbar)
   }
 }
+}
+
+@Composable
+internal fun androidx.compose.foundation.layout.BoxScope.DesktopNotification(host: SnackbarHostState) {
+  V3SnackbarHost(host, Modifier.align(Alignment.TopCenter).padding(top = 8.dp))
 }
 
 /** تب‌های کامپیوتر (منوی کناری ریشه‌هایش را هم‌سطح باز می‌کند) */

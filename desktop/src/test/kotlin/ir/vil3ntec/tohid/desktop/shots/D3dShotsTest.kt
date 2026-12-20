@@ -57,7 +57,6 @@ import ir.vil3ntec.tohid.ui.screens.DeskCreditLimitDialog
 import ir.vil3ntec.tohid.ui.screens.DeskHeader
 import ir.vil3ntec.tohid.ui.screens.DeskPurchasingScreen
 import ir.vil3ntec.tohid.ui.screens.DeskRail
-import ir.vil3ntec.tohid.ui.screens.DeskStatusBar
 import ir.vil3ntec.tohid.ui.screens.PageWidth
 import ir.vil3ntec.tohid.ui.screens.PoBillVoidDialog
 import ir.vil3ntec.tohid.ui.screens.PriceHistoryDialog
@@ -99,7 +98,6 @@ class D3dShotsTest {
             Box(Modifier.weight(1f)) { PageWidth { body() } }
           }
         }
-        DeskStatusBar(data)
       }
     }
   }

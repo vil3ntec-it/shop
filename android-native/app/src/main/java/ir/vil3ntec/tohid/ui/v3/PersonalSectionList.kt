@@ -1,6 +1,14 @@
 package ir.vil3ntec.tohid.ui.v3
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -14,6 +22,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -58,8 +69,9 @@ internal fun <T> PersonalSectionList(
   LaunchedEffect(scrollToEnd, scroll.maxValue) {
     if (scrollToEnd && scroll.maxValue < Int.MAX_VALUE) scroll.scrollTo(scroll.maxValue)
   }
+  val deskTiles = page == "more" && ir.vil3ntec.tohid.ui.v3.nav.LocalDeskLayout.current && !editing
   Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-    Column(Modifier.widthIn(max = 560.dp).fillMaxSize().padding(horizontal = 16.dp)) {
+    Column(Modifier.widthIn(max = if (deskTiles) 1500.dp else 560.dp).fillMaxSize().padding(horizontal = 16.dp)) {
       if (editing || showOrderMenu) Box(Modifier.align(Alignment.End).height(48.dp), contentAlignment = Alignment.Center) {
         var menu by remember { mutableStateOf(false) }
         if (editing) TextButton(onClick = { editing = false }) { Text(StrKit.done, color = PhoneV3.colors.accentDeep) }
@@ -91,7 +103,9 @@ internal fun <T> PersonalSectionList(
                 }
               }
             }
-            SectionDragColumn(ordered, { title(entries.getValue(it)) }, 8.dp, scroll, viewport, startEditing, ::moveCard) { key, handle ->
+            if (deskTiles) {
+              DesktopSectionTiles(ordered, { title(entries.getValue(it)) }, startEditing, ::moveCard) { key -> content(entries.getValue(key)) }
+            } else SectionDragColumn(ordered, { title(entries.getValue(it)) }, 8.dp, scroll, viewport, startEditing, ::moveCard) { key, handle ->
               val entry = entries.getValue(key)
               V3Card(modifier = handle, padding = PaddingValues(0.dp)) {
                 MoveMenu(ordered, key, editing, ::moveCard) { open ->
@@ -101,6 +115,76 @@ internal fun <T> PersonalSectionList(
               }
             }
           }
+        }
+      }
+    }
+  }
+}
+
+/** Use measured centres for both RTL and LTR. Keep the grid mounted until release,
+ * then open the existing order editor for fine adjustments and keyboard access. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun DesktopSectionTiles(
+  ids: List<String>,
+  title: (String) -> String,
+  edit: () -> Unit,
+  move: (String, Int) -> Unit,
+  tile: @Composable (String) -> Unit,
+) {
+  val centres = remember(ids) { mutableMapOf<String, Offset>() }
+  var held by remember(ids) { mutableStateOf<String?>(null) }
+  var delta by remember { mutableStateOf(Offset.Zero) }
+  val reorder by rememberUpdatedState(move)
+  BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val columns = ((maxWidth + 12.dp) / 260.dp).toInt().coerceIn(1, 5)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      ids.chunked(columns).forEach { line ->
+        Row(Modifier.fillMaxWidth().zIndex(if (held in line) 1f else 0f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+          line.forEach { id -> key(id) {
+            val active = held == id
+            val index = ids.indexOf(id)
+            Box(Modifier.weight(1f).zIndex(if (active) 1f else 0f)
+              .semantics {
+                contentDescription = title(id) + "، " + StrStockDecisions.editOrder
+                customActions = buildList {
+                  if (index > 0) add(CustomAccessibilityAction(StrStockDecisions.moveUp) { reorder(id, index - 1); true })
+                  if (index < ids.lastIndex) add(CustomAccessibilityAction(StrStockDecisions.moveDown) { reorder(id, index + 1); true })
+                }
+              }
+              .onGloballyPositioned { centres[id] = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f) }
+              .pointerInput(ids, columns) {
+                awaitEachGesture {
+                  val down = awaitFirstDown(requireUnconsumed = false)
+                  val press = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                  val start = centres[id] ?: return@awaitEachGesture
+                  held = id
+                  delta = Offset.Zero
+                  try {
+                    while (true) {
+                      val event = awaitPointerEvent(PointerEventPass.Initial)
+                      val change = event.changes.firstOrNull { it.id == press.id } ?: break
+                      if (change.isConsumed || event.changes.any { it.id != press.id && it.pressed }) break
+                      delta += change.position - change.previousPosition
+                      change.consume()
+                      if (!change.pressed) {
+                        val target = ids.minByOrNull { centres[it]?.minus(start + delta)?.getDistanceSquared() ?: Float.MAX_VALUE }
+                        if (target != null && target != id) reorder(id, ids.indexOf(target))
+                        edit()
+                        break
+                      }
+                    }
+                  } finally { held = null }
+                }
+              }) {
+              Box(Modifier.graphicsLayer {
+                translationX = if (active) delta.x else 0f
+                translationY = if (active) delta.y else 0f
+                alpha = if (active) 0.88f else 1f
+              }) { tile(id) }
+            }
+          } }
+          repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
         }
       }
     }

@@ -244,8 +244,9 @@ private fun Brand(compact: Boolean) {
 @Composable
 private fun SideItem(item: DeskMenu.Item, selected: Boolean, badge: Int, compact: Boolean, onClick: () -> Unit) {
   val c = Desk.colors
-  val tile = if (selected) c.primary else c.surfaceAlt
-  val glyph = if (selected) c.onPrimary else c.icon
+  val accent = DeskHues.tone(item.id)
+  val tile = if (selected) accent.solid else accent.tile
+  val glyph = if (selected) accent.onSolid else accent.glyph
   val icon = remember(item.id) { deskIcon(item.id) }
   val tip = item.key.takeIf { it.isNotEmpty() }
   if (compact) {
@@ -273,7 +274,7 @@ private fun SideItem(item: DeskMenu.Item, selected: Boolean, badge: Int, compact
         .fillMaxWidth()
         .height(DeskSize.navItem)
         .deskClickable(label = item.label, selected = selected, selectedFill = c.selected) { onClick() }
-        .then(if (selected) Modifier.startBar(c.brand) else Modifier)
+        .then(if (selected) Modifier.startBar(accent.solid) else Modifier)
         .semantics(mergeDescendants = true) { this.selected = selected }
         .padding(start = DeskSpace.x2, end = DeskSpace.x2),
       verticalAlignment = Alignment.CenterVertically,

@@ -85,7 +85,9 @@ class DeskStockD3aUiTest {
         }
       }
     }
-    rule.waitUntil(10_000) { nodes(clickLabel(StrStock.swipeEntry)).isNotEmpty() || shown(StrStock.emptyTitle) }
+    if (selected.value == null) {
+      rule.waitUntil(10_000) { nodes(clickLabel(StrStock.swipeEntry)).isNotEmpty() || shown(StrStock.emptyTitle) }
+    }
   }
 
   private fun clickLabel(label: String) = SemanticsMatcher("زدن: $label") { it.config.getOrNull(SemanticsActions.OnClick)?.label == label }
@@ -157,12 +159,14 @@ class DeskStockD3aUiTest {
     rows.forEach { assertEquals("ردیفِ ${it.config.getOrNull(SemanticsActions.OnClick)?.label}", 1, actionsInside(it)) }
   }
 
-  @Test fun `کالای باز در پنلِ کنار با برگشت`() {
+  @Test fun `صفحهٔ مستقل کالا و برگشت به فهرست`() {
     val d = StockDemo.full()
     selected.value = StockDemo.RICE
     open(d)
     rule.waitUntil(10_000) { nodes(clickLabel(ir.vil3ntec.tohid.core.i18n.StrKit.back)).isNotEmpty() }
+    assertTrue(nodes(clickLabel(StrStock.swipeEntry)).isEmpty())
     tap(clickLabel(ir.vil3ntec.tohid.core.i18n.StrKit.back))
+    rule.waitUntil(10_000) { nodes(clickLabel(StrStock.swipeEntry)).isNotEmpty() }
     assertEquals(null, selected.value)
   }
 

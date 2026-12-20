@@ -44,7 +44,6 @@ import ir.vil3ntec.tohid.ui.desk.DeskSize
 import ir.vil3ntec.tohid.ui.screens.RailMode
 import ir.vil3ntec.tohid.ui.screens.DeskHeader
 import ir.vil3ntec.tohid.ui.screens.DeskRail
-import ir.vil3ntec.tohid.ui.screens.DeskStatusBar
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
 import ir.vil3ntec.tohid.ui.theme.ThemeChoice
 import ir.vil3ntec.tohid.ui.theme.TohidTheme
@@ -118,7 +117,6 @@ class D3aShotsTest {
       access = Access.all(AppMode.SHOP, setOf(EXAMPLE_FLAG, KIT_GALLERY_FLAG)),
       navAllowed = NavCatalog.allowed(canManage = true, ordersLive = true),
     )
-    //  صندوق منوی «فقط آیکن» دارد (`desk_rail_pos`، پیش‌فرض)، بقیه منوی کامل — همان `AppRoot`
     val compact = rail == "sale"
     CompositionLocalProvider(LocalV3Toasts provides toasts, LocalV3SystemBottom provides 0.dp, LocalDeskLayout provides true) {
       Column(Modifier.fillMaxSize().background(PhoneV3.colors.bg)) {
@@ -134,7 +132,6 @@ class D3aShotsTest {
             }
           }
         }
-        DeskStatusBar(data)
       }
     }
     @Suppress("UNUSED_EXPRESSION") context
@@ -181,7 +178,8 @@ class D3aShotsTest {
     //  صندوق: نمای پیش‌فرضِ کارتی (همان پیشِ تغییر) و نمای جدولی — `PosShot` همان قلابِ عکسِ `DevShot`
     val pos = ir.vil3ntec.tohid.ui.components.pos.PosShot.view
     screen("sale", "sale", ir.vil3ntec.tohid.core.i18n.Str.sale, "sale", withCart = true) { pos.value = ir.vil3ntec.tohid.ui.components.common.ViewMode.CARD }
-    screen("sale-table", "sale", ir.vil3ntec.tohid.core.i18n.Str.sale, "sale", withCart = true) { pos.value = ir.vil3ntec.tohid.ui.components.common.ViewMode.TABLE }
+    screen("catalogue", "sale", ir.vil3ntec.tohid.core.i18n.Str.sale, "sale", withCart = false) { pos.value = ir.vil3ntec.tohid.ui.components.common.ViewMode.CARD }
+    screen("sale-table", "sale", ir.vil3ntec.tohid.core.i18n.Str.sale, "sale", withCart = false) { pos.value = ir.vil3ntec.tohid.ui.components.common.ViewMode.TABLE }
     screen("products", "products", ir.vil3ntec.tohid.core.i18n.StrProducts.listTitle, "products") { ir.vil3ntec.tohid.ui.screens.DeskProductsShot.view.value = "table" }
     screen("stock", "stock", ir.vil3ntec.tohid.core.i18n.Str.warehouse, "warehouse")
     screen("stock-item", "stock/" + StockDemo.RICE, ir.vil3ntec.tohid.core.i18n.Str.warehouse, "warehouse")

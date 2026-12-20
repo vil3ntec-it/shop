@@ -73,6 +73,7 @@ import ir.vil3ntec.tohid.ui.desk.DeskType
 import ir.vil3ntec.tohid.ui.desk.deskCard
 import ir.vil3ntec.tohid.core.i18n.StrDeskWork
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import kotlinx.coroutines.launch
 import ir.vil3ntec.tohid.core.i18n.StrSale
 import ir.vil3ntec.tohid.core.i18n.Str
@@ -118,6 +119,10 @@ fun DeskSaleScreen(
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val cart by cartStore.lines.collectAsState()
+  var cartPage by remember { mutableStateOf(cart.isNotEmpty()) }
+  var focusDiscount by remember { mutableStateOf(false) }
+  val cartFocus = remember { FocusRequester() }
+  val commands = remember { ir.vil3ntec.tohid.ui.components.pos.TillMenu() }
   //  HW-10: نمایشگرِ مشتری (پنجرهٔ دوم) — فقط وقتی باز است کاری می‌کند
   val customerOpen by ir.vil3ntec.tohid.hw.CustomerFacing.open
   //  نمایشگرِ قطبی (`Pole`) هم از همین‌جا؛ درگاه و پرچمش پیش از نخستین سبد خوانده می‌شود
@@ -213,8 +218,16 @@ fun DeskSaleScreen(
 
   val searchFocus = remember { FocusRequester() }
   val moreKeys = ir.vil3ntec.tohid.ui.components.pos.PosMoreKeysPrefs.isOn(context); val discountFocus = remember { FocusRequester() } // POS-41، خاموش ⇒ همان
-  LaunchedEffect(Unit) { runCatching { searchFocus.requestFocus() } }
-  fun refocus() { runCatching { searchFocus.requestFocus() } }
+  LaunchedEffect(cartPage) {
+    if (!focusDiscount) runCatching { (if (cartPage) cartFocus else searchFocus).requestFocus() }
+  }
+  LaunchedEffect(focusDiscount) {
+    if (focusDiscount) {
+      runCatching { discountFocus.requestFocus() }
+      focusDiscount = false
+    }
+  }
+  fun refocus() { runCatching { (if (cartPage) cartFocus else searchFocus).requestFocus() } }
 
   val stockWarnings = ir.vil3ntec.tohid.ui.v3.rememberV3Toasts(snackbar)
   fun toast(text: String) { scope.launch { snackbar.showSnackbar(text) } }
@@ -497,10 +510,12 @@ fun DeskSaleScreen(
         ir.vil3ntec.tohid.hw.CustomerFacing.sold(r.data.sales.last().finalTotal)
         selected = null; discountText = ""; discountAmount = false; paidText = ""; payment = SalesEngine.Payment.CASH; invoiceSeller = ""; approval = null; capSlips = emptyMap()
         payOpen = false
+        val cartPageAtPayment = cartPage
+        cartPage = false
         lastInvoice = r.data to r.saleId
         val change = st?.change ?: 0L
         toast(StrPos.saleRecorded(money(r.data.sales.last().finalTotal)) + (if (change > 0) " — " + StrPos.changeDue(money(ir.vil3ntec.tohid.data.PayFlow.major(change))) else "") + " — " + StrPos.f8Print)
-        refocus()
+        if (!cartPageAtPayment) refocus()
       }
     } }
   }
@@ -540,7 +555,8 @@ fun DeskSaleScreen(
     if (tableState.firstVisibleItemIndex + tableState.firstVisibleItemScrollOffset > 0) runCatching { tableState.scrollToItem(0) }
   }
   val listState = rememberLazyListState()
-  LaunchedEffect(selected, cart.size) {
+  LaunchedEffect(cartPage, selected, cart.size) {
+    if (!cartPage) return@LaunchedEffect
     val i = cart.indexOfFirst { it.productId == selected }
     if (i >= 0) runCatching { listState.animateScrollToItem(i) }
   }
@@ -796,6 +812,10 @@ fun DeskSaleScreen(
       .onPreviewKeyEvent { e ->
         //  POS-12: پیش از هر شرطی — وسطِ جابه‌جاییِ فاکتور همهٔ کلیدها خورده می‌شوند
         if (held.onKey(e)) return@onPreviewKeyEvent true
+        if (e.type == KeyEventType.KeyDown && e.key == Key.Tab && e.isPrimaryModifier) {
+          cartPage = !cartPage
+          return@onPreviewKeyEvent true
+        }
         if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
         if (PosKeys.returnMode(keyName(e.key), e.isPrimaryModifier, e.isShiftPressed, e.isAltPressed, returnsV2)) {
           returnMode = true
@@ -817,7 +837,7 @@ fun DeskSaleScreen(
           return@onPreviewKeyEvent true
         }
         when (ir.vil3ntec.tohid.ui.components.pos.PosMoreKeysPrefs.screen(moreKeys, e)) {
-          ir.vil3ntec.tohid.core.pos.PosMoreKeys.Act.DISCOUNT_INVOICE -> { if (canDiscount) runCatching { discountFocus.requestFocus() } else toast(StrPos.discountForbidden); return@onPreviewKeyEvent true }
+          ir.vil3ntec.tohid.core.pos.PosMoreKeys.Act.DISCOUNT_INVOICE -> { if (canDiscount) { cartPage = true; focusDiscount = true } else toast(StrPos.discountForbidden); return@onPreviewKeyEvent true }
           //  POS-41: F5 ⇒ برگهٔ ردیفِ انتخاب‌شده با فوکوس روی «تخفیفِ ردیف»؛ بی ردیف کلید مالِ صندوق نیست
           ir.vil3ntec.tohid.core.pos.PosMoreKeys.Act.DISCOUNT_ROW -> selected?.let { rowDiscount = true; editLine = it; return@onPreviewKeyEvent true }
           else -> Unit
@@ -839,30 +859,22 @@ fun DeskSaleScreen(
       }
       .padding(start = DeskSpace.x4, end = DeskSpace.x4, top = DeskSpace.x3, bottom = DeskSpace.x3),
   ) {
-    ir.vil3ntec.tohid.ui.components.pos.HeldInvoiceBar(held, Modifier.padding(bottom = 8.dp)); ir.vil3ntec.tohid.ui.components.pos.QuoteBar(d, cartStore, ::toast, Modifier.padding(bottom = 8.dp)); ir.vil3ntec.tohid.ui.components.pos.SpecialOrderBar(d, store, cartDebtorId, ::toast, Modifier.padding(bottom = 8.dp)) // پیش‌فاکتور (POS-25، `QuotePref`) و سفارشِ ویژه (POS-26، `SpecialOrderPref`)
-    ir.vil3ntec.tohid.ui.components.pos.GiftCardBar(d, store, ::toast, Modifier.padding(bottom = 8.dp)); ir.vil3ntec.tohid.ui.components.pos.LayawayBar(d, store, cartStore, ::toast, Modifier.padding(bottom = 8.dp)) // کارتِ هدیه (PAY-24، `GiftCardPref`) و فروشِ امانی (POS-27، `LayawayPref`)
-    ir.vil3ntec.tohid.ui.components.pos.PriceListAtPos(cartStore, d, cart, cartDebtorId, toggles = priceListToggles) // POS-18 (Ctrl+R)
-    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-      /*
-       *  چیدمان (RTL): کاتالوگ راست و پهن، سبد چپ با پهنای پله‌ای (`PosLayout`).
-       *  ستونِ دسته‌ها و نوارِ دکمه‌های پایین دیگر نیستند. پنجرهٔ باریک (تبلتِ
-       *  ایستاده): سبد زیرِ کاتالوگ.
-       */
-      val w = maxWidth.value
-      if (PosLayout.sideCart(w)) {
-        Row(Modifier.fillMaxSize()) {
-          Catalogue(Modifier.weight(1f).fillMaxHeight())
-          Spacer(Modifier.width(DeskSpace.gap))
-          CartArea(Modifier.width(DeskSaleLayout.cartWidth(w).dp).fillMaxHeight())
-        }
-      } else {
-        Column(Modifier.fillMaxSize()) {
-          Catalogue(Modifier.weight(1f).fillMaxWidth())
-          Spacer(Modifier.height(DeskSpace.gap))
-          CartArea(Modifier.weight(1f).fillMaxWidth())
-        }
-      }
+    // Keep pricing and dialog state alive even when the tools menu is closed.
+    ir.vil3ntec.tohid.ui.components.pos.HeldInvoiceBar(held, Modifier.padding(bottom = 8.dp))
+    CompositionLocalProvider(ir.vil3ntec.tohid.ui.components.pos.LocalTillMenu provides commands) {
+      ir.vil3ntec.tohid.ui.components.pos.QuoteBar(d, cartStore, ::toast)
+      ir.vil3ntec.tohid.ui.components.pos.SpecialOrderBar(d, store, cartDebtorId, ::toast)
+      ir.vil3ntec.tohid.ui.components.pos.GiftCardBar(d, store, ::toast)
+      ir.vil3ntec.tohid.ui.components.pos.LayawayBar(d, store, cartStore, ::toast)
+      ir.vil3ntec.tohid.ui.components.pos.PriceListAtPos(cartStore, d, cart, cartDebtorId, toggles = priceListToggles)
     }
+    DeskTillToolbar(cartPage, { cartPage = it }, cart.size, totals.finalTotal + rounding, commands)
+    if (cartPage) {
+      androidx.activity.compose.BackHandler { cartPage = false }
+      Box(Modifier.weight(1f).fillMaxWidth().focusRequester(cartFocus).focusable()) {
+        CartArea(Modifier.fillMaxSize())
+      }
+    } else Catalogue(Modifier.weight(1f).fillMaxWidth())
   }
 
   //  خالی کردنِ سبد کارِ پاک‌کننده است ⇐ تأیید، با فوکوسِ پیش‌فرض روی «انصراف» (۵.۱ بند ۱۱)

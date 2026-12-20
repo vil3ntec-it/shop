@@ -243,6 +243,16 @@ internal fun DeskHistoryPage(
     },
   ) {
     banner?.let { b -> DeskBanner(b) }
+    if (sale != null && book != null) {
+      androidx.activity.compose.BackHandler { picked = null }
+      InvoicePane(
+        store, d, sale, rowOf(sale), book, actions, returnsV2, mayCancel, mayAsk, payUser, ::toast,
+        onShow = { show = sale }, onClose = { picked = null },
+        onA4 = { saleSheet(d, sale).let { ir.vil3ntec.tohid.print.ReportPrint.print(context, it, it.name) } },
+        onDebtor = sale.debtorId?.let { id -> nav?.let { n -> { n.open(ir.vil3ntec.tohid.ui.v3.money.MoneyPaths.debtor(id)) } } },
+      )
+      return@DeskPage
+    }
     HistoryKpis(book, period, showMoney, term.isNotEmpty())
     DeskToolbar(
       end = {
@@ -280,9 +290,7 @@ internal fun DeskHistoryPage(
     }
     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
       //  پنل همیشه در پهنای بزرگ (۱۹۲۰)؛ در ۱۳۶۶ فقط با ردیفِ برگزیده تا جدول تنگ نشود
-      val paneW = deskPaneWidth(maxWidth)
-      val paneOn = sale != null || maxWidth >= 1280.dp
-      val mainW = if (paneOn) maxWidth - paneW - DeskSpace.gap else maxWidth
+      val mainW = maxWidth
       val compact = mainW < 860.dp
       val day = query.unit == SalesPeriods.Unit.DAY && term.isEmpty()
       val cols = buildList {
@@ -303,7 +311,7 @@ internal fun DeskHistoryPage(
             modifier = Modifier.fillMaxWidth().weight(1f),
             key = { list[it].id },
             selected = selected,
-            onPick = { picked = list[it].id },
+            opensWorkspace = true, onPick = { picked = list[it].id },
             onOpen = { show = list[it] },
             rowLabel = { rowOf(list[it]).let { r -> "${r.number} ${r.title}" } },
             empty = {
@@ -327,17 +335,6 @@ internal fun DeskHistoryPage(
               StrDesk.colPayment -> DeskCell(if (off) ir.vil3ntec.tohid.data.PayFlow.payLabel(s) else r.payWord, muted = true)
               else -> DeskCell(statusWord(r), muted = true)
             }
-          }
-        }
-        if (paneOn) {
-          Box(Modifier.width(paneW).fillMaxHeight()) {
-            if (sale == null) DeskPaneHint(Icons.AutoMirrored.Outlined.ReceiptLong, StrDeskData.pickInvoice, Modifier.fillMaxSize())
-            else InvoicePane(
-              store, d, sale, rowOf(sale), book, actions, returnsV2, mayCancel, mayAsk, payUser, ::toast,
-              onShow = { show = sale }, onClose = { picked = null },
-              onA4 = { saleSheet(d, sale).let { ir.vil3ntec.tohid.print.ReportPrint.print(context, it, it.name) } },
-              onDebtor = sale.debtorId?.let { id -> nav?.let { n -> { n.open(ir.vil3ntec.tohid.ui.v3.money.MoneyPaths.debtor(id)) } } },
-            )
           }
         }
       }

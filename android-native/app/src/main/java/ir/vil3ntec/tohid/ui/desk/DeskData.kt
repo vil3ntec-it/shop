@@ -459,13 +459,17 @@ fun DeskGrid(
   state: LazyListState = rememberLazyListState(),
   wash: ((Int) -> Color?)? = null,
   empty: (@Composable () -> Unit)? = null,
+  opensWorkspace: Boolean = false,
   cell: @Composable (row: Int, col: Int) -> Unit,
 ) {
   val c = Desk.colors
   val pick by rememberUpdatedState(onPick)
   val open by rememberUpdatedState(onOpen)
-  LaunchedEffect(selected, count) {
-    val s = selected ?: return@LaunchedEffect
+  // Moving the keyboard cursor must not navigate away from the directory.
+  var cursor by remember(count) { mutableStateOf<Int?>(null) }
+  val highlighted = if (opensWorkspace) cursor ?: selected else selected
+  LaunchedEffect(highlighted, count) {
+    val s = highlighted ?: return@LaunchedEffect
     if (s !in 0 until count) return@LaunchedEffect
     val seen = state.layoutInfo.visibleItemsInfo
     if (seen.isEmpty() || s < seen.first().index || s > seen.last().index) state.scrollToItem((s - 2).coerceAtLeast(0))
@@ -476,7 +480,7 @@ fun DeskGrid(
       .onPreviewKeyEvent { e ->
         val p = pick ?: return@onPreviewKeyEvent false
         if (e.type != KeyEventType.KeyDown || count == 0) return@onPreviewKeyEvent false
-        val now = selected ?: -1
+        val now = highlighted ?: -1
         val next = when (e.key) {
           Key.DirectionDown -> now + 1
           Key.DirectionUp -> if (now < 0) 0 else now - 1
@@ -484,10 +488,14 @@ fun DeskGrid(
           Key.PageUp -> now - 10
           Key.MoveHome -> 0
           Key.MoveEnd -> count - 1
-          Key.Enter, Key.NumPadEnter -> { if (now >= 0) open?.invoke(now); return@onPreviewKeyEvent now >= 0 && open != null }
+          Key.Enter, Key.NumPadEnter -> {
+            if (now < 0) return@onPreviewKeyEvent false
+            if (opensWorkspace) p(now) else open?.invoke(now)
+            return@onPreviewKeyEvent opensWorkspace || open != null
+          }
           else -> return@onPreviewKeyEvent false
         }
-        p(next.coerceIn(0, count - 1))
+        if (opensWorkspace) cursor = next.coerceIn(0, count - 1) else p(next.coerceIn(0, count - 1))
         true
       }
       .focusable(),
@@ -500,7 +508,7 @@ fun DeskGrid(
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = DeskSpace.x2), state = state) {
           items(count, key = key) { i ->
             DeskDataRow(
-              columns, rowLabel(i), selected = i == selected,
+              columns, rowLabel(i), selected = i == highlighted,
               onClick = onPick?.let { p -> { p(i) } },
               wash = wash?.invoke(i),
             ) { col -> cell(i, col) }
@@ -746,14 +754,10 @@ fun DeskNote(text: String, modifier: Modifier = Modifier, style: TextStyle = Des
   Text(text, modifier, style = style, color = Desk.colors.inkSecondary, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 }
 
-/** دو ستونِ جدول/پنل با پهنای پنلِ [deskPaneWidth]؛ [pane] null ⇒ همهٔ پهنا برای [main] */
+/** A selected record takes over the list workspace until closed. */
 @Composable
 fun DeskSplit(modifier: Modifier = Modifier, pane: (@Composable (Dp) -> Unit)?, main: @Composable () -> Unit) {
   BoxWithConstraints(modifier.fillMaxWidth()) {
-    val w = deskPaneWidth(maxWidth)
-    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
-      Box(Modifier.weight(1f).fillMaxHeight()) { main() }
-      if (pane != null) Box(Modifier.width(w).fillMaxHeight()) { pane(w) }
-    }
+    if (pane == null) main() else pane(maxWidth)
   }
 }
