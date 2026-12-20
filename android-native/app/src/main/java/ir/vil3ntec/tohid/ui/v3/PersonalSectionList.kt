@@ -1,6 +1,14 @@
 package ir.vil3ntec.tohid.ui.v3
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -93,17 +101,7 @@ internal fun <T> PersonalSectionList(
               }
             }
             if (deskTiles) {
-              BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val columns = ((maxWidth + 12.dp) / 260.dp).toInt().coerceIn(1, 5)
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                  ordered.chunked(columns).forEach { line ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                      line.forEach { key -> Box(Modifier.weight(1f)) { content(entries.getValue(key)) } }
-                      repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
-                    }
-                  }
-                }
-              }
+              DesktopSectionTiles(ordered, startEditing, ::moveCard) { key -> content(entries.getValue(key)) }
             } else SectionDragColumn(ordered, { title(entries.getValue(it)) }, 8.dp, scroll, viewport, startEditing, ::moveCard) { key, handle ->
               val entry = entries.getValue(key)
               V3Card(modifier = handle, padding = PaddingValues(0.dp)) {
@@ -114,6 +112,67 @@ internal fun <T> PersonalSectionList(
               }
             }
           }
+        }
+      }
+    }
+  }
+}
+
+/** Use measured centres for both RTL and LTR. Keep the grid mounted until release,
+ * then open the existing order editor for fine adjustments and keyboard access. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun DesktopSectionTiles(
+  ids: List<String>,
+  edit: () -> Unit,
+  move: (String, Int) -> Unit,
+  tile: @Composable (String) -> Unit,
+) {
+  val centres = remember(ids) { mutableMapOf<String, Offset>() }
+  var held by remember(ids) { mutableStateOf<String?>(null) }
+  var delta by remember { mutableStateOf(Offset.Zero) }
+  val reorder by rememberUpdatedState(move)
+  BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val columns = ((maxWidth + 12.dp) / 260.dp).toInt().coerceIn(1, 5)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      ids.chunked(columns).forEach { line ->
+        Row(Modifier.fillMaxWidth().zIndex(if (held in line) 1f else 0f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+          line.forEach { id -> key(id) {
+            val active = held == id
+            Box(Modifier.weight(1f).zIndex(if (active) 1f else 0f)
+              .onGloballyPositioned { centres[id] = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f) }
+              .pointerInput(ids, columns) {
+                awaitEachGesture {
+                  val down = awaitFirstDown(requireUnconsumed = false)
+                  val press = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                  val start = centres[id] ?: return@awaitEachGesture
+                  held = id
+                  delta = Offset.Zero
+                  try {
+                    while (true) {
+                      val event = awaitPointerEvent(PointerEventPass.Initial)
+                      val change = event.changes.firstOrNull { it.id == press.id } ?: break
+                      if (change.isConsumed || event.changes.any { it.id != press.id && it.pressed }) break
+                      delta += change.position - change.previousPosition
+                      change.consume()
+                      if (!change.pressed) {
+                        val target = ids.minByOrNull { centres[it]?.minus(start + delta)?.getDistanceSquared() ?: Float.MAX_VALUE }
+                        if (target != null && target != id) reorder(id, ids.indexOf(target))
+                        edit()
+                        break
+                      }
+                    }
+                  } finally { held = null }
+                }
+              }) {
+              Box(Modifier.graphicsLayer {
+                translationX = if (active) delta.x else 0f
+                translationY = if (active) delta.y else 0f
+                alpha = if (active) 0.88f else 1f
+              }) { tile(id) }
+            }
+          } }
+          repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
         }
       }
     }

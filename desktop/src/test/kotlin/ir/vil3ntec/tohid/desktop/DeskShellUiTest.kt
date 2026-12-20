@@ -210,11 +210,13 @@ class DeskShellUiTest {
     val first = cards.first().title
     val second = cards[1].title
     fun top(label: String) = onAllNodes(hasText(label))[0].fetchSemanticsNode().boundsInRoot.top
-    val distance = top(second) - top(first)
+    fun centre(label: String): Offset = onAllNodes(hasText(label))[0].fetchSemanticsNode().boundsInRoot.center
+    val distance = centre(first) - centre(second)
+    assertTrue(distance.x > 0 && top(first) == top(second))
     val touched = onAllNodes(hasText(second) and hasClickAction())[0]
     touched.performTouchInput { down(center) }
     mainClock.advanceTimeBy(750)
-    touched.performTouchInput { moveBy(Offset(0f, -distance)); up() }
+    touched.performTouchInput { moveBy(distance); up() }
     waitUntil(timeoutMillis = 5_000) { top(second) < top(first) }
     click(ir.vil3ntec.tohid.core.i18n.StrKit.done)
     onAllNodes(hasContentDescription(ir.vil3ntec.tohid.core.i18n.StrKit.more) and hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick)
@@ -223,6 +225,7 @@ class DeskShellUiTest {
     click(reorder.moveDown)
     waitUntil(timeoutMillis = 5_000) { top(first) < top(second) }
     click(ir.vil3ntec.tohid.core.i18n.StrKit.done)
+    waitUntil(timeoutMillis = 5_000) { centre(first).x > centre(second).x }
     assertTrue(opened.isEmpty())
     click(sections.flatMap { it.cards }.single { it.id == "debtors" }.title)
     assertEquals(listOf("debtors"), opened)

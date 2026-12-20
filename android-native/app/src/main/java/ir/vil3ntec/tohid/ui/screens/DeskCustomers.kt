@@ -566,7 +566,8 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
               footer = buildList {
                 if (wide) add("")
                 add(""); add(""); add(ir.vil3ntec.tohid.core.i18n.StrInvoices.total); add("")
-                add(money(ledger.sumOf { it.receive } - ledger.sumOf { it.give })); add(money(s.balance))
+                val net = ledger.sumOf { it.receive } - ledger.sumOf { it.give }
+                add("\u2066" + money(net) + "\u2069"); add(money(s.balance))
                 if (wide) add(book?.overdueAmount?.takeIf { it.minor > 0 }?.let { ir.vil3ntec.tohid.core.i18n.StrCustomerPages.overdueAmount(DebtBook.show(it)) }.orEmpty())
               },
               empty = { V3EmptyState(Icons.AutoMirrored.Outlined.ReceiptLong, ir.vil3ntec.tohid.core.i18n.StrCustomerPages.ledgerEmpty) },
