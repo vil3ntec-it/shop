@@ -16,7 +16,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- *  تنظیماتِ کم (تصمیمِ صاحب‌کار، ۱۴۰۵/۰۸/۱۱): A روشن و پنهان (هیچ ردیفی ندارد)، B به‌جز گاوصندوق خاموش؛ نسخهٔ دوم «پیشرفته» را
+ *  تنظیماتِ کم (تصمیمِ صاحب‌کار، ۱۴۰۵/۰۸/۱۱): A روشن و پنهان (هیچ ردیفی ندارد)، پیش‌فرض‌های B طبق آزمون‌های زیر؛ نسخهٔ دوم «پیشرفته» را
  *  برداشت و هر ردیفِ دیدنی در بخشِ کوتاهِ دستهٔ خودش است (`SettingsLayout.visible`، `SettingsHomeTest`). هر ردیفِ
  *  دیده‌شده یک خطِ ساده و هر صفحهٔ دیده‌شده یک مثالِ «این چه می‌کند؟» در هر سه زبان دارد.
  *
@@ -92,7 +92,8 @@ class SettingsTiersTest {
       assertEquals(key, Tier.ADVANCED, SettingsTiers.tier(key))
       prefs.forEach { (file, const) ->
         val text = src(file)
-        val enabledByDefault = key in setOf(SettingsLayout.SAFE_BOOK, SettingsLayout.TILL_RECEIVE, SettingsLayout.PAY_FIX)
+        val enabledByDefault = key in setOf(SettingsLayout.SAFE_BOOK, SettingsLayout.TILL_RECEIVE, SettingsLayout.PAY_FIX) ||
+          (key == SettingsLayout.HELD && const == "KEY")
         assertTrue("$key: $file", text.contains("getBoolean($const, $enabledByDefault)"))
         assertFalse("$key: $file", text.contains("getBoolean($const, ${!enabledByDefault})"))
       }
