@@ -576,8 +576,7 @@ begin
             FileExists(ExpandConstant('{tmp}\KarmodStage\app\Tohid.cfg'))) then
       RaiseException('Missing launcher, JVM or configuration.');
   except
-    Result := 'Cannot unpack KARMOD3. Check free disk space and copy the full setup file again.' +
-              #13#10 + GetExceptionMessage;
+    Result := 'Cannot unpack KARMOD3. Check free disk space and copy the full setup file again.' + #13#10 + GetExceptionMessage;
     Log(Result);
     Exit;
   end;
