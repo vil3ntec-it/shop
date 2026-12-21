@@ -55,7 +55,7 @@ object DeskSpace {
   val gap = 12.dp
 }
 
-/** گِردی — کارت ۱۲، کنترل ۸، کاشیِ آیکن ۸، قرص کامل */
+/** گِردیِ کارت، دکمه و کاشی در میز کار */
 object DeskRadius {
   val card = 7.dp
   val control = 6.dp
@@ -242,17 +242,6 @@ data class DeskColors(
 }
 
 /** دسترسی به رنگ‌ها و پله‌های رنگِ بخش در صفحه‌های کامپیوتری */
-/** Fixed contrast for the terminal navigation, including when the work area uses a light theme. */
-internal object TerminalRail {
-  val base = Color(0xFF141942)
-  val line = Color(0xFF303865)
-  val hover = Color(0xFF292F60)
-  val active = Color(0xFF2851D8)
-  val text = Color(0xFFF4F8FF)
-  val secondary = Color(0xFFB6BFE4)
-  val marker = Color(0xFF64E3D4)
-}
-
 object Desk {
   private var lastShop: ShopColors? = null
   private var lastColors: DeskColors? = null

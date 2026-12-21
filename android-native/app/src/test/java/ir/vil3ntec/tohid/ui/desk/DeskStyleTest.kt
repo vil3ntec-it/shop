@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.desk
 
+import ir.vil3ntec.tohid.ui.theme.TerminalRail
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
@@ -34,6 +35,15 @@ class DeskStyleTest {
 
   private val themes: List<Pair<String, ShopColors>> =
     ShopTheme.entries.flatMap { t -> listOf(false, true).map { d -> "${t.id}/${if (d) "dark" else "light"}" to shopColors(t, d) } }
+
+  @Test fun terminalNavigationContrast() {
+    for (surface in listOf(TerminalRail.base, TerminalRail.hover)) {
+      assertTrue(contrast(TerminalRail.text, surface) >= 4.5)
+      assertTrue(contrast(TerminalRail.secondary, surface) >= 4.5)
+      assertTrue(contrast(TerminalRail.marker, surface) >= 3.0)
+    }
+    assertTrue(contrast(TerminalRail.text, TerminalRail.active) >= 4.5)
+  }
 
   @Test fun `پله‌های رنگِ هر بخش در همهٔ تم‌ها AA`() {
     for ((name, s) in themes) for (hue in V3Hue.entries) {
@@ -105,10 +115,10 @@ class DeskStyleTest {
     val scale = setOf(4.dp, 8.dp, 12.dp, 16.dp, 24.dp, 32.dp)
     assertEquals(scale, setOf(DeskSpace.x1, DeskSpace.x2, DeskSpace.x3, DeskSpace.x4, DeskSpace.x6, DeskSpace.x8))
     assertTrue(DeskSpace.page in scale && DeskSpace.gap in scale)
-    assertEquals(12.dp, DeskRadius.card)
-    assertEquals(8.dp, DeskRadius.control)
-    assertEquals(240.dp, DeskSize.sidebar)
-    assertEquals(72.dp, DeskSize.sidebarCompact)
+    assertEquals(7.dp, DeskRadius.card)
+    assertEquals(6.dp, DeskRadius.control)
+    assertEquals(218.dp, DeskSize.sidebar)
+    assertEquals(60.dp, DeskSize.sidebarCompact)
   }
 
   @Test fun `پرونده‌های کامپیوتر رنگِ ثابت ندارند و فقط با Platform_DESKTOP یا LocalDeskLayout کشیده می‌شوند`() {
@@ -123,7 +133,7 @@ class DeskStyleTest {
     //  درِ ورود: منوی کناری فقط از `DeskRail` با `Platform.DESKTOP`، داشبورد فقط از `DeskHome` (مسیرِ `desk`)، «همهٔ بخش‌ها» فقط
     //  پس از شاخهٔ گوشیِ `MoreScreen`
     val ui = dir.parentFile
-    assertTrue(File(ui, "screens/DeskRail.kt").readText().contains("if (ir.vil3ntec.tohid.ui.Platform.DESKTOP) {\n    ir.vil3ntec.tohid.ui.desk.DeskSidebar("))
+    assertTrue(File(ui, "screens/DeskRail.kt").readText().replace("\r\n", "\n").contains("if (ir.vil3ntec.tohid.ui.Platform.DESKTOP) {\n    ir.vil3ntec.tohid.ui.desk.DeskSidebar("))
     assertTrue(File(ui, "v3/shell/ShellRoutes.kt").readText().contains("if (desk) DeskHomeScreen("))
     val more = File(ui, "screens/More.kt").readText()
     assertTrue(more.indexOf("PhoneMoreScreen(d, pinnedRoutes = pinnedRoutes, onOpen = onOpen)") in 0 until more.indexOf("DeskMoreScreen(d, onOpen)"))

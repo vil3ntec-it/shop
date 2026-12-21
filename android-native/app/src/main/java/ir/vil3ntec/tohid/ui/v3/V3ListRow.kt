@@ -102,7 +102,7 @@ fun V3IconTile(icon: ImageVector, hue: V3Hue? = null, danger: Boolean = false, s
   }
   //  THEME-V2: آیکنِ رنگی روی پس‌زمینهٔ نرمِ همان رنگ
   val bg = if (hue != null && !danger) PhoneV3Palette.soft(c, hue) else androidx.compose.ui.graphics.lerp(c.card, c.icon, 0.14f)
-  val desktop = ir.vil3ntec.tohid.ui.v3.nav.LocalDeskLayout.current
+  val desktop = inDesktopWorkspace
   Box(modifier.size(size).clip(RoundedCornerShape(if (desktop) 5.dp else 12.dp)).background(if (desktop) c.card else bg), contentAlignment = Alignment.Center) {
     Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.53f))
   }
@@ -261,7 +261,7 @@ fun V3ListRow(
 ) {
   val c = PhoneV3.colors
   val haptic = LocalHapticFeedback.current
-  val desk = ir.vil3ntec.tohid.ui.v3.nav.LocalDeskLayout.current
+  val desk = inDesktopWorkspace
   val shownLook = look ?: LocalV3RowLook.current
   val nav = shownLook == V3RowLook.NAV
   //  ردیفِ داده (۶۸c): همان اندازه‌های «بیشتر» با سه خطِ کالبد — `V3DataRow`

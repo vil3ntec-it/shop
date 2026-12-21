@@ -145,6 +145,10 @@ fun rememberV3HeaderState(): V3HeaderState = remember { V3HeaderState() }
  */
 val LocalDeskPageTitle = androidx.compose.runtime.compositionLocalOf<String?> { null }
 
+// Standalone mobile surfaces also run on the JVM. Use compact controls only inside the POS shell.
+internal val inDesktopWorkspace: Boolean
+  @Composable get() = ir.vil3ntec.tohid.ui.v3.nav.LocalDeskLayout.current && LocalDeskPageTitle.current != null
+
 internal val LocalHeaderDivider = androidx.compose.runtime.staticCompositionLocalOf { true }
 
 @Composable

@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.desk
 
+import ir.vil3ntec.tohid.ui.theme.TerminalRail
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border

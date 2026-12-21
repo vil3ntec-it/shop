@@ -138,7 +138,7 @@ fun V3FormBar(
       .windowInsetsPadding(if (LocalV3SystemBottom.current != null) WindowInsets.ime.exclude(WindowInsets.navigationBars) else WindowInsets.ime.union(WindowInsets.navigationBars)),
   ) {
     Box(Modifier.fillMaxWidth().height(1.dp).background(c.hairline))
-    val bar = if (ir.vil3ntec.tohid.ui.v3.nav.LocalDeskLayout.current) Modifier.align(Alignment.CenterHorizontally).widthIn(max = 600.dp) else Modifier
+    val bar = if (inDesktopWorkspace) Modifier.align(Alignment.CenterHorizontally).widthIn(max = 600.dp) else Modifier
     Column(bar.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 12.dp)) {
       if (summary != null) {
         Text(

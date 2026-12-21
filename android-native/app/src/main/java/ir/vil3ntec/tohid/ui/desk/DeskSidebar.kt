@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.desk
 
+import ir.vil3ntec.tohid.ui.theme.TerminalRail
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.shape.RoundedCornerShape

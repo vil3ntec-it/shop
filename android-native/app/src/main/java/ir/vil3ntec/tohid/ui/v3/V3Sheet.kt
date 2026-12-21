@@ -111,7 +111,7 @@ fun V3Sheet(
     V3Depth.sheets.intValue++
     onDispose { V3Depth.sheets.intValue-- }
   }
-  if (ir.vil3ntec.tohid.ui.v3.nav.LocalDeskLayout.current) {
+  if (inDesktopWorkspace) {
     val desk = ir.vil3ntec.tohid.ui.desk.Desk.colors
     val closer = V3SheetCloser { after -> onDismiss(); after() }
     Dialog(
@@ -235,7 +235,7 @@ fun V3ConfirmSheet(
   danger: Boolean = true,
 ) {
   //  کامپیوتر (`claude/e-desk-d3c`): پنجرهٔ تأییدِ `ui/desk` (همان نوشته‌ها و ترتیبِ «بستن ⇐ کار»)، نه برگهٔ پایینِ گوشی؛ گوشی همان برگه
-  if (ir.vil3ntec.tohid.ui.v3.nav.LocalDeskLayout.current) {
+  if (inDesktopWorkspace) {
     ir.vil3ntec.tohid.ui.desk.DeskConfirmDialog(title, message, confirm, onConfirm, onDismiss, icon, danger)
     return
   }
