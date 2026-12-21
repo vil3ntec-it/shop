@@ -165,6 +165,18 @@ class DeskSaleD3aUiTest {
 
   private fun shown(text: String) = rule.onAllNodes(hasText(text, substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
+  @Test fun scanningPricedMeasuredItemsKeepsTheScannerReadyForTheNextProduct() {
+    val t = open(shop())
+    val scan = scanBox()
+    for (code in listOf("3*" + rice.barcodes.single(), milk.barcodes.single())) {
+      scan.performTextInput(code)
+      scan.performKeyInput { pressKey(Key.Enter) }
+      rule.waitForIdle()
+      scan.assertIsFocused()
+    }
+    assertEquals(listOf(rice.id to 3.0, milk.id to 1.0), t.cart.lines.value.map { it.productId to it.quantity })
+  }
+
   @Test fun measuredSaleWithoutBarcodeUsesStockAndRequiresExplicitConfirmation() {
     val t = open(shop().let { it.copy(products = listOf(rice.copy(barcodes = emptyList()))) })
     tap(clickLabel(StrSale.addToCart))

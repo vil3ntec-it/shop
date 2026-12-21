@@ -303,14 +303,16 @@ fun DeskSaleScreen(
     } else repriceCart(data, listOf(line), state.list).single()
     return SalesEngine.linePrice(data, pricedLine)
   }
-  fun requestItem(p: Product, count: Double) {
-    if (calculator == null || (!isMeasured(p.unit) && p.salePrice > 0.0)) {
+  fun requestItem(p: Product, count: Double, exactScan: Boolean = false) {
+    // A complete barcode already specifies the quantity. Manual selection opens the weight editor.
+    val askWeight = !exactScan && isMeasured(p.unit)
+    if (calculator == null || (!askWeight && p.salePrice > 0.0)) {
       add(p, count)
       return
     }
     val line = cartStore.lines.value.firstOrNull { it.productId == p.id }
     val price = previewPrice(d, p, line)
-    if (isMeasured(p.unit) || price <= 0) {
+    if (askWeight || price <= 0) {
       calculation = TillCalculation(p, count, line, price)
     } else add(p, count)
   }
@@ -364,7 +366,11 @@ fun DeskSaleScreen(
       PosHit.None -> Unit
       is PosHit.Inactive -> toast(StrSale.inactive(hit.product.name))
       is PosHit.Ambiguous -> { ScanFeedback.unknown(context); toast(StrSale.ambiguousBarcode(hit.code)) }
-      is PosHit.Add -> { requestItem(hit.product, hit.count); query = "" }
+      is PosHit.Add -> {
+        val exact = isMeasured(hit.product.unit) && (BarcodeMatch.find(parsed.second, index) as? BarcodeMatch.Hit.Product)?.exact == true
+        requestItem(hit.product, hit.count, exactScan = exact)
+        query = ""
+      }
       is PosHit.Unknown -> if (addLot(hit.code)) query = "" else if (quick != null) { ScanFeedback.unknown(context); quick.unknown(hit.code, scope, snackbar) { freeLine = true } } else {
         ScanFeedback.unknown(context)
         scope.launch {
@@ -390,7 +396,7 @@ fun DeskSaleScreen(
     if (addPack(code, 1.0, dd, items)) return true
     when (val hit = BarcodeMatch.find(code, items)) {
       is BarcodeMatch.Hit.Product -> ShopStore.product(dd, hit.id)?.let {
-        if (!it.active) toast(StrSale.inactive(it.name)) else requestItem(it, 1.0)
+        if (!it.active) toast(StrSale.inactive(it.name)) else requestItem(it, 1.0, exactScan = hit.exact)
       }
       //  CRM-16: کارتِ مشتری (`CustomerCardPref`، پیش‌فرض خاموش) — فقط کدی که هیچ کالایی نمی‌خواند
       else -> if (!addLot(code, dd) && !pickCard(code, dd)) if (quick != null) { ScanFeedback.unknown(context); quick.unknown(code, scope, snackbar) { freeLine = true } } else scope.launch {

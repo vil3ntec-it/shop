@@ -14,7 +14,7 @@ import java.io.File
 class V3ScanGuardTest {
 
   private fun src(rel: String, vararg roots: String): String =
-    roots.map { File(it, rel) }.firstOrNull { it.isFile }?.readText() ?: error("$rel پیدا نشد (cwd=${File(".").absoluteFile})")
+    roots.map { File(it, rel) }.firstOrNull { it.isFile }?.readText()?.replace("\r\n", "\n") ?: error("$rel پیدا نشد (cwd=${File(".").absoluteFile})")
 
   private fun app(rel: String) =
     src(rel, "src/main/java", "../android-native/app/src/main/java", "android-native/app/src/main/java")
