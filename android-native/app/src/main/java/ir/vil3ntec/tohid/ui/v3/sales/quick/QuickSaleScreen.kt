@@ -91,6 +91,8 @@ fun QuickSaleScreen(
   initialCategory: String? = null,
   /** AI-11: «جست‌وجو با عکس» (`rememberVisualSearch`)؛ `null` (پرچمِ خاموش، بی حساب) ⇒ بی دکمه */
   visual: VisualSearchHandle? = null,
+  held: Map<String, Double> = emptyMap(),
+  heldStrip: (@Composable () -> Unit)? = null,
 ) {
   val c = PhoneV3.colors
   var query by rememberSaveable { mutableStateOf(initialQuery) }
@@ -99,7 +101,7 @@ fun QuickSaleScreen(
   val codes = ir.vil3ntec.tohid.ui.components.product.productInfoOn() // POS-01: کدِ کالا (SKU) در همان کادر
   val index = remember(d.products, d.sales, d.saleItems, codes) { CatalogModel.index(d, codes) }
   val inCart = remember(cart) { CartModel.inCart(cart) }
-  val items = remember(index, query, category, inCart, d, ir.vil3ntec.tohid.TillSynonyms.search) { CatalogModel.items(d, index, query, category, inCart) }
+  val items = remember(index, query, category, inCart, d, held, ir.vil3ntec.tohid.TillSynonyms.search) { CatalogModel.items(d, index, query, category, inCart, held) }
   val empty = CatalogModel.empty(index, items.size, query)
   val strip = remember(cart, d.products, total) { CartSummary.of(cart, d.products, total) }
   val stagger = rememberV3Stagger(category, query.isBlank())
@@ -112,12 +114,15 @@ fun QuickSaleScreen(
     actions = listOfNotNull(visual?.let { v -> V3Action(Icons.Outlined.PhotoCamera, StrVisualSearch.button) { v.start() } }),
     search = V3Search(query, { query = it }, StrSale.catalogHint, onScan = actions.scan),
     chips = {
-      V3ChipRow {
-        V3Chip(StrSale.allChip, category == null, { picked = null })
-        d.productCategories.forEach { name ->
-          V3Chip(name, category == name, { picked = if (category == name) null else name })
+      androidx.compose.foundation.layout.Column {
+        heldStrip?.invoke()
+        V3ChipRow {
+          V3Chip(StrSale.allChip, category == null, { picked = null })
+          d.productCategories.forEach { name ->
+            V3Chip(name, category == name, { picked = if (category == name) null else name })
+          }
+          V3AddChip(StrSale.addCategoryChip, actions.categories)
         }
-        V3AddChip(StrSale.addCategoryChip, actions.categories)
       }
     },
     bottomBar = {

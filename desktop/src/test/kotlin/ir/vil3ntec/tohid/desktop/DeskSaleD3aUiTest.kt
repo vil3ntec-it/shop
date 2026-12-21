@@ -1,5 +1,7 @@
 package ir.vil3ntec.tohid.desktop
 
+import androidx.compose.ui.test.hasContentDescription
+import ir.vil3ntec.tohid.ui.components.pos.HeldInvoicePrefs
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -164,6 +166,43 @@ class DeskSaleD3aUiTest {
   private fun openCatalogue() = tap(clickLabel(Str.products))
 
   private fun shown(text: String) = rule.onAllNodes(hasText(text, substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+  @Test fun parkFirstCustomerPaySecondAndScanAnotherItemForFirst() {
+    HeldInvoicePrefs.load(ctx)
+    val wasOn = HeldInvoicePrefs.on.value
+    HeldInvoicePrefs.on.value = true
+    try {
+      val t = open(shop())
+      fun scan(p: Product) {
+        val box = scanBox()
+        box.performTextInput(p.barcodes.single())
+        box.performKeyInput { pressKey(Key.Enter) }
+        rule.waitForIdle()
+      }
+      scan(milk)
+      val first = t.cart.snapshot().key
+      openCart()
+      rule.onNode(hasText(StrPos.nextCustomer) and hasClickAction()).performClick()
+      rule.waitUntil(10_000) { t.cart.lines.value.isEmpty() && shown(StrPos.waitingCarts(ir.vil3ntec.tohid.plain(1))) }
+      assertTrue(t.store.data.value.sales.isEmpty())
+      scan(tea)
+      scanBox().performKeyInput { pressKey(Key.F9) }
+      rule.waitUntil(10_000) { shown("${StrTillPay.received} (Enter)") }
+      Thread.sleep(CashKeys.ENTER_GUARD_MS + 60)
+      val cash = rule.onAllNodes(hasSetTextAction() and hasText(StrPos.cashReceived))[0]
+      cash.performClick()
+      repeat(2) { cash.performKeyInput { pressKey(Key.Enter) }; rule.waitForIdle() }
+      rule.waitUntil(30_000) { t.cart.lines.value.isEmpty() && t.store.data.value.sales.size == 1 }
+      assertEquals(tea.salePrice, t.store.data.value.sales.single().finalTotal, 0.001)
+      rule.onNode(hasContentDescription(StrPos.held, substring = true) and hasClickAction()).performClick()
+      rule.waitUntil(10_000) { t.cart.snapshot().key == first }
+      scan(rice)
+      assertEquals(listOf(milk.id, rice.id), t.cart.lines.value.map { it.productId })
+      assertEquals(1, t.store.data.value.sales.size)
+    } finally {
+      HeldInvoicePrefs.on.value = wasOn
+    }
+  }
 
   @Test fun scanningPricedMeasuredItemsKeepsTheScannerReadyForTheNextProduct() {
     val t = open(shop())

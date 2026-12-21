@@ -135,7 +135,7 @@ fun RouteScope.SaleRoute() {
     listMode = listMode,
     promo = promo?.applied.orEmpty(),
     //  نمایشِ تدریجی (۱۴۰۵/۰۸/۲۴): نوارِ فاکتورها فقط وقتی بیش از یک فاکتور باز است؛ وگرنه «فاکتورِ تازه» در «…» ِ سبد
-    heldStrip = if (held.visible && heldBook.items.isNotEmpty()) ({ HeldStrip(held, data) }) else null,
+    heldStrip = if (held.visible && (heldBook.items.isNotEmpty() || lines.isNotEmpty())) ({ HeldStrip(held, data) }) else null,
     onNewInvoice = if (held.visible && heldBook.items.isEmpty()) ({ held.newInvoice() }) else null,
     onHold = if (held.visible) ({ held.askHold() }) else null,
     onHeldList = if (held.visible) ({ held.dialog = HeldDialog.List }) else null,

@@ -62,14 +62,19 @@ import ir.vil3ntec.tohid.ui.v3.V3Type
 fun HeldStrip(ui: HeldInvoicesUi, d: ShopData, modifier: Modifier = Modifier) {
   val book by ui.store.book.collectAsState()
   val lines by ui.cart.lines.collectAsState()
-  if (!ui.visible) return
+  if (!ui.visible || (lines.isEmpty() && book.items.isEmpty())) return
   val active = ui.cart.snapshot()
   val activeNo = HeldRules.activeNumber(book, active)
   val tag = HeldRules.activeTag(book, active)
   val stale = HeldRules.stale(book, System.currentTimeMillis()).mapTo(HashSet()) { it.id }
   V3ChipRow(modifier) {
-    V3Chip(
-      listOfNotNull(activeNo?.let { "#${plain(it)}" }, tag?.label?.ifBlank { null } ?: if (lines.isEmpty()) StrPos.newInvoice else StrPos.currentInvoice).joinToString(" · "),
+    if (lines.isNotEmpty()) V3AddChip(StrPos.nextCustomer) { ui.newInvoice() }
+    if (book.items.isNotEmpty()) V3Chip(
+      StrPos.waitingCarts(plain(book.items.size)), false,
+      { if (!ui.switching) ui.dialog = HeldDialog.List }, icon = Icons.Outlined.Layers,
+    )
+    if (lines.isNotEmpty()) V3Chip(
+      listOfNotNull(activeNo?.let { "#${plain(it)}" }, tag?.label?.ifBlank { null } ?: StrPos.currentInvoice).joinToString(" · "),
       selected = true,
       onClick = {},
     )
@@ -80,8 +85,6 @@ fun HeldStrip(ui: HeldInvoicesUi, d: ShopData, modifier: Modifier = Modifier) {
         onClick = { ui.resume(h.id) },
       )
     }
-    if (lines.isNotEmpty()) V3AddChip(StrPos.newInvoice) { ui.newInvoice() }
-    if (book.items.isNotEmpty()) V3Chip(Str.all, false, { ui.dialog = HeldDialog.List }, icon = Icons.Outlined.Layers)
   }
 }
 

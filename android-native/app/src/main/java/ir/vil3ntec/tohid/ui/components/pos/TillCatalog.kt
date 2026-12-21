@@ -99,6 +99,7 @@ internal fun TillCatalog(
   list: androidx.compose.foundation.lazy.grid.LazyGridState,
   grid: androidx.compose.foundation.lazy.grid.LazyGridState,
   scanInHeader: Boolean,
+  heldStrip: (@Composable () -> Unit)? = null,
 ) {
   val v = PhoneV3.colors
   val spec = V3Search(search, onSearch, StrSale.catalogHint, onScan = onScan)
@@ -125,6 +126,7 @@ internal fun TillCatalog(
         if (onMenu != null) TillIcon(StrKit.more, Icons.Outlined.MoreHoriz, onMenu)
       }
     }
+    heldStrip?.invoke()
     Box(Modifier.padding(top = 4.dp)) { CategoryChips(categories, category, onCategory, onCategoryHold, onAddCategory) }
     if (search.isBlank() && bestsellers.isNotEmpty()) BestsellerRow(bestsellers, onTap)
     //  پایین: جای نوارِ سبد (`bottomGap`) تا آخرین ردیف پشتش نماند

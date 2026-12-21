@@ -86,6 +86,31 @@ class HeldInvoicesTest {
   private var now = 1_700_000_000_000L
   private fun store(disk: HeldDisk) = HeldInvoiceStore(disk, device = { "A" }, clock = { now })
 
+  @Test fun fiveWaitingCustomersSurviveReopenAndCanFinishOutOfOrder() = runBlocking<Unit> {
+    val disk = MemDisk()
+    val cart = MemCart()
+    val s = store(disk)
+    for (i in 1..5) {
+      cart.put("C$i", "p$i" to i.toDouble(), debtor = "d$i")
+      done(s.hold(cart, HeldExtras(discount = "$i")))
+      assertTrue(cart.snapshot().lines.isEmpty())
+    }
+    val reopened = store(disk)
+    cart.put("next", "tea" to 1.0)
+    assertTrue(cart.post())
+    for (i in listOf(3, 1, 5, 4, 2)) {
+      val opened = done(reopened.resume(cart, "C$i", HeldExtras()))
+      assertEquals("$i", opened.extras?.discount)
+      assertEquals("d$i", cart.snapshot().debtorId)
+      assertEquals(listOf(SaleDraft.Line("p$i", i.toDouble())), cart.snapshot().lines)
+      assertTrue(cart.scan("extra"))
+      assertEquals(2, cart.snapshot().lines.size)
+      assertTrue(cart.post())
+    }
+    assertEquals(listOf("next", "C3", "C1", "C5", "C4", "C2"), cart.sold)
+    assertTrue(reopened.book.value.items.isEmpty())
+  }
+
   private val rice = Product(id = "p1", name = "برنج", salePrice = 300.0)
   private val oil = Product(id = "p2", name = "روغن", salePrice = 150.0)
   private val tea = Product(id = "p3", name = "چای", salePrice = 90.0)
@@ -415,6 +440,9 @@ class HeldInvoicesTest {
     disk.fail = false
     //  سبد نوشته نشد ⇒ همه سرِ جای خود
     cart.fail = true
+    assertEquals(HeldInvoiceStore.NOT_SAVED, refused(s.hold(cart, HeldExtras())))
+    assertEquals("B", keyOf(cart))
+    assertEquals(listOf("A"), s.book.value.items.map { it.id })
     assertEquals(HeldInvoiceStore.NOT_SAVED, refused(s.resume(cart, "A", HeldExtras())))
     assertFalse("قفلِ سبد پس از شکست هم باز می‌شود", cart.frozen)
     assertEquals("B", keyOf(cart))

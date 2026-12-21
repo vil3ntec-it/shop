@@ -96,12 +96,12 @@ import ir.vil3ntec.tohid.core.i18n.StrNav
  *   ۳) کامپیوتر: `if (held.onKey(e)) return true` اولِ `onPreviewKeyEvent`ِ صفحه
  *      (پیش از هر شرطی: وسطِ جابه‌جایی همهٔ کلیدها را می‌خورد)
  *
- *  پشتِ تنظیمِ «چند فاکتورِ هم‌زمان» که پیش‌فرض **خاموش** است. خاموش و بی
+ *  پشتِ تنظیمِ «چند فاکتورِ هم‌زمان» که پیش‌فرض **روشن** است. خاموش و بی
  *  نگه‌داشته ⇒ نه نواری کشیده می‌شود نه کلیدی خورده می‌شود. خاموش ولی با
  *  نگه‌داشته‌ای که مانده ⇒ نوار می‌ماند تا هیچ فاکتوری پشتِ تنظیم گیر نکند.
  */
 object HeldInvoicePrefs {
-  val on = mutableStateOf(false)
+  val on = mutableStateOf(true)
   /** POS-12 — پاک‌سازیِ خودکارِ کهنه‌ها (`HeldInvoiceStore.autoDropStale`)؛ پیش‌فرض **خاموش**، فقط با [on] اثر دارد */
   val autoClean = mutableStateOf(false)
   private var loaded = false
@@ -112,7 +112,7 @@ object HeldInvoicePrefs {
     if (loaded) return
     loaded = true
     val p = context.getSharedPreferences("tohid-ui", 0)
-    on.value = p.getBoolean(KEY, false)
+    on.value = p.getBoolean(KEY, true)
     autoClean.value = p.getBoolean(AUTO_KEY, false)
   }
 
@@ -222,7 +222,11 @@ class HeldInvoicesUi internal constructor(
     dialog = HeldDialog.Hold(tag?.label?.ifBlank { null } ?: customer, tag?.note.orEmpty())
   }
 
-  fun hold(label: String?, note: String?) { dialog = null; run(switches = true) { store.hold(cart, extras(), label, note) } }
+  fun hold(label: String?, note: String?) {
+    if (switching || !ready()) return
+    dialog = null
+    run(switches = true) { store.hold(cart, extras(), label, note) }
+  }
   /** «+ تازه» — نگه‌داشتن بی پرسیدنِ نام و صندوقِ خالی برای مشتریِ بعدی */
   fun newInvoice() = hold(null, null)
   /**
@@ -230,6 +234,7 @@ class HeldInvoicesUi internal constructor(
    *  پرچمِ `shop.held_sync` خاموش ⇒ همان بازگرداندنِ پیشین، بی هیچ پرسشی.
    */
   fun resume(id: String, force: Boolean = false) {
+    if (switching) return
     dialog = null
     if (!ready()) return
     if (!claims()) { run(switches = true) { store.resume(cart, id, extras(), data) }; return }
@@ -383,7 +388,7 @@ fun HeldInvoiceBar(ui: HeldInvoicesUi, modifier: Modifier = Modifier) {
   val lines by ui.cart.lines.collectAsState()
   val debtorId by ui.cart.debtorId.collectAsState()
   HeldDialogs(ui, book.items)
-  if (!HeldInvoicePrefs.on.value && book.items.isEmpty()) return
+  if (!ui.visible || (lines.isEmpty() && book.items.isEmpty())) return
 
   val d = ui.data
   //  `lines`/`debtorId` بالا فقط برای دوباره کشیدن‌اند؛ خواندن بی ساختنِ کلید
@@ -400,7 +405,20 @@ fun HeldInvoiceBar(ui: HeldInvoicesUi, modifier: Modifier = Modifier) {
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    //  جاری — همیشه اول و برجسته
+    if (lines.isNotEmpty()) {
+      TextButton(onClick = { ui.newInvoice() }, enabled = !ui.switching, modifier = Modifier.heightIn(min = target)) {
+        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(StrPos.nextCustomer, maxLines = 1)
+      }
+    }
+    if (book.items.isNotEmpty()) {
+      TextButton(onClick = { ui.dialog = HeldDialog.List }, enabled = !ui.switching, modifier = Modifier.heightIn(min = target)) {
+        Icon(Icons.Filled.Layers, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(StrPos.waitingCarts(plain(book.items.size)) + keyHint(KeyMap.SALE_HELD_LIST), maxLines = 1)
+      }
+    }
     HeldChip(
       number = activeNo,
       title = tag?.label?.ifBlank { null } ?: customerName(d, debtorId) ?: if (lines.isEmpty()) StrPos.newInvoice else StrPos.currentInvoice,
@@ -420,18 +438,6 @@ fun HeldInvoiceBar(ui: HeldInvoicesUi, modifier: Modifier = Modifier) {
         target = target,
         onClick = { ui.resume(h.id) },
       )
-    }
-    TextButton(onClick = { ui.newInvoice() }, enabled = lines.isNotEmpty(), modifier = Modifier.heightIn(min = target)) {
-      Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-      Spacer(Modifier.width(4.dp))
-      Text(StrPos.newInvoice + keyHint(KeyMap.SALE_HOLD), maxLines = 1)
-    }
-    if (book.items.isNotEmpty()) {
-      TextButton(onClick = { ui.dialog = HeldDialog.List }, modifier = Modifier.heightIn(min = target)) {
-        Icon(Icons.Filled.Layers, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(4.dp))
-        Text(Str.all + keyHint(KeyMap.SALE_HELD_LIST), maxLines = 1)
-      }
     }
   }
 }
@@ -678,7 +684,7 @@ private fun HeldDialogs(ui: HeldInvoicesUi, items: List<HeldInvoice>) {
   }
 }
 
-/** بخشِ تنظیمات — روشن/خاموشِ همین دستگاه (پیش‌فرض خاموش) */
+/** بخشِ تنظیمات — روشن/خاموشِ همین دستگاه (پیش‌فرض روشن) */
 @Composable
 fun HeldInvoiceSettings() {
   val context = LocalContext.current

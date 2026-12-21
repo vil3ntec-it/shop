@@ -161,7 +161,7 @@ internal fun RouteScope.CrmReportsScreen(onBack: (() -> Unit)?) {
   }
 }
 
-/** `settings/sales/held-invoices`: چند فاکتورِ هم‌زمان (POS-12) — همان `HeldInvoicePrefs.set`، فقط همین دستگاه، پیش‌فرض خاموش */
+/** `settings/sales/held-invoices`: چند فاکتورِ هم‌زمان (POS-12) — همان `HeldInvoicePrefs.set`، فقط همین دستگاه، پیش‌فرض روشن */
 @Composable
 internal fun RouteScope.HeldInvoicesScreen(onBack: (() -> Unit)?) {
   val context = LocalContext.current
