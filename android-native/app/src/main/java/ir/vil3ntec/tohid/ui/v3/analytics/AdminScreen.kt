@@ -1,5 +1,9 @@
 package ir.vil3ntec.tohid.ui.v3.analytics
 
+import ir.vil3ntec.tohid.core.i18n.StrDeskData
+import ir.vil3ntec.tohid.ui.desk.DeskHues
+import ir.vil3ntec.tohid.ui.desk.DeskKpi
+import ir.vil3ntec.tohid.ui.desk.DeskKpiCard
 import androidx.compose.foundation.layout.*
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
 import androidx.compose.material.icons.Icons
@@ -48,7 +52,7 @@ fun AdminScreen(d: ShopData, onBack: (() -> Unit)?, onOpen: (String) -> Unit, gr
   if (group == null) {
     val groups = rememberOffMain(d, today, ExpiryEngine.nearDays, dated) { stockGroups(stockDecisions(d, today, dated)) }
     if (mobile) ManagementOverview(d, today, dated, groups, onBack, onOpen)
-    else V3Scaffold(title = Str.adminCenter, onBack = onBack) { pad ->
+    else V3Scaffold(title = Str.adminCenter, onBack = if (LocalDeskPageTitle.current == Str.adminCenter) null else onBack) { pad ->
       if (groups == null) Text(StrReports.loading, Modifier.padding(pad).padding(16.dp))
       else StockCards(groups, dated, Modifier.fillMaxSize().padding(pad)) { category ->
         onOpen(RoutePaths.withQuery(AnalyticsPaths.ADMIN, "group" to category.name))
@@ -128,6 +132,20 @@ private fun StockCategoryRow(section: StockGroup, count: Int?, open: () -> Unit)
     StockGroup.UNSOLD -> Icons.Outlined.Inventory2
     StockGroup.IDLE -> Icons.Outlined.History
     StockGroup.STOCK -> Icons.Outlined.Storefront
+  }
+  if (ir.vil3ntec.tohid.ui.v3.nav.LocalDeskLayout.current) {
+    val hue = when (section) {
+      StockGroup.LOW, StockGroup.EXPIRY -> if ((count ?: 0) > 0) "debtors" else "warehouse"
+      StockGroup.BUY -> "purchase"
+      StockGroup.SOLD, StockGroup.FAST -> "receipts"
+      StockGroup.SLOW, StockGroup.UNSOLD, StockGroup.IDLE -> "expenses"
+      StockGroup.STOCK -> "products"
+    }
+    DeskKpiCard(
+      DeskKpi(section.title(), count?.let { StrReports.itemCount(it) } ?: StrDeskData.show, icon, DeskHues.tone(hue)),
+      Modifier.fillMaxWidth(), onClick = open,
+    )
+    return
   }
   V3NavRow(
     title = section.title(), icon = icon, hue = null,

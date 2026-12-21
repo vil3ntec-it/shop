@@ -16,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 
@@ -34,7 +33,7 @@ data class DeskColumn(val title: String, val weight: Float = 1f, val width: Dp? 
 fun DeskTableHead(columns: List<DeskColumn>, modifier: Modifier = Modifier) {
   val c = Desk.colors
   Row(
-    modifier.fillMaxWidth().height(DeskSize.tableHead).clip(DeskRadius.controlShape).background(c.surfaceAlt).padding(horizontal = DeskSpace.x3),
+    modifier.fillMaxWidth().height(DeskSize.tableHead).background(c.surfaceAlt).padding(horizontal = DeskSpace.x3),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3),
   ) {
@@ -61,7 +60,7 @@ fun DeskTableRow(columns: List<DeskColumn>, label: String, onClick: (() -> Unit)
       horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3),
     ) {
       columns.forEachIndexed { i, col ->
-        Box(cellOf(col), contentAlignment = if (col.end) Alignment.CenterEnd else Alignment.CenterStart) { cell(i) }
+        Box(cellOf(col), contentAlignment = Alignment.Center) { cell(i) }
       }
     }
     DeskDivider(Modifier.padding(horizontal = DeskSpace.x3))

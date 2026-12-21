@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.v3
 
+import ir.vil3ntec.tohid.ui.desk.DeskDisclosure
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -69,7 +70,8 @@ internal fun <T> PersonalSectionList(
   LaunchedEffect(scrollToEnd, scroll.maxValue) {
     if (scrollToEnd && scroll.maxValue < Int.MAX_VALUE) scroll.scrollTo(scroll.maxValue)
   }
-  val deskTiles = page == "more" && ir.vil3ntec.tohid.ui.v3.nav.LocalDeskLayout.current && !editing
+  val deskTiles = (page == "more" || page == "admin") && ir.vil3ntec.tohid.ui.v3.nav.LocalDeskLayout.current && !editing
+  var folded by androidx.compose.runtime.saveable.rememberSaveable(page) { mutableStateOf(emptyList<String>()) }
   Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     Column(Modifier.widthIn(max = if (deskTiles) 1500.dp else 560.dp).fillMaxSize().padding(horizontal = 16.dp)) {
       if (editing || showOrderMenu) Box(Modifier.align(Alignment.End).height(48.dp), contentAlignment = Alignment.Center) {
@@ -86,7 +88,7 @@ internal fun <T> PersonalSectionList(
         val top = it.positionInRoot().y
         bounds = top..(top + it.size.height)
       }.verticalScroll(scroll).padding(bottom = 16.dp)) {
-        SectionDragColumn(groupIds, { byGroup.getValue(it).title }, 20.dp, scroll, viewport, startEditing, ::moveGroup) { groupId, groupHandle ->
+        SectionDragColumn(groupIds, { byGroup.getValue(it).title }, if (deskTiles) 12.dp else 20.dp, scroll, viewport, startEditing, ::moveGroup) { groupId, groupHandle ->
           val group = byGroup.getValue(groupId)
           val entries = group.items.associateBy(id)
           val ordered = SectionOrder.visible(saved, entries.keys.toList())
@@ -95,7 +97,14 @@ internal fun <T> PersonalSectionList(
             prefs.edit().putString(prefKey, saved.joinToString("\n")).apply()
           }
           Column {
-            if (group.title.isNotEmpty()) {
+            val expanded = group.title.isEmpty() || groupId !in folded
+            if (deskTiles && group.title.isNotEmpty()) {
+              Box(groupHandle.fillMaxWidth().semantics { heading() }.padding(bottom = 6.dp), contentAlignment = Alignment.Center) {
+                DeskDisclosure(group.title, expanded) { show ->
+                  folded = if (show) folded - groupId else folded + groupId
+                }
+              }
+            } else if (group.title.isNotEmpty()) {
               MoveMenu(groupIds, groupId, editing, ::moveGroup) { open ->
                 Box(groupHandle.then(if (editing) Modifier.clickable(onClick = open) else Modifier)
                   .fillMaxWidth().semantics { heading() }.padding(start = 4.dp, bottom = 6.dp)) {
@@ -104,7 +113,7 @@ internal fun <T> PersonalSectionList(
               }
             }
             if (deskTiles) {
-              DesktopSectionTiles(ordered, { title(entries.getValue(it)) }, startEditing, ::moveCard) { key -> content(entries.getValue(key)) }
+              if (expanded) DesktopSectionTiles(ordered, { title(entries.getValue(it)) }, startEditing, ::moveCard) { key -> content(entries.getValue(key)) }
             } else SectionDragColumn(ordered, { title(entries.getValue(it)) }, 8.dp, scroll, viewport, startEditing, ::moveCard) { key, handle ->
               val entry = entries.getValue(key)
               V3Card(modifier = handle, padding = PaddingValues(0.dp)) {
@@ -137,7 +146,7 @@ private fun DesktopSectionTiles(
   var delta by remember { mutableStateOf(Offset.Zero) }
   val reorder by rememberUpdatedState(move)
   BoxWithConstraints(Modifier.fillMaxWidth()) {
-    val columns = ((maxWidth + 12.dp) / 260.dp).toInt().coerceIn(1, 5)
+    val columns = ((maxWidth + 12.dp) / 212.dp).toInt().coerceIn(1, 5)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
       ids.chunked(columns).forEach { line ->
         Row(Modifier.fillMaxWidth().zIndex(if (held in line) 1f else 0f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

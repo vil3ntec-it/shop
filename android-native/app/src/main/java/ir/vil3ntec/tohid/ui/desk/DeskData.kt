@@ -405,7 +405,7 @@ fun DeskDataRow(
   cell: @Composable (Int) -> Unit,
 ) {
   val c = Desk.colors
-  val rest = wash ?: Color.Transparent
+  val rest = wash?.let { androidx.compose.ui.graphics.lerp(c.surface, it, 0.35f) } ?: Color.Transparent
   val bar = c.brand
   Column(modifier) {
     Row(
@@ -413,7 +413,7 @@ fun DeskDataRow(
         .fillMaxWidth()
         .heightIn(min = DeskSize.tableRow)
         .then(
-          if (onClick != null) Modifier.deskClickable(label = label, selected = selected, rest = rest, onClick = onClick)
+          if (onClick != null) Modifier.deskClickable(label = label, selected = selected, rest = rest, shape = androidx.compose.ui.graphics.RectangleShape, onClick = onClick)
           else Modifier.background(if (selected) c.selected else rest),
         )
         .semantics { this.selected = selected }
@@ -429,7 +429,7 @@ fun DeskDataRow(
       columns.forEachIndexed { i, col ->
         Box(
           if (col.width != null) Modifier.width(col.width) else Modifier.weight(col.weight),
-          contentAlignment = if (col.end) Alignment.CenterEnd else Alignment.CenterStart,
+          contentAlignment = Alignment.Center,
         ) { cell(i) }
       }
     }
@@ -521,7 +521,7 @@ fun DeskGrid(
             DeskDataRow(
               columns, rowLabel(i), selected = i == highlighted,
               onClick = onPick?.let { p -> { p(i) } },
-              wash = wash?.invoke(i),
+              wash = wash?.invoke(i) ?: if (i % 2 == 1) c.surfaceAlt else null,
             ) { col -> cell(i, col) }
           }
         }
@@ -535,7 +535,7 @@ fun DeskGrid(
         horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3),
       ) {
         columns.forEachIndexed { i, col ->
-          Box(if (col.width != null) Modifier.width(col.width) else Modifier.weight(col.weight), contentAlignment = if (col.end) Alignment.CenterEnd else Alignment.CenterStart) {
+          Box(if (col.width != null) Modifier.width(col.width) else Modifier.weight(col.weight), contentAlignment = Alignment.Center) {
             Text(footer.getOrElse(i) { "" }, style = DeskType.table.copy(fontWeight = DeskType.bodyStrong.fontWeight), color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
         }
@@ -699,8 +699,8 @@ fun DeskStatBox(label: String, value: String, ink: Color, fill: Color, modifier:
     modifier
       .fillMaxHeight()
       .clip(DeskRadius.cardShape)
-      .background(fill)
-      .border(DeskSize.hairline, ink, DeskRadius.cardShape)
+      .background(androidx.compose.ui.graphics.lerp(c.surface, fill, 0.24f))
+      .border(DeskSize.hairline, c.hairline, DeskRadius.cardShape)
       .semantics(mergeDescendants = true) {}
       .padding(horizontal = DeskSpace.x3, vertical = DeskSpace.x2),
     horizontalAlignment = Alignment.CenterHorizontally,

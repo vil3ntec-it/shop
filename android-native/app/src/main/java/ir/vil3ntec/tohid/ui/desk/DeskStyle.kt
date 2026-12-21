@@ -48,18 +48,18 @@ object DeskSpace {
   val x8 = 32.dp
 
   /** کنارهٔ صفحه (محتوای میانِ منو و لبهٔ پنجره) */
-  val page = 24.dp
+  val page = 16.dp
   /** درونِ کارت */
-  val card = 20.dp
+  val card = 14.dp
   /** فاصلهٔ میانِ کارت‌های یک ردیف و میانِ ردیف‌های کارت */
-  val gap = 16.dp
+  val gap = 12.dp
 }
 
 /** گِردی — کارت ۱۲، کنترل ۸، کاشیِ آیکن ۸، قرص کامل */
 object DeskRadius {
-  val card = 12.dp
-  val control = 8.dp
-  val tile = 8.dp
+  val card = 7.dp
+  val control = 6.dp
+  val tile = 5.dp
 
   val cardShape = RoundedCornerShape(card)
   val controlShape = RoundedCornerShape(control)
@@ -70,17 +70,17 @@ object DeskRadius {
 /** اندازه‌های پوسته و اجزا */
 object DeskSize {
   /** منوی کناریِ باز (همیشه با نوشته) */
-  val sidebar = 240.dp
+  val sidebar = 218.dp
   /** منوی جمع‌شده: فقط آیکن */
-  val sidebarCompact = 72.dp
+  val sidebarCompact = 60.dp
   /** پنجرهٔ باریک‌تر از این ⇒ منو خودبه‌خود جمع می‌شود (انتخابِ کاربر دست نمی‌خورد) */
   val sidebarAutoCompactBelow = 1100.dp
-  val header = 56.dp
+  val header = 54.dp
   val statusBar = 28.dp
   /** ردیفِ منو */
-  val navItem = 44.dp
+  val navItem = 39.dp
   /** کاشیِ آیکنِ منو */
-  val navTile = 32.dp
+  val navTile = 26.dp
   val navIcon = 20.dp
   /** دکمه و کادرِ معمولی */
   val control = 36.dp
@@ -90,8 +90,8 @@ object DeskSize {
   val tileLarge = 40.dp
   val tileIcon = 20.dp
   /** ردیفِ جدول و سرِ جدول */
-  val tableRow = 44.dp
-  val tableHead = 36.dp
+  val tableRow = 40.dp
+  val tableHead = 34.dp
   /** کادرِ جست‌وجوی سربرگ */
   val searchMax = 520.dp
   /** پهنای بیشترِ محتوای داشبورد روی مانیتورِ خیلی پهن */
@@ -115,7 +115,7 @@ object DeskType {
   private fun TextStyle.at(size: Int, weight: FontWeight, line: Int) = copy(fontSize = size.sp, lineHeight = line.sp, fontWeight = weight)
 
   /** عنوانِ صفحه (سربرگ) */
-  val pageTitle: TextStyle @Composable get() = base.at(22, FontWeight.Bold, 30)
+  val pageTitle: TextStyle @Composable get() = base.at(19, FontWeight.Bold, 26)
   /** عنوانِ کارت/بخش */
   val sectionTitle: TextStyle @Composable get() = base.at(16, FontWeight.SemiBold, 24)
   val body: TextStyle @Composable get() = base.at(14, FontWeight.Medium, 22)
@@ -127,14 +127,14 @@ object DeskType {
   /** برچسبِ کنترل و ستون */
   val label: TextStyle @Composable get() = base.at(13, FontWeight.SemiBold, 18)
   /** ردیفِ منو */
-  val navItem: TextStyle @Composable get() = base.at(15, FontWeight.SemiBold, 22)
+  val navItem: TextStyle @Composable get() = base.at(14, FontWeight.Medium, 20)
   /** خانهٔ جدول (رقمِ هم‌پهنا) */
   val table: TextStyle @Composable get() = base.at(14, FontWeight.Medium, 20).tabular()
   val tableHead: TextStyle @Composable get() = base.at(13, FontWeight.SemiBold, 18)
   /** عددِ معمولی در متن (رقمِ هم‌پهنا) */
   val number: TextStyle @Composable get() = base.at(14, FontWeight.SemiBold, 20).tabular()
   /** عددِ درشتِ کارتِ KPI */
-  val kpi: TextStyle @Composable get() = base.at(28, FontWeight.Bold, 36).tabular()
+  val kpi: TextStyle @Composable get() = base.at(25, FontWeight.Bold, 32).tabular()
   /** عددِ درشتِ دوم (کارتِ باریک، جمعِ جدول) */
   val kpiSmall: TextStyle @Composable get() = base.at(20, FontWeight.Bold, 28).tabular()
   /** شمارِ کوچکِ نشان */
@@ -242,6 +242,17 @@ data class DeskColors(
 }
 
 /** دسترسی به رنگ‌ها و پله‌های رنگِ بخش در صفحه‌های کامپیوتری */
+/** Fixed contrast for the terminal navigation, including when the work area uses a light theme. */
+internal object TerminalRail {
+  val base = Color(0xFF141942)
+  val line = Color(0xFF303865)
+  val hover = Color(0xFF292F60)
+  val active = Color(0xFF2851D8)
+  val text = Color(0xFFF4F8FF)
+  val secondary = Color(0xFFB6BFE4)
+  val marker = Color(0xFF64E3D4)
+}
+
 object Desk {
   private var lastShop: ShopColors? = null
   private var lastColors: DeskColors? = null

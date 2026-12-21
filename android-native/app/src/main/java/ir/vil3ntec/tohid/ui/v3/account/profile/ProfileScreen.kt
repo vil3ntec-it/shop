@@ -86,6 +86,10 @@ internal fun ProfileContent(
   onOpen: (String) -> Unit,
   modes: (@Composable () -> Unit)? = null,
 ) {
+  if (LocalDeskLayout.current) {
+    DesktopProfile(ui, onOpen, modes)
+    return
+  }
   val stagger = rememberV3Stagger()
   val availability = ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability.current
   V3Scaffold(
@@ -161,7 +165,7 @@ internal fun ProfileContent(
   }
 }
 
-private fun menuIcon(item: ProfileHomeModel.Item) = when (item) {
+internal fun menuIcon(item: ProfileHomeModel.Item) = when (item) {
   ProfileHomeModel.Item.EDIT -> Icons.Outlined.ManageAccounts
   ProfileHomeModel.Item.DEVICES -> Icons.Outlined.Devices
   ProfileHomeModel.Item.WHATS_NEW -> Icons.Outlined.NewReleases

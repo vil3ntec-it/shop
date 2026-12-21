@@ -1,5 +1,9 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import ir.vil3ntec.tohid.ui.desk.deskIcon
+import androidx.compose.material.icons.automirrored.rounded.ManageSearch
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -11,9 +15,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.Keyboard
-import androidx.compose.material.icons.outlined.NotificationsNone
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -82,10 +83,11 @@ fun DeskHeader(
   androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
     val titleWidth = maxWidth * 0.26f
     val wide = maxWidth >= 1440.dp
-    val compact = maxWidth < 1090.dp
+    val compact = maxWidth < 940.dp
     val tight = maxWidth < 840.dp
     val updating = ir.vil3ntec.tohid.update.UpdateManager.release != null
     val onSale = page == "sale"
+    val home = page == "dashboard" || page == "home"
     val ownSearch = onSale || page in PAGES_WITH_OWN_SEARCH
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
@@ -111,7 +113,7 @@ fun DeskHeader(
         if (!ownSearch && !tight && !updating) {
           SearchBox(onSearch, Modifier.weight(1f, fill = false).widthIn(max = DeskSize.searchMax).fillMaxWidth())
           Spacer(Modifier.width(DeskSpace.x2))
-        } else HeaderIcon(Icons.Outlined.Search, StrNav.searchPlaceholder, shortcut = "Ctrl+K", onClick = onSearch)
+        } else HeaderIcon(Icons.AutoMirrored.Rounded.ManageSearch, StrNav.searchPlaceholder, shortcut = "Ctrl+K", onClick = onSearch)
         DeskStatusBar(d, compact || updating || !ownSearch || crumbs.isNotEmpty())
         ir.vil3ntec.tohid.ui.UpdateChip()
       }
@@ -130,11 +132,11 @@ fun DeskHeader(
           if (guideOpen) ir.vil3ntec.tohid.ui.v3.V3GuideSheet(guide) { guideOpen = false }
         }
         //  میان‌برها — همیشه پیدا (F1)
-        HeaderIcon(Icons.Outlined.Keyboard, StrShell.keyboardShortcuts, shortcut = "F1") { ir.vil3ntec.tohid.ui.AppNav.help.value = true }
-        if (!onSale) {
+        HeaderIcon(Icons.Rounded.Keyboard, StrShell.keyboardShortcuts, shortcut = "F1") { ir.vil3ntec.tohid.ui.AppNav.help.value = true }
+        if (!onSale && !home) {
           Spacer(Modifier.width(DeskSpace.x2))
           if (compact) HeaderIcon(Icons.Filled.Add, StrShell.newSale, shortcut = "Ctrl+2") { onOpen("sale") }
-          else DeskButton(StrShell.newSale, onClick = { onOpen("sale") }, icon = Icons.Filled.Add, kind = DeskButtonKind.PRIMARY, shortcut = if (wide) "Ctrl+2" else null)
+          else DeskButton(StrShell.newSale, onClick = { onOpen("sale") }, icon = deskIcon("sale"), kind = DeskButtonKind.PRIMARY, shortcut = if (wide) "Ctrl+2" else null)
         }
         Spacer(Modifier.width(DeskSpace.x3))
         UserChip(onOpen, !wide)
@@ -155,7 +157,7 @@ private fun SearchBox(onSearch: () -> Unit, modifier: Modifier) {
       .padding(horizontal = DeskSpace.x3),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Icon(Icons.Outlined.Search, null, tint = c.icon, modifier = Modifier.size(18.dp))
+    Icon(Icons.AutoMirrored.Rounded.ManageSearch, null, tint = c.icon, modifier = Modifier.size(18.dp))
     Spacer(Modifier.width(DeskSpace.x2))
     Text(StrNav.searchPlaceholder, Modifier.weight(1f), color = c.inkSecondary, style = DeskType.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Spacer(Modifier.width(DeskSpace.x2))
@@ -184,7 +186,7 @@ private fun Bell(board: DashboardEngine.Alerts, onOpen: (String) -> Unit) {
   Box {
     DeskTooltip(Str.alerts) {
       Box(Modifier.size(DeskSize.control).deskClickable(label = Str.alerts, role = Role.Button) { bell = true }, contentAlignment = Alignment.Center) {
-        Icon(Icons.Outlined.NotificationsNone, Str.alerts, tint = c.icon, modifier = Modifier.size(20.dp))
+        Icon(Icons.Rounded.Notifications, Str.alerts, tint = c.icon, modifier = Modifier.size(20.dp))
         if (board.alertCount > 0) DeskBadge(board.alertCount, Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = 3.dp))
       }
     }
@@ -225,11 +227,11 @@ private fun UserChip(onOpen: (String) -> Unit, compact: Boolean) {
   Row(
     Modifier
       .height(DeskSize.control + 4.dp)
-      .deskClickable(label = Str.myAccount, shape = DeskRadius.pillShape) { onOpen("profile") }
+      .deskClickable(label = Str.myAccount, shape = DeskRadius.controlShape) { onOpen("profile") }
       .padding(start = 4.dp, end = DeskSpace.x3),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Box(Modifier.size(32.dp).clip(CircleShape).background(c.selected), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(32.dp).clip(DeskRadius.controlShape).background(c.selected), contentAlignment = Alignment.Center) {
       Text(shown.take(1), style = DeskType.bodyStrong, color = c.brandInk)
     }
     if (compact) return@Row

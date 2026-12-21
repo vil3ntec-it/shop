@@ -1,5 +1,10 @@
 package ir.vil3ntec.tohid.ui.v3
 
+import ir.vil3ntec.tohid.ui.desk.deskCard
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.foundation.layout.widthIn
 import ir.vil3ntec.tohid.core.i18n.StrKit
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -101,6 +106,47 @@ fun V3Sheet(
 ) {
   val c = PhoneV3.colors
   //  `closer` همیشه می‌بندد؛ زدنِ بیرون، کشیدن و «برگشت» فقط وقتی `dismissible`
+  val layer = remember { V3Depth.sheets.intValue + 1 }
+  DisposableEffect(Unit) {
+    V3Depth.sheets.intValue++
+    onDispose { V3Depth.sheets.intValue-- }
+  }
+  if (ir.vil3ntec.tohid.ui.v3.nav.LocalDeskLayout.current) {
+    val desk = ir.vil3ntec.tohid.ui.desk.Desk.colors
+    val closer = V3SheetCloser { after -> onDismiss(); after() }
+    Dialog(
+      onDismissRequest = { if (dismissible) onDismiss() },
+      properties = DialogProperties(
+        dismissOnBackPress = dismissible, dismissOnClickOutside = dismissible,
+        usePlatformDefaultWidth = false,
+      ),
+    ) {
+      Column(
+        Modifier.padding(20.dp).widthIn(max = 580.dp).fillMaxWidth().deskCard(desk)
+          .then(if (title == null) Modifier else Modifier.semantics { paneTitle = title }),
+      ) {
+        if (title != null || dismissible || headerEnd != null) {
+          Row(Modifier.fillMaxWidth().background(desk.surfaceAlt).padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            if (dismissible) Spacer(Modifier.width(36.dp))
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+              if (title != null) Text(title, style = ir.vil3ntec.tohid.ui.desk.DeskType.sectionTitle, color = desk.ink)
+            }
+            headerEnd?.invoke()
+            if (dismissible) ir.vil3ntec.tohid.ui.desk.DeskIconButton(Icons.Outlined.Close, StrKit.close, { closer.close() })
+          }
+          ir.vil3ntec.tohid.ui.desk.DeskDivider()
+        }
+        Column(Modifier.fillMaxWidth().then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(16.dp)) {
+          androidx.compose.runtime.CompositionLocalProvider(
+            ir.vil3ntec.tohid.ui.v3.art.LocalArtLayer provides ir.vil3ntec.tohid.ui.v3.art.LocalArtLayer.current + 1,
+            LocalV3Layer provides layer,
+          ) { content(closer) }
+        }
+      }
+    }
+    return
+  }
   val allowHide = remember { booleanArrayOf(false) }
   val canHide by rememberUpdatedState(dismissible)
   val state = rememberModalBottomSheetState(
@@ -108,13 +154,6 @@ fun V3Sheet(
     confirmValueChange = { it != SheetValue.Hidden || canHide || allowHide[0] },
   )
   val scope = rememberCoroutineScope()
-  //  PERF-SCREEN: لایهٔ این برگه (`LocalV3Layer`) — چیزِ زندهٔ زیرِ آن (صفحه، برگهٔ پایین‌تر) می‌ایستد
-  val layer = remember { V3Depth.sheets.intValue + 1 }
-  //  صفحهٔ پشتِ برگه تا ۰٫۹۶ کوچک می‌شود (`v3BehindSheet` ِ پوسته)
-  DisposableEffect(Unit) {
-    V3Depth.sheets.intValue++
-    onDispose { V3Depth.sheets.intValue-- }
-  }
   val closer = remember(state) {
     V3SheetCloser { after ->
       allowHide[0] = true

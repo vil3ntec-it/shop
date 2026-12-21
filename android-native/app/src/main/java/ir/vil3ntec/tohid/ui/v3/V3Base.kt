@@ -75,7 +75,7 @@ fun V3Card(
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val c = PhoneV3.colors
-  val shape = RoundedCornerShape(radius)
+  val shape = RoundedCornerShape(if (ir.vil3ntec.tohid.ui.v3.nav.LocalDeskLayout.current) minOf(radius, 7.dp) else radius)
   Column(
     modifier
       .fillMaxWidth()
@@ -99,15 +99,17 @@ fun V3IconButton(
   onClick: () -> Unit,
 ) {
   val c = PhoneV3.colors
+  val desk = ir.vil3ntec.tohid.ui.v3.nav.LocalDeskLayout.current
+  val shape = if (desk) ir.vil3ntec.tohid.ui.desk.DeskRadius.controlShape else CircleShape
   Box {
     Box(
       Modifier
         .v3Pressable(label = label, scale = 0.92f, onClick = onClick)
         .size(size)
-        .shadow(6.dp, CircleShape, clip = false, ambientColor = c.ink.copy(alpha = 0.10f), spotColor = c.ink.copy(alpha = 0.10f))
-        .clip(CircleShape)
+        .shadow(if (desk) 0.dp else 6.dp, shape, clip = false, ambientColor = c.ink.copy(alpha = 0.10f), spotColor = c.ink.copy(alpha = 0.10f))
+        .clip(shape)
         .background(c.card)
-        .border(1.dp, c.hairline, CircleShape),
+        .border(1.dp, c.hairline, shape),
       contentAlignment = Alignment.Center,
     ) {
       Icon(icon, contentDescription = label, tint = c.icon, modifier = Modifier.size(iconSize))

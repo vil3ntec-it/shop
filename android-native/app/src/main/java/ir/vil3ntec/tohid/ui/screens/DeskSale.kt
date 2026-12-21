@@ -732,7 +732,7 @@ fun DeskSaleScreen(
               }
             }
           } else null,
-          modifier = Modifier.fillMaxSize(),
+          modifier = Modifier.fillMaxWidth(),
         )
       },
       summary = {

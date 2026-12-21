@@ -44,7 +44,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -74,9 +73,7 @@ import ir.vil3ntec.tohid.plain
 
 /** کارت: سطحِ ۱، خطِ مویی و سایهٔ خیلی نرم */
 fun Modifier.deskCard(c: DeskColors, shape: Shape = DeskRadius.cardShape, fill: Color = c.surface): Modifier {
-  val soft = c.shadow.copy(alpha = c.shadow.alpha * 0.45f)
   return this
-    .shadow(2.dp, shape, clip = false, ambientColor = soft, spotColor = soft)
     .clip(shape)
     .background(fill, shape)
     .border(DeskSize.hairline, c.hairline, shape)
@@ -106,14 +103,14 @@ fun Modifier.deskClickable(
   val fill = when {
     selected -> selectedFill ?: c.selected
     !enabled -> rest
-    pressed -> c.pressed
+    pressed -> if (hover == TerminalRail.hover) TerminalRail.line else c.pressed
     hovered -> hover ?: c.hover
     else -> rest
   }
   this
     .clip(shape)
     .background(fill, shape)
-    .then(if (focused && keyboard) Modifier.border(DeskSize.focusRing, c.focus, shape) else Modifier)
+    .then(if (focused && keyboard) Modifier.border(DeskSize.focusRing, if (hover == TerminalRail.hover) TerminalRail.marker else c.focus, shape) else Modifier)
     .hoverable(src, enabled)
     .clickable(src, indication = null, enabled = enabled, onClickLabel = label, role = role, onClick = onClick)
 }
@@ -376,29 +373,26 @@ fun DeskDivider(modifier: Modifier = Modifier, color: Color = Desk.colors.divide
 @Composable
 fun <T> DeskSegmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
   val c = Desk.colors
-  Row(modifier.clip(DeskRadius.controlShape).background(c.surfaceAlt).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+  Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
     options.forEach { (value, label) ->
       val on = value == selected
       Text(
         label,
         Modifier
-          .then(if (on) Modifier.shadow(1.dp, RoundedShape6, clip = false, ambientColor = c.shadow, spotColor = c.shadow) else Modifier)
-          .deskClickable(label = label, role = Role.Tab, shape = RoundedShape6, selected = on, selectedFill = c.surface) { onSelect(value) }
-          .padding(horizontal = DeskSpace.x3, vertical = 4.dp),
+          .deskClickable(label = label, role = Role.Tab, selected = on, selectedFill = c.selected) { onSelect(value) }
+          .drawBehind {
+            val h = if (on) 2.dp.toPx() else 1.dp.toPx()
+            drawRect(if (on) c.brand else c.hairline, Offset(0f, size.height - h), androidx.compose.ui.geometry.Size(size.width, h))
+          }
+          .padding(horizontal = DeskSpace.x3, vertical = DeskSpace.x2),
         style = DeskType.label,
-        color = if (on) c.ink else c.inkSecondary,
+        color = if (on) c.brandInk else c.inkSecondary,
         maxLines = 1,
       )
     }
   }
 }
 
-private val RoundedShape6 = androidx.compose.foundation.shape.RoundedCornerShape(6.dp)
-
-/**
- *  کارتِ عددِ کلیدی (KPI): کاشیِ رنگِ بخش، برچسب، عددِ درشتِ هم‌پهنا، تغییر و خطِ کوچکِ روند — تخت، با نوارِ رنگیِ بالا.
- *  زدن (اختیاری) صفحهٔ همان عدد را باز می‌کند.
- */
 @Immutable
 data class DeskKpi(
   val label: String,
@@ -416,46 +410,58 @@ data class DeskKpi(
 /** [footer] (اختیاری): کارهای کوچکِ زیرِ عدد (مثلاً «دریافت»/«پرداخت» ِ کارتِ نقد) — جدا از زدنِ خودِ کارت */
 @Composable
 fun DeskKpiCard(kpi: DeskKpi, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, footer: (@Composable RowScope.() -> Unit)? = null) {
+  DeskMetricCard(kpi, modifier, false, onClick, footer)
+}
+
+@Composable
+internal fun DeskMetricCard(kpi: DeskKpi, modifier: Modifier, featured: Boolean, onClick: (() -> Unit)?, footer: (@Composable RowScope.() -> Unit)? = null) {
   val c = Desk.colors
+  val foreground = if (featured) TerminalRail.text else c.ink
+  val secondary = if (featured) TerminalRail.text else c.inkSecondary
+  val panel = if (featured) TerminalRail.active else c.surface
   Column(
     modifier
-      .deskCard(c)
-      .then(if (onClick != null) Modifier.deskClickable(label = kpi.label, shape = DeskRadius.cardShape, onClick = onClick) else Modifier)
-      .drawAccentTop(kpi.tone.solid)
+      .deskCard(c, fill = panel)
+      .then(if (onClick != null) Modifier.deskClickable(label = kpi.label, shape = DeskRadius.cardShape, hover = if (featured) TerminalRail.hover else c.hover, onClick = onClick) else Modifier)
+      .then(if (featured) Modifier else Modifier.drawMetricEdge(kpi.tone.solid))
       .padding(horizontal = DeskSpace.x3, vertical = DeskSpace.x2),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-      DeskIconTile(kpi.icon, kpi.tone, size = 26.dp, iconSize = 16.dp)
+      Icon(kpi.icon, null, tint = if (featured) foreground else kpi.tone.glyph, modifier = Modifier.size(18.dp))
       Spacer(Modifier.width(DeskSpace.x3))
-      Text(kpi.label, Modifier.weight(1f, fill = false), style = DeskType.label, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      Text(kpi.label, Modifier.weight(1f, fill = false), style = DeskType.label, color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     Spacer(Modifier.height(DeskSpace.x1))
     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.Center) {
       Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.Bottom) {
-        Text(kpi.value, style = DeskType.kpi, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).alignByBaseline())
+        Text(kpi.value, style = DeskType.kpi, color = foreground, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).alignByBaseline())
         if (kpi.unit != null) {
           Spacer(Modifier.width(DeskSpace.x1))
-          Text(kpi.unit, style = DeskType.bodyStrong, color = c.inkSecondary, maxLines = 1, modifier = Modifier.alignByBaseline())
+          Text(kpi.unit, style = DeskType.bodyStrong, color = secondary, maxLines = 1, modifier = Modifier.alignByBaseline())
         }
       }
       if (kpi.spark.size >= 2) {
         Spacer(Modifier.width(DeskSpace.x3))
-        DeskSparkline(kpi.spark, kpi.tone.solid, Modifier.width(72.dp).height(28.dp).padding(bottom = 4.dp))
+        DeskSparkline(kpi.spark, if (featured) foreground else kpi.tone.solid, Modifier.width(48.dp).height(22.dp).padding(bottom = 4.dp))
       }
     }
     if (kpi.pct != null || !kpi.fallback.isNullOrBlank()) {
       Spacer(Modifier.height(DeskSpace.x1))
-      DeskDelta(kpi.pct, kpi.versus, higherIsBetter = kpi.higherIsBetter, fallback = kpi.fallback)
+      if (featured) Box(Modifier.clip(DeskRadius.controlShape).background(c.surface).padding(horizontal = 6.dp, vertical = 2.dp)) {
+        DeskDelta(kpi.pct, kpi.versus, higherIsBetter = kpi.higherIsBetter, fallback = kpi.fallback)
+      } else DeskDelta(kpi.pct, kpi.versus, higherIsBetter = kpi.higherIsBetter, fallback = kpi.fallback)
     }
     if (footer != null) {
-      Spacer(Modifier.weight(1f).heightIn(min = DeskSpace.x3))
+      Spacer(Modifier.weight(1f).heightIn(min = DeskSpace.x1))
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2), content = footer)
     }
   }
 }
 
 /** نوارِ رنگیِ لبهٔ بالای کارت (درونِ گوشهٔ گرد؛ `clip` ِ کارت بیرونش را می‌بُرد) */
-private fun Modifier.drawAccentTop(color: Color): Modifier = this.drawBehind {
-  drawRect(color, size = androidx.compose.ui.geometry.Size(size.width, DeskSize.accentBar.toPx()))
+private fun Modifier.drawMetricEdge(color: Color): Modifier = drawBehind {
+  val width = DeskSize.accentBar.toPx()
+  val start = if (layoutDirection == LayoutDirection.Rtl) size.width - width else 0f
+  drawRect(color, Offset(start, 0f), androidx.compose.ui.geometry.Size(width, size.height))
 }

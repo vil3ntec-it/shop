@@ -1,5 +1,11 @@
 package ir.vil3ntec.tohid.ui.desk
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Path
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,15 +22,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Storefront
-import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Inventory
-import androidx.compose.material.icons.outlined.MoreHoriz
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -39,9 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -72,11 +69,8 @@ import ir.vil3ntec.tohid.ui.v3.nav.ModuleFlags
 import ir.vil3ntec.tohid.ui.v3.nav.V3Modules
 
 /**
- *  منوی کناریِ کامپیوتر (`claude/e-desk-d1`) — جای ستونِ ۲۰۰dp ِ پیشین روی ویندوز/مک/لینوکس (تبلتِ اندروید همان `DeskRail`):
- *  • همیشه با نوشته (۲۴۰dp)، در گروه‌های «بیشتر» ([DeskMenu.sidebar])؛ هر ردیف کاشیِ رنگِ بخشِ خودش ([DeskHues])، نام و
- *    شمارِ هشدار. ردیفِ باز با زمینهٔ نرمِ همان رنگ، نوشتهٔ پررنگ و نوارِ رنگیِ لبه.
- *  • جمع‌شونده به ستونِ آیکنِ ۷۲dp (انتخابِ کاربر در `DesktopPrefs` ⇐ `desk_rail` ِ `AppRoot`)؛ پنجرهٔ باریک‌تر از
- *    `DeskSize.sidebarAutoCompactBelow` خودبه‌خود جمع (انتخاب دست نمی‌خورد). «پنهان» همان حالتِ پیشین است (☰ ِ سربرگ).
+ *  منوی کناریِ کامپیوتر با گروه‌های تاشو و نشانگرِ صفحهٔ فعال.
+ *  در پنجره‌های کوچک، منو به حالت آیکن می‌رود و انتخابِ کاربر حفظ می‌شود.
  *  • زیرِ ماوس، Tab/Enter ِ صفحه‌کلید و راهنمای هاور با میان‌بر (Ctrl+۱…۹، Ctrl+M). «تنظیمات» و «همهٔ بخش‌ها» همیشه پایین.
  *  • بخشِ «خاموش» همان برگهٔ «چطور روشن می‌شود» (`DeskOff`)؛ در حالتِ جمع، مثلِ پیش، نمی‌آید.
  *
@@ -92,7 +86,6 @@ fun DeskSidebar(
   badges: Map<String, Int> = emptyMap(),
   path: String = "",
 ) {
-  val c = Desk.colors
   val role = rememberDeskRole()
   val canAdmin = role.canAdmin
   val owner = role.owner
@@ -116,6 +109,12 @@ fun DeskSidebar(
   var picked by rememberSaveable { mutableStateOf<String?>(null) }
   val selected = remember(all, current, path, picked) { DeskSidebarModel.selected(all, current, path, picked) }
   LaunchedEffect(current, path) { if (picked != null && selected != picked) picked = null }
+  var folded by rememberSaveable { mutableStateOf(emptyList<String>()) }
+  LaunchedEffect(selected, compact) {
+    if (!compact) groups.firstOrNull { g -> g.items.any { it.id == selected } }?.let { group ->
+      if (group.title in folded) folded = folded - group.title
+    }
+  }
   var offSheet by remember { mutableStateOf<String?>(null) }
   val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
   val pick: (DeskMenu.Item) -> Unit = { item -> picked = item.id; onPick(item.target) }
@@ -124,32 +123,40 @@ fun DeskSidebar(
     Modifier
       .width(if (compact) DeskSize.sidebarCompact else DeskSize.sidebar)
       .fillMaxHeight()
-      .background(c.chrome)
-      .sideEdge(c.hairline)
+      .background(TerminalRail.base)
+      .sideEdge(TerminalRail.line)
       .semantics { contentDescription = StrDesk.mainNav },
   ) {
     Brand(compact)
     LazyColumn(
       Modifier.weight(1f).fillMaxWidth(),
-      contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = if (compact) DeskSpace.x3 else DeskSpace.x3, vertical = DeskSpace.x2),
+      contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = if (compact) DeskSpace.x2 else DeskSpace.x3, vertical = DeskSpace.x2),
     ) {
       groups.forEachIndexed { gi, group ->
         val shown = if (compact) group.items.filter { it.state == DeskMenu.State.LIVE } else group.items
         if (shown.isEmpty()) return@forEachIndexed
         if (group.title.isNotEmpty()) {
           item(key = "g:" + group.title) {
-            if (compact) DeskDivider(Modifier.padding(vertical = DeskSpace.x2, horizontal = DeskSpace.x2))
-            else Text(
-              group.title,
-              Modifier.fillMaxWidth().padding(start = DeskSpace.x3, end = DeskSpace.x3, top = if (gi == 0) DeskSpace.x1 else DeskSpace.x4, bottom = DeskSpace.x1)
-                .semantics { heading() },
-              style = DeskType.caption,
-              color = c.inkSecondary,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
+            if (compact) DeskDivider(Modifier.padding(vertical = DeskSpace.x1, horizontal = DeskSpace.x2), color = TerminalRail.line)
+            else {
+              val closed = group.title in folded
+              Row(
+                Modifier.fillMaxWidth().padding(top = if (gi == 0) 0.dp else DeskSpace.x2)
+                  .heightIn(min = 32.dp)
+                  .deskClickable(label = group.title, hover = TerminalRail.hover) {
+                    folded = if (closed) folded - group.title else folded + group.title
+                  }
+                  .padding(horizontal = DeskSpace.x2).semantics { heading() },
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(group.title, Modifier.weight(1f), style = DeskType.caption, color = TerminalRail.secondary)
+                Icon(if (closed) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess,
+                  null, tint = TerminalRail.secondary, modifier = Modifier.size(16.dp))
+              }
+            }
           }
         }
+        if (!compact && group.title in folded) return@forEachIndexed
         items(shown, key = { "i:" + it.id }) { item ->
           when (item.state) {
             DeskMenu.State.LIVE -> SideItem(item, selected == item.id, badges[item.id] ?: 0, compact) { pick(item) }
@@ -161,7 +168,7 @@ fun DeskSidebar(
       }
     }
     //  پایینِ منو: تنظیمات و «همهٔ بخش‌ها»، سپس جمع/باز و پنهان
-    DeskDivider(color = c.hairline)
+    DeskDivider(color = TerminalRail.line)
     Column(Modifier.padding(horizontal = DeskSpace.x3, vertical = DeskSpace.x2), verticalArrangement = Arrangement.spacedBy(2.dp)) {
       footer.forEach { item -> SideItem(item, selected == item.id, 0, compact) { pick(item) } }
       val canToggle = mode == RailMode.FULL || mode == RailMode.COMPACT
@@ -206,12 +213,27 @@ internal object DeskSidebarModel {
 internal fun deskIcon(id: String): ImageVector {
   val key = id.removePrefix("off:")
   return when (key) {
-    "dashboard", "home" -> Icons.Outlined.Home
-    "fulfil" -> Icons.Outlined.Inventory
-    "app" -> Icons.Outlined.SystemUpdate
-    "settings" -> Icons.Outlined.Settings
-    "more" -> Icons.Outlined.Apps
-    else -> ENTRY_ICONS[if (key == "sales") "history" else key] ?: Icons.Outlined.MoreHoriz
+    "dashboard", "home" -> Icons.Rounded.SpaceDashboard
+    "sale" -> Icons.Rounded.PointOfSale
+    "sales", "history" -> Icons.AutoMirrored.Rounded.ReceiptLong
+    "debtors" -> Icons.Rounded.Badge
+    "receipts" -> Icons.Rounded.RequestQuote
+    "promos" -> Icons.Rounded.Discount
+    "orders" -> Icons.Rounded.ShoppingBag
+    "fulfil", "delivery" -> Icons.Rounded.LocalShipping
+    "storefront" -> Icons.Rounded.Storefront
+    "products" -> Icons.Rounded.Sell
+    "warehouse" -> Icons.Rounded.Warehouse
+    "purchasing" -> Icons.Rounded.ShoppingCartCheckout
+    "expenses" -> Icons.Rounded.AccountBalanceWallet
+    "reports" -> Icons.Rounded.QueryStats
+    "admin" -> Icons.Rounded.AdminPanelSettings
+    "team" -> Icons.Rounded.Groups
+    "app" -> Icons.Rounded.SystemUpdateAlt
+    "devices" -> Icons.Rounded.Devices
+    "settings" -> Icons.Rounded.Tune
+    "more" -> Icons.Rounded.GridView
+    else -> ENTRY_ICONS[key] ?: Icons.Rounded.Widgets
   }
 }
 
@@ -221,32 +243,30 @@ private val ENTRY_ICONS: Map<String, ImageVector> by lazy {
 
 @Composable
 private fun Brand(compact: Boolean) {
-  val c = Desk.colors
   Row(
     Modifier.fillMaxWidth().height(DeskSize.header).padding(horizontal = if (compact) 0.dp else DeskSpace.x4),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = if (compact) Arrangement.Center else Arrangement.Start,
   ) {
-    Box(Modifier.size(32.dp).clip(DeskRadius.controlShape).background(c.primary), contentAlignment = Alignment.Center) {
-      Icon(Icons.Filled.Storefront, contentDescription = if (compact) Str.appName else null, tint = c.onPrimary, modifier = Modifier.size(18.dp))
+    Box(Modifier.size(32.dp).clip(DeskRadius.controlShape).background(TerminalRail.text), contentAlignment = Alignment.Center) {
+      Text(Str.appName.take(1), style = DeskType.pageTitle, color = TerminalRail.active, modifier = Modifier.semantics { contentDescription = Str.appName })
     }
     if (!compact) {
       Spacer(Modifier.width(DeskSpace.x3))
       Column(Modifier.weight(1f)) {
-        Text(Str.appName, style = DeskType.bodyStrong.copy(fontWeight = FontWeight.Bold), color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(StrNav.shopManagement, style = DeskType.caption.copy(fontWeight = FontWeight.Medium), color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(Str.appName, style = DeskType.bodyStrong.copy(fontWeight = FontWeight.Bold), color = TerminalRail.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(StrNav.shopManagement, style = DeskType.caption.copy(fontWeight = FontWeight.Medium), color = TerminalRail.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
     }
   }
-  DeskDivider(color = c.hairline)
+  DeskDivider(color = TerminalRail.line)
 }
 
 @Composable
 private fun SideItem(item: DeskMenu.Item, selected: Boolean, badge: Int, compact: Boolean, onClick: () -> Unit) {
   val c = Desk.colors
-  val accent = DeskHues.tone(item.id)
-  val tile = if (selected) accent.solid else accent.tile
-  val glyph = if (selected) accent.onSolid else accent.glyph
+  val glyph = if (selected) c.brandInk else TerminalRail.secondary
+  val selectedShape = RoundedCornerShape(50, 0, 0, 50)
   val icon = remember(item.id) { deskIcon(item.id) }
   val tip = item.key.takeIf { it.isNotEmpty() }
   if (compact) {
@@ -254,15 +274,16 @@ private fun SideItem(item: DeskMenu.Item, selected: Boolean, badge: Int, compact
       Box(
         Modifier
           .fillMaxWidth()
-          .height(DeskSize.navItem + 4.dp)
-          .deskClickable(label = item.label, selected = selected, selectedFill = c.selected) { onClick() }
+          .height(DeskSize.navItem + 2.dp)
+          .then(if (selected) Modifier.joinWorkspace(c.app, compact) else Modifier)
+          .deskClickable(hover = TerminalRail.hover, label = item.label, selected = selected, shape = if (selected) selectedShape else DeskRadius.controlShape, selectedFill = c.app) { onClick() }
           .semantics { this.selected = selected; contentDescription = item.label },
         contentAlignment = Alignment.Center,
       ) {
         Box(
-          Modifier.size(DeskSize.navTile + 4.dp).clip(DeskRadius.tileShape).background(tile),
+          Modifier.size(DeskSize.navTile + 4.dp),
           contentAlignment = Alignment.Center,
-        ) { Icon(icon, contentDescription = null, tint = glyph, modifier = Modifier.size(DeskSize.navIcon + 2.dp)) }
+        ) { Icon(icon, contentDescription = null, tint = glyph, modifier = Modifier.size(DeskSize.navIcon)) }
         if (badge > 0) DeskBadge(badge, Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = 2.dp))
       }
     }
@@ -273,14 +294,14 @@ private fun SideItem(item: DeskMenu.Item, selected: Boolean, badge: Int, compact
       Modifier
         .fillMaxWidth()
         .height(DeskSize.navItem)
-        .deskClickable(label = item.label, selected = selected, selectedFill = c.selected) { onClick() }
-        .then(if (selected) Modifier.startBar(accent.solid) else Modifier)
+        .then(if (selected) Modifier.joinWorkspace(c.app, compact) else Modifier)
+          .deskClickable(hover = TerminalRail.hover, label = item.label, selected = selected, shape = if (selected) selectedShape else DeskRadius.controlShape, selectedFill = c.app) { onClick() }
         .semantics(mergeDescendants = true) { this.selected = selected }
         .padding(start = DeskSpace.x2, end = DeskSpace.x2),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Box(
-        Modifier.size(DeskSize.navTile).clip(DeskRadius.tileShape).background(tile),
+        Modifier.size(DeskSize.navTile),
         contentAlignment = Alignment.Center,
       ) { Icon(icon, contentDescription = null, tint = glyph, modifier = Modifier.size(DeskSize.navIcon)) }
       Spacer(Modifier.width(DeskSpace.x3))
@@ -288,7 +309,7 @@ private fun SideItem(item: DeskMenu.Item, selected: Boolean, badge: Int, compact
         item.label,
         Modifier.weight(1f),
         style = if (selected) DeskType.navItem.copy(fontWeight = FontWeight.SemiBold) else DeskType.navItem,
-        color = c.ink,
+        color = if (selected) c.brandInk else TerminalRail.text,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
@@ -304,27 +325,26 @@ private fun SideItem(item: DeskMenu.Item, selected: Boolean, badge: Int, compact
 /** بخشِ ساخته‌شده‌ای که برای این دکان خاموش است — کم‌رنگ با نشانِ «خاموش»؛ زدن ⇒ برگهٔ «چطور روشن می‌شود» */
 @Composable
 private fun OffItem(item: DeskMenu.Item, onOpen: () -> Unit) {
-  val c = Desk.colors
   Row(
     Modifier
       .fillMaxWidth()
-      .height(DeskSize.navItem)
-      .deskClickable(label = StrDeskOff.whyOff, onClick = onOpen)
+      .heightIn(min = DeskSize.navItem)
+      .deskClickable(hover = TerminalRail.hover, label = StrDeskOff.whyOff, onClick = onOpen)
       .semantics { stateDescription = StrDeskOff.badge }
       .padding(start = DeskSpace.x2, end = DeskSpace.x2),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Box(Modifier.size(DeskSize.navTile).clip(DeskRadius.tileShape).background(c.surfaceAlt), contentAlignment = Alignment.Center) {
-      Icon(deskIcon(item.id), contentDescription = null, tint = c.icon, modifier = Modifier.size(DeskSize.navIcon))
+    Box(Modifier.size(DeskSize.navTile).clip(DeskRadius.tileShape).background(TerminalRail.hover), contentAlignment = Alignment.Center) {
+      Icon(deskIcon(item.id), contentDescription = null, tint = TerminalRail.secondary, modifier = Modifier.size(DeskSize.navIcon))
     }
     Spacer(Modifier.width(DeskSpace.x3))
-    Text(item.label, Modifier.weight(1f, fill = false), style = DeskType.navItem, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(item.label, Modifier.weight(1f, fill = false), style = DeskType.navItem, color = TerminalRail.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
     Spacer(Modifier.width(DeskSpace.x2))
     Text(
       StrDeskOff.badge,
-      Modifier.clip(DeskRadius.pillShape).background(c.surfaceAlt).padding(horizontal = 6.dp, vertical = 1.dp),
+      Modifier.clip(DeskRadius.pillShape).background(TerminalRail.hover).padding(horizontal = 6.dp, vertical = 1.dp),
       style = DeskType.badge,
-      color = c.inkSecondary,
+      color = TerminalRail.secondary,
       maxLines = 1,
     )
   }
@@ -333,45 +353,54 @@ private fun OffItem(item: DeskMenu.Item, onOpen: () -> Unit) {
 /** بخشِ ساخته‌نشده — بی‌کلیک، با نشانِ «در دست ساخت» (متن + رنگ) */
 @Composable
 private fun SoonItem(item: DeskMenu.Item) {
-  val c = Desk.colors
   Row(Modifier.fillMaxWidth().height(DeskSize.navItem).padding(horizontal = DeskSpace.x2), verticalAlignment = Alignment.CenterVertically) {
-    Box(Modifier.size(DeskSize.navTile).clip(DeskRadius.tileShape).background(c.surfaceAlt), contentAlignment = Alignment.Center) {
-      Icon(deskIcon(item.id), contentDescription = null, tint = c.icon, modifier = Modifier.size(DeskSize.navIcon))
+    Box(Modifier.size(DeskSize.navTile).clip(DeskRadius.tileShape).background(TerminalRail.hover), contentAlignment = Alignment.Center) {
+      Icon(deskIcon(item.id), contentDescription = null, tint = TerminalRail.secondary, modifier = Modifier.size(DeskSize.navIcon))
     }
     Spacer(Modifier.width(DeskSpace.x3))
-    Text(item.label, Modifier.weight(1f, fill = false), style = DeskType.navItem, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(item.label, Modifier.weight(1f, fill = false), style = DeskType.navItem, color = TerminalRail.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Spacer(Modifier.width(DeskSpace.x2))
-    Text(DeskMenu.SOON_LABEL, style = DeskType.badge, color = c.inkSecondary, maxLines = 1)
+    Text(DeskMenu.SOON_LABEL, style = DeskType.badge, color = TerminalRail.secondary, maxLines = 1)
   }
 }
 
 @Composable
 private fun ModeButton(icon: ImageVector, tip: String, modifier: Modifier = Modifier, label: String? = null, onClick: () -> Unit) {
-  val c = Desk.colors
   DeskTooltip(tip) {
     Row(
-      modifier.height(DeskSize.controlSmall).deskClickable(label = tip, role = Role.Button, onClick = onClick).padding(horizontal = DeskSpace.x2),
+      modifier.height(DeskSize.controlSmall).deskClickable(hover = TerminalRail.hover, label = tip, role = Role.Button, onClick = onClick).padding(horizontal = DeskSpace.x2),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = if (label == null) Arrangement.Center else Arrangement.Start,
     ) {
-      Icon(icon, contentDescription = if (label == null) tip else null, tint = c.icon, modifier = Modifier.size(18.dp))
+      Icon(icon, contentDescription = if (label == null) tip else null, tint = TerminalRail.secondary, modifier = Modifier.size(18.dp))
       if (label != null) {
         Spacer(Modifier.width(DeskSpace.x2))
-        Text(label, style = DeskType.secondary, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, style = DeskType.secondary, color = TerminalRail.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
     }
   }
 }
 
 /** نوارِ رنگیِ ۳dp لبهٔ آغازِ ردیفِ فعال (در راست‌به‌چپ لبهٔ راست) */
-private fun Modifier.startBar(color: Color): Modifier = drawBehind {
-  val w = DeskSize.accentBar.toPx()
-  val inset = 7.dp.toPx()
-  val x = if (layoutDirection == LayoutDirection.Rtl) size.width - w else 0f
-  drawRoundRect(color, topLeft = Offset(x, inset), size = Size(w, size.height - inset * 2), cornerRadius = CornerRadius(w / 2, w / 2))
+// Continue the active tab through the gutter. Mirror the two small concave joins in RTL.
+private fun Modifier.joinWorkspace(color: Color, compact: Boolean): Modifier = drawWithCache {
+  val edge = (if (compact) DeskSpace.x2 else DeskSpace.x3).toPx()
+  val side = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f
+  val x = (if (side < 0) 0f else size.width) + side * edge
+  val r = edge * 0.9f
+  val h = size.height
+  val path = Path().apply {
+    moveTo(x, -r)
+    quadraticTo(x, 0f, x - side * r, 0f)
+    lineTo(x - side * (edge + 1f), 0f)
+    lineTo(x - side * (edge + 1f), h)
+    lineTo(x - side * r, h)
+    quadraticTo(x, h, x, h + r)
+    close()
+  }
+  onDrawBehind { drawPath(path, color) }
 }
 
-/** خطِ مویی میانِ منو و محتوا (لبهٔ پایانِ منو؛ راست‌به‌چپ ⇒ چپ) */
 private fun Modifier.sideEdge(color: Color): Modifier = drawBehind {
   val x = if (layoutDirection == LayoutDirection.Rtl) 0.5f else size.width - 0.5f
   drawLine(color, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx())

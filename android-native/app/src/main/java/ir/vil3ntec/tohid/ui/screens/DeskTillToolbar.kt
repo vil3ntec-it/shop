@@ -3,8 +3,7 @@ package ir.vil3ntec.tohid.ui.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.ShoppingBasket
-import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.rounded.ShoppingCartCheckout
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -30,9 +29,9 @@ internal fun DeskTillToolbar(cartPage: Boolean, switch: (Boolean) -> Unit, count
     itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2, Alignment.CenterHorizontally),
     verticalArrangement = Arrangement.spacedBy(DeskSpace.x1),
   ) {
-    DeskButton(Str.products, { switch(false) }, icon = Icons.Filled.Storefront, kind = if (cartPage) secondary else primary)
+    DeskButton(Str.products, { switch(false) }, icon = deskIcon("products"), kind = if (cartPage) secondary else primary)
     DeskButton(StrSale.cart + "  ·  " + ir.vil3ntec.tohid.plain(count), { switch(true) },
-      icon = Icons.Filled.ShoppingBasket, kind = if (cartPage) primary else secondary)
+      icon = Icons.Rounded.ShoppingCartCheckout, kind = if (cartPage) primary else secondary)
     if (cartPage) {
       DeskDisclosure(ir.vil3ntec.tohid.core.i18n.StrA11y.moreActions, toolsOpen, onToolsChange)
     } else {

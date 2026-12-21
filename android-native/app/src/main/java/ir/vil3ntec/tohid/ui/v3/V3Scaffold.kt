@@ -239,7 +239,7 @@ fun V3Scaffold(
   Box((if (backdrop != null) modifier.fillMaxSize().then(backdrop) else modifier.fillMaxSize().background(c.bg)).v3ClearFocusOnTap().testTag(V3Anatomy.PAGE)) {
     Column(Modifier.fillMaxSize().nestedScroll(connection)) {
       if (searching && search != null) V3SearchBar(search, finder.close, transparent = backdrop != null)
-      else V3HeaderBar(title, onBack, headerActions, showTitle = showTitle, divider = { if (!headerDivider) 0f else if (large) state.fraction else 1f }, transparent = backdrop != null, heading = !large)
+      else if (!shownAbove || onBack != null || headerActions.isNotEmpty()) V3HeaderBar(title, onBack, headerActions, showTitle = showTitle, divider = { if (!headerDivider) 0f else if (large) state.fraction else 1f }, transparent = backdrop != null, heading = !large)
       //  عنوانِ درشت، پیام‌ها، جست‌وجو (کامپیوتر) و تراشه‌ها با هم جمع می‌شوند تا فهرست جا بگیرد (S3);
       //  بلندی با درشتیِ نوشته اندازه گرفته می‌شود، نه عددِ ثابت (S4)
       V3Collapsing(state, transparent = backdrop != null) {

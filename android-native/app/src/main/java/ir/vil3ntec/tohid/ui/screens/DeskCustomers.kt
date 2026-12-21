@@ -1,5 +1,8 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import ir.vil3ntec.tohid.core.i18n.StrDebtor
 import ir.vil3ntec.tohid.data.invoiceLabel
 import ir.vil3ntec.tohid.data.isOnlineOrder
@@ -343,7 +346,7 @@ private fun CustomerCard(s: CustomerEngine.Summary, selected: Boolean, onClick: 
   val shape = DeskRadius.cardShape
   Column(
     Modifier
-      .height(190.dp)
+      .heightIn(min = 140.dp)
       .clip(shape)
       .background(c.surface)
       .border(if (selected) DeskSize.focusRing else DeskSize.hairline, if (selected) c.brand else c.hairline, shape)
@@ -351,18 +354,20 @@ private fun CustomerCard(s: CustomerEngine.Summary, selected: Boolean, onClick: 
       .padding(DeskSpace.x4),
   ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-      DeskLetterTile(s.name, tone.ink, tone.fill)
+      Icon(ir.vil3ntec.tohid.ui.desk.deskIcon("debtors"), null, tint = c.icon, modifier = Modifier.size(20.dp))
       Spacer(Modifier.width(DeskSpace.x2))
       Text(s.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = DeskType.bodyStrong, color = c.ink)
     }
     Text(ir.vil3ntec.tohid.ui.components.customerPhone(s.phone, ir.vil3ntec.tohid.ui.components.rememberCanSeeContacts()).ifBlank { ir.vil3ntec.tohid.core.i18n.StrCustomerPages.noPhone }, maxLines = 1, style = DeskType.secondary, color = c.inkSecondary)
-    Spacer(Modifier.weight(1f))
+    Spacer(Modifier.height(DeskSpace.x2))
+    DeskDivider()
+    Spacer(Modifier.height(DeskSpace.x1))
     Text(
       when { s.balance > 0.5 -> ir.vil3ntec.tohid.core.i18n.StrCustomerPages.owing; s.balance < -0.5 -> ir.vil3ntec.tohid.core.i18n.StrCustomerPages.inCredit; else -> ir.vil3ntec.tohid.core.i18n.StrCustomerPages.noBalance },
       style = DeskType.label, color = tone.ink,
     )
     Text("${money(kotlin.math.abs(s.balance))} ؋", style = DeskType.kpiSmall, color = tone.ink, maxLines = 1)
-    Spacer(Modifier.weight(1f))
+    Spacer(Modifier.height(DeskSpace.x1))
     Text(
       s.lastPurchase?.let { ir.vil3ntec.tohid.core.i18n.StrCustomerPages.lastBoughtOn(formatDate(it)) } ?: ir.vil3ntec.tohid.core.i18n.StrCustomerPages.noPurchases,
       style = DeskType.secondary, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
