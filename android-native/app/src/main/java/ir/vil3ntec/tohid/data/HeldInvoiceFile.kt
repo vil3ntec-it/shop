@@ -16,9 +16,14 @@ class FileHeldDisk(private val file: File) : HeldDisk {
   }
 }
 
-/** یک دفترِ نگه‌داشته برای کلِ برنامه — گوشی و کامپیوتر همان `CartStore`ِ یگانه را دارند */
+/** The primary ledger keeps its existing file. Each additional workspace owns a distinct book. */
 object HeldInvoices {
-  @Volatile private var store: HeldInvoiceStore? = null
+  private val stores = mutableMapOf<String, HeldInvoiceStore>()
+
+  internal fun file(context: Context): File {
+    val app = context.applicationContext ?: context
+    return BusinessDesks.files(app, app.filesDir, HeldInvoiceStore.FILE)
+  }
 
   /** OPS-07: فاکتورهای نگه‌داشتهٔ حالتِ آموزشی — پروندهٔ جدا در `files/training`، بی سریِ سندِ دستگاه */
   @Volatile private var training: HeldInvoiceStore? = null
@@ -26,16 +31,20 @@ object HeldInvoices {
   /** ساختن چیزی نمی‌خواند؛ فایل و سریِ دستگاه با نخستین کار روی `Dispatchers.IO` خوانده می‌شوند */
   fun of(context: Context): HeldInvoiceStore {
     val inTraining = TrainingMode.on
-    (if (inTraining) training else store)?.let { return it }
+    if (inTraining) training?.let { return it }
     return synchronized(this) {
       val app = context.applicationContext ?: context
       if (inTraining) training ?: HeldInvoiceStore(FileHeldDisk(File(TrainingLedger.filesDir(app), HeldInvoiceStore.FILE)), device = { "" })
         .also { training = it }
-      else store ?: HeldInvoiceStore(
-        FileHeldDisk(File(app.filesDir, HeldInvoiceStore.FILE)),
-        device = { ir.vil3ntec.tohid.sync.DocSeries.current(app) },
-      //  S09: پشتیبانِ سرور (پرچمِ خاموشِ `shop.held_sync`) — فقط دفترِ واقعی، هرگز آموزشی
-      ).also { HeldSync.attach(app, it); store = it }
+      else {
+        val disk = file(app)
+        stores.getOrPut(disk.absolutePath) {
+          HeldInvoiceStore(
+            FileHeldDisk(disk),
+            device = { ir.vil3ntec.tohid.sync.DocSeries.current(app) },
+          ).also { HeldSync.attach(app, it) }
+        }
+      }
     }
   }
 
@@ -43,5 +52,5 @@ object HeldInvoices {
   fun forgetTraining() { training = null }
 
   /** آزمون (`BackupRestoreDrillTest`): «برنامه از نو باز شد» — نمونهٔ بعدی پرونده را از نو می‌خواند */
-  internal fun reset() { store = null; training = null }
+  internal fun reset() = synchronized(this) { stores.clear(); training = null }
 }

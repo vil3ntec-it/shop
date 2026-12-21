@@ -161,6 +161,39 @@ class BackupRestoreDrillTest {
     return out.toByteArray()
   }
 
+  @Test fun heldInvoicesAreIsolatedInTheTillAndInExportEvenForTwoPhoneShops() {
+    val user = "held-" + System.nanoTime()
+    val store = seed()
+    heldDesk(store.data.value)
+    val ids = listOf("shp_w_phone1", "shp_w_phone2")
+    val files = mutableListOf<File>()
+    try {
+      for (id in ids) {
+        LedgerOwner.remember(ctx, user, id)
+        val file = HeldInvoices.file(ctx)
+        assertFalse(heldFile == file)
+        assertNull(ir.vil3ntec.tohid.data.DeviceDocsBundle.held(ctx))
+        file.parentFile!!.mkdirs()
+        files.add(file)
+        val item = HeldInvoice(id = id, number = 1, lines = listOf(line(store.data.value.products.first(), 1.0)), heldAt = 1L)
+        file.writeText(HeldInvoiceCodec.encode(HeldBook(items = listOf(item))))
+        assertEquals(id, heldNow().items.single().id)
+      }
+      for (id in ids.reversed()) {
+        LedgerOwner.remember(ctx, user, id)
+        assertEquals(id, heldNow().items.single().id)
+        val backup = ir.vil3ntec.tohid.data.HeldBackupRules.decode(ir.vil3ntec.tohid.data.DeviceDocsBundle.held(ctx))
+        assertEquals(id, backup!!.items.single().id)
+      }
+      LedgerOwner.remember(ctx, user, "shp_base")
+      assertEquals(2, heldNow().items.size)
+    } finally {
+      files.forEach { it.delete(); it.parentFile?.delete() }
+      HeldInvoices.reset()
+      LedgerOwner.remember(ctx, "", "")
+    }
+  }
+
   @Test fun eachTradeUsesItsOwnFilesAndBusinessStampOffline() {
     val user = "transfer-" + System.nanoTime()
     val scope = ir.vil3ntec.tohid.platform.ServerSwitchAndroid.scope(ctx)

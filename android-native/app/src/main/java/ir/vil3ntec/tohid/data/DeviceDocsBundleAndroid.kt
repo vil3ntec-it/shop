@@ -70,9 +70,8 @@ object DeviceDocsBundle {
   fun held(context: Context): String? {
     if (TrainingMode.on) return null
     val dir = context.applicationContext?.filesDir ?: context.filesDir
-    fun text(name: String): String? = runCatching { File(dir, name).takeIf { it.isFile }?.readText(Charsets.UTF_8) }.getOrNull()
     //  پرونده همان حافظه است: `HeldInvoiceStore` پیش از نشاندن در حافظه می‌نویسد، `CartStore` همیشه آخرین حالت را
-    val book = HeldInvoiceCodec.decode(text(HeldInvoiceStore.FILE)) ?: return null
+    val book = HeldInvoiceCodec.decode(HeldInvoices.file(context).takeIf { it.isFile }?.readText(Charsets.UTF_8)) ?: return null
     val cart = SaleDraftCodec.decode(BusinessDesks.files(context, dir, CartStore.FILE).takeIf { it.isFile }?.readText(Charsets.UTF_8))
     val b = HeldBackupRules.of(
       book, cart, runCatching { ir.vil3ntec.tohid.sync.DocSeries.current(context) }.getOrDefault(""),
