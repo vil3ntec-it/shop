@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.v3.settings.sections
 
+import ir.vil3ntec.tohid.data.BusinessProfile
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -69,7 +70,7 @@ internal class BackupController(
   var pendingRestore by mutableStateOf<ShopData?>(null)
     private set
   /** e-newinstall: صفِ نرفتهٔ نصبِ دیگرِ همین حساب از همان پشتیبان (`BackupRestore.carryOf`) */
-  private var pendingCarry: List<ir.vil3ntec.tohid.sync.v1.SyncOp> = emptyList()
+  private var pendingFile: BackupBundle.Opened? = null
   var restorePhotos by mutableIntStateOf(0)
     private set
   var restoreError by mutableStateOf<String?>(null)
@@ -124,7 +125,9 @@ internal class BackupController(
   /** پشتیبانِ کامل — دفتر و عکس‌ها در یک ZIP (بیرون از رشتهٔ اصلی) */
   fun writeFull(uri: Uri) = scope.launch {
     runCatching {
-      BackupRestore.writeFull(context, store, storeName) { context.contentResolver.openOutputStream(uri) ?: error(StrSettings.pathNotWritable) }
+      ir.vil3ntec.tohid.ui.Platform.writeBackupFile(context, uri) { open ->
+        BackupRestore.writeFull(context, store, storeName, open)
+      }
     }.onSuccess { photos ->
       BackupClock.mark(context)
       toasts.show(if (photos > 0) StrSettings.backupMadeWithPhotos(photos) else StrSettings.backupMade)
@@ -134,7 +137,9 @@ internal class BackupController(
   /** فقط دفتر — همان فایلی که نسخهٔ وب می‌خواند؛ رمزِ پشتیبانِ دستی روشن ⇒ همان پاکتِ عبارت (`BackupRestore.writeLedger`) */
   fun writeLedger(uri: Uri) = scope.launch {
     runCatching {
-      BackupRestore.writeLedger(context, store, storeName) { context.contentResolver.openOutputStream(uri) ?: error(StrSettings.pathNotWritable) }
+      ir.vil3ntec.tohid.ui.Platform.writeBackupFile(context, uri) { open ->
+        BackupRestore.writeLedger(context, store, storeName, open)
+      }
     }.onSuccess { BackupClock.mark(context); toasts.show(StrSettings.ledgerFileMade) }
       .onFailure { toasts.show(StrSettings.fileFailed(failText(it))) }
   }
@@ -189,7 +194,7 @@ internal class BackupController(
         val input = context.contentResolver.openInputStream(uri) ?: error(StrSettings.fileNotOpened)
         input.use { BackupRestore.open(context, store, it, typed).getOrThrow() }
       }
-    }.onSuccess { unlockFile = null; unlockError = null; pendingRestore = it.data; restorePhotos = it.photos; restoreError = null; pendingCarry = BackupRestore.carryOf(context, it) }
+    }.onSuccess { unlockFile = null; unlockError = null; pendingRestore = it.data; restorePhotos = it.photos; restoreError = null; pendingFile = it }
       .onFailure { e ->
         BackupBundle.dropStaging(context)
         when {
@@ -204,7 +209,7 @@ internal class BackupController(
   /** @param typed عبارتِ بازیابی برای نسخهٔ رمزداری که کلیدش این‌جا نیست ([unlock]) */
   fun readSnapshot(snap: AutoBackup.Snapshot, typed: String? = null) = scope.launch {
     withContext(Dispatchers.IO) { BackupRestore.openSnapshot(context, store, snap.file, typed) }
-      .onSuccess { unlock = null; unlockError = null; pendingRestore = it; restorePhotos = 0; restoreError = null; pendingCarry = emptyList() }
+      .onSuccess { unlock = null; unlockError = null; pendingRestore = it; restorePhotos = 0; restoreError = null; pendingFile = null }
       .onFailure { e ->
         when {
           typed == null && BackupRestore.needsPhrase(e, snap.file) -> { unlock = snap; unlockError = null; restoreError = null }
@@ -225,19 +230,19 @@ internal class BackupController(
   fun cancelRestore() {
     BackupBundle.dropStaging(context)
     pendingRestore = null
-    pendingCarry = emptyList()
+    pendingFile = null
     restorePhotos = 0
   }
 
   fun confirmRestore() {
     val next = pendingRestore ?: return
-    val carry = pendingCarry
+    val file = pendingFile
     pendingRestore = null
-    pendingCarry = emptyList()
+    pendingFile = null
     scope.launch {
       //  ⚠️ بازیابیِ پشتیبان دادهٔ خودِ کاربر است؛ قفلِ نرمِ پایانِ اشتراک گروگانش نمی‌گیرد. OPS-02 (`BackupRestore.confirm`):
       //  عکس‌ها و تنظیمات فقط پس از نشستنِ دفتر؛ ردشده («اول وارد شوید»، صفِ نرفته…) ⇒ پیامِ خودش، نه «روی حافظه نوشته نشد»
-      val r = BackupRestore.confirm(context, store, next, carry)
+      val r = if (file != null) BackupRestore.confirmFile(context, store, file) else BackupRestore.confirm(context, store, next)
       if (!r.ok) { toasts.show(r.message.ifBlank { StrSettings.restoreDiskFail }); return@launch }
       canUndo = true
       restorePhotos = 0
@@ -414,8 +419,8 @@ internal fun rememberBackupController(store: ShopStore, toasts: V3Toasts, signed
     full = {
       when {
         ctrl.sealBlocked(photos = true) -> Unit
-        ctrl.backupSealOn -> fullSealed.launch("tohid-backup-${todayIso()}${BackupSeal.SEALED_EXT}")
-        else -> full.launch("tohid-backup-${todayIso()}.zip")
+        ctrl.backupSealOn -> fullSealed.launch("KARMOD3-${BusinessProfile.current(context).key}-${todayIso()}-${System.currentTimeMillis() % 86400000}${BackupSeal.SEALED_EXT}")
+        else -> full.launch("KARMOD3-${BusinessProfile.current(context).key}-${todayIso()}-${System.currentTimeMillis() % 86400000}.zip")
       }
     },
     ledger = {

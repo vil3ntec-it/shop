@@ -138,20 +138,7 @@ object LedgerArchive {
         //  بیرون نمی‌رود. ردیفی که از تلاشِ نیمه‌کارهٔ پیشین آن‌جا نشسته،
         //  دوباره اضافه نمی‌شود.
         //  زیرِ قفلِ کوچِ رمز (SEC-01): کوچ میانِ خواندن و نوشتن نمی‌نشیند
-        synchronized(AtRest.lock) {
-          //  ⛔ DATA-SAFETY: بایگانیِ خوانده‌نشده یا خراب «خالی» نیست ⇒ شکست، رونوشتش کنار و دفتر کوتاه نمی‌شود
-          //  (`LedgerRecovery.strict`) — پیش‌تر «خالی + تازه‌ها» رویِ بایگانیِ واقعی می‌نشست
-          val existing = LedgerRecovery.strict(file(context), { AtRest.readText(context, it) }) { json.decodeFromString<Archive>(it) } ?: Archive()
-          val merged = Archive(
-            stockMovements = union(existing.stockMovements, fresh.stockMovements) { it.id },
-            priceHistory = union(existing.priceHistory, fresh.priceHistory) { it.id },
-            auditLog = union(existing.auditLog, fresh.auditLog) { it.id },
-          )
-          //  ⛔ اگر بایگانی به دیسک نرسد همین‌جا شکست می‌خورد و دفتر کوتاه نمی‌شود
-          //  — پیش‌تر نتیجهٔ `renameTo` دیده نمی‌شد و روی ویندوز ردیف‌ها از دفتر
-          //  می‌رفتند بی آنکه در بایگانی نشسته باشند (F0-01)
-          AtRest.writeText(context, file(context), json.encodeToString(merged))
-        }
+        mergeArchive(context, fresh)
       },
       forget = { gone ->
         //  ⛔ سایهٔ Sync v1 — شکستش پرتاب می‌شود و دفتر کوتاه نمی‌شود. پیش‌تر
@@ -196,6 +183,42 @@ object LedgerArchive {
     )
 
     return Done(kept, moved)
+  }
+
+  internal const val TRANSFER_ENTRY = "history/ledger-archive.json"
+  private const val MAX_TRANSFER = 64 * 1024 * 1024
+
+  private fun existing(context: Context) = LedgerRecovery.strict(file(context), { AtRest.readText(context, it) }) {
+    json.decodeFromString<Archive>(it)
+  }
+
+  internal fun transfer(context: Context): ByteArray? = synchronized(AtRest.lock) {
+    existing(context)?.let { json.encodeToString(it).encodeToByteArray().also { bytes -> require(bytes.size <= MAX_TRANSFER) } }
+  }
+
+  internal fun decodeTransfer(input: java.io.InputStream): Archive {
+    val bytes = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(16384)
+    while (true) {
+      val n = input.read(buffer)
+      if (n < 0) break
+      require(n > 0 && bytes.size() + n <= MAX_TRANSFER)
+      bytes.write(buffer, 0, n)
+    }
+    return json.decodeFromString<Archive>(bytes.toString(Charsets.UTF_8.name()))
+  }
+
+  /** Keep compacted history separate. Replaying it into the live ledger would affect sync. */
+  internal fun mergeArchive(context: Context, fresh: Archive) {
+    synchronized(AtRest.lock) {
+      val existing = existing(context) ?: Archive()
+      val merged = Archive(
+        stockMovements = union(existing.stockMovements, fresh.stockMovements) { it.id },
+        priceHistory = union(existing.priceHistory, fresh.priceHistory) { it.id },
+        auditLog = union(existing.auditLog, fresh.auditLog) { it.id },
+      )
+      AtRest.writeText(context, file(context), json.encodeToString(merged))
+    }
   }
 
   private fun <T> union(old: List<T>, fresh: List<T>, id: (T) -> String): List<T> {

@@ -176,6 +176,37 @@ internal object IosPickers {
   fun exportStream(file: File, append: Boolean): FileOutputStream? =
     if (file.path in exports) ExportStream(file, append) else null
 
+  // The export dialog must only see a closed, verified file. Closing a failed
+  // encoder also closes its stream, so close() alone cannot signal success.
+  suspend fun saveBackup(file: File): Boolean {
+    check(file.path in exports)
+    val saved = kotlinx.coroutines.CompletableDeferred<Boolean>()
+    IosUi.onMain {
+      val picker = UIDocumentPickerViewController(forExportingURLs = listOf(NSURL.fileURLWithPath(file.path)), asCopy = true)
+      val delegate = SaveDelegate(saved)
+      picker.delegate = delegate
+      IosUi.hold(delegate)
+      IosUi.present(picker) { IosUi.release(delegate); saved.complete(false) }
+    }
+    return saved.await()
+  }
+
+  fun discardBackup(file: File) {
+    if (exports.remove(file.path)) file.delete()
+  }
+
+  private class SaveDelegate(private val result: kotlinx.coroutines.CompletableDeferred<Boolean>) : NSObject(), UIDocumentPickerDelegateProtocol {
+    override fun documentPicker(controller: UIDocumentPickerViewController, didPickDocumentsAtURLs: List<*>) {
+      IosUi.release(this)
+      result.complete(true)
+    }
+
+    override fun documentPickerWasCancelled(controller: UIDocumentPickerViewController) {
+      IosUi.release(this)
+      result.complete(false)
+    }
+  }
+
   private class ExportStream(private val file: File, append: Boolean) : FileOutputStream(file, append) {
     private var closed = false
 

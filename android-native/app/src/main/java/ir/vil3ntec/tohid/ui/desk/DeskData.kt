@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.desk
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -428,7 +429,7 @@ fun DeskDataRow(
     ) {
       columns.forEachIndexed { i, col ->
         Box(
-          if (col.width != null) Modifier.width(col.width) else Modifier.weight(col.weight),
+          cellOf(col, i),
           contentAlignment = Alignment.Center,
         ) { cell(i) }
       }
@@ -485,58 +486,66 @@ fun DeskGrid(
     val seen = state.layoutInfo.visibleItemsInfo
     if (seen.isEmpty() || s < seen.first().index || s > seen.last().index) state.scrollToItem((s - 2).coerceAtLeast(0))
   }
-  Column(
-    modifier
-      .deskCard(c)
-      .onPreviewKeyEvent { e ->
-        val p = pick ?: return@onPreviewKeyEvent false
-        if (e.type != KeyEventType.KeyDown || count == 0) return@onPreviewKeyEvent false
-        val now = highlighted ?: -1
-        val next = when (e.key) {
-          Key.DirectionDown -> now + 1
-          Key.DirectionUp -> if (now < 0) 0 else now - 1
-          Key.PageDown -> now + 10
-          Key.PageUp -> now - 10
-          Key.MoveHome -> 0
-          Key.MoveEnd -> count - 1
-          Key.Enter, Key.NumPadEnter -> {
-            if (now < 0) return@onPreviewKeyEvent false
-            if (opensWorkspace) p(now) else open?.invoke(now)
-            return@onPreviewKeyEvent opensWorkspace || open != null
-          }
-          else -> return@onPreviewKeyEvent false
-        }
-        if (opensWorkspace) cursor = next.coerceIn(0, count - 1) else p(next.coerceIn(0, count - 1))
-        true
-      }
-      .focusable(),
-  ) {
-    DeskTableHead(columns, Modifier.padding(start = DeskSpace.x2, end = DeskSpace.x2, top = DeskSpace.x2))
-    Box(Modifier.weight(1f).fillMaxWidth()) {
-      if (count == 0) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { empty?.invoke() }
-      } else {
-        LazyColumn(Modifier.fillMaxSize().padding(horizontal = DeskSpace.x2), state = state) {
-          items(count, key = key) { i ->
-            DeskDataRow(
-              columns, rowLabel(i), selected = i == highlighted,
-              onClick = onPick?.let { p -> { p(i) } },
-              wash = wash?.invoke(i) ?: if (i % 2 == 1) c.surfaceAlt else null,
-            ) { col -> cell(i, col) }
-          }
-        }
-      }
+  // One horizontal viewport for labels, data and totals. Keep short grids compact.
+  BoxWithConstraints(modifier) {
+    val minimum = columns.fold(DeskSpace.x2 * 2 + DeskSpace.x3) { width, col ->
+      width + (col.width ?: 112.dp) + DeskSpace.x3
     }
-    if (footer != null && count > 0) {
-      Row(
-        Modifier.fillMaxWidth().padding(DeskSpace.x2).height(DeskSize.tableHead).clip(DeskRadius.controlShape).background(c.surfaceAlt)
-          .padding(horizontal = DeskSpace.x3),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3),
-      ) {
-        columns.forEachIndexed { i, col ->
-          Box(if (col.width != null) Modifier.width(col.width) else Modifier.weight(col.weight), contentAlignment = Alignment.Center) {
-            Text(footer.getOrElse(i) { "" }, style = DeskType.table.copy(fontWeight = DeskType.bodyStrong.fontWeight), color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val viewport = if (count > 0 && minimum > maxWidth)
+      Modifier.horizontalScroll(rememberScrollState()).width(minimum) else Modifier.fillMaxWidth()
+    Column(
+      viewport
+        .deskCard(c)
+        .onPreviewKeyEvent { e ->
+          val p = pick ?: return@onPreviewKeyEvent false
+          if (e.type != KeyEventType.KeyDown || count == 0) return@onPreviewKeyEvent false
+          val now = highlighted ?: -1
+          val next = when (e.key) {
+            Key.DirectionDown -> now + 1
+            Key.DirectionUp -> if (now < 0) 0 else now - 1
+            Key.PageDown -> now + 10
+            Key.PageUp -> now - 10
+            Key.MoveHome -> 0
+            Key.MoveEnd -> count - 1
+            Key.Enter, Key.NumPadEnter -> {
+              if (now < 0) return@onPreviewKeyEvent false
+              if (opensWorkspace) p(now) else open?.invoke(now)
+              return@onPreviewKeyEvent opensWorkspace || open != null
+            }
+            else -> return@onPreviewKeyEvent false
+          }
+          if (opensWorkspace) cursor = next.coerceIn(0, count - 1) else p(next.coerceIn(0, count - 1))
+          true
+        }
+        .focusable(),
+    ) {
+      DeskTableHead(columns, Modifier.padding(start = DeskSpace.x2, end = DeskSpace.x2, top = DeskSpace.x2))
+      Box(Modifier.weight(1f, fill = count == 0).fillMaxWidth()) {
+        if (count == 0) {
+          Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { empty?.invoke() }
+        } else {
+          LazyColumn(Modifier.fillMaxWidth().padding(horizontal = DeskSpace.x2), state = state) {
+            items(count, key = key) { i ->
+              DeskDataRow(
+                columns, rowLabel(i), selected = i == highlighted,
+                onClick = onPick?.let { p -> { p(i) } },
+                wash = wash?.invoke(i) ?: if (i % 2 == 1) c.surfaceAlt else null,
+              ) { col -> cell(i, col) }
+            }
+          }
+        }
+      }
+      if (footer != null && count > 0) {
+        Row(
+          Modifier.fillMaxWidth().padding(DeskSpace.x2).heightIn(min = DeskSize.tableHead).clip(DeskRadius.controlShape).background(c.selected)
+            .padding(horizontal = DeskSpace.x3),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3),
+        ) {
+          columns.forEachIndexed { i, col ->
+            Box(cellOf(col, i), contentAlignment = Alignment.Center) {
+              Text(footer.getOrElse(i) { "" }, style = DeskType.table.copy(fontWeight = DeskType.bodyStrong.fontWeight), color = if (col.end) c.brandInk else c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
           }
         }
       }

@@ -98,7 +98,7 @@ object BackupSeal {
   fun estimate(context: Context, photos: Boolean): Long {
     val ledger = File(context.filesDir, "shop-data.json").length()
     val pics = if (!photos) 0L else BackupBundle.photoDir(context).listFiles().orEmpty().filter { it.isFile }.sumOf { it.length() }
-    return ledger + pics + MARGIN
+    return ledger + pics + (if (photos) LedgerArchive.archiveBytes(context) else 0L) + MARGIN
   }
 
   /**

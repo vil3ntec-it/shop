@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import androidx.compose.material3.Text
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import ir.vil3ntec.tohid.ui.desk.DeskRadius
@@ -309,13 +310,12 @@ internal fun DeskHistoryPage(
       val compact = mainW < 860.dp
       val day = query.unit == SalesPeriods.Unit.DAY && term.isEmpty()
       val cols = buildList {
-        add(DeskColumn(StrDeskData.colWhen, width = if (day) 64.dp else 120.dp))
-        add(DeskColumn(StrInvoices.colNumber, width = 84.dp))
+        add(DeskColumn(StrInvoices.colNumber + "  ·  " + StrDeskData.colWhen, width = if (day) 136.dp else 168.dp))
         add(DeskColumn(StrPos.customer, weight = 1f))
-        if (!compact) add(DeskColumn(StrInvoices.colItems, width = 52.dp, end = true))
-        add(DeskColumn(StrDesk.colAmount, width = 116.dp, end = true))
+        add(DeskColumn(StrInvoices.colItems, width = if (compact) 56.dp else 88.dp))
+        add(DeskColumn(StrDesk.colAmount, width = 132.dp, end = true))
         add(DeskColumn(StrDesk.colPayment, width = 84.dp))
-        add(DeskColumn(StrDesk.colStatus, width = 104.dp))
+        add(DeskColumn(StrDesk.colStatus, width = 126.dp))
       }
       Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
@@ -336,19 +336,19 @@ internal fun DeskHistoryPage(
             val s = list[i]
             val r = rowOf(s)
             val off = s.status == "cancelled"
+            val colors = Desk.colors
             when (cols[c].title) {
-              StrDeskData.colWhen -> DeskCell(
-                if (day) SaleTime.clock(s.createdAt).ifEmpty { "—" }
-                else RowWhen.of(book.dayOf(s.id)?.date ?: s.date, today, SaleTime.clock(s.createdAt)),
-                muted = true,
-              )
-              StrInvoices.colNumber -> DeskCell(r.number, muted = off)
+              cols.first().title -> Column(Modifier.padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                DeskCell(r.number, muted = off, strong = true, color = if (off) null else colors.brandInk)
+                Text(if (day) SaleTime.clock(s.createdAt).ifEmpty { "—" }
+                  else RowWhen.of(book.dayOf(s.id)?.date ?: s.date, today, SaleTime.clock(s.createdAt)),
+                  style = ir.vil3ntec.tohid.ui.desk.DeskType.secondary, color = colors.inkSecondary)
+              }
               StrPos.customer -> DeskCell(if (s.debtorId != null) r.name else r.title, muted = off || s.debtorId == null)
               StrInvoices.colItems -> DeskCell(ir.vil3ntec.tohid.plain(book.look.items[s.id]?.size ?: 0), muted = true)
               StrDesk.colAmount -> DeskCell(money(s.finalTotal), strong = !off, muted = off)
               StrDesk.colPayment -> DeskCell(if (off) ir.vil3ntec.tohid.data.PayFlow.payLabel(s) else r.payWord, muted = true)
               else -> {
-                val colors = Desk.colors
                 val ink = when {
                   off -> colors.negative
                   r.status != null -> colors.inkSecondary

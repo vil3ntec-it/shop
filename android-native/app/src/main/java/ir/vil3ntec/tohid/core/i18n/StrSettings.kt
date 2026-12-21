@@ -114,7 +114,17 @@ object StrSettings {
   // داده‌ها و پشتیبان
   fun dataSummary(p: Any, s: Any, d: Any): String = t("${asIs(p)} کالا — ${asIs(s)} فاکتور — ${asIs(d)} قرض‌دار", "$p ${pl(p, "item", "items")} — $s ${pl(s, "invoice", "invoices")} — $d ${pl(d, "debtor", "debtors")}", "$p ${pl(p, "توکی", "توکي")} — $s ${pl(s, "بل", "بلونه")} — $d پوروړي")
   val fullBackup: String get() = t("گرفتن پشتیبان کامل", "Full backup", "بشپړ بیک‌اپ واخلئ")
-  val fullBackupDesc: String get() = t("دفتر و عکس‌های کالاها، در یک فایل", "Ledger and product photos in one file", "دفتر او د توکو انځورونه، په یوه دوتنه کې")
+  val fullBackupDesc: String get() = t("دفتر، فاکتورها، کالاها، عکس‌ها و تنظیمات دکان در یک فایل", "Ledger, invoices, products, photos and shop settings in one file", "دفتر، بلونه، توکي، عکسونه او د دوکان تنظیمات په یوه دوتنه کې")
+  fun differentDesk(source: String, destination: String): String = t(
+    "این فایل برای «$source» است. اکنون «$destination» باز است. اول دکان درست را باز کنید.",
+    "This file belongs to $source. You are in $destination. Open the matching shop first.",
+    "دا د $source دوتنه ده. اوس $destination پرانیستی دی. لومړی سم دوکان پرانیزئ.")
+  val transferPartial: String get() = t("دفتر بازیابی شد. انتقال عکس یا بایگانی کامل نشد. فایل اصلی را نگه دارید.",
+    "Ledger restored. Some photos or history could not be transferred. Keep the original file.",
+    "دفتر بېرته راغی. عکسونه یا مخینه بشپړه نه ده. اصلي دوتنه وساتئ.")
+  val transfer: String get() = t("انتقال آفلاین بین موبایل و کامپیوتر", "Offline phone and computer transfer", "د موبایل او کمپیوټر ترمنځ آفلاین لېږد")
+  val copyTransfer: String get() = t("فایل را با کابل یا فلش کپی کنید. در دستگاه دوم، همین‌جا فایل را بدون باز کردن ZIP انتخاب کنید.", "Copy the file by cable or USB drive. On the other device, select it here without unzipping it.", "دوتنه د کېبل یا فلش له لارې کاپي کړئ. په بل وسیله کې یې دلته د ZIP له پرانیستلو پرته وټاکئ.")
+  val sealedTransfer: String get() = t("برای باز کردن روی دستگاه دیگر، عبارت بازیابی را همراه داشته باشید.", "Keep your recovery phrase for the other device.", "د بلې وسیلې لپاره د بېرته راګرځولو عبارت وساتئ.")
   val ledgerOnly: String get() = t("پشتیبان فقط دفتر", "Ledger-only backup", "یوازې د دفتر بیک‌اپ")
   val ledgerOnlyDesc: String get() = t("بدون عکس — همان فایلی که نسخهٔ وب می‌خواند", "Without photos — the same file the web version reads", "بې انځورونو — همغه دوتنه چې وېب نسخه یې لولي")
   val exportExcel: String get() = t("خروجی کامل داده — اکسل", "Full data export — Excel", "د ټولو معلوماتو ایستل — اکسل")
@@ -122,7 +132,7 @@ object StrSettings {
   val exportJson: String get() = t("خروجی کامل داده — JSON", "Full data export — JSON", "د ټولو معلوماتو ایستل — JSON")
   val exportJsonDesc: String get() = t("همهٔ داده‌ها با سرآیندِ نسخه‌دار، برای بردن به هر جای دیگر", "All data with a versioned header, to take anywhere else", "ټول معلومات د نسخې لرونکي سرلیک سره، بل هر ځای ته د وړلو لپاره")
   val restoreFromFile: String get() = t("بازیابی از فایل", "Restore from file", "له دوتنې بېرته راګرځول")
-  val restoreDesc: String get() = t("جایگزینی اطلاعات فعلی با یک پشتیبان", "Replace current data with a backup", "اوسني معلومات د یوه بیک‌اپ سره بدلول")
+  val restoreDesc: String get() = t("ابتدا محتوا را ببینید. فقط با تأیید شما جای اطلاعات فعلی را می‌گیرد.", "Preview the file first. Only confirmation replaces current data.", "لومړی دوتنه وګورئ. یوازې ستاسو له تایید وروسته اوسني معلومات بدلوي.")
   val autoSnapshots: String get() = t("نسخه‌های خودکار — هر نیم ساعت اگر دفتر عوض شده؛ ۷ روز و ۴ هفتهٔ اخیر", "Automatic copies — every half hour if the ledger changed; last 7 days and 4 weeks", "اتومات کاپيانې — هر نیم ساعت که دفتر بدل شوی وي؛ وروستۍ ۷ ورځې او ۴ اونۍ")
   fun snapshotDesc(kb: Any): String = t("${asIs(kb)} کیلوبایت — برای بازگرداندن بزنید", "$kb KB — tap to restore", "$kb KB — د بېرته راګرځولو لپاره ټک کړئ")
   val snapshotUnreadable: String get() = t("این نسخه خوانده نشد", "This copy couldn't be read", "دا کاپي ونه لوستل شوه")

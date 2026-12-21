@@ -555,7 +555,7 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
             val cols = buildList {
               if (wide) add(DeskColumn(ir.vil3ntec.tohid.core.i18n.StrCustomerPages.colRow, width = 44.dp))
               add(DeskColumn(ir.vil3ntec.tohid.core.i18n.StrInvoices.colDate, width = 96.dp))
-              add(DeskColumn(ir.vil3ntec.tohid.core.i18n.StrInvoices.colKind, width = 64.dp))
+              add(DeskColumn(ir.vil3ntec.tohid.core.i18n.StrInvoices.colKind, width = 94.dp))
               add(DeskColumn(ir.vil3ntec.tohid.core.i18n.StrReports.note, weight = 1f))
               add(DeskColumn(ir.vil3ntec.tohid.core.i18n.StrInvoices.colInvoice, width = 72.dp))
               add(DeskColumn(ir.vil3ntec.tohid.core.i18n.StrDesk.colAmount, width = 112.dp, end = true))
@@ -570,7 +570,7 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
               opensWorkspace = false, onPick = { pickedTx = ledger[it].tx.id },
               rowLabel = { i -> ledger[i].let { l -> (if (l.give > 0) ir.vil3ntec.tohid.core.i18n.StrMoney.giveTag else ir.vil3ntec.tohid.core.i18n.StrMoney.receiveTag) + " " + money(if (l.give > 0) l.give else l.receive) } },
               //  هویتِ دفترِ قرضِ گوشی: ردیفِ «برد» سرخِ کم‌رنگ، «رسید» سبزِ کم‌رنگ
-              wash = { i -> if (ledger[i].give > 0) debt.oweTint else debt.settledTint },
+
               footer = buildList {
                 if (wide) add("")
                 add(""); add(""); add(ir.vil3ntec.tohid.core.i18n.StrInvoices.total); add("")
@@ -586,7 +586,11 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
               when (cols[col].title) {
                 ir.vil3ntec.tohid.core.i18n.StrCustomerPages.colRow -> DeskCell(plain(l.row), muted = true)
                 ir.vil3ntec.tohid.core.i18n.StrInvoices.colDate -> DeskCell(formatDate(l.tx.date))
-                ir.vil3ntec.tohid.core.i18n.StrInvoices.colKind -> Row(verticalAlignment = Alignment.CenterVertically) {
+                ir.vil3ntec.tohid.core.i18n.StrInvoices.colKind -> Row(
+                  Modifier.background(if (give) debt.oweTint else debt.settledTint, ir.vil3ntec.tohid.ui.desk.DeskRadius.pillShape)
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
                   Icon(if (give) Icons.Outlined.NorthEast else Icons.Outlined.SouthWest, contentDescription = null, tint = ink, modifier = Modifier.size(14.dp))
                   Spacer(Modifier.width(DeskSpace.x1))
                   DeskCell(if (give) ir.vil3ntec.tohid.core.i18n.StrMoney.giveTag else ir.vil3ntec.tohid.core.i18n.StrMoney.receiveTag, color = ink, strong = true)

@@ -161,6 +161,92 @@ class BackupRestoreDrillTest {
     return out.toByteArray()
   }
 
+  @Test fun eachTradeUsesItsOwnFilesAndBusinessStampOffline() {
+    val user = "transfer-" + System.nanoTime()
+    val scope = ir.vil3ntec.tohid.platform.ServerSwitchAndroid.scope(ctx)
+    val owner = ir.vil3ntec.tohid.core.server.DataPartition.keyIn(scope, user, "")
+    val prefs = ctx.getSharedPreferences("daily-shop-business-desks", 0)
+    val root = java.nio.file.Files.createTempDirectory("desks").toFile()
+    val folders = hashSetOf<File>()
+    try {
+      for (type in listOf("retail", "mobile", "wholesale", "auto_parts", "mobile")) {
+        val id = if (type == "retail") "shp_base" else "shp_w_" + folders.size
+        val prefKey = "type:$owner:$id"
+        LedgerOwner.remember(ctx, user, id)
+        prefs.edit().putString(prefKey, type).commit()
+        try {
+          val desk = ir.vil3ntec.tohid.data.BusinessDesks
+          val stamp = ir.vil3ntec.tohid.data.BackupStampIo.of(ctx)
+          assertTrue(stamp.contains("\"businessType\":\"$type\""))
+          assertTrue(folders.add(desk.files(ctx, root, "draft").parentFile!!))
+          assertEquals(id, ir.vil3ntec.tohid.data.BackupStampIo.read(stamp.byteInputStream()).shop)
+        } finally {
+          prefs.edit().remove(prefKey).commit()
+        }
+      }
+    } finally {
+      LedgerOwner.remember(ctx, "", "")
+      root.deleteRecursively()
+    }
+  }
+
+  @Test fun offlineTransferRejectsDifferentTradesAndWorkspaceChangesAfterPreview() {
+    LedgerOwner.remember(ctx, "u-a", "s-a")
+    val store = seed()
+    val original = ledger.readBytes()
+    for (type in listOf("mobile", "wholesale", "auto_parts")) {
+      val bytes = ByteArrayOutputStream().also { out ->
+        ZipOutputStream(out).use { z ->
+          z.putNextEntry(ZipEntry(BackupStamp.ENTRY))
+          z.write("""{"formatVersion":1,"businessType":"$type","user":"u-a","shop":"s-a"}""".toByteArray())
+          z.closeEntry()
+          z.putNextEntry(ZipEntry(BackupBundle.LEDGER_ENTRY))
+          z.write(fixture.readBytes())
+          z.closeEntry()
+        }
+      }.toByteArray()
+      assertTrue(openZip(store, bytes).isFailure)
+      assertFalse(staged())
+    }
+    val preview = openZip(store, fullBackup(store)).getOrThrow()
+    assertEquals("retail", preview.businessType)
+    LedgerOwner.remember(ctx, "u-a", "s-b")
+    assertFalse(runBlocking { BackupRestore.confirmFile(ctx, store, preview) }.ok)
+    assertArrayEquals(original, ledger.readBytes())
+  }
+
+  @Test fun phoneFileAndDesktopCopyRoundTripWithPhotosAndCompactedHistory() {
+    val store = seed()
+    val history = File(dir, "ledger-archive.json")
+    val previous = history.takeIf { it.isFile }?.readBytes()
+    val file = File(dir, "transfer-test.zip")
+    try {
+      val rows = store.data.value.stockMovements.take(1).map { it.copy(id = "archived-1") }
+      val archive = ir.vil3ntec.tohid.data.LedgerArchive.Archive(stockMovements = rows)
+      ir.vil3ntec.tohid.data.LedgerArchive.mergeArchive(ctx, archive)
+      val buffer = ByteArrayOutputStream()
+      runBlocking {
+        ir.vil3ntec.tohid.data.TransferFile.checked({ buffer }, { buffer.toByteArray().inputStream() }) { open ->
+          BackupRestore.writeFull(ctx, store, "shop", open)
+        }
+      }
+      assertTrue(history.delete())
+      val incoming = openZip(store, buffer.toByteArray()).getOrThrow()
+      assertTrue(incoming.archive!!.stockMovements.containsAll(rows))
+      assertEquals(2, incoming.photos)
+      assertTrue(runBlocking { BackupRestore.confirmFile(ctx, store, incoming) }.ok)
+      assertTrue(ir.vil3ntec.tohid.data.LedgerArchive.readArchive(ctx).stockMovements.containsAll(rows))
+      runBlocking {
+        VerifiedExport.write(file) { open -> BackupRestore.writeFull(ctx, store, "shop", open) }
+      }
+      assertEquals(incoming.data.products, openZip(store, file.readBytes()).getOrThrow().data.products)
+      assertTrue(openZip(store, file.readBytes().copyOf((file.length() - 10).toInt())).isFailure)
+    } finally {
+      file.delete()
+      if (previous != null) history.writeBytes(previous) else history.delete()
+    }
+  }
+
   private fun openZip(store: ShopStore, bytes: ByteArray) = BackupRestore.open(ctx, store, ByteArrayInputStream(bytes))
 
   private fun staged(): Boolean =

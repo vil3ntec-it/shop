@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 
 /** برنامهٔ کامپیوتر — شرح در ‎android-native/.../ui/Platform.kt‎ */
 object Platform {
+  internal val tillCalculator: ir.vil3ntec.tohid.ui.screens.TillCalculator? = ir.vil3ntec.tohid.desktop.RegisterCalculator
   internal fun characterImage(context: android.content.Context, asset: String): androidx.compose.ui.graphics.ImageBitmap =
     requireNotNull(Platform::class.java.getResourceAsStream("/tohid/characters/$asset.webp")).use { input ->
       org.jetbrains.skia.Image.makeFromEncoded(input.readBytes()).toComposeImageBitmap()
@@ -79,6 +80,9 @@ object Platform {
 
   @androidx.compose.runtime.Composable
   fun SaleNavigationBar(active: Boolean, themeDark: Boolean) = Unit
+
+  suspend fun <T> writeBackupFile(context: android.content.Context, uri: android.net.Uri, write: suspend (() -> java.io.OutputStream) -> T): T =
+    ir.vil3ntec.tohid.desktop.VerifiedExport.write(java.io.File(requireNotNull(uri.path)), write)
 
   fun saveFile(suggestedName: String, bytes: ByteArray): String? {
     var picked: java.io.File? = null

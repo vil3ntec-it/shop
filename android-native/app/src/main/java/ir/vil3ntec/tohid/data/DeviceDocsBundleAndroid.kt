@@ -33,8 +33,8 @@ object DeviceDocsBundle {
   /** بیش از این، پروندهٔ پیش‌فاکتور نیست */
   const val MAX_BYTES = 2 * 1024 * 1024
 
-  private fun staged(context: Context): File = File(context.cacheDir, "restore-quotes.json")
-  private fun stagedHeld(context: Context): File = File(context.cacheDir, "restore-held.json")
+  private fun staged(context: Context): File = BusinessDesks.files(context, context.cacheDir, "restore-quotes.json")
+  private fun stagedHeld(context: Context): File = BusinessDesks.files(context, context.cacheDir, "restore-held.json")
 
   /** `BackupBundle.write`: پیش‌فاکتورهای خوانا و ناتهی ⇒ متنِ همان پرونده؛ هیچ ⇒ null */
   fun quotes(context: Context): String? {
@@ -57,6 +57,7 @@ object DeviceDocsBundle {
       out.write(buf, 0, n)
     }
     if (out.size() > MAX_BYTES) return
+    to.parentFile?.mkdirs()
     runCatching { to.writeText(out.toString(Charsets.UTF_8.name())) }
   }
 
@@ -72,7 +73,7 @@ object DeviceDocsBundle {
     fun text(name: String): String? = runCatching { File(dir, name).takeIf { it.isFile }?.readText(Charsets.UTF_8) }.getOrNull()
     //  پرونده همان حافظه است: `HeldInvoiceStore` پیش از نشاندن در حافظه می‌نویسد، `CartStore` همیشه آخرین حالت را
     val book = HeldInvoiceCodec.decode(text(HeldInvoiceStore.FILE)) ?: return null
-    val cart = SaleDraftCodec.decode(text(CartStore.FILE))
+    val cart = SaleDraftCodec.decode(BusinessDesks.files(context, dir, CartStore.FILE).takeIf { it.isFile }?.readText(Charsets.UTF_8))
     val b = HeldBackupRules.of(
       book, cart, runCatching { ir.vil3ntec.tohid.sync.DocSeries.current(context) }.getOrDefault(""),
       LedgerOwner.currentUser(context), LedgerOwner.currentShop(context), System.currentTimeMillis(), machine(context),
@@ -96,7 +97,7 @@ object DeviceDocsBundle {
     val dir = context.applicationContext?.filesDir ?: context.filesDir
     //  سبدِ همین حالا: صندوقِ باز (حافظه) یا پیش‌نویسِ روی دیسک
     val live = runCatching { HeldSync.cart?.snapshot() }.getOrNull()?.takeIf { it.lines.isNotEmpty() }
-      ?: SaleDraftCodec.decode(runCatching { File(dir, CartStore.FILE).takeIf { it.isFile }?.readText(Charsets.UTF_8) }.getOrNull())
+      ?: SaleDraftCodec.decode(runCatching { BusinessDesks.files(context, dir, CartStore.FILE).takeIf { it.isFile }?.readText(Charsets.UTF_8) }.getOrNull())
     val user = LedgerOwner.currentUser(context)
     val shop = LedgerOwner.currentShop(context)
     val machine = if (sameMachineOnly) machine(context) else null

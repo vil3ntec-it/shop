@@ -1,5 +1,9 @@
 package ir.vil3ntec.tohid.ui.v3
 
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.getValue
 import ir.vil3ntec.tohid.core.i18n.StrKit
 import androidx.compose.animation.animateColorAsState
@@ -98,6 +102,8 @@ fun V3TextField(
   mask: VisualTransformation? = null,
 ) {
   val c = PhoneV3.colors
+  val alignContact = ir.vil3ntec.tohid.ui.Platform.DESKTOP && (kind == V3FieldKind.PHONE || kind == V3FieldKind.EMAIL)
+  val contactAlign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left
   val source = remember { MutableInteractionSource() }
   val focused by source.collectIsFocusedAsState()
   val ring = when {
@@ -127,7 +133,9 @@ fun V3TextField(
       onValueChange = { onValueChange(clean(kind, it)) },
       enabled = enabled,
       singleLine = singleLine,
-      textStyle = v3Text(16, FontWeight.Medium, 22).copy(color = ink),
+      textStyle = v3Text(16, FontWeight.Medium, 22).copy(color = ink).let {
+        if (alignContact) it.copy(textDirection = TextDirection.Ltr, textAlign = contactAlign) else it
+      },
       cursorBrush = SolidColor(PhoneV3Roles.focus(c)),
       interactionSource = source,
       visualTransformation = mask ?: when (kind) {
@@ -158,7 +166,8 @@ fun V3TextField(
         ) {
           Box(Modifier.weight(1f).padding(vertical = 12.dp)) {
             if (value.isEmpty() && placeholder != null) {
-              Text(placeholder, style = v3Text(16, FontWeight.Normal, 22), color = c.inkMuted.copy(alpha = 0.75f), maxLines = 1)
+              Text(placeholder, modifier = if (alignContact) Modifier.fillMaxWidth() else Modifier,
+                textAlign = if (alignContact) contactAlign else null, style = v3Text(16, FontWeight.Normal, 22), color = c.inkMuted.copy(alpha = 0.75f), maxLines = 1)
             }
             inner()
           }

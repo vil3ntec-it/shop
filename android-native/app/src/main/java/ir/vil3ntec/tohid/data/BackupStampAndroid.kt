@@ -21,13 +21,14 @@ object BackupStampIo {
 
   /** `bundle.json` ِ همین دستگاه: نسخهٔ قالب و صاحبِ دفترِ روی میز (`LedgerOwner`؛ خالی = بی‌صاحب) */
   fun of(context: Context): String = buildJsonObject {
+    put("businessType", JsonPrimitive(BusinessDesks.type(context)))
     put("formatVersion", JsonPrimitive(BackupStamp.FORMAT_VERSION))
     put("user", JsonPrimitive(runCatching { LedgerOwner.currentUser(context) }.getOrDefault("")))
     put("shop", JsonPrimitive(runCatching { LedgerOwner.currentShop(context) }.getOrDefault("")))
   }.toString()
 
   /** خواندنِ `bundle.json` (حداکثر ۶۴KB)؛ ناخوانا ⇒ پرتاب (`BackupBundle.read`: «خراب») */
-  fun read(input: InputStream): BackupStamp.Stamp {
+  fun read(input: InputStream, onBusiness: (String) -> Unit = {}): BackupStamp.Stamp {
     val bytes = ByteArrayOutputStream()
     val buf = ByteArray(4096)
     while (true) {
@@ -39,6 +40,7 @@ object BackupStampIo {
     val o = json.parseToJsonElement(bytes.toString(Charsets.UTF_8.name())) as JsonObject
     fun s(k: String) = (o[k] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
     val v = (o["formatVersion"] as? JsonPrimitive)?.intOrNull ?: error("no version")
+    if ("businessType" in o) onBusiness(s("businessType").also { require(it.isNotBlank()) })
     return BackupStamp.Stamp(v, s("user"), s("shop"))
   }
 

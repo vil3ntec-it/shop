@@ -14,6 +14,7 @@ import platform.UIKit.UIDevice
  *  انتخابِ پوشه در آیفون نیست (مثلِ اندروید)؛ پوشهٔ پشتیبانِ دیدنی `Documents/Backups` است؛ «ذخیره به‌عنوان» همان `CreateDocument` است (‎ios/IosPickers.kt‎: Files) و اشتراک برگهٔ iOS.
  */
 object Platform {
+  internal val tillCalculator: ir.vil3ntec.tohid.ui.screens.TillCalculator? = null
   internal fun characterImage(context: android.content.Context, asset: String): androidx.compose.ui.graphics.ImageBitmap {
     val path = requireNotNull(platform.Foundation.NSBundle.mainBundle.resourcePath) + "/characters/$asset.webp"
     val bytes = requireNotNull(platform.Foundation.NSData.dataWithContentsOfFile(path)).toByteArray()
@@ -42,6 +43,19 @@ object Platform {
    */
   fun machineFingerprint(context: android.content.Context): String =
     "ios-" + (UIDevice.currentDevice.identifierForVendor?.UUIDString ?: "unknown")
+
+  suspend fun <T> writeBackupFile(context: android.content.Context, uri: android.net.Uri, write: suspend (() -> java.io.OutputStream) -> T): T {
+    val file = java.io.File(requireNotNull(uri.path))
+    val picker = ir.vil3ntec.tohid.ios.IosPickers
+    return try {
+      val result = ir.vil3ntec.tohid.data.TransferFile.checked(
+        { java.io.FileOutputStream(file) }, { java.io.FileInputStream(file) }, write)
+      check(picker.saveBackup(file)) { ir.vil3ntec.tohid.core.i18n.StrSettings.pathNotWritable }
+      result
+    } finally {
+      picker.discardBackup(file)
+    }
+  }
 
   fun saveFile(suggestedName: String, bytes: ByteArray): String? = null
 

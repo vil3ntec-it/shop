@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.data
 
+import ir.vil3ntec.tohid.core.i18n.StrSettings
 import android.content.Context
 import ir.vil3ntec.tohid.core.atrest.AtRestException
 import ir.vil3ntec.tohid.core.backup.BackupStamp
@@ -60,12 +61,12 @@ object BackupRestore {
    *  پشتیبانِ کامل (مُهر، دفتر، تنظیماتِ دکان، عکس‌ها). دفتر **پیش از** باز کردنِ مقصد خوانده می‌شود: دفترِ خوانده‌نشده
    *  (`ShopStore.exportBackup` پرتاب) فایلِ خالی‌ای جا نمی‌گذارد. @return شمارِ عکس‌ها
    */
-  suspend fun writeFull(context: Context, store: ShopStore, storeName: String, open: () -> OutputStream): Int {
+  suspend fun writeFull(context: Context, store: ShopStore, storeName: String, open: () -> OutputStream): Int = BusinessDesks.inCurrentDesk {
     val ledger = store.exportBackup(storeName)
     //  OPS-02: «رمزِ پشتیبانِ دستی و پوشه» روشن و کلید باز نشد ⇒ پرتاب پیش از باز کردنِ مقصد (`BackupSeal.sealer`)
     val seal = BackupSeal.sealer(context)
-    return withContext(Dispatchers.IO) {
-      open().use { raw -> BackupBundle.write(context, seal?.invoke(raw) ?: raw, ledger).getOrThrow() }
+    withContext(Dispatchers.IO) {
+      open().use { raw -> BackupBundle.write(context, seal?.invoke(raw) ?: raw, ledger, includeArchive = true).getOrThrow() }
     }
   }
 
@@ -89,8 +90,14 @@ object BackupRestore {
     runCatching { BackupSeal.unwrap(context, input, typed) }
       .mapCatching { plain -> BackupBundle.read(context, plain) { store.parseBackup(it) }.getOrThrow() }
       .mapCatching { o ->
+        o.businessType?.let { type ->
+          val source = BusinessProfile.entries.firstOrNull { it.key == type } ?: error(StrBackupSafety.newerApp)
+          val active = BusinessProfile.current(context)
+          check(source == active) { StrSettings.differentDesk(source.title, active.title) }
+        }
+        val preview = o.copy(destination = BackupStampIo.of(context))
         when (BackupStamp.judge(o.stamp, LedgerOwner.currentUser(context), LedgerOwner.currentShop(context))) {
-          BackupStamp.Verdict.OK -> o
+          BackupStamp.Verdict.OK -> preview
           BackupStamp.Verdict.NEWER_FORMAT -> error(StrBackupSafety.newerApp)
           BackupStamp.Verdict.OTHER_SHOP -> error(StrBackupSafety.otherShop)
         }
@@ -132,7 +139,23 @@ object BackupRestore {
   }
 
   /** پس از تأییدِ کاربر — شرحِ ترتیب سرِ همین پرونده. @param carry [carryOf] ِ همان پشتیبان */
-  suspend fun confirm(context: Context, store: ShopStore, next: ShopData, carry: List<ir.vil3ntec.tohid.sync.v1.SyncOp> = emptyList()): Confirmed {
+  suspend fun confirm(context: Context, store: ShopStore, next: ShopData, carry: List<ir.vil3ntec.tohid.sync.v1.SyncOp> = emptyList()): Confirmed =
+    restore(context, store, next, carry, null, null)
+
+  suspend fun confirmFile(context: Context, store: ShopStore, preview: BackupBundle.Opened): Confirmed =
+    BusinessDesks.inCurrentDesk {
+      if (preview.destination != BackupStampIo.of(context)) {
+        BackupBundle.dropStaging(context)
+        Confirmed(false, 0, StrBackupSafety.otherShop)
+      } else {
+        restore(context, store, preview.data, carryOf(context, preview), preview.archive, preview.photos)
+      }
+    }
+
+  private suspend fun restore(
+    context: Context, store: ShopStore, next: ShopData,
+    carry: List<ir.vil3ntec.tohid.sync.v1.SyncOp>, archive: LedgerArchive.Archive?, expectedPhotos: Int?,
+  ): Confirmed {
     store.keepSafetyCopy()
     //  پرچمِ `photo` با عکس‌هایی که پس از نشستن خواهند بود (روی دیسک ∪ کنار گذاشته)
     val fixed = withContext(Dispatchers.IO) { BackupBundle.reconcilePhotoFlags(context, next, staged = true) }
@@ -144,6 +167,10 @@ object BackupRestore {
     val moved = withContext(Dispatchers.IO) { BackupBundle.commitPhotos(context) }
     //  DATA-SAFETY §۸: نگه‌داشته‌ها و سبدِ جاری — فقط پس از نشستنِ دفتر (بالا) و با همان دفتر (فروخته‌ها نه)
     withContext(Dispatchers.IO) { DeviceDocsBundle.commitHeld(context, store.data.value) }
-    return Confirmed(true, moved, r.message)
+    val historyOk = archive == null || withContext(Dispatchers.IO) {
+      runCatching { LedgerArchive.mergeArchive(context, archive) }.isSuccess
+    }
+    val warning = if (!historyOk || (expectedPhotos != null && expectedPhotos != moved)) StrSettings.transferPartial else ""
+    return Confirmed(true, moved, listOf(r.message, warning).filter { it.isNotEmpty() }.joinToString("\n"))
   }
 }

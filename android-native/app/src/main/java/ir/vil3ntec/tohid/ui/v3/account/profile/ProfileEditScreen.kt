@@ -1,5 +1,10 @@
 package ir.vil3ntec.tohid.ui.v3.account.profile
 
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Storefront
+import ir.vil3ntec.tohid.ui.desk.DeskToolbar
+import ir.vil3ntec.tohid.ui.desk.DeskButton
+import ir.vil3ntec.tohid.ui.desk.DeskButtonKind
 import ir.vil3ntec.tohid.ui.v3.V3Hue
 import ir.vil3ntec.tohid.ui.v3.V3NavRow
 import androidx.compose.foundation.background
@@ -121,7 +126,11 @@ internal fun ProfileEditContent(
 ) {
   val c = PhoneV3.colors
   val desktop = ir.vil3ntec.tohid.ui.v3.nav.LocalDeskLayout.current
-  val width = if (desktop) 1080.dp else ir.vil3ntec.tohid.ui.v3.LocalFormWidth.current
+  var section by rememberSaveable { mutableStateOf(0) }
+  androidx.compose.runtime.LaunchedEffect(ui.nameError, ui.phoneError, ui.emailError, ui.codeError, ui.codeShown) {
+    if (desktop && (ui.nameError != null || ui.phoneError != null || ui.emailError != null || ui.codeError != null || ui.codeShown)) section = 0
+  }
+  val width = if (desktop) 680.dp else ir.vil3ntec.tohid.ui.v3.LocalFormWidth.current
   androidx.compose.runtime.CompositionLocalProvider(
     ir.vil3ntec.tohid.ui.v3.LocalFormWidth provides width,
     ir.vil3ntec.tohid.ui.v3.LocalFormUsesShellBack provides desktop,
@@ -129,7 +138,10 @@ internal fun ProfileEditContent(
     V3Form(
       title = StrAccount.menuEdit,
       primary = if (ui.busy) StrAccount.saving else StrAccount.saveChanges,
-      onPrimary = onSave,
+      onPrimary = {
+        if (desktop && (ui.codeShown || ui.name.isBlank() || ui.phoneError != null || ui.emailError != null)) section = 0
+        onSave()
+      },
       onBack = onBack,
       loading = ui.busy,
       dirty = ui.dirty,
@@ -204,6 +216,8 @@ internal fun ProfileEditContent(
           }
         }
 
+      }
+      val details: @Composable () -> Unit = {
         V3Section(StrAccount.groupMembership, Modifier.v3Stagger(stagger, "member", 3)) {
           //  ۶۵r: همان ردیفِ «بیشتر» (`V3NavRow`) — کاشیِ رنگی، عنوان، یک خطِ کم‌رنگ، مقدار در پایان
           V3NavRow(
@@ -226,7 +240,23 @@ internal fun ProfileEditContent(
         }
         Spacer(Modifier.height(24.dp))
       }
-      if (desktop) ProfileColumns(contact, shop) else { contact(); shop() }
+      if (desktop) {
+        DeskToolbar(Modifier.padding(vertical = 12.dp)) {
+          listOf(
+            StrAccount.groupAccount to Icons.Outlined.Person,
+            StrAccount.groupShop to Icons.Outlined.Storefront,
+            StrAccount.privacyPolicy to Icons.Outlined.PrivacyTip,
+          ).forEachIndexed { index, (label, icon) ->
+            DeskButton(label, { section = index }, icon = icon,
+              kind = if (section == index) DeskButtonKind.PRIMARY else DeskButtonKind.SECONDARY)
+          }
+        }
+        when (section) {
+          1 -> shop()
+          2 -> details()
+          else -> contact()
+        }
+      } else { contact(); shop(); details() }
     }
   }
 }
