@@ -364,7 +364,7 @@ fun DeskMenuRow(text: String, selected: Boolean = false, icon: ImageVector? = nu
     Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
       when {
         selected -> Icon(Icons.Outlined.Check, contentDescription = null, tint = c.brandInk, modifier = Modifier.size(16.dp))
-        icon != null -> Icon(icon, contentDescription = null, tint = if (danger) c.negative else c.inkSecondary, modifier = Modifier.size(16.dp))
+        icon != null -> Icon(icon, contentDescription = null, tint = if (danger) c.negative else c.brandInk, modifier = Modifier.size(18.dp))
       }
     }
     Spacer(Modifier.width(DeskSpace.x2))
@@ -699,7 +699,7 @@ fun DeskStatBox(label: String, value: String, ink: Color, fill: Color, modifier:
     modifier
       .fillMaxHeight()
       .clip(DeskRadius.cardShape)
-      .background(androidx.compose.ui.graphics.lerp(c.surface, fill, 0.24f))
+      .background(androidx.compose.ui.graphics.lerp(c.surface, fill, 0.65f))
       .border(DeskSize.hairline, c.hairline, DeskRadius.cardShape)
       .semantics(mergeDescendants = true) {}
       .padding(horizontal = DeskSpace.x3, vertical = DeskSpace.x2),
@@ -723,7 +723,7 @@ fun DeskStatBox(label: String, value: String, ink: Color, fill: Color, modifier:
 /** کاشیِ گوشه‌گردِ حرفِ اولِ نام (مشتری، تأمین‌کننده) — [ink]/[fill] معنای حساب (سرخ بدهکار، سبز صاف) */
 @Composable
 fun DeskLetterTile(name: String, ink: Color, fill: Color, modifier: Modifier = Modifier, size: Dp = DeskSize.tile) {
-  Box(modifier.size(size).clip(DeskRadius.tileShape).background(fill), contentAlignment = Alignment.Center) {
+  Box(modifier.size(size).clip(DeskRadius.pillShape).background(fill), contentAlignment = Alignment.Center) {
     Text(name.trim().take(1).ifBlank { "؟" }, style = DeskType.bodyStrong, color = ink, maxLines = 1)
   }
 }

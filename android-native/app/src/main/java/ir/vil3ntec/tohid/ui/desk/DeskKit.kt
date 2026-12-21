@@ -1,5 +1,7 @@
 package ir.vil3ntec.tohid.ui.desk
 
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.Brush
 import ir.vil3ntec.tohid.ui.theme.TerminalRail
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -44,7 +46,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -77,7 +78,7 @@ fun Modifier.deskCard(c: DeskColors, shape: Shape = DeskRadius.cardShape, fill: 
   return this
     .clip(shape)
     .background(fill, shape)
-    .border(DeskSize.hairline, c.hairline, shape)
+    .border(DeskSize.hairline, c.hairline.copy(alpha = .65f), shape)
 }
 
 /**
@@ -380,11 +381,7 @@ fun <T> DeskSegmented(options: List<Pair<T, String>>, selected: T, onSelect: (T)
       Text(
         label,
         Modifier
-          .deskClickable(label = label, role = Role.Tab, selected = on, selectedFill = c.selected) { onSelect(value) }
-          .drawBehind {
-            val h = if (on) 2.dp.toPx() else 1.dp.toPx()
-            drawRect(if (on) c.brand else c.hairline, Offset(0f, size.height - h), androidx.compose.ui.geometry.Size(size.width, h))
-          }
+          .deskClickable(label = label, role = Role.Tab, shape = DeskRadius.pillShape, selected = on, selectedFill = c.selected) { onSelect(value) }
           .padding(horizontal = DeskSpace.x3, vertical = DeskSpace.x2),
         style = DeskType.label,
         color = if (on) c.brandInk else c.inkSecondary,
@@ -417,19 +414,24 @@ fun DeskKpiCard(kpi: DeskKpi, modifier: Modifier = Modifier, onClick: (() -> Uni
 @Composable
 internal fun DeskMetricCard(kpi: DeskKpi, modifier: Modifier, featured: Boolean, onClick: (() -> Unit)?, footer: (@Composable RowScope.() -> Unit)? = null) {
   val c = Desk.colors
-  val foreground = if (featured) TerminalRail.text else c.ink
-  val secondary = if (featured) TerminalRail.text else c.inkSecondary
-  val panel = if (featured) TerminalRail.active else c.surface
+  val foreground = if (featured) TerminalRail.text else kpi.tone.ink
+  val secondary = if (featured) TerminalRail.text else c.ink
+  val panel = if (featured) Brush.linearGradient(listOf(TerminalRail.active, TerminalRail.indigo))
+    else Brush.linearGradient(listOf(c.surface, lerp(c.surface, kpi.tone.tile, 0.64f)))
   Column(
     modifier
-      .deskCard(c, fill = panel)
+      .clip(DeskRadius.cardShape).background(panel)
       .then(if (onClick != null) Modifier.deskClickable(label = kpi.label, shape = DeskRadius.cardShape, hover = if (featured) TerminalRail.hover else c.hover, onClick = onClick) else Modifier)
-      .then(if (featured) Modifier else Modifier.drawMetricEdge(kpi.tone.solid))
+      .border(DeskSize.hairline, if (featured) TerminalRail.active else lerp(c.hairline, kpi.tone.tile, 0.5f), DeskRadius.cardShape)
       .padding(horizontal = DeskSpace.x3, vertical = DeskSpace.x2),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-      Icon(kpi.icon, null, tint = if (featured) foreground else kpi.tone.glyph, modifier = Modifier.size(18.dp))
+      Box(
+        Modifier.size(30.dp).clip(DeskRadius.pillShape)
+          .background(if (featured) TerminalRail.text.copy(alpha = .18f) else kpi.tone.tile),
+        contentAlignment = Alignment.Center,
+      ) { Icon(kpi.icon, null, tint = if (featured) foreground else kpi.tone.ink, modifier = Modifier.size(19.dp)) }
       Spacer(Modifier.width(DeskSpace.x3))
       Text(kpi.label, Modifier.weight(1f, fill = false), style = DeskType.label, color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -458,11 +460,4 @@ internal fun DeskMetricCard(kpi: DeskKpi, modifier: Modifier, featured: Boolean,
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2), content = footer)
     }
   }
-}
-
-/** نوارِ رنگیِ لبهٔ بالای کارت (درونِ گوشهٔ گرد؛ `clip` ِ کارت بیرونش را می‌بُرد) */
-private fun Modifier.drawMetricEdge(color: Color): Modifier = drawBehind {
-  val width = DeskSize.accentBar.toPx()
-  val start = if (layoutDirection == LayoutDirection.Rtl) size.width - width else 0f
-  drawRect(color, Offset(start, 0f), androidx.compose.ui.geometry.Size(width, size.height))
 }

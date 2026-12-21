@@ -240,8 +240,12 @@ class DeskShellUiTest {
   @Test fun moreGroupsRelatedSectionsAndLetsYouMoveCards() = runDesktopComposeUiTest(1366, 2600, testTimeout = 2.minutes) {
     val opened = ArrayList<String>()
     show(1366, 2600) { DeskMoreScreen(ShopData(), onOpen = { opened += it }) }
-    waitUntil(timeoutMillis = 5_000) { count(ir.vil3ntec.tohid.core.i18n.Str.debtors) > 0 }
     val sections = DeskMoreModel.sections(true, false, 0, false, false, false, emptySet())
+    waitUntil(timeoutMillis = 5_000) { count(sections.first().title) > 0 }
+    for (s in sections.filter { it.cards.size >= 5 }) {
+      assertEquals(0, count(s.cards.first().title))
+      click(s.title)
+    }
     for (s in sections) {
       assertTrue(count(s.title) > 0)
       for (card in s.cards) assertTrue("کارتِ «${card.title}»", count(card.title) > 0)

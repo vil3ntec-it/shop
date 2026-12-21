@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import ir.vil3ntec.tohid.ui.desk.DeskHues
 import ir.vil3ntec.tohid.ui.desk.deskIcon
 import androidx.compose.material.icons.automirrored.rounded.ManageSearch
 import androidx.compose.material.icons.rounded.Keyboard
@@ -117,11 +118,22 @@ fun DeskHeader(
         DeskStatusBar(d, compact || updating || !ownSearch || crumbs.isNotEmpty())
         ir.vil3ntec.tohid.ui.UpdateChip()
       }
-      Text(
-        title, Modifier.width(titleWidth).padding(horizontal = DeskSpace.x1).semantics { heading() },
-        textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = DeskType.pageTitle, color = c.ink,
-        maxLines = 2, overflow = TextOverflow.Ellipsis,
-      )
+      val tone = DeskHues.tone(page)
+      Row(Modifier.width(titleWidth).padding(horizontal = DeskSpace.x1),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        if (!tight && page.isNotEmpty()) {
+          Box(Modifier.size(34.dp).clip(CircleShape).background(tone.tile), contentAlignment = Alignment.Center) {
+            Icon(deskIcon(page), null, tint = tone.ink, modifier = Modifier.size(20.dp))
+          }
+          Spacer(Modifier.width(8.dp))
+        }
+        Text(
+          title, Modifier.weight(1f, fill = false).semantics { heading() },
+          textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = DeskType.pageTitle, color = c.ink,
+          maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+        if (!tight && page.isNotEmpty()) Spacer(Modifier.width(42.dp))
+      }
       Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
         Bell(board, onOpen)
         //  OPS-06: «راهنما» ِ همین صفحه — همان متنِ تأییدشدهٔ F1 در برگه، بی اینترنت؛ صفحهٔ بی راهنمای آماده ⇒ هیچ دکمه
@@ -231,7 +243,7 @@ private fun UserChip(onOpen: (String) -> Unit, compact: Boolean) {
       .padding(start = 4.dp, end = DeskSpace.x3),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Box(Modifier.size(32.dp).clip(DeskRadius.controlShape).background(c.selected), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(34.dp).clip(CircleShape).background(c.selected), contentAlignment = Alignment.Center) {
       Text(shown.take(1), style = DeskType.bodyStrong, color = c.brandInk)
     }
     if (compact) return@Row

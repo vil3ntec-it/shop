@@ -71,7 +71,9 @@ internal fun <T> PersonalSectionList(
     if (scrollToEnd && scroll.maxValue < Int.MAX_VALUE) scroll.scrollTo(scroll.maxValue)
   }
   val deskTiles = (page == "more" || page == "admin") && ir.vil3ntec.tohid.ui.v3.nav.LocalDeskLayout.current && !editing
-  var folded by androidx.compose.runtime.saveable.rememberSaveable(page) { mutableStateOf(emptyList<String>()) }
+  var folded by androidx.compose.runtime.saveable.rememberSaveable(page) {
+    mutableStateOf<List<String>>(if (deskTiles) groups.filter { it.title.isNotEmpty() && it.items.size >= 5 }.map { it.id } else emptyList())
+  }
   Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     Column(Modifier.widthIn(max = if (deskTiles) 1500.dp else 560.dp).fillMaxSize().padding(horizontal = 16.dp)) {
       if (editing || showOrderMenu) Box(Modifier.align(Alignment.End).height(48.dp), contentAlignment = Alignment.Center) {

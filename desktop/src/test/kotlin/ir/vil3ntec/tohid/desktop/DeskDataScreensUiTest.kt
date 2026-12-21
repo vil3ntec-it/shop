@@ -166,8 +166,14 @@ class DeskDataScreensUiTest {
         returnsV2 = true, canCancel = true, askCancel = false, drawer = null, reviews = 2, showMoney = true, banner = null, shopTag = null,
       )
     }
+    val summary = StrHistory.summary + " · "
+    await(summary, substring = true)
+    assertTrue(!has(StrReports.netSales))
+    tap(summary, substring = true)
     await(StrReports.netSales)
     for (k in listOf(StrDeskData.kpiSales, Str.cash, Str.credit, StrHistory.returns, StrReports.netSales)) assertTrue(k, has(k))
+    tap(summary, substring = true)
+    waitUntil(timeoutMillis = 5_000) { !has(StrReports.netSales) }
     assertTrue("کادرِ کشوییِ دوره", has(StrLook.period + ":"))
     val sale = b.pick(SalesPeriods.Unit.MONTH, null).sales.first { it.status != "cancelled" && it.paymentMethod == "cash" }
     val number = "#" + ir.vil3ntec.tohid.ui.v3.sales.history.ReceiptModel.number(sale)
@@ -184,7 +190,8 @@ class DeskDataScreensUiTest {
     //  کارهای نوار: صندوق و «…» (چاپِ دوره، برگشتِ بی رسید، فروشِ تازه)
     assertTrue(!has(StrReports.netSales))
     tapDesc(Str.close)
-    await(StrReports.netSales)
+    await(summary, substring = true)
+    assertTrue(!has(StrReports.netSales))
     tap(StrSale.drawerWord)
     tapDesc(ir.vil3ntec.tohid.core.i18n.StrA11y.moreActions)
     tap(StrDeskData.printPeriod)
@@ -204,7 +211,7 @@ class DeskDataScreensUiTest {
         returnsV2 = false, canCancel = true, askCancel = false, drawer = null, reviews = 0, showMoney = true, banner = null, shopTag = null,
       )
     }
-    await(StrHistory.invoices(ir.vil3ntec.tohid.plain(b.pick(SalesPeriods.Unit.YEAR, null).sales.size)))
+    await(StrHistory.summary + " · " + StrHistory.invoices(ir.vil3ntec.tohid.plain(b.pick(SalesPeriods.Unit.YEAR, null).sales.size)))
     val rows = onAllNodes(hasText("#1", substring = true) and hasClickAction()).fetchSemanticsNodes().size
     assertTrue("ردیف‌های ساخته‌شده: $rows", rows in 1..60)
   }

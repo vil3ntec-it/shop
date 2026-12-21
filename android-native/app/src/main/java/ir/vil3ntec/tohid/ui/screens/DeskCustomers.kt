@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
@@ -22,7 +23,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForward
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -483,9 +483,9 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(DeskSpace.x3)) {
       account?.let { a ->
         DeskKpiRow {
-          MiniStat(ir.vil3ntec.tohid.core.i18n.StrMoney.given, money(a.given) + " ؋", Modifier.weight(1f))
-          MiniStat(ir.vil3ntec.tohid.core.i18n.StrMoney.received, money(a.received) + " ؋", Modifier.weight(1f))
-          MiniStat(ir.vil3ntec.tohid.core.i18n.StrMoney.transactions, plain(a.transactions.size), Modifier.weight(1f))
+          MiniStat(ir.vil3ntec.tohid.core.i18n.StrMoney.given, money(a.given) + " ؋", Modifier.weight(1f), c.negative, c.negativeSoft, Icons.Outlined.NorthEast)
+          MiniStat(ir.vil3ntec.tohid.core.i18n.StrMoney.received, money(a.received) + " ؋", Modifier.weight(1f), c.positive, c.positiveSoft, Icons.Outlined.SouthWest)
+          MiniStat(ir.vil3ntec.tohid.core.i18n.StrMoney.transactions, plain(a.transactions.size), Modifier.weight(1f), c.brandInk, c.selected, Icons.AutoMirrored.Outlined.ReceiptLong)
         }
       }
       book?.let { DebtBookBanner(it) }
@@ -763,11 +763,15 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
 
 /** عددِ آرامِ پرونده: برچسب و مقدار روی سطحِ دوم */
 @Composable
-private fun MiniStat(label: String, value: String, modifier: Modifier) {
-  val c = Desk.colors
-  Column(modifier.fillMaxHeight().clip(DeskRadius.cardShape).background(c.surfaceAlt).padding(horizontal = DeskSpace.x2, vertical = DeskSpace.x1), horizontalAlignment = Alignment.CenterHorizontally) {
-    Text(label, style = DeskType.label, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    Text(value, style = DeskType.kpiSmall.copy(fontSize = DeskType.sectionTitle.fontSize), color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun MiniStat(label: String, value: String, modifier: Modifier, ink: Color, fill: Color, icon: ImageVector) {
+  Row(modifier.fillMaxHeight().clip(DeskRadius.cardShape).background(fill).padding(horizontal = 10.dp, vertical = 8.dp),
+    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+    Icon(icon, null, Modifier.size(20.dp), tint = ink)
+    Spacer(Modifier.width(8.dp))
+    Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
+      Text(label, style = DeskType.label, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      Text(value, style = DeskType.kpiSmall, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
   }
 }
 

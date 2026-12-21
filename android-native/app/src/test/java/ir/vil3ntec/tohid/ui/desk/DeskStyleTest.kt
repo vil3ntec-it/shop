@@ -40,7 +40,9 @@ class DeskStyleTest {
     for (surface in listOf(TerminalRail.base, TerminalRail.hover)) {
       assertTrue(contrast(TerminalRail.text, surface) >= 4.5)
       assertTrue(contrast(TerminalRail.secondary, surface) >= 4.5)
-      assertTrue(contrast(TerminalRail.marker, surface) >= 3.0)
+      for (glyph in listOf(TerminalRail.marker, TerminalRail.sky, TerminalRail.rose, TerminalRail.lilac, TerminalRail.mint, TerminalRail.amber)) {
+        assertTrue(contrast(glyph, surface) >= 3.0)
+      }
     }
     assertTrue(contrast(TerminalRail.text, TerminalRail.active) >= 4.5)
   }
@@ -115,8 +117,8 @@ class DeskStyleTest {
     val scale = setOf(4.dp, 8.dp, 12.dp, 16.dp, 24.dp, 32.dp)
     assertEquals(scale, setOf(DeskSpace.x1, DeskSpace.x2, DeskSpace.x3, DeskSpace.x4, DeskSpace.x6, DeskSpace.x8))
     assertTrue(DeskSpace.page in scale && DeskSpace.gap in scale)
-    assertEquals(7.dp, DeskRadius.card)
-    assertEquals(6.dp, DeskRadius.control)
+    assertEquals(15.dp, DeskRadius.card)
+    assertEquals(10.dp, DeskRadius.control)
     assertEquals(218.dp, DeskSize.sidebar)
     assertEquals(60.dp, DeskSize.sidebarCompact)
   }

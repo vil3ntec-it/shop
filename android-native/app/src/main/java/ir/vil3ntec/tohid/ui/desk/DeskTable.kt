@@ -1,5 +1,7 @@
 package ir.vil3ntec.tohid.ui.desk
 
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,13 +35,13 @@ data class DeskColumn(val title: String, val weight: Float = 1f, val width: Dp? 
 fun DeskTableHead(columns: List<DeskColumn>, modifier: Modifier = Modifier) {
   val c = Desk.colors
   Row(
-    modifier.fillMaxWidth().height(DeskSize.tableHead).background(c.surfaceAlt).padding(horizontal = DeskSpace.x3),
+    modifier.fillMaxWidth().height(DeskSize.tableHead).clip(DeskRadius.controlShape).background(lerp(c.surfaceAlt, c.selected, .48f)).padding(horizontal = DeskSpace.x3),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3),
   ) {
     columns.forEach { col ->
       Box(cellOf(col), contentAlignment = Alignment.Center) {
-        Text(col.title, style = DeskType.tableHead, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(col.title, style = DeskType.tableHead, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
     }
   }

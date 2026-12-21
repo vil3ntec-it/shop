@@ -197,7 +197,7 @@ private fun kpiCards(view: ir.vil3ntec.tohid.ui.v3.shell.HomeView, nums: Dashboa
     value = money(kotlin.math.abs(profit)),
     unit = "؋",
     icon = Icons.AutoMirrored.Outlined.TrendingUp,
-    tone = DeskHues.tone("reports"),
+    tone = DeskHues.tone(if (profit < 0) "debtors" else "reports"),
     fallback = DeskDashModel.marginPct(profit, trend.today)?.let { StrDesk.margin(plain(it)) } ?: StrDesk.noSalesNoMargin,
     spark = profitSeries,
   ) else DeskKpi(
@@ -507,9 +507,6 @@ private fun QuickActions(onOpen: (String) -> Unit) {
     if (availability.visible(ShellTargets.NEW_SALE)) {
       DeskButton(StrHome.newSale, { onOpen(ShellTargets.NEW_SALE) }, icon = deskIcon("sale"), kind = DeskButtonKind.PRIMARY, shortcut = "Ctrl+2")
     }
-    if (availability.visible(ShellTargets.RECEIVE)) DeskButton(StrHome.receive, { onOpen(ShellTargets.RECEIVE) }, icon = Icons.AutoMirrored.Outlined.CallReceived)
-    if (availability.visible(ShellTargets.PAY)) DeskButton(StrHome.pay, { onOpen(ShellTargets.PAY) }, icon = Icons.Outlined.Savings)
-    if (availability.visible(ShellTargets.STOCK_ENTRY)) DeskButton(StrHome.stockEntry, { onOpen(ShellTargets.STOCK_ENTRY) }, icon = Icons.Outlined.MoveToInbox)
     if (orders && availability.visible(ShellTargets.ORDERS)) Box {
       DeskButton(StrNav.onlineOrders, { onOpen(ShellTargets.ORDERS) }, icon = deskIcon("orders"))
       if (newOrders > 0) DeskBadge(newOrders, Modifier.align(Alignment.TopEnd), kind = DeskBadgeKind.ALERT)
@@ -518,6 +515,18 @@ private fun QuickActions(onOpen: (String) -> Unit) {
     Box {
       DeskDisclosure(ir.vil3ntec.tohid.core.i18n.StrA11y.moreActions, more, { more = it })
       DeskMenu(more, { more = false }) {
+        if (availability.visible(ShellTargets.RECEIVE)) DeskMenuRow(StrHome.receive, icon = Icons.AutoMirrored.Outlined.CallReceived) {
+          more = false
+          onOpen(ShellTargets.RECEIVE)
+        }
+        if (availability.visible(ShellTargets.PAY)) DeskMenuRow(StrHome.pay, icon = Icons.Outlined.Savings) {
+          more = false
+          onOpen(ShellTargets.PAY)
+        }
+        if (availability.visible(ShellTargets.STOCK_ENTRY)) DeskMenuRow(StrHome.stockEntry, icon = Icons.Outlined.MoveToInbox) {
+          more = false
+          onOpen(ShellTargets.STOCK_ENTRY)
+        }
         if (availability.visible(ShellTargets.HISTORY)) DeskMenuRow(StrHome.history, icon = deskIcon("sales")) {
           more = false
           onOpen(ShellTargets.HISTORY)

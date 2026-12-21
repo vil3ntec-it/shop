@@ -57,9 +57,9 @@ object DeskSpace {
 
 /** گِردیِ کارت، دکمه و کاشی در میز کار */
 object DeskRadius {
-  val card = 7.dp
-  val control = 6.dp
-  val tile = 5.dp
+  val card = 15.dp
+  val control = 10.dp
+  val tile = 14.dp
 
   val cardShape = RoundedCornerShape(card)
   val controlShape = RoundedCornerShape(control)
@@ -75,13 +75,13 @@ object DeskSize {
   val sidebarCompact = 60.dp
   /** پنجرهٔ باریک‌تر از این ⇒ منو خودبه‌خود جمع می‌شود (انتخابِ کاربر دست نمی‌خورد) */
   val sidebarAutoCompactBelow = 1100.dp
-  val header = 54.dp
+  val header = 58.dp
   val statusBar = 28.dp
   /** ردیفِ منو */
   val navItem = 39.dp
   /** کاشیِ آیکنِ منو */
   val navTile = 26.dp
-  val navIcon = 20.dp
+  val navIcon = 21.dp
   /** دکمه و کادرِ معمولی */
   val control = 36.dp
   val controlSmall = 30.dp
@@ -91,7 +91,7 @@ object DeskSize {
   val tileIcon = 20.dp
   /** ردیفِ جدول و سرِ جدول */
   val tableRow = 40.dp
-  val tableHead = 34.dp
+  val tableHead = 36.dp
   /** کادرِ جست‌وجوی سربرگ */
   val searchMax = 520.dp
   /** پهنای بیشترِ محتوای داشبورد روی مانیتورِ خیلی پهن */
@@ -115,7 +115,7 @@ object DeskType {
   private fun TextStyle.at(size: Int, weight: FontWeight, line: Int) = copy(fontSize = size.sp, lineHeight = line.sp, fontWeight = weight)
 
   /** عنوانِ صفحه (سربرگ) */
-  val pageTitle: TextStyle @Composable get() = base.at(19, FontWeight.Bold, 26)
+  val pageTitle: TextStyle @Composable get() = base.at(20, FontWeight.Bold, 27)
   /** عنوانِ کارت/بخش */
   val sectionTitle: TextStyle @Composable get() = base.at(16, FontWeight.SemiBold, 24)
   val body: TextStyle @Composable get() = base.at(14, FontWeight.Medium, 22)

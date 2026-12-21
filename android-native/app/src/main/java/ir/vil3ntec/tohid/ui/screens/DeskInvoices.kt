@@ -1,5 +1,14 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import ir.vil3ntec.tohid.ui.desk.DeskRadius
+import ir.vil3ntec.tohid.ui.desk.DeskKpi
+import ir.vil3ntec.tohid.ui.desk.DeskIconTile
+import ir.vil3ntec.tohid.ui.desk.DeskSparkline
+import ir.vil3ntec.tohid.ui.desk.DeskDelta
+import ir.vil3ntec.tohid.ui.desk.DeskMenu
+import ir.vil3ntec.tohid.ui.desk.DeskDisclosure
 import ir.vil3ntec.tohid.data.invoiceLabel
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -43,8 +52,6 @@ import ir.vil3ntec.tohid.ui.desk.DeskDropdown
 import ir.vil3ntec.tohid.ui.desk.DeskGrid
 import ir.vil3ntec.tohid.ui.desk.DeskHues
 import ir.vil3ntec.tohid.ui.desk.DeskInfoRow
-import ir.vil3ntec.tohid.ui.desk.DeskKpiCard
-import ir.vil3ntec.tohid.ui.desk.DeskKpiRow
 import ir.vil3ntec.tohid.ui.desk.DeskMenuItem
 import ir.vil3ntec.tohid.ui.desk.DeskNote
 import ir.vil3ntec.tohid.ui.desk.DeskOption
@@ -253,7 +260,6 @@ internal fun DeskHistoryPage(
       )
       return@DeskPage
     }
-    HistoryKpis(book, period, showMoney, term.isNotEmpty())
     DeskToolbar(
       end = {
         if (reviews > 0) actions.payReview?.let { DeskButton(StrPayStatus.reviewCount(ir.vil3ntec.tohid.plain(reviews)), it, icon = Icons.Outlined.CreditScore) }
@@ -273,6 +279,15 @@ internal fun DeskHistoryPage(
       },
     ) {
       DeskSearchField(query.search, { query.search = it }, StrInvoices.deskSearchHint, Modifier.width(320.dp), searchFocus)
+      if (book != null) Box {
+        var summary by remember { mutableStateOf(false) }
+        val count = ir.vil3ntec.tohid.plain(list.size)
+        val caption = if (term.isNotEmpty()) StrDeskData.results(count) else StrHistory.invoices(count)
+        DeskDisclosure(StrHistory.summary + " · " + caption, summary, { summary = it })
+        DeskMenu(summary, { summary = false }) {
+          HistoryKpis(book, period, showMoney, term.isNotEmpty())
+        }
+      }
       val choices = remember(book, ir.vil3ntec.tohid.core.i18n.I18n.lang) { book?.let(HistoryPeriods::choices).orEmpty() }
       DeskDropdown(
         value = HistoryPeriods.selected(query),
@@ -304,7 +319,6 @@ internal fun DeskHistoryPage(
       }
       Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
-          DeskNote(if (term.isNotEmpty()) StrDeskData.results(ir.vil3ntec.tohid.plain(list.size)) else StrHistory.invoices(ir.vil3ntec.tohid.plain(list.size)))
           DeskGrid(
             columns = cols,
             count = list.size,
@@ -333,7 +347,17 @@ internal fun DeskHistoryPage(
               StrInvoices.colItems -> DeskCell(ir.vil3ntec.tohid.plain(book.look.items[s.id]?.size ?: 0), muted = true)
               StrDesk.colAmount -> DeskCell(money(s.finalTotal), strong = !off, muted = off)
               StrDesk.colPayment -> DeskCell(if (off) ir.vil3ntec.tohid.data.PayFlow.payLabel(s) else r.payWord, muted = true)
-              else -> DeskCell(statusWord(r), muted = true)
+              else -> {
+                val colors = Desk.colors
+                val ink = when {
+                  off -> colors.negative
+                  r.status != null -> colors.inkSecondary
+                  r.refundedAll || r.refunded > 0 -> colors.warning
+                  else -> colors.positive
+                }
+                DeskCell(statusWord(r), Modifier.clip(DeskRadius.pillShape).background(ink.copy(alpha = .09f))
+                  .padding(horizontal = 7.dp, vertical = 3.dp), color = ink)
+              }
             }
           }
         }
@@ -367,17 +391,33 @@ private fun HistoryKpis(book: HistoryBook?, p: SalesPeriods.Period?, showMoney: 
   fun share(part: Long): String? = if (!showMoney || t.sales <= 0L) null else StrDeskData.shareOfSales(ir.vil3ntec.tohid.plain(Math.round(part * 100.0 / t.sales).toInt()))
   val versus = StrDeskData.versusPrev
   val noPrev = if (searching) null else StrDeskData.noPrevSales
-  DeskKpiRow {
-    val m = Modifier.weight(1f).fillMaxHeight()
-    DeskKpiCard(ir.vil3ntec.tohid.ui.desk.DeskKpi(StrDeskData.kpiSales, kpiAmount(t.sales), Icons.AutoMirrored.Outlined.TrendingUp, DeskHues.tone(V3Hue.SKY),
+  val metrics = listOf(
+    DeskKpi(StrDeskData.kpiSales, kpiAmount(t.sales), Icons.AutoMirrored.Outlined.TrendingUp, DeskHues.tone(V3Hue.SKY),
       pct = if (showMoney) pct(t.sales, prev?.sales) else null, versus = versus, fallback = if (showMoney) noPrev else StrHistory.invoices(ir.vil3ntec.tohid.plain(t.invoices)),
-      spark = if (showMoney) spark else emptyList()), m)
-    DeskKpiCard(ir.vil3ntec.tohid.ui.desk.DeskKpi(Str.cash, kpiAmount(t.cash), Icons.Outlined.Payments, DeskHues.tone(V3Hue.MINT), fallback = share(t.cash)), m)
-    DeskKpiCard(ir.vil3ntec.tohid.ui.desk.DeskKpi(Str.credit, kpiAmount(t.credit), Icons.Outlined.CreditScore, DeskHues.tone(V3Hue.AMBER), fallback = share(t.credit)), m)
-    DeskKpiCard(ir.vil3ntec.tohid.ui.desk.DeskKpi(StrHistory.returns, kpiAmount(t.refunds), Icons.AutoMirrored.Outlined.AssignmentReturn, DeskHues.tone(V3Hue.VIOLET),
-      fallback = StrDeskData.returnsCount(ir.vil3ntec.tohid.plain(t.returns))), m)
-    DeskKpiCard(ir.vil3ntec.tohid.ui.desk.DeskKpi(StrReports.netSales, kpiAmount(t.net), Icons.Outlined.AccountBalanceWallet, DeskHues.tone(V3Hue.BRAND),
-      pct = if (showMoney) pct(t.net, prev?.net) else null, versus = versus, fallback = if (showMoney) noPrev else null), m)
+      spark = if (showMoney) spark else emptyList()),
+    DeskKpi(Str.cash, kpiAmount(t.cash), Icons.Outlined.Payments, DeskHues.tone(V3Hue.MINT), fallback = share(t.cash)),
+    DeskKpi(Str.credit, kpiAmount(t.credit), Icons.Outlined.CreditScore, DeskHues.tone(V3Hue.AMBER), fallback = share(t.credit)),
+    DeskKpi(StrHistory.returns, kpiAmount(t.refunds), Icons.AutoMirrored.Outlined.AssignmentReturn, DeskHues.tone(V3Hue.VIOLET),
+      fallback = StrDeskData.returnsCount(ir.vil3ntec.tohid.plain(t.returns))),
+    DeskKpi(StrReports.netSales, kpiAmount(t.net), Icons.Outlined.AccountBalanceWallet, DeskHues.tone(V3Hue.BRAND),
+      pct = if (showMoney) pct(t.net, prev?.net) else null, versus = versus, fallback = if (showMoney) noPrev else null),
+  )
+  val c = Desk.colors
+  Column(Modifier.width(388.dp).padding(horizontal = 10.dp)) {
+    metrics.forEachIndexed { index, metric ->
+      if (index != 0) DeskDivider()
+      Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        DeskIconTile(metric.icon, metric.tone, size = 34.dp, iconSize = 19.dp)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+          Text(metric.label, style = DeskType.bodyStrong, color = c.ink)
+          if (metric.pct != null || metric.fallback != null) DeskDelta(metric.pct, metric.versus, fallback = metric.fallback)
+        }
+        if (metric.spark.size > 1) DeskSparkline(metric.spark, metric.tone.solid, Modifier.width(42.dp).height(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(metric.value, style = DeskType.sectionTitle, color = metric.tone.ink)
+      }
+    }
   }
 }
 

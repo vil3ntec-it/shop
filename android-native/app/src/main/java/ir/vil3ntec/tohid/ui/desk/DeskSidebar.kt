@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.desk
 
+import androidx.compose.ui.graphics.Brush
 import ir.vil3ntec.tohid.ui.theme.TerminalRail
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.draw.drawWithCache
@@ -124,7 +125,7 @@ fun DeskSidebar(
     Modifier
       .width(if (compact) DeskSize.sidebarCompact else DeskSize.sidebar)
       .fillMaxHeight()
-      .background(TerminalRail.base)
+      .background(Brush.verticalGradient(listOf(TerminalRail.base, TerminalRail.depth)))
       .sideEdge(TerminalRail.line)
       .semantics { contentDescription = StrDesk.mainNav },
   ) {
@@ -217,23 +218,25 @@ internal fun deskIcon(id: String): ImageVector {
     "dashboard", "home" -> Icons.Rounded.SpaceDashboard
     "sale" -> Icons.Rounded.PointOfSale
     "sales", "history" -> Icons.AutoMirrored.Rounded.ReceiptLong
-    "debtors" -> Icons.Rounded.Badge
-    "receipts" -> Icons.Rounded.RequestQuote
+    "debtors" -> Icons.Rounded.PeopleAlt
+    "receipts" -> Icons.Rounded.SouthWest
     "promos" -> Icons.Rounded.Discount
     "orders" -> Icons.Rounded.ShoppingBag
     "fulfil", "delivery" -> Icons.Rounded.LocalShipping
     "storefront" -> Icons.Rounded.Storefront
-    "products" -> Icons.Rounded.Sell
+    "products" -> Icons.Rounded.Inventory2
     "warehouse" -> Icons.Rounded.Warehouse
     "purchasing" -> Icons.Rounded.ShoppingCartCheckout
     "expenses" -> Icons.Rounded.AccountBalanceWallet
-    "reports" -> Icons.Rounded.QueryStats
-    "admin" -> Icons.Rounded.AdminPanelSettings
+    "reports" -> Icons.Rounded.Insights
+    "admin" -> Icons.Rounded.Hub
     "team" -> Icons.Rounded.Groups
     "app" -> Icons.Rounded.SystemUpdateAlt
     "devices" -> Icons.Rounded.Devices
     "settings" -> Icons.Rounded.Tune
-    "more" -> Icons.Rounded.GridView
+    "profile", "account" -> Icons.Rounded.ManageAccounts
+    "invoices", "sales/table" -> Icons.AutoMirrored.Rounded.ReceiptLong
+    "more" -> Icons.Rounded.Apps
     else -> ENTRY_ICONS[key] ?: Icons.Rounded.Widgets
   }
 }
@@ -249,8 +252,8 @@ private fun Brand(compact: Boolean) {
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = if (compact) Arrangement.Center else Arrangement.Start,
   ) {
-    Box(Modifier.size(32.dp).clip(DeskRadius.controlShape).background(TerminalRail.text), contentAlignment = Alignment.Center) {
-      Text(Str.appName.take(1), style = DeskType.pageTitle, color = TerminalRail.active, modifier = Modifier.semantics { contentDescription = Str.appName })
+    Box(Modifier.semantics { contentDescription = Str.appName }) {
+      ir.vil3ntec.tohid.ui.v3.onboarding.BrandMark(36.dp)
     }
     if (!compact) {
       Spacer(Modifier.width(DeskSpace.x3))
@@ -266,7 +269,14 @@ private fun Brand(compact: Boolean) {
 @Composable
 private fun SideItem(item: DeskMenu.Item, selected: Boolean, badge: Int, compact: Boolean, onClick: () -> Unit) {
   val c = Desk.colors
-  val glyph = if (selected) c.brandInk else TerminalRail.secondary
+  val glyph = if (selected) DeskHues.tone(item.id).ink else when (item.id) {
+    "debtors", "expenses" -> TerminalRail.rose
+    "receipts", "sale", "reports" -> TerminalRail.mint
+    "products", "home", "dashboard", "team" -> TerminalRail.sky
+    "sales", "history", "warehouse", "admin" -> TerminalRail.lilac
+    "purchasing", "promos", "orders" -> TerminalRail.amber
+    else -> TerminalRail.secondary
+  }
   val selectedShape = RoundedCornerShape(50, 0, 0, 50)
   val icon = remember(item.id) { deskIcon(item.id) }
   val tip = item.key.takeIf { it.isNotEmpty() }
@@ -296,7 +306,7 @@ private fun SideItem(item: DeskMenu.Item, selected: Boolean, badge: Int, compact
         .fillMaxWidth()
         .height(DeskSize.navItem)
         .then(if (selected) Modifier.joinWorkspace(c.app, compact) else Modifier)
-          .deskClickable(hover = TerminalRail.hover, label = item.label, selected = selected, shape = if (selected) selectedShape else DeskRadius.controlShape, selectedFill = c.app) { onClick() }
+        .deskClickable(hover = TerminalRail.hover, label = item.label, selected = selected, shape = if (selected) selectedShape else DeskRadius.controlShape, selectedFill = c.app) { onClick() }
         .semantics(mergeDescendants = true) { this.selected = selected }
         .padding(start = DeskSpace.x2, end = DeskSpace.x2),
       verticalAlignment = Alignment.CenterVertically,
