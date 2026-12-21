@@ -33,7 +33,7 @@ internal interface TillCalculator {
   )
 }
 
-internal val calculatorTitle: String get() = ir.vil3ntec.tohid.core.i18n.t("ماشین‌حساب", "Calculator", "ماشین حساب")
+internal val calculatorTitle: String get() = ir.vil3ntec.tohid.core.i18n.StrSale.registerCalculator
 
 @Composable
 internal fun DeskTillToolbar(cartPage: Boolean, switch: (Boolean) -> Unit, count: Int, amount: Double, menu: TillMenu,

@@ -16,7 +16,6 @@ import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.core.i18n.StrKit
 import ir.vil3ntec.tohid.core.i18n.StrSale
 import ir.vil3ntec.tohid.core.i18n.StrSalePages
-import ir.vil3ntec.tohid.core.i18n.t
 import ir.vil3ntec.tohid.data.SalesEngine
 import ir.vil3ntec.tohid.money
 import ir.vil3ntec.tohid.qty
@@ -105,10 +104,10 @@ internal object RegisterCalculator : TillCalculator {
     val total = if (amount != null && unitPrice != null && unitPrice > 0 && unitPrice * amount < 1e12)
       SalesEngine.lineTotal(unitPrice, amount) else null
     val problem = when {
-      product == null -> if (invalid) t("عبارت را بررسی کنید", "Check the expression", "عبارت وګورئ") else null
+      product == null -> if (invalid) StrSale.registerExpression else null
       needsPrice && request.previous != null -> StrSale.editQtyPrice
       amount == null && expression.isNotBlank() -> StrSale.badNumber(StrSale.qty)
-      tooMuch -> t("موجودی کافی نیست", "Not enough stock", "موجودي کافي نه ده")
+      tooMuch -> StrSale.registerStock
       needsPrice && price.isNotBlank() && unitPrice == null -> StrSale.badNumber(StrSale.price)
       amount != null && unitPrice != null && total == null -> StrSale.badNumber(StrSale.total)
       else -> null
@@ -132,7 +131,7 @@ internal object RegisterCalculator : TillCalculator {
     }
     val unit = product?.unit.orEmpty()
     val label = if (product == null) calculatorTitle else if (unit.isBlank()) StrSale.qty else StrSalePages.qtyIn(unit)
-    val priceLabel = if (unit.isBlank()) StrSale.price else t("قیمت هر $unit", "Price per $unit", "د هر $unit بیه")
+    val priceLabel = if (unit.isBlank()) StrSale.price else StrSale.registerPrice(unit)
     DeskDialog(
       title = product?.name ?: calculatorTitle, onDismiss = dismiss, icon = Icons.Outlined.Calculate,
       subtitle = product?.takeUnless { it.stockless == true }?.let { StrSale.stock + "  " + qty(room.coerceAtLeast(0.0)) + " " + unit },

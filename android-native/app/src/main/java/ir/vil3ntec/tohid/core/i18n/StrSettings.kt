@@ -116,7 +116,7 @@ object StrSettings {
   val fullBackup: String get() = t("گرفتن پشتیبان کامل", "Full backup", "بشپړ بیک‌اپ واخلئ")
   val fullBackupDesc: String get() = t("دفتر، فاکتورها، کالاها، عکس‌ها و تنظیمات دکان در یک فایل", "Ledger, invoices, products, photos and shop settings in one file", "دفتر، بلونه، توکي، عکسونه او د دوکان تنظیمات په یوه دوتنه کې")
   fun differentDesk(source: String, destination: String): String = t(
-    "این فایل برای «$source» است. اکنون «$destination» باز است. اول دکان درست را باز کنید.",
+    "این فایل برای «${asIs(source)}» است. اکنون «${asIs(destination)}» باز است. اول دکان درست را باز کنید.",
     "This file belongs to $source. You are in $destination. Open the matching shop first.",
     "دا د $source دوتنه ده. اوس $destination پرانیستی دی. لومړی سم دوکان پرانیزئ.")
   val transferPartial: String get() = t("دفتر بازیابی شد. انتقال عکس یا بایگانی کامل نشد. فایل اصلی را نگه دارید.",

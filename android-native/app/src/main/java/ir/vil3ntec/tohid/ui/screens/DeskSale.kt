@@ -1099,7 +1099,7 @@ fun DeskSaleScreen(
       val updated = if (price > 0) added else {
         if (ShopRole.decide(context, "sales.price").decision != "allow") {
           closeCalculator()
-          toast(ir.vil3ntec.tohid.core.i18n.t("برای تعیین قیمت از مدیر اجازه بگیرید", "Ask a manager to set the price", "د بیې لپاره د مدیر اجازه واخلئ"))
+          toast(StrSale.registerAskPrice)
           return@Show
         }
         val issue = ir.vil3ntec.tohid.data.LinePolicy.edit(ir.vil3ntec.tohid.data.LinePolicyPrefs.of(context),
@@ -1131,7 +1131,7 @@ fun DeskSaleScreen(
 }
 
 internal fun isMeasured(unit: String): Boolean = SalesEngine.isFractionalUnit(unit.trim()) ||
-  unit.trim().lowercase() in setOf("kg", "g", "l", "ml", "m", "کیلوگرام", "کیلو گرام", "کیلو گرم", "كيلو")
+  unit.trim().lowercase() in setOf("kg", "g", "l", "ml", "m", "کیلوگرام", "کیلو گرام", "کیلو گرم", "كيلو") // داده: spellings of units stored in existing product records
 
 /** کلیدِ Compose ⇒ نامِ کلیدِ فیزیکی (`KeyName`) برای `PosKeys` — همان نگاشتِ `KeyBinding.kt` */
 private fun keyName(k: Key): KeyName? = KeyName.entries.firstOrNull { it.matches(k) }
