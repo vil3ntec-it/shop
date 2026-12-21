@@ -116,14 +116,15 @@ fun CheckoutGateways(
   var till by remember { mutableStateOf(TillHesab.OFF) }
   //  هر فاکتورِ تازه دوباره می‌پرسد (یک دقیقه در حافظه): پرچم یا نت که عوض شد، صفحهٔ ماندگارِ کامپیوتر هم می‌فهمد
   LaunchedEffect(hook.env, hook.saleKey) { till = hook.env.till() }
-  if (!till.any) return
+  val manualTerminal = manualTerminalEnabled(panel)
+  if (!till.any && !manualTerminal) return
   Column(modifier) {
     //  درگاهِ خودکار با کلیدِ خودِ دکان (قصدِ سرور + وب‌هوکِ امضاشده)
     if (till.gateway) HesabPayEntry(hook, total, panel?.draft(total, customerId), enabled, busy, onPaid, payee = till.payee, ask = openHesab, onAsked = onHesabOpened)
     //  حالتِ ساده: شماره/QR ِ خودِ دکان (فقط از حسابِ ذخیره‌شده در سرور)؛ تأیید فقط با «پول رسید» ِ صندوقدار
     till.simple?.let { HesabPaySimpleEntry(hook, it, till.payee, total, panel?.draft(total, customerId), enabled, busy, onPaid, ask = openHesab, onAsked = onHesabOpened) }
     //  کارت‌خوان (آداپتورِ دستی) فقط جایی که ثبتِ دستیِ PAY-06 هست: پنلِ ترکیبی
-    if (panel != null && till.gateway) CardTerminalEntry(hook.saleKey, total, panel, customerId, enabled, busy, hook.ready)
+    if (panel != null && manualTerminal) CardTerminalEntry(hook.saleKey, total, panel, customerId, enabled, busy, hook.ready)
   }
 }
 

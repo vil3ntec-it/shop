@@ -53,6 +53,15 @@ object PayStep {
   /** متنِ سادهٔ مبلغ برای کادرها (همان `PayFlow.amountOf` می‌خواند) */
   fun plain(minor: Long): String = if (minor % 100 == 0L) (minor / 100).toString() else "${minor / 100}.${(minor % 100).toString().padStart(2, '0')}"
 
+  // Show exactly the same minor units the receipt will record, including a split payment.
+  fun terminalPrompt(typed: String, panel: PayPanelState, total: Double): String {
+    val value = PayFlow.amountOf(typed)
+    val due = dueMinor(panel, total)
+    val amount = value?.let(PayFlow::minor) ?: due
+    if (amount <= 0 || amount > due) return StrLedger.amountInvalid
+    return StrTillPay.cardCharge("${amountText(amount)} ؋")
+  }
+
   /** باقیِ پرداخت‌نشده پس از پرداخت‌های تأییدشده (بی حسابِ مشتری)، به پول */
   fun dueMinor(panel: PayPanelState, total: Double): Long =
     PayFlow.preview(panel.draft(total, null)).valueOrNull()?.remaining
