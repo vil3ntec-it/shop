@@ -112,6 +112,7 @@ fun CheckoutGateways(
   /** e-paymethods — کاشیِ «حساب‌پی» ِ پنل زده شد (شمارنده؛ ۰ ⇒ هیچ) ⇒ برگهٔ همان دکمه خودش باز می‌شود و [onHesabOpened] */
   openHesab: Int = 0,
   onHesabOpened: () -> Unit = {},
+  ledger: ir.vil3ntec.tohid.data.ShopData? = null,
 ) {
   var till by remember { mutableStateOf(TillHesab.OFF) }
   //  هر فاکتورِ تازه دوباره می‌پرسد (یک دقیقه در حافظه): پرچم یا نت که عوض شد، صفحهٔ ماندگارِ کامپیوتر هم می‌فهمد
@@ -124,7 +125,7 @@ fun CheckoutGateways(
     //  حالتِ ساده: شماره/QR ِ خودِ دکان (فقط از حسابِ ذخیره‌شده در سرور)؛ تأیید فقط با «پول رسید» ِ صندوقدار
     till.simple?.let { HesabPaySimpleEntry(hook, it, till.payee, total, panel?.draft(total, customerId), enabled, busy, onPaid, ask = openHesab, onAsked = onHesabOpened) }
     //  کارت‌خوان (آداپتورِ دستی) فقط جایی که ثبتِ دستیِ PAY-06 هست: پنلِ ترکیبی
-    if (panel != null && manualTerminal) CardTerminalEntry(hook.saleKey, total, panel, customerId, enabled, busy, hook.ready)
+    if (panel != null && manualTerminal) CardTerminalEntry(hook.saleKey, total, panel, customerId, enabled, busy, hook.ready, ledger, onPaid)
   }
 }
 

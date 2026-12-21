@@ -191,7 +191,6 @@ class CoreFlowsE2EIosTest {
         e.until("فروشِ $FREE_PRICE روی سرور (sync_rows)", 90_000) {
           env.serverRows("sales").any { it["finalTotal"]?.jsonPrimitive?.doubleOrNull == FREE_PRICE }
         }
-        e.tap(Find.button(StrSale.newSale), StrSale.newSale)
         e.gone(Find.button(StrSale.newSale), StrSale.newSale)
         e.shot("04f-till-after")
       }
@@ -295,7 +294,6 @@ class CoreFlowsE2EIosTest {
           env.serverRows("sales").any { str(it, "debtorId") == debtor.id && str(it, "paymentMethod") == "credit" }
         }
         e.until("قرض‌دارِ «$DEBTOR» روی سرور", 90_000) { env.serverRows("debtors").any { str(it, "name") == DEBTOR } }
-        e.tap(Find.button(StrSale.newSale), StrSale.newSale)
         e.gone(Find.button(StrSale.newSale), StrSale.newSale)
       }
 

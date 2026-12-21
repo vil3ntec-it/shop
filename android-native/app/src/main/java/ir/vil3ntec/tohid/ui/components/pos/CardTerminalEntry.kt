@@ -1,5 +1,9 @@
 package ir.vil3ntec.tohid.ui.components.pos
 
+import ir.vil3ntec.tohid.core.i18n.StrPos
+import ir.vil3ntec.tohid.data.ShopData
+import ir.vil3ntec.tohid.core.pay.Settlement
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,8 +52,7 @@ import kotlinx.coroutines.launch
  *
  *  صندوقدار مبلغِ باقی‌مانده را روی کارت‌خوان می‌زند و شمارهٔ تأیید/مرجعِ رسیدش را این‌جا می‌نویسد؛ نتیجه
  *  **همان ردیفِ ثبتِ دستیِ پنلِ ترکیبی** است (PAY-06: `afpay_card`، `pending`، `verification: manual`) و
- *  فروش مثلِ همیشه با «ثبتِ فروش» ِ همان پنل بسته می‌شود — راهِ دومی برای ثبت ساخته نمی‌شود.
- *  فقط با پنلِ ترکیبی (`payV2`، جایی که ثبتِ دستیِ PAY-06 هست) و همان پرچمِ سرورِ درگاه‌ها.
+ *  پس از ثبتِ مرجع توسط فروشنده، همان تسویهٔ کامل یک‌بار به مسیر ثبت فروش می‌رود.
  *  «برنامه به برنامه» تا سندِ کارت‌خوان نرسیده نیست (`VendorAppTerminal`).
  */
 @Composable
@@ -61,11 +64,19 @@ internal fun CardTerminalEntry(
   enabled: Boolean,
   busy: Boolean,
   /** پیش از کارت کشیدن (`GatewayHook.ready`): `false` ⇒ صفحهٔ صندوق چیزی پرسید (S22) و درخواستی به کارت‌خوان نمی‌رود */
-  ready: () -> Boolean = { true },
+  ready: () -> Boolean,
+  ledger: ShopData?,
+  onPaid: (Settlement) -> Unit,
 ) {
-  val due = HesabPaySettle.due(total, panel.draft(total, customerId))
+  val draft = panel.draft(total, customerId)
+  val due = HesabPaySettle.due(total, draft)
   if (saleKey == null || due !is HesabPaySettle.Due.Amount) return
   val scope = rememberCoroutineScope()
+  val currentKey by rememberUpdatedState(saleKey)
+  val currentDraft by rememberUpdatedState(draft)
+  val canSubmit by rememberUpdatedState(enabled && !busy)
+  val currentLedger by rememberUpdatedState(ledger)
+  val submit by rememberUpdatedState(onPaid)
   var ask by remember { mutableStateOf<Pair<TerminalRequest, CompletableDeferred<ManualCardTerminal.Answer>>?>(null) }
   var note by remember { mutableStateOf<String?>(null) }
   val terminal = remember {
@@ -79,13 +90,20 @@ internal fun CardTerminalEntry(
   Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
     OutlinedButton(
       onClick = click@{
-        if (!ready()) return@click
+        if (ask != null || !ready()) return@click
         note = null
         scope.launch {
           when (val r = terminal.requestPayment(due.minor, saleKey)) {
             is TerminalResult.Approved -> {
-              panel.rows += PayFlow.DraftRow(CARD_METHOD, ManualCardTerminal.refText(r), plain(due.minor))
-              note = StrPay.terminalAdded
+              if (!canSubmit || currentKey != saleKey || currentDraft != draft) {
+                note = StrPos.cartChangedRetry
+              } else {
+                when (val result = finishManualCard(panel, draft, r, currentLedger)) {
+                  is PayStep.Result.Done -> submit(result.settlement)
+                  is PayStep.Result.Bad -> note = result.message
+                  PayStep.Result.More -> note = StrPay.terminalAdded
+                }
+              }
             }
             is TerminalResult.Declined -> note = StrPay.terminalDeclinedNote
             TerminalResult.Cancelled -> note = null
@@ -109,8 +127,23 @@ internal fun manualTerminalEnabled(panel: PayPanelState?): Boolean =
   panel?.methods()?.any { it.id == CARD_METHOD && it.kind == "card" } == true
 
 /** مبلغِ کادرِ پنل: همان عددِ سادهٔ افغانی (`PayFlow.amountOf` می‌خواند) */
-private fun plain(minor: Long): String =
-  if (minor % 100 == 0L) (minor / 100).toString() else "${minor / 100}.${(minor % 100).toString().padStart(2, '0')}"
+/** The cashier has confirmed the receipt. This is still an unverified manual payment. */
+internal fun finishManualCard(
+  panel: PayPanelState,
+  draft: PayFlow.Draft,
+  approval: TerminalResult.Approved,
+  ledger: ShopData?,
+): PayStep.Result {
+  if (!manualTerminalEnabled(panel) || panel.draft(draft.total, draft.customerId) != draft) {
+    return PayStep.Result.Bad(StrPos.cartChangedRetry)
+  }
+  val due = HesabPaySettle.due(draft.total, draft) as? HesabPaySettle.Due.Amount
+    ?: return PayStep.Result.Bad(StrPay.amountMismatch)
+  panel.rows += PayFlow.DraftRow(CARD_METHOD, ManualCardTerminal.refText(approval), PayStep.plain(due.minor))
+  val result = PayStep.finish(panel, draft.total, draft.customerId, ledger)
+  if (result !is PayStep.Result.Done) panel.rows.removeAt(panel.rows.lastIndex)
+  return result
+}
 
 @Composable
 private fun ManualTerminalDialog(req: TerminalRequest, onAnswer: (ManualCardTerminal.Answer) -> Unit) {

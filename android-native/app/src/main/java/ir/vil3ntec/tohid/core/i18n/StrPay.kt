@@ -139,7 +139,7 @@ object StrPay {
   val terminalLast4: String get() = t("چهار رقمِ آخرِ کارت (اختیاری)", "Last four digits of the card (optional)", "د کارت وروستۍ څلور شمېرې (اختیاري)")
   val terminalBadRef: String get() = t("۴ تا ۳۲ حرف یا رقمِ لاتین", "4 to 32 Latin letters or digits", "له ۴ تر ۳۲ لاتیني توري یا شمېرې")
   val terminalBadCard: String get() = t("فقط چهار رقم", "Exactly four digits", "یوازې څلور شمېرې")
-  val terminalApprove: String get() = t("تأیید شد", "Approved", "تایید شو")
+  val terminalApprove: String get() = t("تأیید و ثبت فروش", "Confirm and record sale", "تایید او پلور ثبت کړئ")
   val terminalDeclined: String get() = t("رد شد", "Declined", "رد شو")
   val terminalAdded: String get() = t(
     "ردیفِ کارت افزوده شد (ثبتِ دستی، در انتظارِ تأیید) — حالا فروش را ثبت کنید",

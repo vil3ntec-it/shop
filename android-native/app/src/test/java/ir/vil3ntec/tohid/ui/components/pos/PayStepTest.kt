@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.components.pos
 
+import ir.vil3ntec.tohid.core.terminal.TerminalResult
 import ir.vil3ntec.tohid.core.i18n.StrTillPay
 import ir.vil3ntec.tohid.core.pay.TillMethods
 import ir.vil3ntec.tohid.data.Debtor
@@ -40,6 +41,24 @@ class PayStepTest {
     assertEquals(1575L, row.amount)
     assertEquals("manual", row.verification)
     assertEquals("pending", row.status)
+  }
+
+  @Test fun manualReceiptClosesOnlyTheUnchangedBalanceOnce() {
+    val panel = PayPanelState()
+    panel.cash = "10"
+    val draft = panel.draft(25.75, null)
+    val approved = TerminalResult.Approved("ABC-250")
+    panel.cash = "5"
+    assertTrue(finishManualCard(panel, draft, approved, null) is PayStep.Result.Bad)
+    assertTrue(panel.rows.isEmpty())
+    panel.cash = "10"
+    val cardRow = done(finishManualCard(panel, draft, approved, null)).payments.single { it.method == "afpay_card" }
+    assertEquals(1575L, cardRow.amount)
+    assertEquals("ABC-250", cardRow.ref)
+    assertEquals("manual", cardRow.verification)
+    assertEquals("pending", cardRow.status)
+    assertTrue(finishManualCard(panel, draft, approved, null) is PayStep.Result.Bad)
+    assertEquals(1, panel.rows.size)
   }
 
   private fun step() = PayPanelState() to PayEntry()

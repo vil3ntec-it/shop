@@ -393,7 +393,10 @@ fun RouteScope.CheckoutRoute() {
 
   //  یک برگه برای فرم و رسید: پس از ثبت همان برگه رسید می‌شود (نه برگهٔ تازه)
   if (done == null || doneSale == null) return
-  ir.vil3ntec.tohid.ui.v3.V3Sheet(onDismiss = ::close, scroll = false, detents = false) { closer ->
+  ir.vil3ntec.tohid.ui.v3.V3Sheet(onDismiss = {
+    // A second dismiss or a delayed animation must never reset another checkout.
+    if (CheckoutSession.done === done && nav.backFrom(args.path)) CheckoutSession.reset()
+  }, scroll = false, detents = false) { closer ->
     CheckoutReceipt(
       d = done.data,
       sale = doneSale,
@@ -403,6 +406,7 @@ fun RouteScope.CheckoutRoute() {
         scope.launch { PrintJob.shareSale(context, done.data, doneSale)?.let { toasts.show(it, V3Tone.WARNING) } }
       }),
       onNewSale = { closer.close() },
+      autoAdvance = true,
     )
   }
 }

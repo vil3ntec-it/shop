@@ -550,6 +550,7 @@ fun DeskSaleScreen(
         ir.vil3ntec.tohid.hw.CustomerFacing.sold(r.data.sales.last().finalTotal)
         selected = null; discountText = ""; discountAmount = false; paidText = ""; payment = SalesEngine.Payment.CASH; invoiceSeller = ""; approval = null; capSlips = emptyMap()
         payOpen = false
+        query = ""
         val cartPageAtPayment = cartPage
         cartPage = false
         lastInvoice = r.data to r.saleId

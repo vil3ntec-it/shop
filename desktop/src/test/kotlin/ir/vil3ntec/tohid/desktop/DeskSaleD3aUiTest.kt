@@ -246,6 +246,11 @@ class DeskSaleD3aUiTest {
     rule.waitUntil(30_000) { t.cart.lines.value.isEmpty() }
     rule.waitForIdle()
     activeScan.assertIsFocused()
+    activeScan.performTextInput(milk.barcodes.single())
+    activeScan.performKeyInput { pressKey(Key.Enter) }
+    rule.waitForIdle()
+    assertEquals(listOf(milk.id), t.cart.lines.value.map { it.productId })
+    assertEquals(before + 1, t.store.data.value.sales.size)
     openCart()
     //  «چاپِ فاکتورِ آخر» پس از فروش زدنی است و فاکتور را باز می‌کند
     tap(clickLabel(StrPos.printLastInvoice))

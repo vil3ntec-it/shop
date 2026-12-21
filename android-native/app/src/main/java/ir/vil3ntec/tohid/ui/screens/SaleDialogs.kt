@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import ir.vil3ntec.tohid.ui.v3.sales.checkout.idleReceipt
 import ir.vil3ntec.tohid.data.invoiceLabel
 import android.Manifest
 import android.content.pm.PackageManager
@@ -307,7 +308,7 @@ fun CheckoutDialog(
         //  PAY-21: حساب‌پی — فقط با پرچمِ سرور (`pay.hesabpay`) و نت؛ پیش از گرفتنِ پول، ثبت‌شدنیِ همین فاکتور سنجیده می‌شود
         ir.vil3ntec.tohid.ui.components.pos.CheckoutGateways(
           hook = ir.vil3ntec.tohid.ui.components.pos.GatewayHook(remember { ir.vil3ntec.tohid.pay.platform.HesabPayEnv.of(context) }, saleKey) { (SalesEngine.record(d, cart, checkout.copy(payment = SalesEngine.Payment.CASH), ir.vil3ntec.tohid.todayIso(), 0L, ::newId, saleId = saleKey) as? SalesEngine.Result.Failed)?.message },
-          total = totals.finalTotal, panel = if (payV2) payState else null, customerId = debtorId, busy = busy, modifier = Modifier.padding(top = 12.dp),
+          total = totals.finalTotal, ledger = d, panel = if (payV2) payState else null, customerId = debtorId, busy = busy, modifier = Modifier.padding(top = 12.dp),
           enabled = !discountBad && gate != DiscountGate.State.NEEDS_APPROVAL && gate != DiscountGate.State.DENIED,
           onPaid = { st -> onConfirm(checkout.copy(settlement = st, debtorId = debtorId, approval = if (gate == DiscountGate.State.APPROVED) approval?.let(DiscountGate::json) else null)) },
         )
@@ -417,6 +418,15 @@ fun InvoiceDialog(
   sale: Sale,
   onDismiss: () -> Unit,
   onMessage: (String) -> Unit,
+) = InvoiceDialog(d, sale, onDismiss, onMessage, autoAdvance = false)
+
+@Composable
+internal fun InvoiceDialog(
+  d: ShopData,
+  sale: Sale,
+  onDismiss: () -> Unit,
+  onMessage: (String) -> Unit,
+  autoAdvance: Boolean,
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -431,7 +441,7 @@ fun InvoiceDialog(
     Surface(
       color = Shop.colors.surfaceSolid,
       shape = RoundedCornerShape(Radius.lg),
-      modifier = Modifier.fillMaxWidth(),
+      modifier = Modifier.fillMaxWidth().then(if (autoAdvance && !printer) idleReceipt(sale.id, onDismiss) else Modifier),
     ) {
       Column(Modifier.padding(18.dp).verticalScroll(rememberScrollState())) {
         Text(

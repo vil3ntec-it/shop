@@ -556,7 +556,7 @@ fun PayPanelDialog(
         if (tiles.isNotEmpty()) PanelTiles(tiles, state, total, customerId, busy, target, ::pick)
         PaySplitSection(state, total, customerId, customerName, target, cashFocus, ::submit, ledger)
         if (gateways != null) CheckoutGateways(
-          hook = gateways, total = total, panel = state, customerId = customerId, enabled = true, busy = busy,
+          hook = gateways, total = total, panel = state, ledger = ledger, customerId = customerId, enabled = true, busy = busy,
           onPaid = onConfirm, modifier = Modifier.padding(top = 8.dp),
           openHesab = hesabAsk, onHesabOpened = { hesabAsk = 0 },
         )

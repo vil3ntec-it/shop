@@ -538,7 +538,7 @@ fun QuickSaleScreen(
   invoice?.let { (snapshot, id) ->
     val sale = snapshot.sales.find { it.id == id }
     if (sale == null) invoice = null
-    else InvoiceDialog(d = snapshot, sale = sale, onDismiss = { invoice = null }, onMessage = ::toast)
+    else InvoiceDialog(d = snapshot, sale = sale, onDismiss = { invoice = null }, onMessage = ::toast, autoAdvance = true)
   }
 }
 
