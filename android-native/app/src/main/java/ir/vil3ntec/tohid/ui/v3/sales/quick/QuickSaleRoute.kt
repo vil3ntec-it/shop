@@ -1,5 +1,9 @@
 package ir.vil3ntec.tohid.ui.v3.sales.quick
 
+import ir.vil3ntec.tohid.ui.v3.sales.cart.HeldSession
+import ir.vil3ntec.tohid.ui.v3.sales.cart.HeldSheets
+import ir.vil3ntec.tohid.ui.v3.sales.cart.HeldStrip
+import ir.vil3ntec.tohid.ui.components.pos.rememberHeldInvoices
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -38,7 +42,17 @@ fun RouteScope.QuickSaleRoute() {
   val feedback = remember(cart, toasts, snackbar, scope) {
     CartFeedback(context, cart, toasts, snackbar, scope) { path -> nav.open(path) }
   }
+  val loaded by store.loaded.collectAsState()
+  val held = rememberHeldInvoices(
+    cart, data, snackbar, loaded,
+    extras = { HeldSession.extras(cart) },
+    onSwitched = { HeldSession.keep(cart, it); CheckoutSession.reset() },
+  )
+  val book by held.store.book.collectAsState()
+  val heldQty = ir.vil3ntec.tohid.ui.components.pos.rememberSellableHeld(book, data)
   QuickSaleScreen(
+    held = heldQty,
+    heldStrip = if (held.visible && (lines.isNotEmpty() || book.items.isNotEmpty())) ({ HeldStrip(held, data) }) else null,
     d = data,
     cart = lines,
     total = total,
@@ -57,4 +71,5 @@ fun RouteScope.QuickSaleRoute() {
       tapCount = { id, n -> feedback.addCount(data, id, n) },
     ),
   )
+  HeldSheets(held, data)
 }

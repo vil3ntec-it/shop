@@ -123,6 +123,8 @@ object StrPos {
   val heldSection: String get() = t("چند فاکتورِ هم‌زمان", "Several invoices at once", "څو بلونه په یو وخت")
   val heldSwitching: String get() = t("فاکتور در حالِ جابه‌جایی است — لحظه‌ای بعد دوباره بزنید", "The invoice is being switched — press again in a moment", "بل بدلېږي — یوه شېبه وروسته بیا یې ووهئ")
   val heldNotLoaded: String get() = t("دادهٔ دکان هنوز بار نشده — لحظه‌ای بعد", "Shop data isn't loaded yet — in a moment", "د دوکان معلومات لا نه دي راغلي — یوه شېبه وروسته")
+  val nextCustomer: String get() = t("مشتری بعدی", "Next customer", "بل پېرودونکی")
+  fun waitingCarts(n: Any): String = t("سبدها · ${asIs(n)}", "Held carts · $n", "ساتل شوې ټوکرۍ · $n")
   val newInvoice: String get() = t("فاکتورِ تازه", "New invoice", "نوی بل")
   val currentInvoice: String get() = t("فاکتورِ جاری", "Current invoice", "اوسنی بل")
   val invoice: String get() = t("فاکتور", "Invoice", "بل")

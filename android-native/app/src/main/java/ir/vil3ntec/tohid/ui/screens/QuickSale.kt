@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import ir.vil3ntec.tohid.ui.v3.sales.cart.HeldSession
 import ir.vil3ntec.tohid.ui.components.common.ShopAlertDialog
 import ir.vil3ntec.tohid.ui.components.common.ShopTextButton
 import androidx.compose.animation.AnimatedVisibility
@@ -150,6 +151,19 @@ fun QuickSaleScreen(
   }
 
   //  PRD-02 (پشتِ `ProductInfoPrefs`، پیش‌فرض خاموش): نامِ پشتو/انگلیسی، مترادف و واژهٔ جست‌وجو هم
+  val loaded by store.loaded.collectAsState()
+  val held = ir.vil3ntec.tohid.ui.components.pos.rememberHeldInvoices(
+    cartStore, d, snackbar, loaded,
+    extras = { HeldSession.extras(cartStore) },
+    onSwitched = {
+      HeldSession.keep(cartStore, it)
+      selectedId = null
+      checkout = false
+      cartOpen = false
+      search = ""
+    },
+  )
+  val heldQty = ir.vil3ntec.tohid.ui.components.pos.rememberSellableHeld(held.store.book.collectAsState().value, d)
   val infoSearch = ir.vil3ntec.tohid.ui.components.product.productInfoOn()
   val shown = remember(d, search, category, infoSearch) { QuickSaleSearch.shown(d, search, category, infoSearch) }
 
@@ -163,6 +177,7 @@ fun QuickSaleScreen(
     ) {
       item(span = { GridItemSpan(maxLineSpan) }) {
         Column {
+          ir.vil3ntec.tohid.ui.components.pos.HeldInvoiceBar(held)
           /*
            *  دکمهٔ «بازگشت به فروش» اینجا نیست — عمداً.
            *
@@ -282,7 +297,7 @@ fun QuickSaleScreen(
               name = p.name,
               price = p.salePrice,
               unit = p.unit,
-              stock = ShopStore.stock(d, p.id),
+              stock = ir.vil3ntec.tohid.data.HeldStock.sellable(ShopStore.stock(d, p.id), p.id, heldQty),
               hasPhoto = p.photo,
               productId = p.id,
               inCart = inCart,
@@ -538,7 +553,7 @@ fun QuickSaleScreen(
   invoice?.let { (snapshot, id) ->
     val sale = snapshot.sales.find { it.id == id }
     if (sale == null) invoice = null
-    else InvoiceDialog(d = snapshot, sale = sale, onDismiss = { invoice = null }, onMessage = ::toast)
+    else InvoiceDialog(d = snapshot, sale = sale, onDismiss = { invoice = null }, onMessage = ::toast, autoAdvance = true)
   }
 }
 

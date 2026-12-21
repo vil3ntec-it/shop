@@ -191,6 +191,7 @@ fun SaleScreen(
           onMenu = { menu = true },
           till = true,
           tillScanInHeader = cart.isEmpty(),
+          heldStrip = if (open && cart.isNotEmpty()) null else heldStrip,
         )
       },
       sheet = {

@@ -1,5 +1,7 @@
 package ir.vil3ntec.tohid.desktop
 
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
@@ -240,6 +242,40 @@ class PayMethodsCheckoutUiTest {
     tapText(StrTillPay.cardApproved)
     val card = awaitSale().payments.orEmpty().single { it.amountMinor > 0 }
     assertEquals(listOf("afpay_card", "card", "TRM-55120", "manual", 108_000L), listOf(card.method, card.kind, card.ref, card.verification, card.amountMinor))
+  }
+
+  @Test fun touchingTheReceiptKeepsItOpenUntilTheCashierIsDone() {
+    open()
+    tapText(StrTillPay.received)
+    val sale = awaitSale()
+    val message = StrSale.saleRecorded(ir.vil3ntec.tohid.money(sale.finalTotal))
+    rule.waitUntil(10_000) { has(message) }
+    rule.onAllNodes(hasText(message))[0].performTouchInput { click() }
+    rule.mainClock.advanceTimeBy(6_000)
+    rule.waitForIdle()
+    assertEquals(sale.id, CheckoutSession.done?.saleId)
+    tapText(StrSale.newSale)
+    rule.waitUntil(10_000) { CheckoutSession.done == null }
+    assertEquals(SalesPaths.SALE, nav.current)
+  }
+
+  @Test fun completedCardSaleAdvancesToAnEmptyTillWithoutAnotherTap() {
+    open()
+    tapText(StrTillPay.manualReceipt)
+    tap(tile(StrTillPay.tileCard))
+    tapText(StrTillPay.cardApproved)
+    val sale = awaitSale()
+    rule.waitUntil(10_000) { has(StrSale.newSale) }
+    assertEquals(sale.id, CheckoutSession.done?.saleId)
+    rule.mainClock.advanceTimeBy(5_000)
+    rule.waitUntil(12_000) { CheckoutSession.done == null }
+    assertEquals(SalesPaths.SALE, nav.current)
+    assertTrue(cart.lines.value.isEmpty())
+    assertTrue(CheckoutSession.pay.rows.isEmpty())
+    assertNull(CheckoutSession.settled)
+    assertEquals(sale.id, store.data.value.sales.single().id)
+    assertTrue(cart.set(listOf(SalesEngine.CartLine(tea.id, 1.0))))
+    assertEquals(tea.id, cart.lines.value.single().productId)
   }
 
   @Test fun creditWithoutACustomerPicksOneThenPutsTheSaleOnTheAccount() {

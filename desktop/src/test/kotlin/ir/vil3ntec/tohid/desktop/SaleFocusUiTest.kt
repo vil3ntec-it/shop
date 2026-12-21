@@ -1,5 +1,7 @@
 package ir.vil3ntec.tohid.desktop
 
+import ir.vil3ntec.tohid.ui.components.pos.HeldInvoicePrefs
+import ir.vil3ntec.tohid.plain
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
@@ -146,6 +148,18 @@ class SaleFocusUiTest {
     rule.onAllNodes(m)[0].performSemanticsAction(SemanticsActions.OnClick)
     rule.mainClock.advanceTimeBy(1_500)
     rule.waitForIdle()
+  }
+
+  @Test fun parkAndResumeFromCatalogWithoutOpeningAnEmptyCart() {
+    HeldInvoicePrefs.set(ctx, true)
+    show(three)
+    val key = cart.snapshot().key
+    click(hasText(StrPos.nextCustomer) and hasClickAction())
+    val waiting = hasText(StrPos.waitingCarts(plain(1)))
+    rule.waitUntil(10_000) { cart.lines.value.isEmpty() && has(waiting) }
+    click(hasText("#${plain(1)} · ${StrPos.invoice}") and hasClickAction())
+    rule.waitUntil(10_000) { cart.lines.value == three && !has(waiting) }
+    assertEquals(key, cart.snapshot().key)
   }
 
   private val openCart = SemanticsMatcher("باز کردنِ سبد") { it.config.getOrNull(SemanticsActions.OnClick)?.label == StrSale.openCart }

@@ -550,6 +550,7 @@ fun DeskSaleScreen(
         ir.vil3ntec.tohid.hw.CustomerFacing.sold(r.data.sales.last().finalTotal)
         selected = null; discountText = ""; discountAmount = false; paidText = ""; payment = SalesEngine.Payment.CASH; invoiceSeller = ""; approval = null; capSlips = emptyMap()
         payOpen = false
+        query = ""
         val cartPageAtPayment = cartPage
         cartPage = false
         lastInvoice = r.data to r.saleId
@@ -615,6 +616,10 @@ fun DeskSaleScreen(
       discountText = x.discount; discountAmount = x.discountAmount; paidText = x.paid; invoiceSeller = x.seller; selected = null
       //  پنلِ پرداخت مالِ فاکتورِ قبلی بود
       payOpen = false
+      cartPage = false
+      query = ""
+      approval = null
+      capSlips = emptyMap()
       //  روشِ پرداخت با فاکتور برمی‌گردد (نسیهٔ بی‌مشتری هم: `finish` مشتری می‌خواهد و فهرست را باز می‌کند)
       val debtorNow = cartStore.debtorId.value
       payment = ir.vil3ntec.tohid.data.HeldRules.paymentAfterSwitch(x.payment, debtorNow)

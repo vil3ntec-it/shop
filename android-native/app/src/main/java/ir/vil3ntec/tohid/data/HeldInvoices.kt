@@ -530,12 +530,18 @@ class HeldInvoiceStore(
     ensureLoaded()
     if (cart.busy) return Outcome.Refused(BUSY)
     changing(HeldChange.HOLD) { switching(cart) {
-      when (val r = HeldRules.hold(_book.value, cart.snapshot(), extras, label, note, clock(), deviceId)) {
+      val before = _book.value
+      val active = cart.snapshot()
+      when (val r = HeldRules.hold(before, active, extras, label, note, clock(), deviceId)) {
         is HeldRules.Result.Refused -> Outcome.Refused(r.message)
         is HeldRules.Result.Ok -> {
           //  ۱) اول در دفترِ نگه‌داشته‌ها ۲) بعد سبد خالی. برق میانِ این دو ⇒ فاکتور در سبد می‌ماند (`reconcile`)
           if (!commit(r.book)) return@switching Outcome.Refused(NOT_SAVED)
-          cart.replace(null)
+          if (!cart.replace(null)) {
+            cart.replace(active)
+            commit(before)
+            return@switching Outcome.Refused(NOT_SAVED)
+          }
           val h = r.book.items.first { it.number == r.number }
           Outcome.Done(StrLedger.heldDone(title(h.number, h.label)), HeldExtras())
         }

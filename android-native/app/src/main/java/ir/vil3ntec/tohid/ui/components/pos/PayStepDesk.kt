@@ -218,7 +218,7 @@ fun PayStepDialog(
           DeskEntry(total, state, entry, customerName, target, cashFocus, ::armed, ::confirm)
           //  حساب‌پی: همان دکمه و برگهٔ درگاه برای باقیِ همین گام (کاشی خودش برگه را باز می‌کند)
           if (gateways != null && entry.tile?.kind == TillMethods.Kind.HESABPAY) CheckoutGateways(
-            hook = gateways, total = total, panel = state, customerId = customerId, enabled = true, busy = busy,
+            hook = gateways, total = total, panel = state, ledger = ledger, customerId = customerId, enabled = true, busy = busy,
             onPaid = onConfirm, modifier = Modifier.padding(top = 8.dp), openHesab = hesabAsk, onHesabOpened = { hesabAsk = 0 },
           )
         }

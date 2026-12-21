@@ -164,6 +164,7 @@ fun PhoneCatalog(
   /** صندوقِ نسخهٔ ۳ (۶۳w): سربرگِ آرام، جستجوی بخش با دکمهٔ نوار و اسکن به‌صورتِ تنها دکمهٔ شناور. false ⇒ چیدمانِ پیشین */
   till: Boolean = false,
   tillScanInHeader: Boolean = false,
+  heldStrip: (@Composable () -> Unit)? = null,
 ) {
   val v = PhoneV3.colors
   //  زیرِ نوارِ وضعیت؛ کمینهٔ ۲۴ (بلندیِ نوارِ وضعیتِ گوشی) تا در پنجرهٔ بی‌نوار هم همان‌جا بنشیند
@@ -178,7 +179,7 @@ fun PhoneCatalog(
   }
 
   if (till) {
-    TillCatalog(items, bestsellers, categories, category, onCategory, onCategoryHold, onAddCategory, search, onSearch, listMode, onToggleMode, onBack, onScan, emptyText, bottomGap, onTap, onHold, onMinus, onMenu, top, list, grid, tillScanInHeader)
+    TillCatalog(items, bestsellers, categories, category, onCategory, onCategoryHold, onAddCategory, search, onSearch, listMode, onToggleMode, onBack, onScan, emptyText, bottomGap, onTap, onHold, onMinus, onMenu, top, list, grid, tillScanInHeader, heldStrip)
     return
   }
 
