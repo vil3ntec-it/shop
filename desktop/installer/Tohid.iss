@@ -138,7 +138,8 @@ Type: files; Name: "{autodesktop}\فروشگاه من.lnk"; Tasks: desktopicon
 
 [Files]
 #ifdef Offline
-Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceDir}\*"; DestDir: "{tmp}\KarmodStage"; Flags: dontcopy noencryption recursesubdirs
+Source: "{tmp}\KarmodStage\*"; DestDir: "{app}"; ExternalSize: {#PayloadSize}; Flags: external ignoreversion recursesubdirs createallsubdirs
 #else
 Source: "{tmp}\{#PayloadName}"; DestDir: "{app}"; ExternalSize: {#PayloadSize}; Flags: external extractarchive recursesubdirs createallsubdirs ignoreversion
 #endif
@@ -564,6 +565,22 @@ var
   Rc, Guard: Integer;
 begin
   Result := '';
+#ifdef Offline
+  { Read the entire solid archive before removing MSI or the previous runtime.
+    Install from this verified local copy even when the source is removable. }
+  try
+    Log('Checking offline installer before replacing any files');
+    ExtractTemporaryFiles('{tmp}\KarmodStage\*');
+    if not (FileExists(ExpandConstant('{tmp}\KarmodStage\Tohid.exe')) and
+            FileExists(ExpandConstant('{tmp}\KarmodStage\runtime\bin\server\jvm.dll')) and
+            FileExists(ExpandConstant('{tmp}\KarmodStage\app\Tohid.cfg'))) then
+      RaiseException('Missing launcher, JVM or configuration.');
+  except
+    Result := 'Cannot unpack KARMOD3. Check free disk space and copy the full setup file again.' + #13#10 + GetExceptionMessage;
+    Log(Result);
+    Exit;
+  end;
+#endif
   Guard := 0;
   repeat
     Code := StringOfChar(' ', 39);

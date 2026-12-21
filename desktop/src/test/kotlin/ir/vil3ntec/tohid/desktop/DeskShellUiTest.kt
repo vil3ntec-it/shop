@@ -1,5 +1,10 @@
 package ir.vil3ntec.tohid.desktop
 
+import ir.vil3ntec.tohid.ui.v3.account.profile.DesktopProfile
+import ir.vil3ntec.tohid.ui.v3.account.profile.ProfileUi
+import ir.vil3ntec.tohid.ui.v3.account.profile.ProfileHomeModel
+import ir.vil3ntec.tohid.ui.v3.account.AccountPaths
+import ir.vil3ntec.tohid.core.i18n.StrAccount
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -153,6 +158,39 @@ class DeskShellUiTest {
     assertEquals(listOf(RailMode.COMPACT, RailMode.HIDDEN), modes)
   }
 
+  @Test fun foldingGroupKeepsTheOtherDestinations() = runDesktopComposeUiTest(320, 1700, testTimeout = 2.minutes) {
+    show(320, 1700) { DeskRail(current = "dashboard", onPick = {}, path = "home") }
+    waitUntil(timeoutMillis = 5_000) { count(StrDesk.allSections) > 0 }
+    val group = DeskMenu.sidebar(true).single { g -> g.items.any { it.id == "warehouse" } }
+    val title = group.items.single { it.id == "warehouse" }.label
+    assertEquals(1, count(title))
+    click(group.title)
+    assertEquals(0, count(title))
+    assertTrue(count(StrDesk.allSections) > 0)
+    click(group.title)
+    assertEquals(1, count(title))
+  }
+
+  @Test fun desktopProfileKeepsSessionActionsBehindDisclosure() = runDesktopComposeUiTest(1280, 900, testTimeout = 2.minutes) {
+    val paths = mutableListOf<String>()
+    val ui = ProfileUi(
+      account = ProfileHomeModel.Account(true, "Desk Test"),
+      shopName = "Shop", accountId = "desktop-profile-test",
+      doors = ProfileHomeModel.doors(3, 4, 5),
+      banner = ProfileHomeModel.banner(true, ProfileHomeModel.Plan(true, false, false, 45, false), 7),
+      menu = ProfileHomeModel.menu(true), alerts = false,
+    )
+    show(1280, 900) { DesktopProfile(ui, { paths += it }, null) }
+    waitForIdle()
+    assertEquals(0, count(StrAccount.menuSignOut))
+    click(StrAccount.menuEdit)
+    click(StrAccount.menuPlan)
+    click(StrAccount.groupSessions)
+    assertEquals(1, count(StrAccount.menuSignOut))
+    click(StrAccount.menuSignOut)
+    assertEquals(listOf(AccountPaths.EDIT, AccountPaths.SUBSCRIPTION, AccountPaths.SIGN_OUT), paths)
+  }
+
   @Test fun compactRailKeepsEveryLiveSectionAsANamedIcon() = runDesktopComposeUiTest(120, 1700, testTimeout = 2.minutes) {
     val modes = ArrayList<String>()
     show(120, 1700) { DeskRail(current = "dashboard", onPick = {}, compact = true, mode = RailMode.COMPACT, onMode = { modes += it }, path = "home") }
@@ -202,8 +240,12 @@ class DeskShellUiTest {
   @Test fun moreGroupsRelatedSectionsAndLetsYouMoveCards() = runDesktopComposeUiTest(1366, 2600, testTimeout = 2.minutes) {
     val opened = ArrayList<String>()
     show(1366, 2600) { DeskMoreScreen(ShopData(), onOpen = { opened += it }) }
-    waitUntil(timeoutMillis = 5_000) { count(ir.vil3ntec.tohid.core.i18n.Str.debtors) > 0 }
     val sections = DeskMoreModel.sections(true, false, 0, false, false, false, emptySet())
+    waitUntil(timeoutMillis = 5_000) { count(sections.first().title) > 0 }
+    for (s in sections.filter { it.cards.size >= 5 }) {
+      assertEquals(0, count(s.cards.first().title))
+      click(s.title)
+    }
     for (s in sections) {
       assertTrue(count(s.title) > 0)
       for (card in s.cards) assertTrue("کارتِ «${card.title}»", count(card.title) > 0)
@@ -217,6 +259,11 @@ class DeskShellUiTest {
     val second = cards[1].title
     fun top(label: String) = onAllNodes(hasText(label))[0].fetchSemanticsNode().boundsInRoot.top
     fun centre(label: String): Offset = onAllNodes(hasText(label))[0].fetchSemanticsNode().boundsInRoot.center
+    val sectionTitle = sections.first { it.cards.size >= 2 }.title
+    click(sectionTitle)
+    assertEquals(0, count(first))
+    click(sectionTitle)
+    assertEquals(1, count(first))
     val distance = centre(first) - centre(second)
     assertTrue(distance.x > 0 && top(first) == top(second))
     val touched = onAllNodes(hasText(second) and hasClickAction())[0]

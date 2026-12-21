@@ -102,7 +102,8 @@ fun V3IconTile(icon: ImageVector, hue: V3Hue? = null, danger: Boolean = false, s
   }
   //  THEME-V2: آیکنِ رنگی روی پس‌زمینهٔ نرمِ همان رنگ
   val bg = if (hue != null && !danger) PhoneV3Palette.soft(c, hue) else androidx.compose.ui.graphics.lerp(c.card, c.icon, 0.14f)
-  Box(modifier.size(size).clip(RoundedCornerShape(12.dp)).background(bg), contentAlignment = Alignment.Center) {
+  val desktop = inDesktopWorkspace
+  Box(modifier.size(size).clip(RoundedCornerShape(if (desktop) 5.dp else 12.dp)).background(if (desktop) c.card else bg), contentAlignment = Alignment.Center) {
     Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.53f))
   }
 }
@@ -260,6 +261,7 @@ fun V3ListRow(
 ) {
   val c = PhoneV3.colors
   val haptic = LocalHapticFeedback.current
+  val desk = inDesktopWorkspace
   val shownLook = look ?: LocalV3RowLook.current
   val nav = shownLook == V3RowLook.NAV
   //  ردیفِ داده (۶۸c): همان اندازه‌های «بیشتر» با سه خطِ کالبد — `V3DataRow`
@@ -268,11 +270,12 @@ fun V3ListRow(
   val tiled = icon != null && (tile || nav || data)
   val tileHue = if (nav) null else hue
   val minH = when {
+    desk && minHeight == PhoneV3.rowHeight -> if (subtitle == null) 42.dp else 56.dp
     nav -> maxOf(minHeight, V3NavRowSpec.MIN_HEIGHT)
     data -> maxOf(minHeight, if (dense) V3DataRowSpec.DENSE_MIN_HEIGHT else V3DataRowSpec.MIN_HEIGHT)
     else -> minHeight
   }
-  val padV = if (data) (if (dense) V3DataRowSpec.DENSE_PAD_V else V3DataRowSpec.PAD_V) else V3NavRowSpec.PAD_V
+  val padV = if (desk) 5.dp else if (data) (if (dense) V3DataRowSpec.DENSE_PAD_V else V3DataRowSpec.PAD_V) else V3NavRowSpec.PAD_V
   val startPad = when {
     tile && !nav || leading != null || selected != null || tiled -> V3NavRowSpec.PAD_START
     nav -> V3NavRowSpec.PAD_START_PLAIN
@@ -299,7 +302,7 @@ fun V3ListRow(
       when {
         leading != null -> { leading(); Spacer(Modifier.width(12.dp)) }
         icon != null && tiled -> {
-          V3IconTile(icon, tileHue, danger, V3NavRowSpec.TILE, if (nav) Modifier.testTag(V3NavRowSpec.TILE_TAG) else Modifier)
+          V3IconTile(icon, tileHue, danger, if (desk) 30.dp else V3NavRowSpec.TILE, if (nav) Modifier.testTag(V3NavRowSpec.TILE_TAG) else Modifier)
           Spacer(Modifier.width(V3NavRowSpec.GAP))
         }
         icon != null -> {

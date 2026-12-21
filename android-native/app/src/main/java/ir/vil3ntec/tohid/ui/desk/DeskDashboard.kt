@@ -1,5 +1,9 @@
 package ir.vil3ntec.tohid.ui.desk
 
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.material.icons.automirrored.outlined.CallReceived
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +30,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.CallReceived
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.MoveToInbox
 import androidx.compose.material.icons.outlined.NorthEast
@@ -51,9 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -118,7 +119,7 @@ fun DeskDashboard(d: ShopData, onOpen: (String) -> Unit) {
   val pressing = HomeAlerts.pressing(view.alerts)
 
   BoxWithConstraints(Modifier.fillMaxSize().background(c.app), contentAlignment = Alignment.TopCenter) {
-    val wide = maxWidth >= 980.dp
+    val wide = maxWidth >= 1040.dp
     Column(
       Modifier
         .widthIn(max = DeskSize.contentMax)
@@ -128,6 +129,7 @@ fun DeskDashboard(d: ShopData, onOpen: (String) -> Unit) {
       verticalArrangement = Arrangement.spacedBy(DeskSpace.gap),
     ) {
       //  ── ۱: عددهای کلیدی ──
+      QuickActions(onOpen)
       val kpis = kpiCards(view, nums, trend, profitSeries)
       val targets = listOf(
         if (view.canSeeMoney) AnalyticsPaths.REPORTS else ShellTargets.HISTORY,
@@ -136,48 +138,53 @@ fun DeskDashboard(d: ShopData, onOpen: (String) -> Unit) {
         ShellTargets.MOST_DEBT,
       )
       if (wide) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
-        kpis.forEachIndexed { i, k -> KpiSlot(k, i, view, targets[i], onOpen, Modifier.weight(1f).fillMaxHeight()) }
+        kpis.forEachIndexed { i, k -> DeskMetricCard(k, Modifier.weight(1f).fillMaxHeight(), featured = i == 0, onClick = { onOpen(targets[i]) }) }
       } else Column(verticalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
         kpis.chunked(2).forEachIndexed { r, pair ->
           Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
-            pair.forEachIndexed { j, k -> KpiSlot(k, r * 2 + j, view, targets[r * 2 + j], onOpen, Modifier.weight(1f).fillMaxHeight()) }
+            pair.forEachIndexed { j, k -> DeskMetricCard(k, Modifier.weight(1f).fillMaxHeight(), featured = r * 2 + j == 0, onClick = { onOpen(targets[r * 2 + j]) }) }
           }
         }
       }
 
       //  ── ۲: نمودار و پرفروش‌ها ──
-      if (wide) Row(Modifier.fillMaxWidth().height(344.dp), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
-        SalesChartCard(d, today, onOpen, view.canSeeMoney, Modifier.weight(2f).fillMaxHeight())
-        TopProductsCard(d, today, Modifier.weight(1f).fillMaxHeight())
-      } else {
-        SalesChartCard(d, today, onOpen, view.canSeeMoney, Modifier.fillMaxWidth().height(340.dp))
-        TopProductsCard(d, today, Modifier.fillMaxWidth().height(368.dp))
-      }
-
-      //  ── ۳: تراکنش‌های امروز و کارهای سریع ──
-      if (wide) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap), verticalAlignment = Alignment.Top) {
-        TodayTable(d, today, view.canSeeMoney, onOpen, Modifier.weight(2f))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
-          QuickActions(onOpen)
-          if (pressing.isNotEmpty()) UrgentCard(pressing, onOpen)
+      // Keep the register and current transactions in sight. The programme goal never replaces a financial metric.
+      if (wide) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
+          Column(Modifier.weight(1.85f), verticalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
+            SalesChartCard(d, today, onOpen, view.canSeeMoney, Modifier.fillMaxWidth().height(326.dp))
+            TodayTable(d, today, view.canSeeMoney, onOpen, Modifier.fillMaxWidth())
+          }
+          Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
+            TopProductsCard(d, today, Modifier.fillMaxWidth().height(326.dp))
+            if (pressing.isNotEmpty()) UrgentCard(pressing, onOpen)
+            DeskProgrammeGoal()
+          }
         }
       } else {
         if (pressing.isNotEmpty()) UrgentCard(pressing, onOpen)
         TodayTable(d, today, view.canSeeMoney, onOpen, Modifier.fillMaxWidth())
-        QuickActions(onOpen)
+        SalesChartCard(d, today, onOpen, view.canSeeMoney, Modifier.fillMaxWidth().height(304.dp))
+        TopProductsCard(d, today, Modifier.fillMaxWidth().height(326.dp))
+        DeskProgrammeGoal()
       }
     }
   }
 }
 
-/** چهار کارتِ بالا — نقش‌ها همان خانهٔ گوشی: کسی که پول را نمی‌بیند جای سود شمارِ فاکتورِ امروز را می‌بیند */
+@Composable
+private fun DeskProgrammeGoal() {
+  // Keep a measurable anchor for the visibility-aware fetch while the server has no published goal.
+  ir.vil3ntec.tohid.ui.v3.shell.SubscriberGoalSlot(Modifier.fillMaxWidth().heightIn(min = 1.dp)) {}
+}
+
 @Composable
 private fun kpiCards(view: ir.vil3ntec.tohid.ui.v3.shell.HomeView, nums: DashboardNumbers, trend: HomeTrend.View, profitSeries: List<Double>): List<DeskKpi> {
   val sales = DeskKpi(
     label = StrHome.todaySales,
     value = money(trend.today),
     unit = "؋",
-    icon = Icons.Outlined.PointOfSale,
+    icon = deskIcon("sale"),
     tone = DeskHues.tone("sale"),
     pct = trend.pct,
     versus = StrDesk.versusYesterdayNow,
@@ -190,7 +197,7 @@ private fun kpiCards(view: ir.vil3ntec.tohid.ui.v3.shell.HomeView, nums: Dashboa
     value = money(kotlin.math.abs(profit)),
     unit = "؋",
     icon = Icons.AutoMirrored.Outlined.TrendingUp,
-    tone = DeskHues.tone("reports"),
+    tone = DeskHues.tone(if (profit < 0) "debtors" else "reports"),
     fallback = DeskDashModel.marginPct(profit, trend.today)?.let { StrDesk.margin(plain(it)) } ?: StrDesk.noSalesNoMargin,
     spark = profitSeries,
   ) else DeskKpi(
@@ -204,7 +211,7 @@ private fun kpiCards(view: ir.vil3ntec.tohid.ui.v3.shell.HomeView, nums: Dashboa
     label = StrDesk.cashNow,
     value = money(view.cash),
     unit = "؋",
-    icon = Icons.Outlined.AccountBalanceWallet,
+    icon = deskIcon("expenses"),
     tone = DeskHues.tone("receipts"),
     fallback = if (view.shiftOpen) StrDesk.shiftOpen else StrDesk.shiftClosed,
   )
@@ -212,7 +219,7 @@ private fun kpiCards(view: ir.vil3ntec.tohid.ui.v3.shell.HomeView, nums: Dashboa
     label = StrHome.receivables,
     value = money(nums.totalDebt),
     unit = "؋",
-    icon = Icons.Outlined.PeopleOutline,
+    icon = deskIcon("debtors"),
     tone = DeskHues.tone("debtors"),
     fallback = if (nums.overdue.isNotEmpty()) StrDesk.overduePeople(plain(nums.overdue.size)) else StrDesk.debtorsPeople(plain(nums.owing.size)),
   )
@@ -223,40 +230,6 @@ private fun kpiCards(view: ir.vil3ntec.tohid.ui.v3.shell.HomeView, nums: Dashboa
  *  یک کارتِ KPI در جای خودش. کارتِ «نقدِ صندوق» همان سه کارِ کارتِ صندوقِ پیشین را زیرِ عدد دارد (دریافت، فروشِ تازه،
  *  پرداخت) — هیچ کاری از خانه گم نمی‌شود.
  */
-@Composable
-private fun KpiSlot(k: DeskKpi, index: Int, view: ir.vil3ntec.tohid.ui.v3.shell.HomeView, target: String, onOpen: (String) -> Unit, modifier: Modifier) {
-  if (index == 1) {
-    ir.vil3ntec.tohid.ui.v3.shell.SubscriberGoalSlot(modifier) {
-      DeskKpiCard(k, Modifier.fillMaxSize(), onClick = { onOpen(target) })
-    }
-    return
-  }
-  if (index != 2) {
-    DeskKpiCard(k, modifier, onClick = { onOpen(target) })
-    return
-  }
-  DeskKpiCard(k, modifier, onClick = { onOpen(target) }) {
-    MiniAction(StrHome.receive, Icons.Outlined.SouthWest, Modifier.weight(1f)) { onOpen(ShellTargets.RECEIVE) }
-    MiniAction(StrHome.pay, Icons.Outlined.NorthEast, Modifier.weight(1f)) { onOpen(ShellTargets.PAY) }
-  }
-}
-
-@Composable
-private fun MiniAction(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, onClick: () -> Unit) {
-  val c = Desk.colors
-  Row(
-    modifier.height(DeskSize.controlSmall).deskClickable(label = text, rest = c.surfaceAlt, onClick = onClick).padding(horizontal = DeskSpace.x2),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.Center,
-  ) {
-    Icon(icon, contentDescription = null, tint = c.icon, modifier = Modifier.size(16.dp))
-    Spacer(Modifier.width(6.dp))
-    Text(text, style = DeskType.label, color = c.ink, maxLines = 1)
-  }
-}
-
-/* ═══════════════════════════════ نمودارِ فروش ═══════════════════════════════ */
-
 @Composable
 private fun SalesChartCard(d: ShopData, today: String, onOpen: (String) -> Unit, canSeeMoney: Boolean, modifier: Modifier) {
   val c = Desk.colors
@@ -285,7 +258,7 @@ private fun SalesChartCard(d: ShopData, today: String, onOpen: (String) -> Unit,
       Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
         Text(StrHome.noSalesYet, style = DeskType.body, color = c.inkSecondary)
       }
-    } else BarChart(series, today, Modifier.fillMaxWidth().weight(1f))
+    } else SalesTrendChart(series, today, Modifier.fillMaxWidth().weight(1f))
   }
 }
 
@@ -294,7 +267,7 @@ private fun SalesChartCard(d: ShopData, today: String, onOpen: (String) -> Unit,
  *  برچسبِ کوتاه (12K)، و هاور ⇒ روز، مبلغ و شمارِ فاکتورِ همان روز. بی انیمیشن.
  */
 @Composable
-private fun BarChart(series: List<DeskDashModel.Day>, today: String, modifier: Modifier) {
+private fun SalesTrendChart(series: List<DeskDashModel.Day>, today: String, modifier: Modifier) {
   val c = Desk.colors
   val s = c.source
   val bar = s.chart.sales
@@ -343,21 +316,33 @@ private fun BarChart(series: List<DeskDashModel.Day>, today: String, modifier: M
         ) {
           val n = series.size
           val slot = size.width / n
-          val bw = (slot * if (n > 10) 0.62f else 0.5f).coerceAtMost(48.dp.toPx())
           for (k in 0..2) {
             val y = size.height * k / 2f
             drawLine(c.grid, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
           }
-          series.forEachIndexed { i, day ->
-            val h = (day.total / max * size.height).toFloat().coerceAtLeast(if (day.total > 0) 2.dp.toPx() else 0f)
-            val x = i * slot + (slot - bw) / 2
-            val isToday = day.iso == today
-            val color = when {
-              hover == i -> bar
-              isToday -> bar
-              else -> bar.copy(alpha = if (c.isDark) 0.55f else 0.45f)
+          // Horizontal tangents keep the segment within its two recorded daily totals.
+          fun y(i: Int) = size.height * (1f - (series[i].total / max).toFloat().coerceIn(0f, 1f))
+          val curve = Path().apply {
+            moveTo(slot / 2, y(0))
+            for (i in 1 until n) {
+              val mid = slot * i
+              cubicTo(mid, y(i - 1), mid, y(i), mid + slot / 2, y(i))
             }
-            drawRoundRect(color, topLeft = Offset(x, size.height - h), size = Size(bw, h), cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()))
+          }
+          val area = Path().apply {
+            addPath(curve)
+            lineTo(size.width - slot / 2, size.height)
+            lineTo(slot / 2, size.height)
+            close()
+          }
+          drawPath(area, Brush.verticalGradient(listOf(bar.copy(alpha = 0.22f), bar.copy(alpha = 0.01f))))
+          drawPath(curve, bar, style = Stroke(width = 2.5.dp.toPx()))
+          for (i in 0 until n) {
+            if (n <= 7 || i == hover || i == n - 1) {
+              val point = Offset((i + 0.5f) * slot, y(i))
+              if (i == hover) drawCircle(bar.copy(alpha = 0.18f), 9.dp.toPx(), point)
+              drawCircle(bar, (if (i == hover) 5.dp else 3.5.dp).toPx(), point)
+            }
           }
         }
         //  برچسبِ روزها: ۷ روز همه؛ ۳۰ روز هر پنج روز و امروز
@@ -443,19 +428,19 @@ private fun TodayTable(d: ShopData, today: String, canSeeMoney: Boolean, onOpen:
   var open by remember { mutableStateOf<Transactions.Tx?>(null) }
   val cols = remember(I18n.lang) {
     listOf(
-      DeskColumn(StrDesk.colTime, width = 64.dp),
-      DeskColumn(StrDesk.colInvoice, width = 92.dp),
+      DeskColumn(StrDesk.colTime, width = 56.dp),
+      DeskColumn(StrDesk.colInvoice, width = 74.dp),
       DeskColumn(StrDesk.colCustomer, weight = 1.6f),
-      DeskColumn(StrDesk.colItems, width = 56.dp, end = true),
-      DeskColumn(StrDesk.colAmount, width = 120.dp, end = true),
-      DeskColumn(StrDesk.colPayment, width = 84.dp),
-      DeskColumn(StrDesk.colStatus, width = 96.dp),
+      DeskColumn(StrDesk.colItems, width = 48.dp, end = true),
+      DeskColumn(StrDesk.colAmount, width = 98.dp, end = true),
+      DeskColumn(StrDesk.colPayment, width = 72.dp),
+      DeskColumn(StrDesk.colStatus, width = 80.dp),
     )
   }
   DeskCard(
     modifier,
     title = StrDesk.todayTable,
-    padding = PaddingValues(top = DeskSpace.card, bottom = DeskSpace.x2),
+    padding = PaddingValues(horizontal = DeskSpace.x2, vertical = DeskSpace.x2),
     action = { DeskLink(Str.all, onClick = { onOpen(TransactionPaths.LIST) }) },
   ) {
     if (rows.isEmpty()) {
@@ -518,30 +503,42 @@ private fun QuickActions(onOpen: (String) -> Unit) {
   val support = ir.vil3ntec.tohid.ui.v3.account.AccountPaths.SUPPORT
   val orders = ir.vil3ntec.tohid.ui.OrdersLive.enabled
   val newOrders = ir.vil3ntec.tohid.ui.OrdersLive.newCount
-  DeskCard(Modifier.fillMaxWidth(), title = StrDesk.quickActions) {
-    Column(verticalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
-      if (availability.visible(ShellTargets.NEW_SALE)) DeskButton(StrHome.newSale, onClick = { onOpen(ShellTargets.NEW_SALE) }, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.Add, kind = DeskButtonKind.PRIMARY, shortcut = "Ctrl+2")
-      DeskButton(StrDesk.searchAll, onClick = { AppNav.palette.value = true }, modifier = Modifier.fillMaxWidth(), icon = Icons.Outlined.Search, shortcut = "Ctrl+K")
-      Row(horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
-        if (availability.visible(ShellTargets.RECEIVE)) DeskButton(StrHome.receive, onClick = { onOpen(ShellTargets.RECEIVE) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.CallReceived)
-        if (availability.visible(ShellTargets.STOCK_ENTRY)) DeskButton(StrHome.stockEntry, onClick = { onOpen(ShellTargets.STOCK_ENTRY) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.MoveToInbox)
-      }
-      Row(horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
-        if (availability.visible(ShellTargets.HISTORY)) DeskButton(StrHome.history, onClick = { onOpen(ShellTargets.HISTORY) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.History, shortcut = "Ctrl+6")
-        if (availability.visible(ShellTargets.PAY)) DeskButton(StrHome.pay, onClick = { onOpen(ShellTargets.PAY) }, modifier = Modifier.weight(1f), icon = Icons.Outlined.Savings)
-      }
-      //  همان کاشیِ «سفارش‌های آنلاین» ِ خانه: روشن ⇒ صف (با شمارِ تازه)، خاموش ⇒ «تنظیمات ← سفارشِ آنلاین»
-      if (availability.visible(support)) {
-        DeskButton(Str.support, { onOpen(support) }, Modifier.fillMaxWidth(), icon = Icons.Outlined.SupportAgent)
-      }
-      if (orders && availability.visible(ShellTargets.ORDERS)) Box {
-        DeskButton(
-          StrNav.onlineOrders,
-          onClick = { onOpen(ShellTargets.ORDERS) },
-          modifier = Modifier.fillMaxWidth(),
-          icon = Icons.Outlined.ShoppingBasket,
-        )
-        if (orders && newOrders > 0) DeskBadge(newOrders, Modifier.align(Alignment.CenterEnd).padding(end = DeskSpace.x3), kind = DeskBadgeKind.ALERT)
+  DeskToolbar() {
+    if (availability.visible(ShellTargets.NEW_SALE)) {
+      DeskButton(StrHome.newSale, { onOpen(ShellTargets.NEW_SALE) }, icon = deskIcon("sale"), kind = DeskButtonKind.PRIMARY, shortcut = "Ctrl+2")
+    }
+    if (orders && availability.visible(ShellTargets.ORDERS)) Box {
+      DeskButton(StrNav.onlineOrders, { onOpen(ShellTargets.ORDERS) }, icon = deskIcon("orders"))
+      if (newOrders > 0) DeskBadge(newOrders, Modifier.align(Alignment.TopEnd), kind = DeskBadgeKind.ALERT)
+    }
+    var more by remember { mutableStateOf(false) }
+    Box {
+      DeskDisclosure(ir.vil3ntec.tohid.core.i18n.StrA11y.moreActions, more, { more = it })
+      DeskMenu(more, { more = false }) {
+        if (availability.visible(ShellTargets.RECEIVE)) DeskMenuRow(StrHome.receive, icon = Icons.AutoMirrored.Outlined.CallReceived) {
+          more = false
+          onOpen(ShellTargets.RECEIVE)
+        }
+        if (availability.visible(ShellTargets.PAY)) DeskMenuRow(StrHome.pay, icon = Icons.Outlined.Savings) {
+          more = false
+          onOpen(ShellTargets.PAY)
+        }
+        if (availability.visible(ShellTargets.STOCK_ENTRY)) DeskMenuRow(StrHome.stockEntry, icon = Icons.Outlined.MoveToInbox) {
+          more = false
+          onOpen(ShellTargets.STOCK_ENTRY)
+        }
+        if (availability.visible(ShellTargets.HISTORY)) DeskMenuRow(StrHome.history, icon = deskIcon("sales")) {
+          more = false
+          onOpen(ShellTargets.HISTORY)
+        }
+        DeskMenuRow(StrDesk.searchAll, icon = Icons.Outlined.Search) {
+          more = false
+          AppNav.palette.value = true
+        }
+        if (availability.visible(support)) DeskMenuRow(Str.support, icon = Icons.Outlined.SupportAgent) {
+          more = false
+          onOpen(support)
+        }
       }
     }
   }

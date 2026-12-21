@@ -29,7 +29,9 @@ object BackupMirror {
 
   fun folder(context: Context): File? {
     val custom = prefs(context).getString("backup_folder", null)?.takeIf { it.isNotBlank() }
-    return (custom?.let { File(it) } ?: ir.vil3ntec.tohid.ui.Platform.defaultBackupDir(context))
+    val root = custom?.let { File(it) } ?: ir.vil3ntec.tohid.ui.Platform.defaultBackupDir(context) ?: return null
+    // Retention must not prune another shop's backups when a USB folder is shared.
+    return BusinessDesks.directory(context, root)
   }
 
   fun setFolder(context: Context, path: String?) {
@@ -56,7 +58,7 @@ object BackupMirror {
     require(dir.isDirectory && dir.canWrite()) { StrAppData.folderNotWritable(dir.path) }
     //  OPS-02: «رمزِ پشتیبانِ دستی و پوشه» روشن ⇒ همان ZIP درونِ پاکتِ عبارت؛ کلید باز نشد ⇒ پرتاب، هرگز ساده (`BackupSeal`)
     val seal = BackupSeal.sealer(context)
-    val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(Date())
+    val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss-SSS", Locale.US).format(Date())
     val target = File(dir, PREFIX + stamp + if (seal != null) BackupSeal.SEALED_EXT else ".zip")
     val tmp = File(dir, target.name + ".part")
     //  SEC-01: متنِ بازِ دفتر — پشتیبانِ پوشه با کلیدِ دستگاه رمز نمی‌شود (بند ۱۰٫۳)

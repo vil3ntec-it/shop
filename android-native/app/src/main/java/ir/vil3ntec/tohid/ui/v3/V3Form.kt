@@ -42,6 +42,9 @@ import ir.vil3ntec.tohid.ui.screens.v3Text
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
 import ir.vil3ntec.tohid.ui.theme.V3ButtonKind
 
+internal val LocalFormUsesShellBack = androidx.compose.runtime.staticCompositionLocalOf { false }
+internal val LocalFormWidth = androidx.compose.runtime.staticCompositionLocalOf { 640.dp }
+
 internal const val V3_FORM_PRIMARY_TAG = "v3-form-primary"
 
 /**
@@ -89,7 +92,7 @@ fun V3Form(
   V3Scaffold(
     title = title,
     modifier = modifier,
-    onBack = onBack?.let { back -> { if (dirty) askDiscard = true else back() } },
+    onBack = if (LocalFormUsesShellBack.current && LocalDeskPageTitle.current == title) null else onBack?.let { back -> { if (dirty) askDiscard = true else back() } },
     actions = actions,
     largeTitle = false,
     notice = null,
@@ -99,13 +102,13 @@ fun V3Form(
   ) { pad ->
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
       if (listContent != null) LazyColumn(
-        Modifier.widthIn(max = 640.dp).fillMaxWidth().background(c.bg),
+        Modifier.widthIn(max = LocalFormWidth.current).fillMaxWidth().background(c.bg),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = pad.calculateBottomPadding()),
         state = listState ?: rememberLazyListState(),
         content = listContent,
       ) else Column(
         Modifier
-          .widthIn(max = 640.dp)
+          .widthIn(max = LocalFormWidth.current)
           .fillMaxWidth()
           .verticalScroll(rememberScrollState())
           .padding(start = 16.dp, end = 16.dp, bottom = pad.calculateBottomPadding())
@@ -135,7 +138,8 @@ fun V3FormBar(
       .windowInsetsPadding(if (LocalV3SystemBottom.current != null) WindowInsets.ime.exclude(WindowInsets.navigationBars) else WindowInsets.ime.union(WindowInsets.navigationBars)),
   ) {
     Box(Modifier.fillMaxWidth().height(1.dp).background(c.hairline))
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 12.dp)) {
+    val bar = if (inDesktopWorkspace) Modifier.align(Alignment.CenterHorizontally).widthIn(max = 600.dp) else Modifier
+    Column(bar.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 12.dp)) {
       if (summary != null) {
         Text(
           summary,

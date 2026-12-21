@@ -10,7 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudDone
-import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.FileOpen
+import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Compress
 import androidx.compose.material.icons.outlined.DeleteForever
@@ -96,9 +97,16 @@ internal fun RouteScope.BackupScreen(onBack: (() -> Unit)?) {
   SettingsPageFrame(title = SettingsLayout.labelOf("داده‌ها"), subtitle = BackupClock.text(context), onBack = onBack) {
     item(key = "summary") { SettingsNote(StrSettings.dataSummary(data.products.size, data.sales.size, data.debtors.size)) }
     item(key = "manual") {
-      V3Section(StrSettings.manualBackup) {
-        V3ListRow(StrSettings.fullBackup, subtitle = StrSettings.fullBackupDesc, icon = Icons.Outlined.CloudUpload, onClick = launch.full)
+      val desk = ir.vil3ntec.tohid.data.BusinessProfile.current(context)
+      V3Section(StrSettings.transfer + "  ·  " + desk.title, footer = StrSettings.copyTransfer + if (ctrl.backupSealOn) " " + StrSettings.sealedTransfer else "") {
+        V3ListRow(StrSettings.fullBackup, subtitle = StrSettings.fullBackupDesc, icon = Icons.Outlined.SaveAlt, onClick = launch.full)
         V3Divider(start = ROW_DIVIDER_START)
+        V3ListRow(StrSettings.restoreFromFile, subtitle = StrSettings.restoreDesc, icon = Icons.Outlined.FileOpen, onClick = launch.restore)
+      }
+      ctrl.restoreError?.let { V3Message(V3Tone.ERROR, it, Modifier.padding(top = 8.dp)) }
+    }
+    item(key = "ledger") {
+      V3Section(StrSettings.manualBackup) {
         V3ListRow(StrSettings.ledgerOnly, subtitle = if (ctrl.backupSealOn) StrBackupSafety.ledgerOnlySealedDesc else StrSettings.ledgerOnlyDesc, icon = Icons.Outlined.Description, onClick = launch.ledger)
       }
     }
@@ -108,12 +116,6 @@ internal fun RouteScope.BackupScreen(onBack: (() -> Unit)?) {
         V3Divider(start = ROW_DIVIDER_START)
         V3ListRow(StrSettings.exportJson, subtitle = StrSettings.exportJsonDesc, icon = Icons.Outlined.Description, onClick = launch.json)
       }
-    }
-    item(key = "restore") {
-      V3Section(StrSettings.restoreFromFile) {
-        V3ListRow(StrSettings.restoreFromFile, subtitle = StrSettings.restoreDesc, icon = Icons.Outlined.CloudDownload, onClick = launch.restore)
-      }
-      ctrl.restoreError?.let { V3Message(V3Tone.ERROR, it, Modifier.padding(top = 8.dp)) }
     }
     if (autoBackups.isNotEmpty()) {
       item(key = "auto") {

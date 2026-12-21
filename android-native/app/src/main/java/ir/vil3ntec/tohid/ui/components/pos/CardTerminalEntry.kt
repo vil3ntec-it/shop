@@ -105,6 +105,9 @@ internal fun CardTerminalEntry(
 /** روشِ کارتِ جدولِ PAY-06 (`Pay.DEFAULT_METHODS`) */
 private const val CARD_METHOD = "afpay_card"
 
+internal fun manualTerminalEnabled(panel: PayPanelState?): Boolean =
+  panel?.methods()?.any { it.id == CARD_METHOD && it.kind == "card" } == true
+
 /** مبلغِ کادرِ پنل: همان عددِ سادهٔ افغانی (`PayFlow.amountOf` می‌خواند) */
 private fun plain(minor: Long): String =
   if (minor % 100 == 0L) (minor / 100).toString() else "${minor / 100}.${(minor % 100).toString().padStart(2, '0')}"

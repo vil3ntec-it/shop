@@ -25,6 +25,8 @@ data class BusinessBook(val enabled: Boolean = false, val workspaces: List<Busin
 
 object BusinessDesks {
   private val changes = Mutex()
+  /** Do not switch shops between taking a ledger snapshot and reading its photos or documents. */
+  internal suspend fun <T> inCurrentDesk(block: suspend () -> T): T = changes.withLock { block() }
   private val profileLookup = Mutex()
   private val catalogLock = Mutex()
   private val catalogChanges = kotlinx.coroutines.flow.MutableStateFlow(0L)
@@ -39,11 +41,14 @@ object BusinessDesks {
     return if (user.isBlank()) "" else DataPartition.keyIn(ServerSwitchAndroid.scope(c), user, "")
   }
 
-  fun files(c: Context, root: java.io.File, name: String): java.io.File {
+  fun files(c: Context, root: java.io.File, name: String): java.io.File =
+    java.io.File(directory(c, root), name)
+
+  internal fun directory(c: Context, root: java.io.File): java.io.File {
     val id = LedgerOwner.currentShop(c)
-    if (!DataPartition.isAdditionalBusiness(id)) return java.io.File(root, name)
+    if (!DataPartition.isAdditionalBusiness(id)) return root
     val key = DataPartition.keyIn(ServerSwitchAndroid.scope(c), LedgerOwner.currentUser(c), id)
-    return java.io.File(java.io.File(root, "business-" + key), name)
+    return java.io.File(root, "business-" + key)
   }
 
   fun defaultPolicy(c: Context, key: String): Boolean = when (type(c)) {

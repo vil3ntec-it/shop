@@ -21,6 +21,27 @@ class PayStepTest {
   private val wallet = TillMethods.Tile(TillMethods.Kind.WALLET, "e_money")
   private val credit = TillMethods.Tile(TillMethods.Kind.CREDIT)
 
+  @Test fun manualTerminalDoesNotDependOnHesabPayAndHonorsDisabledCards() {
+    val panel = PayPanelState()
+    assertTrue(manualTerminalEnabled(panel))
+    panel.off = setOf("afpay_card")
+    assertTrue(!manualTerminalEnabled(panel))
+    assertTrue(!manualTerminalEnabled(null))
+  }
+
+  @Test fun standaloneCardShowsExactlyTheUnpaidMinorUnitsBeforeConfirmation() {
+    val (panel, entry) = step()
+    panel.cash = "10"
+    PayStep.open(entry, card, panel, 25.75)
+    assertEquals(StrTillPay.cardCharge("15.75 ؋"), PayStep.terminalPrompt(entry.amount, panel, 25.75))
+    assertEquals(StrTillPay.cardCharge("15.75 ؋"), PayStep.terminalPrompt("", panel, 25.75))
+    assertEquals(ir.vil3ntec.tohid.core.i18n.StrLedger.amountInvalid, PayStep.terminalPrompt("16", panel, 25.75))
+    val row = done(PayStep.confirm(entry, panel, 25.75, null)).payments.single { it.method == "afpay_card" }
+    assertEquals(1575L, row.amount)
+    assertEquals("manual", row.verification)
+    assertEquals("pending", row.status)
+  }
+
   private fun step() = PayPanelState() to PayEntry()
 
   private fun done(r: PayStep.Result) = (r as? PayStep.Result.Done)?.settlement ?: throw AssertionError("انتظارِ تسویهٔ کامل: $r")

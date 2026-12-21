@@ -96,6 +96,9 @@ object BackupBundle {
     val stamp: BackupStamp.Stamp = BackupStamp.LEGACY,
     /** S44 (د۱۸): صفِ نرفتهٔ همگام‌سازیِ دستگاهِ صاحبِ پشتیبان (`LostDevicePending`)؛ پشتیبانِ کهنه ندارد */
     val pending: LostDevicePending.Pending? = null,
+    val businessType: String? = null,
+    val archive: LedgerArchive.Archive? = null,
+    internal val destination: String? = null,
   )
 
   /* ------------------------------ نوشتن ------------------------------ */
@@ -105,7 +108,10 @@ object BackupBundle {
    *
    *  @param ledgerJson همان چیزی که `ShopStore.exportBackup()` می‌سازد
    */
-  fun write(context: Context, out: OutputStream, ledgerJson: String): Result<Int> = runCatching {
+  fun write(context: Context, out: OutputStream, ledgerJson: String): Result<Int> =
+    write(context, out, ledgerJson, includeArchive = false)
+
+  fun write(context: Context, out: OutputStream, ledgerJson: String, includeArchive: Boolean): Result<Int> = runCatching {
     var count = 0
     ZipOutputStream(out.buffered()).use { zip ->
       //  OPS-02: نسخهٔ قالب و دکانِ صاحبِ دفتر — بازیابیِ پشتیبانِ دکانِ دیگر رد می‌شود (`BackupStamp.judge`)
@@ -149,6 +155,11 @@ object BackupBundle {
         zip.closeEntry()
       }
 
+      if (includeArchive) LedgerArchive.transfer(context)?.let { bytes ->
+        zip.putNextEntry(ZipEntry(LedgerArchive.TRANSFER_ENTRY))
+        zip.write(bytes)
+        zip.closeEntry()
+      }
       photoDir(context).listFiles().orEmpty()
         .filter { it.isFile && it.name.endsWith(".jpg") }
         .forEach { photo ->
@@ -207,6 +218,8 @@ object BackupBundle {
     var photos = 0
     var entries = 0
     val seenEntries = HashSet<String>()
+    var businessType: String? = null
+    var archive: LedgerArchive.Archive? = null
     var stamp = BackupStamp.LEGACY
     var pending: LostDevicePending.Pending? = null
     val tap = BackupStampIo.Tap(head)
@@ -225,14 +238,17 @@ object BackupBundle {
           val name = entry.name
           if (!entry.isDirectory && !seenEntries.add(name)) error(StrBackupSafety.damaged)
           when {
-            !entry.isDirectory && name == BackupStamp.ENTRY -> stamp = BackupStampIo.read(zip)
+            !entry.isDirectory && name == BackupStamp.ENTRY -> stamp = BackupStampIo.read(zip) { businessType = it }
+            !entry.isDirectory && name == LedgerArchive.TRANSFER_ENTRY -> archive = LedgerArchive.decodeTransfer(zip)
 
             //  S44 (د۱۸): فقط خوانده می‌شود؛ بازیابیِ دفتر هرگز op نمی‌سازد — فرستادنش کارِ جدای صاحب است
             !entry.isDirectory && name == LostDevicePending.ENTRY ->
               pending = LostDevicePending.parse(zip.readBytes().toString(Charsets.UTF_8))
 
-            !entry.isDirectory && name.endsWith(LEDGER_ENTRY) && !name.contains(PHOTO_DIR) ->
+            !entry.isDirectory && name.endsWith(LEDGER_ENTRY) && !name.contains(PHOTO_DIR) -> {
+              check(ledger == null)
               ledger = zip.readBytes().toString(Charsets.UTF_8)
+            }
 
             //  DATA-SAFETY: تا تأییدِ بازیابی کنار می‌ماند، همان قاعدهٔ عکس‌ها (`ShopSettingsBundle.commit`)
             !entry.isDirectory && name == ShopSettingsBundle.ENTRY ->
@@ -288,7 +304,7 @@ object BackupBundle {
     if (stamp.formatVersion > BackupStamp.FORMAT_VERSION) error(StrBackupSafety.newerApp)
 
     val text = ledger ?: error(StrAppData.notOurBackup)
-    Opened(parse(text).getOrThrow(), photos, stamp, pending)
+    Opened(parse(text).getOrThrow(), photos, stamp, pending, businessType, archive)
   }
 
   /**

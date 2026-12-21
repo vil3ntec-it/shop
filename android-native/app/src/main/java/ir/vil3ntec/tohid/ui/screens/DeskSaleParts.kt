@@ -1,5 +1,8 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -211,6 +214,9 @@ internal fun DeskCatalogTable(
             Text("${money(ir.vil3ntec.tohid.data.ProductPlansMap.price(p))} ؋", cell(COL_PRICE, 0.9f), style = DeskType.number, color = c.ink, textAlign = TextAlign.End, maxLines = 1)
             Box(cell(COL_IN_CART, 0.5f), contentAlignment = Alignment.CenterEnd) {
               if (inCart > 0) DeskCatalogQuantity(p, inCart, cb)
+          else Box(Modifier.size(26.dp).clip(DeskRadius.controlShape).background(c.selected), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Add, null, tint = c.brandInk, modifier = Modifier.size(18.dp))
+          }
             }
           }
           DeskDivider(Modifier.padding(horizontal = DeskSpace.x3))
@@ -248,8 +254,8 @@ internal fun DeskCatalogGrid(
     state = state,
     modifier = modifier,
     contentPadding = PaddingValues(DeskSpace.x1),
-    horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3),
-    verticalArrangement = Arrangement.spacedBy(DeskSpace.x3),
+    horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2),
+    verticalArrangement = Arrangement.spacedBy(DeskSpace.x2),
   ) {
     gridItemsIndexed(items, key = { _, p -> p.id }) { i, p ->
       val on = i == highlight
@@ -263,7 +269,7 @@ internal fun DeskCatalogGrid(
       Column(
         Modifier
           .fillMaxWidth()
-          .deskCard(c, fill = if (on) c.selected else c.surface)
+          .deskCard(c, fill = if (on || inCart > 0) c.selected else c.surface)
           .then(
             when {
               on -> Modifier.border(DeskSize.focusRing, c.focus, DeskRadius.cardShape)
@@ -286,7 +292,7 @@ internal fun DeskCatalogGrid(
         Text(deskStockText(p, stock), style = DeskType.caption.copy(fontWeight = DeskType.secondary.fontWeight), color = if (stock <= 0 && p.stockless != true) c.inkMuted else c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(DeskSpace.x2))
         Row(verticalAlignment = Alignment.CenterVertically) {
-          Text("${money(price)} ؋", Modifier.weight(1f), style = DeskType.number.copy(fontSize = DeskType.sectionTitle.fontSize), color = c.ink, maxLines = 1)
+          Text("${money(price)} ؋", Modifier.weight(1f), style = DeskType.number.copy(fontSize = DeskType.sectionTitle.fontSize), color = c.brandInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
           if (inCart > 0) DeskCatalogQuantity(p, inCart, cb)
         }
       }
@@ -372,7 +378,7 @@ internal fun DeskCartTable(
       }
       return@Column
     }
-    LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = state) {
+    LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth(), state = state) {
       itemsIndexed(lines, key = { _, l -> l.id }) { _, line ->
         val on = line.id == selected
         Column {
@@ -479,29 +485,52 @@ internal fun DeskCartPanel(
   actions: @Composable ColumnScope.() -> Unit,
 ) {
   val c = Desk.colors
-  Column(modifier.deskCard(c)) {
-    if (toolsOpen) {
-      DeskToolbar(Modifier.heightIn(max = 120.dp).verticalScroll(rememberScrollState()).padding(DeskSpace.x2)) {
-        headerActions()
+  BoxWithConstraints(modifier) {
+    // Keep line editing separate from tender selection, even when the rail is expanded.
+    val side = maxWidth >= 1000.dp && maxHeight >= 430.dp && LocalDensity.current.fontScale <= 1.2f
+    val receipt: @Composable (Modifier) -> Unit = { area ->
+      Column(area.deskCard(c)) {
+        if (toolsOpen) {
+          DeskToolbar(Modifier.heightIn(max = 120.dp).verticalScroll(rememberScrollState()).padding(DeskSpace.x2)) {
+            headerActions()
+          }
+          DeskDivider()
+        }
+        customer()
+        Spacer(Modifier.height(DeskSpace.x2))
+        Column(Modifier.weight(1f, fill = !side).fillMaxWidth().padding(horizontal = DeskSpace.x2)) { items() }
       }
-      DeskDivider()
     }
-    customer()
-    Spacer(Modifier.height(DeskSpace.x2))
-    Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = DeskSpace.x2)) { items() }
-    Column(
-      Modifier.align(Alignment.CenterHorizontally).padding(DeskSpace.x2)
-        .widthIn(max = 920.dp).fillMaxWidth()
-        .background(c.surfaceAlt, DeskRadius.controlShape)
-        .border(DeskSize.hairline, c.hairline, DeskRadius.controlShape)
-        .padding(horizontal = DeskSpace.x3, vertical = DeskSpace.x2),
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(DeskSpace.x2),
-    ) {
-      Column(Modifier.heightIn(max = 140.dp).verticalScroll(rememberScrollState())) { summary() }
-      DeskToolbar {
-        Column(Modifier.widthIn(max = 336.dp).fillMaxWidth()) { methods() }
-        Column(Modifier.widthIn(max = 540.dp).fillMaxWidth()) { actions() }
+    if (side) {
+      Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
+        receipt(Modifier.weight(1f))
+        Column(
+          Modifier.width(364.dp).deskCard(c)
+            .verticalScroll(rememberScrollState()).padding(DeskSpace.x4),
+          verticalArrangement = Arrangement.spacedBy(DeskSpace.x3),
+        ) {
+          summary()
+          DeskDivider()
+          methods()
+          actions()
+        }
+      }
+    } else Column(Modifier.fillMaxSize()) {
+      receipt(Modifier.weight(1f).fillMaxWidth())
+      Column(
+        Modifier.align(Alignment.CenterHorizontally).padding(DeskSpace.x2)
+          .widthIn(max = 920.dp).fillMaxWidth()
+          .background(c.surfaceAlt, DeskRadius.controlShape)
+          .border(DeskSize.hairline, c.hairline, DeskRadius.controlShape)
+          .padding(horizontal = DeskSpace.x3, vertical = DeskSpace.x2),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(DeskSpace.x2),
+      ) {
+        Column(Modifier.heightIn(max = 140.dp).verticalScroll(rememberScrollState())) { summary() }
+        DeskToolbar {
+          Column(Modifier.widthIn(max = 336.dp).fillMaxWidth()) { methods() }
+          Column(Modifier.widthIn(max = 540.dp).fillMaxWidth()) { actions() }
+        }
       }
     }
   }
@@ -640,39 +669,52 @@ internal fun DeskPayActions(
 ) {
   val c = Desk.colors
   val enabled = canPost && !posting
-  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
-    Row(
-      Modifier
-        .weight(1f)
-        .height(52.dp)
-        .deskClickable(
-          label = postLabel, enabled = enabled, rest = if (enabled) c.primary else c.surfaceAlt,
-          hover = androidx.compose.ui.graphics.lerp(c.primary, c.ink, if (c.isDark) 0.12f else 0.18f), onClick = onPost,
-        )
-        .padding(horizontal = DeskSpace.x4),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.Center,
-    ) {
-      Text(if (posting) StrSale.posting else postLabel, style = DeskType.sectionTitle, color = if (enabled) c.onPrimary else c.inkMuted, maxLines = 1)
-      if (!posting) {
-        Spacer(Modifier.width(DeskSpace.x3))
-        DeskShortcut(postHint, onPrimary = enabled)
+  BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val stack = maxWidth < 510.dp || LocalDensity.current.fontScale > 1.2f
+    val pay: @Composable (Modifier) -> Unit = { area ->
+      Row(
+        area
+          .height(52.dp)
+          .deskClickable(
+            label = postLabel, enabled = enabled, rest = if (enabled) c.primary else c.surfaceAlt,
+            hover = androidx.compose.ui.graphics.lerp(c.primary, c.ink, if (c.isDark) 0.12f else 0.18f), onClick = onPost,
+          )
+          .padding(horizontal = DeskSpace.x4),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+      ) {
+        Text(if (posting) StrSale.posting else postLabel, style = DeskType.sectionTitle, color = if (enabled) c.onPrimary else c.inkMuted, maxLines = 1)
+        if (!posting) {
+          Spacer(Modifier.width(DeskSpace.x3))
+          DeskShortcut(postHint, onPrimary = enabled)
+        }
       }
     }
-    secondary?.invoke(this)
-    Row(
-      Modifier
-        .height(52.dp)
-        .border(DeskSize.hairline, c.hairline, DeskRadius.controlShape)
-        .deskClickable(label = StrPos.printLastInvoice, enabled = canPrint, rest = c.surface, onClick = onPrint)
-        .padding(horizontal = DeskSpace.x3),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Icon(Icons.Filled.Print, contentDescription = null, tint = if (canPrint) c.icon else c.inkMuted, modifier = Modifier.size(18.dp))
-      Spacer(Modifier.width(DeskSpace.x2))
-      Text(StrPos.printLastInvoice, style = DeskType.bodyStrong, color = if (canPrint) c.ink else c.inkMuted, maxLines = 1)
-      Spacer(Modifier.width(DeskSpace.x2))
-      DeskShortcut(printHint)
+    val extras: @Composable RowScope.() -> Unit = {
+      secondary?.invoke(this)
+      Row(
+        Modifier
+          .height(52.dp)
+          .border(DeskSize.hairline, c.hairline, DeskRadius.controlShape)
+          .deskClickable(label = StrPos.printLastInvoice, enabled = canPrint, rest = c.surface, onClick = onPrint)
+          .padding(horizontal = DeskSpace.x3),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Icon(Icons.Filled.Print, contentDescription = null, tint = if (canPrint) c.icon else c.inkMuted, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(DeskSpace.x2))
+        Text(StrPos.printLastInvoice, style = DeskType.bodyStrong, color = if (canPrint) c.ink else c.inkMuted, maxLines = 1)
+        Spacer(Modifier.width(DeskSpace.x2))
+        DeskShortcut(printHint)
+      }
+    }
+    if (stack) {
+      Column(verticalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
+        pay(Modifier.fillMaxWidth())
+        DeskToolbar { extras() }
+      }
+    } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
+      pay(Modifier.weight(1f))
+      extras()
     }
   }
 }

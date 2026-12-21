@@ -8,6 +8,11 @@ package ir.vil3ntec.tohid.core.i18n
  */
 @Suppress("unused")
 object StrSale {
+  val registerCalculator: String get() = t("ماشین‌حساب", "Calculator", "ماشین حساب")
+  val registerAskPrice: String get() = t("برای تعیین قیمت از مدیر اجازه بگیرید", "Ask a manager to set the price", "د بیې لپاره د مدیر اجازه واخلئ")
+  val registerExpression: String get() = t("عبارت را بررسی کنید", "Check the expression", "عبارت وګورئ")
+  val registerStock: String get() = t("موجودی کافی نیست", "Not enough stock", "موجودي کافي نه ده")
+  fun registerPrice(unit: String): String = t("قیمت هر ${asIs(unit)}", "Price per $unit", "د هر $unit بیه")
 
   // دوربین و اسکن (گوشی)
   val preparingCamera: String get() = td("در حال آماده‌سازی دوربین…", "Preparing the camera…", "کمره چمتو کېږي…", "Preparing the barcode scanner…", "بارکوډ لوستونکی چمتو کېږي…")

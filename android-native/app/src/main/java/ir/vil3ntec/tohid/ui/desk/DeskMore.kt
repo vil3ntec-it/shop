@@ -1,5 +1,8 @@
 package ir.vil3ntec.tohid.ui.desk
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
@@ -41,10 +44,13 @@ fun DeskMoreScreen(d: ShopData, onOpen: (String) -> Unit) {
     Row(
       Modifier.fillMaxWidth().deskCard(c)
         .deskClickable(label = card.title, enabled = !card.off) { onOpen(card.route) }
-        .heightIn(min = 86.dp).padding(DeskSpace.x4),
+        .heightIn(min = 54.dp).padding(DeskSpace.x3),
       verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3),
     ) {
-      DeskIconTile(card.icon ?: deskIcon(card.id), tone)
+      Box(Modifier.size(34.dp).clip(DeskRadius.pillShape).background(if (card.off) c.surfaceAlt else tone.tile),
+        contentAlignment = Alignment.Center) {
+        androidx.compose.material3.Icon(deskIcon(card.id), null, Modifier.size(20.dp), tint = if (card.off) c.icon else tone.ink)
+      }
       Text(card.title, Modifier.weight(1f), style = DeskType.bodyStrong, color = if (card.off) c.inkSecondary else c.ink)
       (if (card.off) StrDeskOff.badge else card.badge)?.let {
         Text(it, style = DeskType.label, color = tone.ink)

@@ -8,7 +8,7 @@ package ir.vil3ntec.tohid.core.i18n
  */
 @Suppress("unused")
 object StrTillPay {
-  val manualReceipt: String get() = t("ثبت دستی با رسید", "Record a receipt manually", "رسید په لاس ثبت کړئ")
+  val manualReceipt: String get() = t("کارت‌خوان و ثبت دستی رسید", "Card terminal and manual receipts", "کارت لوستونکی او لاسي رسیدونه")
 
 
   // نسیه فقط با مشتریِ موجود و فعال
@@ -67,7 +67,7 @@ object StrTillPay {
   val received: String get() = t("دریافت شد", "Received", "ترلاسه شو")
   fun cardCharge(a: Any): String = t(
     "${asIs(a)} را روی کارت‌خوان بزنید؛ وقتی کارت‌خوان تأیید کرد، دکمهٔ زیر را بزنید",
-    "Charge $a on the card terminal; when it approves, tap the button below",
+    "Enter $a on your card terminal. Record the payment only after approval on the terminal.",
     "$a په کارت لوستونکي ووهئ؛ کله چې کارت لوستونکي تایید کړ، لاندې تڼۍ ووهئ",
   )
   val cardApproved: String get() = t("کارت‌خوان تأیید کرد", "Terminal approved", "کارت لوستونکي تایید کړ")

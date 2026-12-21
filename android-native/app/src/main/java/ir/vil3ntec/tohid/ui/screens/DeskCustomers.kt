@@ -1,5 +1,9 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import ir.vil3ntec.tohid.core.i18n.StrDebtor
 import ir.vil3ntec.tohid.data.invoiceLabel
 import ir.vil3ntec.tohid.data.isOnlineOrder
@@ -19,7 +23,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForward
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -343,7 +346,7 @@ private fun CustomerCard(s: CustomerEngine.Summary, selected: Boolean, onClick: 
   val shape = DeskRadius.cardShape
   Column(
     Modifier
-      .height(190.dp)
+      .heightIn(min = 140.dp)
       .clip(shape)
       .background(c.surface)
       .border(if (selected) DeskSize.focusRing else DeskSize.hairline, if (selected) c.brand else c.hairline, shape)
@@ -351,18 +354,20 @@ private fun CustomerCard(s: CustomerEngine.Summary, selected: Boolean, onClick: 
       .padding(DeskSpace.x4),
   ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-      DeskLetterTile(s.name, tone.ink, tone.fill)
+      Icon(ir.vil3ntec.tohid.ui.desk.deskIcon("debtors"), null, tint = c.icon, modifier = Modifier.size(20.dp))
       Spacer(Modifier.width(DeskSpace.x2))
       Text(s.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = DeskType.bodyStrong, color = c.ink)
     }
     Text(ir.vil3ntec.tohid.ui.components.customerPhone(s.phone, ir.vil3ntec.tohid.ui.components.rememberCanSeeContacts()).ifBlank { ir.vil3ntec.tohid.core.i18n.StrCustomerPages.noPhone }, maxLines = 1, style = DeskType.secondary, color = c.inkSecondary)
-    Spacer(Modifier.weight(1f))
+    Spacer(Modifier.height(DeskSpace.x2))
+    DeskDivider()
+    Spacer(Modifier.height(DeskSpace.x1))
     Text(
       when { s.balance > 0.5 -> ir.vil3ntec.tohid.core.i18n.StrCustomerPages.owing; s.balance < -0.5 -> ir.vil3ntec.tohid.core.i18n.StrCustomerPages.inCredit; else -> ir.vil3ntec.tohid.core.i18n.StrCustomerPages.noBalance },
       style = DeskType.label, color = tone.ink,
     )
     Text("${money(kotlin.math.abs(s.balance))} ؋", style = DeskType.kpiSmall, color = tone.ink, maxLines = 1)
-    Spacer(Modifier.weight(1f))
+    Spacer(Modifier.height(DeskSpace.x1))
     Text(
       s.lastPurchase?.let { ir.vil3ntec.tohid.core.i18n.StrCustomerPages.lastBoughtOn(formatDate(it)) } ?: ir.vil3ntec.tohid.core.i18n.StrCustomerPages.noPurchases,
       style = DeskType.secondary, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -478,9 +483,9 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(DeskSpace.x3)) {
       account?.let { a ->
         DeskKpiRow {
-          MiniStat(ir.vil3ntec.tohid.core.i18n.StrMoney.given, money(a.given) + " ؋", Modifier.weight(1f))
-          MiniStat(ir.vil3ntec.tohid.core.i18n.StrMoney.received, money(a.received) + " ؋", Modifier.weight(1f))
-          MiniStat(ir.vil3ntec.tohid.core.i18n.StrMoney.transactions, plain(a.transactions.size), Modifier.weight(1f))
+          MiniStat(ir.vil3ntec.tohid.core.i18n.StrMoney.given, money(a.given) + " ؋", Modifier.weight(1f), c.negative, c.negativeSoft, Icons.Outlined.NorthEast)
+          MiniStat(ir.vil3ntec.tohid.core.i18n.StrMoney.received, money(a.received) + " ؋", Modifier.weight(1f), c.positive, c.positiveSoft, Icons.Outlined.SouthWest)
+          MiniStat(ir.vil3ntec.tohid.core.i18n.StrMoney.transactions, plain(a.transactions.size), Modifier.weight(1f), c.brandInk, c.selected, Icons.AutoMirrored.Outlined.ReceiptLong)
         }
       }
       book?.let { DebtBookBanner(it) }
@@ -550,7 +555,7 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
             val cols = buildList {
               if (wide) add(DeskColumn(ir.vil3ntec.tohid.core.i18n.StrCustomerPages.colRow, width = 44.dp))
               add(DeskColumn(ir.vil3ntec.tohid.core.i18n.StrInvoices.colDate, width = 96.dp))
-              add(DeskColumn(ir.vil3ntec.tohid.core.i18n.StrInvoices.colKind, width = 64.dp))
+              add(DeskColumn(ir.vil3ntec.tohid.core.i18n.StrInvoices.colKind, width = 94.dp))
               add(DeskColumn(ir.vil3ntec.tohid.core.i18n.StrReports.note, weight = 1f))
               add(DeskColumn(ir.vil3ntec.tohid.core.i18n.StrInvoices.colInvoice, width = 72.dp))
               add(DeskColumn(ir.vil3ntec.tohid.core.i18n.StrDesk.colAmount, width = 112.dp, end = true))
@@ -565,7 +570,7 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
               opensWorkspace = false, onPick = { pickedTx = ledger[it].tx.id },
               rowLabel = { i -> ledger[i].let { l -> (if (l.give > 0) ir.vil3ntec.tohid.core.i18n.StrMoney.giveTag else ir.vil3ntec.tohid.core.i18n.StrMoney.receiveTag) + " " + money(if (l.give > 0) l.give else l.receive) } },
               //  هویتِ دفترِ قرضِ گوشی: ردیفِ «برد» سرخِ کم‌رنگ، «رسید» سبزِ کم‌رنگ
-              wash = { i -> if (ledger[i].give > 0) debt.oweTint else debt.settledTint },
+
               footer = buildList {
                 if (wide) add("")
                 add(""); add(""); add(ir.vil3ntec.tohid.core.i18n.StrInvoices.total); add("")
@@ -581,7 +586,11 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
               when (cols[col].title) {
                 ir.vil3ntec.tohid.core.i18n.StrCustomerPages.colRow -> DeskCell(plain(l.row), muted = true)
                 ir.vil3ntec.tohid.core.i18n.StrInvoices.colDate -> DeskCell(formatDate(l.tx.date))
-                ir.vil3ntec.tohid.core.i18n.StrInvoices.colKind -> Row(verticalAlignment = Alignment.CenterVertically) {
+                ir.vil3ntec.tohid.core.i18n.StrInvoices.colKind -> Row(
+                  Modifier.background(if (give) debt.oweTint else debt.settledTint, ir.vil3ntec.tohid.ui.desk.DeskRadius.pillShape)
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
                   Icon(if (give) Icons.Outlined.NorthEast else Icons.Outlined.SouthWest, contentDescription = null, tint = ink, modifier = Modifier.size(14.dp))
                   Spacer(Modifier.width(DeskSpace.x1))
                   DeskCell(if (give) ir.vil3ntec.tohid.core.i18n.StrMoney.giveTag else ir.vil3ntec.tohid.core.i18n.StrMoney.receiveTag, color = ink, strong = true)
@@ -758,11 +767,15 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
 
 /** عددِ آرامِ پرونده: برچسب و مقدار روی سطحِ دوم */
 @Composable
-private fun MiniStat(label: String, value: String, modifier: Modifier) {
-  val c = Desk.colors
-  Column(modifier.fillMaxHeight().clip(DeskRadius.cardShape).background(c.surfaceAlt).padding(horizontal = DeskSpace.x2, vertical = DeskSpace.x1), horizontalAlignment = Alignment.CenterHorizontally) {
-    Text(label, style = DeskType.label, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    Text(value, style = DeskType.kpiSmall.copy(fontSize = DeskType.sectionTitle.fontSize), color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun MiniStat(label: String, value: String, modifier: Modifier, ink: Color, fill: Color, icon: ImageVector) {
+  Row(modifier.fillMaxHeight().clip(DeskRadius.cardShape).background(fill).padding(horizontal = 10.dp, vertical = 8.dp),
+    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+    Icon(icon, null, Modifier.size(20.dp), tint = ink)
+    Spacer(Modifier.width(8.dp))
+    Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
+      Text(label, style = DeskType.label, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      Text(value, style = DeskType.kpiSmall, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
   }
 }
 

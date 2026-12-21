@@ -338,8 +338,7 @@ private fun DeskEntry(
         }
       }
       TillMethods.Kind.CARD -> {
-        val amount = PayFlow.amountOf(entry.amount)?.takeIf { !it.isNaN() } ?: PayFlow.major(PayStep.dueMinor(state, total))
-        Text(StrTillPay.cardCharge("${money(amount)} ؋"), style = MaterialTheme.typography.bodyLarge, color = Shop.colors.text)
+        Text(PayStep.terminalPrompt(entry.amount, state, total), style = MaterialTheme.typography.bodyLarge, color = Shop.colors.text)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           OutlinedTextField(
             value = entry.amount, onValueChange = { entry.amount = numericInput(it) }, label = { Text(StrPos.amount) }, singleLine = true,

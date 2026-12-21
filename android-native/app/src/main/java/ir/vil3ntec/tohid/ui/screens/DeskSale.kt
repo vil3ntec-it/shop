@@ -1,5 +1,12 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import ir.vil3ntec.tohid.ui.components.pos.repriceCart
+import ir.vil3ntec.tohid.ui.components.pos.CustomerPricePrefs
+import ir.vil3ntec.tohid.data.ShopRole
+import ir.vil3ntec.tohid.data.CustomerPriceCart
+import ir.vil3ntec.tohid.data.CartPriceList
+import ir.vil3ntec.tohid.data.QtyExactWiring
+import ir.vil3ntec.tohid.data.ProductInfoMap
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -180,6 +187,8 @@ fun DeskSaleScreen(
   val cashStep = tillGuards.cashRounding // PAY-09: گردکردنِ نقدی (`CashRoundPref` از `TillGuards`، همان فروشِ تعویض)، پیش‌فرض خاموش
   //  POS-15 (پشتِ `PosPriceCheckPrefs`، پیش‌فرض روشن): Ctrl+I قیمت‌پرسی بی افزودن به فاکتور
   ir.vil3ntec.tohid.ui.components.pos.PosPriceCheckPrefs.load(context)
+  val calculator = ir.vil3ntec.tohid.ui.Platform.tillCalculator
+  var calculation by remember(cartStore) { mutableStateOf<TillCalculation?>(null) }
   var priceCheck by remember { mutableStateOf(false) }
   val payV2 = true // e-paystep: «پرداخت» (F9) همیشه گامِ پرداخت است، با پرچمِ `ShopPolicy.payV2` و بی آن (پرچم فقط صندوقِ شیفت را می‌گزیند)؛ F12 نقدِ دقیق
   var payOpen by remember { mutableStateOf(false) }
@@ -283,6 +292,30 @@ fun DeskSaleScreen(
     applyAdded(product, SalesEngine.addToCartCapped(cartStore.lines.value, product.id, count, ir.vil3ntec.tohid.data.ProductInfoMap.sellable(d, product.id)))
 
   /** PRD-04/S05: بارکدِ بسته ⇒ اندازهٔ بسته × [count]، با «واحدِ بزرگ در صندوق» قیمتِ لیستِ بسته (`PackScan`، همان گوشی)؛ `false` ⇒ بسته نیست */
+  fun previewPrice(data: ShopData, p: Product, previous: SalesEngine.CartLine?): Double {
+    val line = previous ?: SalesEngine.CartLine(p.id, 1.0)
+    if (!priceListOn) return SalesEngine.linePrice(data, line)
+    val customer = cartStore.debtorId.value
+    val state = CartPriceList.restore(cartStore.priceList.value, data.debtors.firstOrNull { it.id == customer }?.priceList)
+    val pricedLine = if (CustomerPricePrefs.on(context)) {
+      CustomerPriceCart.reprice(data, listOf(line), state, customer, ir.vil3ntec.tohid.todayIso(),
+        ShopRole.decide(context, "sales.price").decision != "deny").cart.single()
+    } else repriceCart(data, listOf(line), state.list).single()
+    return SalesEngine.linePrice(data, pricedLine)
+  }
+  fun requestItem(p: Product, count: Double, exactScan: Boolean = false) {
+    // A complete barcode already specifies the quantity. Manual selection opens the weight editor.
+    val askWeight = !exactScan && isMeasured(p.unit)
+    if (calculator == null || (!askWeight && p.salePrice > 0.0)) {
+      add(p, count)
+      return
+    }
+    val line = cartStore.lines.value.firstOrNull { it.productId == p.id }
+    val price = previewPrice(d, p, line)
+    if (askWeight || price <= 0) {
+      calculation = TillCalculation(p, count, line, price)
+    } else add(p, count)
+  }
   fun addPack(code: String, count: Double, dd: ShopData, items: Map<String, String>): Boolean {
     val r = ir.vil3ntec.tohid.data.PackScan.scan(dd, cartStore.lines.value, code, count, items, ir.vil3ntec.tohid.data.TillGoodsPref.units(context), ir.vil3ntec.tohid.data.TillGoodsPref.wholePacks(context)) ?: return false
     if (r is ir.vil3ntec.tohid.data.PackScan.Result.Added) applyAdded(r.product, r.added) else { ScanFeedback.unknown(context); toast(ir.vil3ntec.tohid.data.PackScan.refusal(r)) }
@@ -333,7 +366,11 @@ fun DeskSaleScreen(
       PosHit.None -> Unit
       is PosHit.Inactive -> toast(StrSale.inactive(hit.product.name))
       is PosHit.Ambiguous -> { ScanFeedback.unknown(context); toast(StrSale.ambiguousBarcode(hit.code)) }
-      is PosHit.Add -> { add(hit.product, hit.count); query = "" }
+      is PosHit.Add -> {
+        val exact = isMeasured(hit.product.unit) && (BarcodeMatch.find(parsed.second, index) as? BarcodeMatch.Hit.Product)?.exact == true
+        requestItem(hit.product, hit.count, exactScan = exact)
+        query = ""
+      }
       is PosHit.Unknown -> if (addLot(hit.code)) query = "" else if (quick != null) { ScanFeedback.unknown(context); quick.unknown(hit.code, scope, snackbar) { freeLine = true } } else {
         ScanFeedback.unknown(context)
         scope.launch {
@@ -351,6 +388,7 @@ fun DeskSaleScreen(
    */
   val latestD by rememberUpdatedState(d)
   fun fromScanner(code: String): Boolean {
+    if (calculation != null) return false
     enterGate.mark(); val dd = latestD
     if (scaleLabel(code, dd)) return true
     //  PRD-04: بارکدِ بسته ⇒ اندازهٔ بسته (S05: با «واحدِ بزرگ» قیمتِ لیستِ بسته)؛ همان کد بارکدِ کالا هم (تعارضِ آفلاین) ⇒ مبهم، هیچ‌کدام
@@ -358,7 +396,7 @@ fun DeskSaleScreen(
     if (addPack(code, 1.0, dd, items)) return true
     when (val hit = BarcodeMatch.find(code, items)) {
       is BarcodeMatch.Hit.Product -> ShopStore.product(dd, hit.id)?.let {
-        if (!it.active) toast(StrSale.inactive(it.name)) else add(it, 1.0)
+        if (!it.active) toast(StrSale.inactive(it.name)) else requestItem(it, 1.0, exactScan = hit.exact)
       }
       //  CRM-16: کارتِ مشتری (`CustomerCardPref`، پیش‌فرض خاموش) — فقط کدی که هیچ کالایی نمی‌خواند
       else -> if (!addLot(code, dd) && !pickCard(code, dd)) if (quick != null) { ScanFeedback.unknown(context); quick.unknown(code, scope, snackbar) { freeLine = true } } else scope.launch {
@@ -369,13 +407,14 @@ fun DeskSaleScreen(
     }
     return true
   }
+  val currentScanner by rememberUpdatedState<(String) -> Boolean>(::fromScanner)
   val owner = remember { Any() }
   DisposableEffect(Unit) {
-    ir.vil3ntec.tohid.scan.ScanRouter.register(owner) { fromScanner(it) }
+    ir.vil3ntec.tohid.scan.ScanRouter.register(owner) { currentScanner(it) }
     onDispose { ir.vil3ntec.tohid.scan.ScanRouter.unregister(owner) }
   }
   LaunchedEffect(Unit) {
-    for (code in ir.vil3ntec.tohid.scan.ScanRouter.toSale) fromScanner(code)
+    for (code in ir.vil3ntec.tohid.scan.ScanRouter.toSale) currentScanner(code)
   }
 
   val checkout = SalesEngine.Checkout(
@@ -587,7 +626,7 @@ fun DeskSaleScreen(
   val heldQty = ir.vil3ntec.tohid.ui.components.pos.rememberSellableHeld(held.store.book.collectAsState().value, d)
   //  کارت و ردیفِ کالا: زدن ⇐ افزودن (با پیشوندِ «۳*» اگر نوشته شده). − / + فقط در سبد است
   val productCb = PosProductCallbacks(stockOf = { ir.vil3ntec.tohid.data.HeldStock.sellable(ShopStore.stock(d, it), it, heldQty) },
-    qtyOf = { id -> PosCartOps.qtyOf(cart, id) }, onAdd = { p -> add(p, parsed.first); query = ""; refocus() },
+    qtyOf = { id -> PosCartOps.qtyOf(cart, id) }, onAdd = { p -> requestItem(p, parsed.first); query = ""; refocus() },
     onMinus = { id -> step(id, -1); refocus() })
 
   //  POS-07 (فقط کامپیوترِ لمسی): صفحه‌کلیدِ عددی روی ردیفِ انتخاب‌شده — همان راهِ کادرِ ردیف (`PosKeypad`)
@@ -732,7 +771,7 @@ fun DeskSaleScreen(
               }
             }
           } else null,
-          modifier = Modifier.fillMaxSize(),
+          modifier = Modifier.fillMaxWidth(),
         )
       },
       summary = {
@@ -808,6 +847,7 @@ fun DeskSaleScreen(
       .background(dc.app)
       .onPreviewKeyEvent { e ->
         //  POS-12: پیش از هر شرطی — وسطِ جابه‌جاییِ فاکتور همهٔ کلیدها خورده می‌شوند
+        if (calculation != null) return@onPreviewKeyEvent false
         if (held.onKey(e)) return@onPreviewKeyEvent true
         if (e.type == KeyEventType.KeyDown && e.key == Key.Tab && e.isPrimaryModifier) {
           cartPage = !cartPage
@@ -865,7 +905,8 @@ fun DeskSaleScreen(
       ir.vil3ntec.tohid.ui.components.pos.LayawayBar(d, store, cartStore, ::toast)
       ir.vil3ntec.tohid.ui.components.pos.PriceListAtPos(cartStore, d, cart, cartDebtorId, toggles = priceListToggles)
     }
-    DeskTillToolbar(cartPage, { cartPage = it }, cart.size, totals.finalTotal + rounding, commands, cartToolsOpen) { cartToolsOpen = it }
+    DeskTillToolbar(cartPage, { cartPage = it }, cart.size, totals.finalTotal + rounding, commands, cartToolsOpen,
+      onCalculator = calculator?.let { { calculation = TillCalculation() } }) { cartToolsOpen = it }
     if (cartPage) {
       androidx.activity.compose.BackHandler { cartPage = false }
       Box(Modifier.weight(1f).fillMaxWidth().focusRequester(cartFocus).focusable()) {
@@ -1039,6 +1080,46 @@ fun DeskSaleScreen(
       cashRounding = cashStep, print = cartStore.print.collectAsState().value.let { remember(it) { cartStore.printShown(it) } }, onTogglePrint = cartStore::togglePrint, // PAY-09؛ POS-41: F2 و Alt+P
     )
   }
+  calculation?.let { request ->
+    val p = request.product
+    val stock = if (p == null) 0.0 else ProductInfoMap.sellable(d, p.id)
+    val room = QtyExactWiring.room(stock, request.previous?.quantity ?: 0.0)
+    fun closeCalculator() { calculation = null; refocus() }
+    calculator?.Show(request, room, ::closeCalculator) { count, unitPrice ->
+      if (p == null || calculation !== request) return@Show
+      val current = cartStore.lines.value
+      val previous = current.firstOrNull { it.productId == p.id }
+      val live = store.data.value
+      val price = previewPrice(live, p, previous)
+      if (previous != request.previous || live.products.firstOrNull { it.id == p.id } != p ||
+        !p.active || price != request.price || cartStore.posting.value) {
+        closeCalculator()
+        toast(StrPos.cartChangedRetry)
+        return@Show
+      }
+      val added = SalesEngine.addToCartCapped(current, p.id, count, ProductInfoMap.sellable(live, p.id))
+      if (added.capped) {
+        toast(Str.onlyInStock(p.name, qty(QtyExactWiring.room(added.available, previous?.quantity ?: 0.0)) + " " + p.unit))
+        return@Show
+      }
+      val updated = if (price > 0) added else {
+        if (ShopRole.decide(context, "sales.price").decision != "allow") {
+          closeCalculator()
+          toast(StrSale.registerAskPrice)
+          return@Show
+        }
+        val issue = ir.vil3ntec.tohid.data.LinePolicy.edit(ir.vil3ntec.tohid.data.LinePolicyPrefs.of(context),
+          false, p.salePrice, price, unitPrice, count, false, "").problem
+        if (previous != null || issue != null) {
+          closeCalculator()
+          toast(issue ?: StrSale.editQtyPrice)
+          return@Show
+        }
+        added.copy(cart = SalesEngine.setLinePrice(added.cart, p.id, unitPrice))
+      }
+      if (applyAdded(p, updated)) closeCalculator()
+    }
+  }
   if (priceCheck) ir.vil3ntec.tohid.ui.components.pos.PriceCheckDialog(
     d, ir.vil3ntec.tohid.todayIso(), remember { ir.vil3ntec.tohid.data.ShopRole.canSeeMoney(context) }, onDismiss = { priceCheck = false; refocus() },
     //  S17: موجودیِ هر محل با «محل‌های نگه‌داری» ِ همین دستگاه
@@ -1054,6 +1135,9 @@ fun DeskSaleScreen(
   }
   noSaleDrawer?.let { printer -> OpenDrawerDialog(printer, onDismiss = { noSaleDrawer = null; refocus() }, toast = ::toast) }
 }
+
+internal fun isMeasured(unit: String): Boolean = SalesEngine.isFractionalUnit(unit.trim()) ||
+  unit.trim().lowercase() in setOf("kg", "g", "l", "ml", "m", "کیلوگرام", "کیلو گرام", "کیلو گرم", "كيلو") // داده: spellings of units stored in existing product records
 
 /** کلیدِ Compose ⇒ نامِ کلیدِ فیزیکی (`KeyName`) برای `PosKeys` — همان نگاشتِ `KeyBinding.kt` */
 private fun keyName(k: Key): KeyName? = KeyName.entries.firstOrNull { it.matches(k) }

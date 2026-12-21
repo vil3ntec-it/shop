@@ -10,6 +10,12 @@ enum class BusinessProfile(val key: String, val datedStock: Boolean, val cartons
   MOBILE("mobile", false, false, "devices"),
   AUTO_PARTS("auto_parts", false, true, "inventory");
 
+  val title: String get() = when (this) {
+    RETAIL -> StrBusiness.retail
+    WHOLESALE -> StrBusiness.wholesale
+    MOBILE -> StrBusiness.mobile
+    AUTO_PARTS -> StrBusiness.autoParts
+  }
   val description: String get() = when (this) {
     RETAIL -> StrBusiness.retailDescription
     WHOLESALE -> StrBusiness.wholesaleDescription

@@ -118,8 +118,9 @@ object HeldSync {
   /** `HeldInvoices.of` (دفترِ واقعی، نه آموزشی): هر تغییرِ دفتر ⇐ صف، فقط وقتی پرچم روشن است */
   fun attach(context: Context, store: HeldInvoiceStore) {
     val app = context.applicationContext ?: context
+    val file = HeldInvoices.file(app).absolutePath
     store.onChange = { before, after, why ->
-      if (!TrainingMode.on && engine(app)?.changed(before, after, why) == true) kick(app, force = true)
+      if (!TrainingMode.on && file == HeldInvoices.file(app).absolutePath && engine(app)?.changed(before, after, why) == true) kick(app, force = true)
     }
   }
 

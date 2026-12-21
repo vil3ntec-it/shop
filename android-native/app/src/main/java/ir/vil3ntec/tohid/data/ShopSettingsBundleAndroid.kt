@@ -64,7 +64,7 @@ object ShopSettingsBundle {
   }
 
   /** پروندهٔ موقتِ بازیابی — تا تأییدِ کاربر هیچ تنظیمی نمی‌نشیند (همان قاعدهٔ عکس‌ها) */
-  private fun staged(context: Context): File = File(context.cacheDir, "restore-settings.json")
+  private fun staged(context: Context): File = BusinessDesks.files(context, context.cacheDir, "restore-settings.json").also { it.parentFile?.mkdirs() }
 
   /** `BackupBundle.read`: تنظیماتِ ZIP (حداکثر [MAX_BYTES]) تا تأییدِ بازیابی کنار گذاشته می‌شود */
   fun stageFrom(context: Context, input: InputStream) {

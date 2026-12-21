@@ -291,8 +291,7 @@ private fun EntryPanel(
         if (pay.fxRates.isNotEmpty()) CheckoutFxBox(pay, bad = false, onSubmit = onConfirm)
       }
       TillMethods.Kind.CARD -> {
-        val amount = PayFlow.amountOf(entry.amount)?.takeIf { !it.isNaN() } ?: PayFlow.major(PayStep.dueMinor(pay, total))
-        Text(StrTillPay.cardCharge(PhoneSaleText.amount(amount)), style = V3Type.callout, color = c.ink)
+        Text(PayStep.terminalPrompt(entry.amount, pay, total), style = V3Type.callout, color = c.ink)
         V3TextField(value = entry.amount, onValueChange = { entry.amount = it }, label = StrSale.amountWord, kind = V3FieldKind.MONEY)
         V3TextField(
           value = entry.ref, onValueChange = { entry.ref = it }, label = StrTillPay.approvalOptional,

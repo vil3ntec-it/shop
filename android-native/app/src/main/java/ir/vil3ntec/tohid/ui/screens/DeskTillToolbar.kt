@@ -1,10 +1,12 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import ir.vil3ntec.tohid.data.SalesEngine
+import ir.vil3ntec.tohid.data.Product
+import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.ShoppingBasket
-import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.rounded.ShoppingCartCheckout
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,9 +19,25 @@ import ir.vil3ntec.tohid.money
 import ir.vil3ntec.tohid.ui.components.pos.TillMenu
 import ir.vil3ntec.tohid.ui.desk.*
 
+internal data class TillCalculation(
+  val product: Product? = null,
+  val count: Double = 1.0,
+  val previous: SalesEngine.CartLine? = null,
+  val price: Double = 0.0,
+)
+
+internal interface TillCalculator {
+  @Composable fun Show(
+    request: TillCalculation, room: Double, dismiss: () -> Unit,
+    add: (Double, Double) -> Unit,
+  )
+}
+
+internal val calculatorTitle: String get() = ir.vil3ntec.tohid.core.i18n.StrSale.registerCalculator
+
 @Composable
 internal fun DeskTillToolbar(cartPage: Boolean, switch: (Boolean) -> Unit, count: Int, amount: Double, menu: TillMenu,
-  toolsOpen: Boolean, onToolsChange: (Boolean) -> Unit,
+  toolsOpen: Boolean, onCalculator: (() -> Unit)?, onToolsChange: (Boolean) -> Unit,
 ) {
   val c = Desk.colors
   val primary = DeskButtonKind.PRIMARY
@@ -30,9 +48,10 @@ internal fun DeskTillToolbar(cartPage: Boolean, switch: (Boolean) -> Unit, count
     itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2, Alignment.CenterHorizontally),
     verticalArrangement = Arrangement.spacedBy(DeskSpace.x1),
   ) {
-    DeskButton(Str.products, { switch(false) }, icon = Icons.Filled.Storefront, kind = if (cartPage) secondary else primary)
+    DeskButton(Str.products, { switch(false) }, icon = deskIcon("products"), kind = if (cartPage) secondary else primary)
     DeskButton(StrSale.cart + "  ·  " + ir.vil3ntec.tohid.plain(count), { switch(true) },
-      icon = Icons.Filled.ShoppingBasket, kind = if (cartPage) primary else secondary)
+      icon = Icons.Rounded.ShoppingCartCheckout, kind = if (cartPage) primary else secondary)
+    if (onCalculator != null) DeskButton(calculatorTitle, onCalculator, icon = Icons.Outlined.Calculate)
     if (cartPage) {
       DeskDisclosure(ir.vil3ntec.tohid.core.i18n.StrA11y.moreActions, toolsOpen, onToolsChange)
     } else {

@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import ir.vil3ntec.tohid.data.BackupRestore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -165,6 +166,7 @@ fun SettingsScreen(
     )
   }
   // فایل خوانده و سنجیده شده، پیش از آنکه دفتر عوض شود
+  var pendingFile by remember { mutableStateOf<BackupBundle.Opened?>(null) }
   var pendingRestore by remember { mutableStateOf<ShopData?>(null) }
   //  چند عکس داخلِ فایلِ پشتیبان بود — پیش از تأیید نشان داده می‌شود
   var restorePhotos by remember { mutableStateOf(0) }
@@ -229,11 +231,8 @@ fun SettingsScreen(
     scope.launch {
       //  زیپِ عکس‌ها سنگین است ⇐ بیرون از رشتهٔ اصلی، وگرنه «برنامه پاسخ نمی‌دهد»
       runCatching {
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-          val ledger = store.exportBackup(storeName)
-          val out = context.contentResolver.openOutputStream(uri)
-            ?: error(StrSettings.pathNotWritable)
-          out.use { BackupBundle.write(context, it, ledger).getOrThrow() }
+        ir.vil3ntec.tohid.ui.Platform.writeBackupFile(context, uri) { open ->
+          BackupRestore.writeFull(context, store, storeName, open)
         }
       }.onSuccess { photos ->
         BackupClock.mark(context)
@@ -321,6 +320,7 @@ fun SettingsScreen(
       }
       opened
         .onSuccess {
+          pendingFile = it
           pendingRestore = it.data
           restorePhotos = it.photos
           restoreError = null
@@ -862,7 +862,7 @@ fun SettingsScreen(
                       ir.vil3ntec.tohid.data.BackupRestore.openSnapshot(context, store, snap.file)
                     }
                     opened
-                      .onSuccess { pendingRestore = it; restorePhotos = 0; restoreError = null }
+                      .onSuccess { pendingFile = null; pendingRestore = it; restorePhotos = 0; restoreError = null }
                       .onFailure { restoreError = StrSettings.snapshotUnreadable }
                   }
                 },
@@ -1084,7 +1084,7 @@ fun SettingsScreen(
 
   pendingRestore?.let { incoming ->
     ir.vil3ntec.tohid.ui.components.common.ShopAlertDialog(danger = true,
-      onDismissRequest = { BackupBundle.dropStaging(context); pendingRestore = null; restorePhotos = 0 },
+      onDismissRequest = { BackupBundle.dropStaging(context); pendingFile = null; pendingRestore = null; restorePhotos = 0 },
       containerColor = Shop.colors.surfaceSolid,
       title = { Text(StrSettings.restoreQ, color = Shop.colors.text) },
       text = {
@@ -1112,12 +1112,14 @@ fun SettingsScreen(
       confirmButton = {
         ir.vil3ntec.tohid.ui.components.common.ShopTextButton(onClick = {
           val next = incoming
+          val file = pendingFile
+          pendingFile = null
           pendingRestore = null
           scope.launch {
             //  ⚠️ بازیابیِ پشتیبان دادهٔ خودِ کاربر است؛ قفلِ نرمِ پایانِ اشتراک گروگانش نمی‌گیرد.
             //  S143: هرگز op نمی‌سازد؛ دستگاهِ همگام ⇒ اطلاعات از سرور. نشد (دیسک F0-01، شبکه، صف) ⇒
             //  دفترِ قبلی دست‌نخورده و دلیلش. OPS-02: همان راهِ نسخهٔ ۳ (`BackupRestore.confirm`) — عکس‌ها پس از دفتر
-            val r = ir.vil3ntec.tohid.data.BackupRestore.confirm(context, store, next)
+            val r = if (file != null) BackupRestore.confirmFile(context, store, file) else BackupRestore.confirm(context, store, next)
             if (!r.ok) { toast(r.message); return@launch }
             val moved = r.photos
             canUndo = true
@@ -1130,6 +1132,7 @@ fun SettingsScreen(
       dismissButton = {
         ir.vil3ntec.tohid.ui.components.common.ShopTextButton(onClick = {
           BackupBundle.dropStaging(context)
+          pendingFile = null
           pendingRestore = null
           restorePhotos = 0
         }) { Text(Str.cancel) }

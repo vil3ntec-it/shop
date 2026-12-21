@@ -1,5 +1,10 @@
 package ir.vil3ntec.tohid.ui.v3.account.profile
 
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Storefront
+import ir.vil3ntec.tohid.ui.desk.DeskToolbar
+import ir.vil3ntec.tohid.ui.desk.DeskButton
+import ir.vil3ntec.tohid.ui.desk.DeskButtonKind
 import ir.vil3ntec.tohid.ui.v3.V3Hue
 import ir.vil3ntec.tohid.ui.v3.V3NavRow
 import androidx.compose.foundation.background
@@ -120,92 +125,139 @@ internal fun ProfileEditContent(
   onResend: () -> Unit = {},
 ) {
   val c = PhoneV3.colors
-  V3Form(
-    title = StrAccount.menuEdit,
-    primary = if (ui.busy) StrAccount.saving else StrAccount.saveChanges,
-    onPrimary = onSave,
-    onBack = onBack,
-    loading = ui.busy,
-    dirty = ui.dirty,
+  val desktop = ir.vil3ntec.tohid.ui.v3.nav.LocalDeskLayout.current
+  var section by rememberSaveable { mutableStateOf(0) }
+  androidx.compose.runtime.LaunchedEffect(ui.nameError, ui.phoneError, ui.emailError, ui.codeError, ui.codeShown) {
+    if (desktop && (ui.nameError != null || ui.phoneError != null || ui.emailError != null || ui.codeError != null || ui.codeShown)) section = 0
+  }
+  val width = if (desktop) 680.dp else ir.vil3ntec.tohid.ui.v3.LocalFormWidth.current
+  androidx.compose.runtime.CompositionLocalProvider(
+    ir.vil3ntec.tohid.ui.v3.LocalFormWidth provides width,
+    ir.vil3ntec.tohid.ui.v3.LocalFormUsesShellBack provides desktop,
   ) {
-    //  عکس و گروه‌ها با ورودِ پلکانیِ کیت می‌نشینند
-    val stagger = rememberV3Stagger()
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp).v3Stagger(stagger, "photo", 0), horizontalAlignment = Alignment.CenterHorizontally) {
-      Box(Modifier.v3Pressable(label = StrAccount.changePhoto, scale = 0.96f, onClick = onPhoto)) {
-        ProfileAvatar(ui.accountId, ui.avatarVersion, 88.dp)
-        val pair = PhoneV3Roles.button(c, V3ButtonKind.PRIMARY)
-        Box(
-          Modifier.align(Alignment.BottomEnd).size(30.dp).clip(CircleShape).background(c.card).padding(2.dp).clip(CircleShape).background(pair.bg),
-          contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Outlined.PhotoCamera, contentDescription = null, tint = pair.fg, modifier = Modifier.size(16.dp)) }
-      }
-      Spacer(Modifier.height(8.dp))
-      Text(StrAccount.photoLocal, style = V3Type.footnote, color = c.inkMuted, textAlign = TextAlign.Center)
-    }
+    V3Form(
+      title = StrAccount.menuEdit,
+      primary = if (ui.busy) StrAccount.saving else StrAccount.saveChanges,
+      onPrimary = {
+        if (desktop && (ui.codeShown || ui.name.isBlank() || ui.phoneError != null || ui.emailError != null)) section = 0
+        onSave()
+      },
+      onBack = onBack,
+      loading = ui.busy,
+      dirty = ui.dirty,
+    ) {
+      //  عکس و گروه‌ها با ورودِ پلکانیِ کیت می‌نشینند
+      val stagger = rememberV3Stagger()
+      val contact: @Composable () -> Unit = {
+        if (desktop) {
+          ir.vil3ntec.tohid.ui.desk.DeskCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              ProfileAvatar(ui.accountId, ui.avatarVersion, 50.dp)
+              Spacer(Modifier.width(12.dp))
+              Column(Modifier.weight(1f)) {
+                Text(StrAccount.photoLocal, color = c.inkMuted, style = V3Type.footnote)
+              }
+              ir.vil3ntec.tohid.ui.desk.DeskButton(StrAccount.changePhoto, onPhoto, icon = Icons.Outlined.PhotoCamera)
+            }
+          }
+        } else Column(Modifier.fillMaxWidth().padding(top = 12.dp).v3Stagger(stagger, "photo", 0), horizontalAlignment = Alignment.CenterHorizontally) {
+          Box(Modifier.v3Pressable(label = StrAccount.changePhoto, scale = 0.96f, onClick = onPhoto)) {
+            ProfileAvatar(ui.accountId, ui.avatarVersion, 88.dp)
+            val pair = PhoneV3Roles.button(c, V3ButtonKind.PRIMARY)
+            Box(
+              Modifier.align(Alignment.BottomEnd).size(30.dp).clip(CircleShape).background(c.card).padding(2.dp).clip(CircleShape).background(pair.bg),
+              contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Outlined.PhotoCamera, contentDescription = null, tint = pair.fg, modifier = Modifier.size(16.dp)) }
+          }
+          Spacer(Modifier.height(8.dp))
+          Text(StrAccount.photoLocal, style = V3Type.footnote, color = c.inkMuted, textAlign = TextAlign.Center)
+        }
 
-    V3Section(StrAccount.groupAccount, Modifier.v3Stagger(stagger, "account", 1), padding = PaddingValues(16.dp)) {
-      V3TextField(ui.name, onName, StrAccount.fullName, Modifier.v3Shake(ui.nameError), error = ui.nameError, required = true)
-      Spacer(Modifier.height(14.dp))
-      if (ProfileEditModel.emailClaimable(ui.email)) {
-        //  «فقط ایمیل»: حسابِ کهنهٔ بی‌ایمیل ایمیل را با کدِ همان ایمیل می‌افزاید (AUTH-08 ⇐ ایمیل)
-        V3TextField(
-          ui.newEmail, onNewEmail, StrAccount.email, Modifier.v3Shake(ui.emailError),
-          kind = V3FieldKind.EMAIL, placeholder = "name@example.com",
-          helper = ProfileEditModel.emailNote(ui.email), error = ui.emailError,
-        )
-        //  کدی که سرور به همین ایمیل فرستاد؛ ایمیل عوض شود ⇒ کادر بسته
-        if (ui.codeShown) {
+        V3Section(StrAccount.groupAccount, Modifier.v3Stagger(stagger, "account", 1), padding = PaddingValues(16.dp)) {
+          V3TextField(ui.name, onName, StrAccount.fullName, Modifier.v3Shake(ui.nameError), error = ui.nameError, required = true)
           Spacer(Modifier.height(14.dp))
+          if (ProfileEditModel.emailClaimable(ui.email)) {
+            //  «فقط ایمیل»: حسابِ کهنهٔ بی‌ایمیل ایمیل را با کدِ همان ایمیل می‌افزاید (AUTH-08 ⇐ ایمیل)
+            V3TextField(
+              ui.newEmail, onNewEmail, StrAccount.email, Modifier.v3Shake(ui.emailError),
+              kind = V3FieldKind.EMAIL, placeholder = "name@example.com",
+              helper = ProfileEditModel.emailNote(ui.email), error = ui.emailError,
+            )
+            //  کدی که سرور به همین ایمیل فرستاد؛ ایمیل عوض شود ⇒ کادر بسته
+            if (ui.codeShown) {
+              Spacer(Modifier.height(14.dp))
+              V3TextField(
+                ui.code, onCode, StrShellPages.smsCodeLabel, Modifier.v3Shake(ui.codeError),
+                kind = V3FieldKind.NUMBER, error = ui.codeError, imeAction = ImeAction.Done, onImeAction = onSave,
+              )
+              V3TextButton(
+                ProfileEditModel.resendLabel(ui.resendWait), onResend, Modifier.padding(top = 4.dp),
+                enabled = !ui.busy && ui.resendWait == 0,
+              )
+            }
+          } else {
+            LockedEmail(ui.email, ProfileEditModel.emailNote(ui.email))
+          }
+          Spacer(Modifier.height(14.dp))
+          //  شمارهٔ تماس: راهِ ورود نیست ⇒ همیشه آزاد، بی کد
           V3TextField(
-            ui.code, onCode, StrShellPages.smsCodeLabel, Modifier.v3Shake(ui.codeError),
-            kind = V3FieldKind.NUMBER, error = ui.codeError, imeAction = ImeAction.Done, onImeAction = onSave,
-          )
-          V3TextButton(
-            ProfileEditModel.resendLabel(ui.resendWait), onResend, Modifier.padding(top = 4.dp),
-            enabled = !ui.busy && ui.resendWait == 0,
+            ui.newPhone, onNewPhone, StrAccount.phone, Modifier.v3Shake(ui.phoneError),
+            kind = V3FieldKind.PHONE, placeholder = "07XXXXXXXX",
+            helper = StrAccount.phoneOnceHelper, error = ui.phoneError,
           )
         }
-      } else {
-        LockedEmail(ui.email, ProfileEditModel.emailNote(ui.email))
       }
-      Spacer(Modifier.height(14.dp))
-      //  شمارهٔ تماس: راهِ ورود نیست ⇒ همیشه آزاد، بی کد
-      V3TextField(
-        ui.newPhone, onNewPhone, StrAccount.phone, Modifier.v3Shake(ui.phoneError),
-        kind = V3FieldKind.PHONE, placeholder = "07XXXXXXXX",
-        helper = StrAccount.phoneOnceHelper, error = ui.phoneError,
-      )
-    }
+      val shop: @Composable () -> Unit = {
+        V3Section(StrAccount.groupShop, Modifier.v3Stagger(stagger, "shop", 2), padding = PaddingValues(16.dp)) {
+          V3TextField(ui.shopName, onShopName, StrAccount.shopName, helper = StrAccount.shopNameHelper)
+          ui.sellerName?.let {
+            Spacer(Modifier.height(14.dp))
+            V3TextField(it, onSellerName, StrReceipt.sellerName)
+          }
+        }
 
-    V3Section(StrAccount.groupShop, Modifier.v3Stagger(stagger, "shop", 2), padding = PaddingValues(16.dp)) {
-      V3TextField(ui.shopName, onShopName, StrAccount.shopName, helper = StrAccount.shopNameHelper)
-      ui.sellerName?.let {
-        Spacer(Modifier.height(14.dp))
-        V3TextField(it, onSellerName, StrReceipt.sellerName)
       }
-    }
+      val details: @Composable () -> Unit = {
+        V3Section(StrAccount.groupMembership, Modifier.v3Stagger(stagger, "member", 3)) {
+          //  ۶۵r: همان ردیفِ «بیشتر» (`V3NavRow`) — کاشیِ رنگی، عنوان، یک خطِ کم‌رنگ، مقدار در پایان
+          V3NavRow(
+            StrAccount.memberFor,
+            icon = Icons.Outlined.Schedule,
+            hue = V3Hue.BRAND,
+            value = AccountFormat.span(ui.createdAt),
+            help = if (ui.createdAt > 0) StrAccount.memberSince(AccountFormat.date(ui.createdAt)) else StrAccount.createdUnknown,
+            chevron = false,
+          )
+        }
 
-    V3Section(StrAccount.groupMembership, Modifier.v3Stagger(stagger, "member", 3)) {
-      //  ۶۵r: همان ردیفِ «بیشتر» (`V3NavRow`) — کاشیِ رنگی، عنوان، یک خطِ کم‌رنگ، مقدار در پایان
-      V3NavRow(
-        StrAccount.memberFor,
-        icon = Icons.Outlined.Schedule,
-        hue = V3Hue.BRAND,
-        value = AccountFormat.span(ui.createdAt),
-        help = if (ui.createdAt > 0) StrAccount.memberSince(AccountFormat.date(ui.createdAt)) else StrAccount.createdUnknown,
-        chevron = false,
-      )
+        //  قاعدهٔ Google Play: حریمِ خصوصی و «حذفِ حساب» در خودِ برنامه، پیدا و یک لمس دورتر
+        V3Section(StrAccount.privacyPolicy, Modifier.v3Stagger(stagger, "privacy", 4)) {
+          V3NavRow(StrAccount.privacyPolicy, icon = Icons.Outlined.PrivacyTip, hue = V3Hue.BRAND, help = StrAccount.privacyLine, onClick = onPrivacy)
+        }
+        Spacer(Modifier.height(24.dp))
+        V3Section(StrAccount.groupAccountDeletion, Modifier.v3Stagger(stagger, "delete-account", 5)) {
+          V3NavRow(StrAccount.deleteAccount, icon = Icons.Outlined.DeleteForever, hue = null, help = StrAccount.deleteAccountLine, danger = true, onClick = onDelete)
+        }
+        Spacer(Modifier.height(24.dp))
+      }
+      if (desktop) {
+        DeskToolbar(Modifier.padding(vertical = 12.dp)) {
+          listOf(
+            StrAccount.groupAccount to Icons.Outlined.Person,
+            StrAccount.groupShop to Icons.Outlined.Storefront,
+            StrAccount.privacyPolicy to Icons.Outlined.PrivacyTip,
+          ).forEachIndexed { index, (label, icon) ->
+            DeskButton(label, { section = index }, icon = icon,
+              kind = if (section == index) DeskButtonKind.PRIMARY else DeskButtonKind.SECONDARY)
+          }
+        }
+        when (section) {
+          1 -> shop()
+          2 -> details()
+          else -> contact()
+        }
+      } else { contact(); shop(); details() }
     }
-
-    //  قاعدهٔ Google Play: حریمِ خصوصی و «حذفِ حساب» در خودِ برنامه، پیدا و یک لمس دورتر
-    V3Section(StrAccount.privacyPolicy, Modifier.v3Stagger(stagger, "privacy", 4)) {
-      V3NavRow(StrAccount.privacyPolicy, icon = Icons.Outlined.PrivacyTip, hue = V3Hue.BRAND, help = StrAccount.privacyLine, onClick = onPrivacy)
-    }
-    Spacer(Modifier.height(24.dp))
-    V3Section(StrAccount.groupAccountDeletion, Modifier.v3Stagger(stagger, "delete-account", 5)) {
-      V3NavRow(StrAccount.deleteAccount, icon = Icons.Outlined.DeleteForever, hue = null, help = StrAccount.deleteAccountLine, danger = true, onClick = onDelete)
-    }
-    Spacer(Modifier.height(24.dp))
   }
 }
 

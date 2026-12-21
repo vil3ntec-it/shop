@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.asImageBitmap
  *  صفحه‌کلید دارد و اندازه‌ها و پنجره‌های خودش را.
  */
 object Platform {
+  internal val tillCalculator: ir.vil3ntec.tohid.ui.screens.TillCalculator? = null
   internal fun characterImage(context: android.content.Context, asset: String): androidx.compose.ui.graphics.ImageBitmap =
     context.assets.open("characters/$asset.webp").use { input ->
       requireNotNull(android.graphics.BitmapFactory.decodeStream(input)).asImageBitmap()
@@ -38,6 +39,11 @@ object Platform {
       ?: ir.vil3ntec.tohid.sync.SyncStore(context).deviceUid)
 
   /** ذخیرهٔ فایل با پنجرهٔ «ذخیره به‌عنوان» — فقط کامپیوتر؛ مسیرِ ذخیره‌شده یا null */
+  suspend fun <T> writeBackupFile(context: android.content.Context, uri: android.net.Uri, write: suspend (() -> java.io.OutputStream) -> T): T =
+    ir.vil3ntec.tohid.data.TransferFile.checked(
+      { context.contentResolver.openOutputStream(uri, "wt") ?: error(ir.vil3ntec.tohid.core.i18n.StrSettings.pathNotWritable) },
+      { context.contentResolver.openInputStream(uri) ?: error(ir.vil3ntec.tohid.core.i18n.StrSettings.fileNotOpened) }, write)
+
   fun saveFile(suggestedName: String, bytes: ByteArray): String? = null
 
   /**
