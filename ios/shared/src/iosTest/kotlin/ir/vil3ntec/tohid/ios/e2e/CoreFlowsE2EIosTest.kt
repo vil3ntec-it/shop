@@ -105,6 +105,13 @@ class CoreFlowsE2EIosTest {
       e.armWatchdog(WATCHDOG_S)
       //  ساعتِ Compose را راننده جلو می‌برد (همپای زمانِ واقعی): چرخنده‌ها و انیمیشن‌های بی‌پایان آزمون را قفل نکنند
       mainClock.autoAdvance = false
+      fun expectNextCustomer() {
+        // Receipt timeout runs on Compose time. On slow simulator workers 20 seconds
+        // of wall time can deliver fewer than the 250 frames needed for four seconds.
+        mainClock.advanceTimeBy(4_000L, ignoreFrameDuration = true)
+        e.gone(Find.button(StrSale.newSale), StrSale.newSale)
+        e.waitFor(Find.iconButton(StrKit.more), StrKit.more)
+      }
       setContent { E2eHost { IosRoot() } }
       val store = IosBoot.store
 
@@ -191,7 +198,7 @@ class CoreFlowsE2EIosTest {
         e.until("فروشِ $FREE_PRICE روی سرور (sync_rows)", 90_000) {
           env.serverRows("sales").any { it["finalTotal"]?.jsonPrimitive?.doubleOrNull == FREE_PRICE }
         }
-        e.gone(Find.button(StrSale.newSale), StrSale.newSale)
+        expectNextCustomer()
         e.shot("04f-till-after")
       }
 
@@ -294,7 +301,7 @@ class CoreFlowsE2EIosTest {
           env.serverRows("sales").any { str(it, "debtorId") == debtor.id && str(it, "paymentMethod") == "credit" }
         }
         e.until("قرض‌دارِ «$DEBTOR» روی سرور", 90_000) { env.serverRows("debtors").any { str(it, "name") == DEBTOR } }
-        e.gone(Find.button(StrSale.newSale), StrSale.newSale)
+        expectNextCustomer()
       }
 
       e.step("08-hero-pull", "خانه: کشیدن از بالا ⇐ کادرِ «صندوق» با موجودی", needs = listOf("02-login")) {
