@@ -313,26 +313,30 @@ fun V3ListRow(
         }
       }
       Column(Modifier.weight(1f)) {
+        val style = if (nav || data) V3Type.rowTitle else V3Type.body
+        val titleStyle = if (desk) DeskType.bodyStrong else style
+        val titleLines = if (desk) 2 else 1
         if (titleEnd == null) {
-          Text(title, style = if (desk) DeskType.bodyStrong else if (nav || data) V3Type.rowTitle else V3Type.body, color = if (danger) c.negative else c.ink, maxLines = if (desk) 2 else 1, overflow = TextOverflow.Ellipsis)
+          Text(title, style = titleStyle, color = if (danger) c.negative else c.ink, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
         } else {
           //  صاحب‌کار (p0r3، «مثلِ برنامه‌های مالیِ حرفه‌ای»): مبلغ هم‌خطِ عنوان و در سوی پایان؛ عنوان جای مانده را می‌گیرد و بریده می‌شود
           Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-              title, style = if (desk) DeskType.bodyStrong else if (nav || data) V3Type.rowTitle else V3Type.body, color = if (danger) c.negative else c.ink,
-              maxLines = if (desk) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+              title, style = titleStyle, color = if (danger) c.negative else c.ink,
+              maxLines = titleLines, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(8.dp))
             titleEnd()
           }
         }
         if (subtitle != null) {
-          //  ناوبری و داده: راهنما/خطِ دوم همیشه یک خط (۶۵r، ۶۸c — «هرگز دو و سه خط»)
+          // Phone navigation stays single-line. A desktop column can wrap long hints.
+          val maxLines = if (nav || data) 1 else subtitleLines
           Text(
             subtitle,
             style = if (desk) DeskType.secondary else if (nav || data) V3Type.rowHelp else V3Type.footnote,
             color = c.inkMuted,
-            maxLines = if (desk) maxOf(2, subtitleLines) else if (nav || data) 1 else subtitleLines,
+            maxLines = if (desk) maxOf(2, subtitleLines) else maxLines,
             overflow = TextOverflow.Ellipsis,
           )
         }
