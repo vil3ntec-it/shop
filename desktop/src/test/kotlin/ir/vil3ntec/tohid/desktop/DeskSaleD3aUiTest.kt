@@ -1,5 +1,9 @@
 package ir.vil3ntec.tohid.desktop
 
+import ir.vil3ntec.tohid.ui.desk.DeskBrief
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.test.hasContentDescription
 import ir.vil3ntec.tohid.ui.components.pos.HeldInvoicePrefs
 import androidx.compose.material3.SnackbarHostState
@@ -121,6 +125,23 @@ class DeskSaleD3aUiTest {
    *  می‌سنجد. ذخیرهٔ آن روی `ShopStore` ِ مشترکِ آزمون‌ها ~۱۲۳ هزار INSERT (و با ذخیرهٔ بعدی همان‌قدر DELETE) در صفِ همگام‌سازیِ
    *  مشترک می‌گذاشت (فایلِ ۸۰ مگابایتی) و `push` ِ آزمون‌های بعدی (`TillReceiveStaleTest`) دیگر روی حافظه نمی‌نشست.
    */
+  @Test fun clippedDesktopTextOpensOnlyWhenItDoesNotFit() {
+    val full = "برنج هندی سفید دانه بلند ممتاز، کیسهٔ بیست و پنج کیلویی"
+    rule.setContent {
+      TohidTheme(ThemeChoice.LIGHT) {
+        androidx.compose.foundation.layout.Column(Modifier.width(118.dp)) {
+          DeskBrief(full)
+          DeskBrief("کالا")
+        }
+      }
+    }
+    rule.waitForIdle()
+    assertEquals(0, count(clickLabel("کالا")))
+    assertEquals(1, count(hasText(full)))
+    tap(clickLabel(full))
+    assertEquals(2, count(hasText(full)))
+  }
+
   private fun open(d: ShopData, memory: Boolean = false): Till {
     val store = if (memory) RouteUiHarness.loadedStore(d)
     else ShopStore(ctx).also { runBlocking { it.load() } }.also { assertTrue(runBlocking { it.save(d) }) }

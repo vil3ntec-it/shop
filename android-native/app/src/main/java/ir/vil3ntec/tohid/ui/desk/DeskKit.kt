@@ -1,7 +1,7 @@
 package ir.vil3ntec.tohid.ui.desk
 
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Brush
 import ir.vil3ntec.tohid.ui.theme.TerminalRail
@@ -75,18 +75,12 @@ import ir.vil3ntec.tohid.plain
  *  بی انیمیشنِ پیوسته، بی تاری؛ سایه فقط روی کارت ([deskCard])، نه روی ردیف.
  */
 
-/** Status rail follows the reading direction. */
-internal fun Modifier.deskAccent(ink: Color, bottom: Boolean = false): Modifier = drawBehind {
-  val line = 3.dp.toPx()
-  if (bottom) drawRect(ink, Offset(0f, size.height - line), Size(size.width, line))
-  else drawRect(ink, Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - line else 0f, 0f), Size(line, size.height))
-}
-
 fun Modifier.deskCard(c: DeskColors, shape: Shape = DeskRadius.cardShape, fill: Color = c.surface): Modifier {
   return this
+    .shadow(2.dp, shape, clip = false, ambientColor = c.shadow, spotColor = c.shadow)
     .clip(shape)
     .background(fill, shape)
-    .border(DeskSize.hairline, c.hairline, shape)
+    .border(DeskSize.hairline, c.panelEdge, shape)
 }
 
 /**
@@ -113,7 +107,11 @@ fun Modifier.deskClickable(
   val fill = when {
     selected -> selectedFill ?: c.selected
     !enabled -> rest
-    pressed -> if (hover == TerminalRail.hover) TerminalRail.line else c.pressed
+    pressed -> when {
+        hover == TerminalRail.hover -> TerminalRail.line
+        rest == c.primary || rest == c.negative -> androidx.compose.ui.graphics.lerp(rest, c.ink, .12f)
+        else -> c.pressed
+      }
     hovered -> hover ?: c.hover
     else -> rest
   }
@@ -149,7 +147,7 @@ fun DeskCard(
     if (title != null || action != null) {
       Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
         if (icon != null && tone != null) {
-          DeskIconTile(icon, tone, size = 28.dp, iconSize = 16.dp)
+          DeskIconTile(icon, tone, size = DeskSize.avatar, iconSize = DeskSize.glyph)
           Spacer(Modifier.width(DeskSpace.x3))
         }
         if (title != null) DeskSectionTitle(title, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
@@ -164,7 +162,7 @@ fun DeskCard(
 /** سرخطِ کارت/بخش — ۱۶ نیم‌پررنگ، یک خط */
 @Composable
 fun DeskSectionTitle(text: String, modifier: Modifier = Modifier, color: Color = Desk.colors.ink) {
-  Text(text, modifier, textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = DeskType.sectionTitle, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+  DeskBrief(text, modifier, textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = DeskType.sectionTitle, color = color)
 }
 
 /** میان‌برِ صفحه‌کلید («Ctrl+2») — همیشه چپ‌به‌راست، روی دکمهٔ اصلی با [onPrimary] */
@@ -227,14 +225,14 @@ fun DeskButton(
   Row(
     modifier
       .heightIn(min = DeskSize.control)
-      .then(if (kind == DeskButtonKind.SECONDARY) Modifier.border(DeskSize.hairline, c.outline, DeskRadius.controlShape) else Modifier)
-      .deskClickable(label = text, enabled = enabled, rest = rest, hover = hover, onClick = onClick)
+      .then(if (kind == DeskButtonKind.SECONDARY) Modifier.border(DeskSize.hairline, c.hairline, DeskRadius.pillShape) else Modifier)
+      .deskClickable(label = text, shape = DeskRadius.pillShape, enabled = enabled, rest = rest, hover = hover, onClick = onClick)
       .padding(horizontal = DeskSpace.x3 + 2.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.Center,
   ) {
     if (icon != null) {
-      Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
+      Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(DeskSize.glyph))
       Spacer(Modifier.width(DeskSpace.x2))
     }
     Text(text, style = DeskType.bodyStrong, color = fg, maxLines = 1)
@@ -291,7 +289,7 @@ fun DeskDelta(pct: Int?, versus: String, modifier: Modifier = Modifier, higherIs
   val c = Desk.colors
   Row(modifier, verticalAlignment = Alignment.CenterVertically) {
     if (pct == null) {
-      if (fallback != null) Text(fallback, style = DeskType.secondary, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      if (fallback != null) DeskBrief(fallback, style = DeskType.caption, color = c.inkSecondary)
       return@Row
     }
     val good = if (pct == 0) null else (pct > 0) == higherIsBetter
@@ -309,13 +307,13 @@ fun DeskDelta(pct: Int?, versus: String, modifier: Modifier = Modifier, higherIs
     ) {
       //  پیکانِ روند همیشه چپ‌به‌راست (بالا رفتن = راست‌بالا)، مثلِ نمودار
       androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(DeskSize.glyph))
       }
       Spacer(Modifier.width(3.dp))
       Text(StrDesk.percent(kotlin.math.abs(pct)), style = DeskType.badge.copy(fontSize = DeskType.caption.fontSize), color = color, maxLines = 1)
     }
     Spacer(Modifier.width(DeskSpace.x2))
-    Text(versus, style = DeskType.secondary, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    DeskBrief(versus, style = DeskType.caption, color = c.inkSecondary)
   }
 }
 
@@ -383,16 +381,16 @@ fun DeskDivider(modifier: Modifier = Modifier, color: Color = Desk.colors.divide
 @Composable
 fun <T> DeskSegmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
   val c = Desk.colors
-  Row(modifier.clip(DeskRadius.controlShape).background(c.surface).border(1.dp, c.outline, DeskRadius.controlShape).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+  Row(modifier.clip(DeskRadius.pillShape).background(c.mist).border(1.dp, c.panelEdge, DeskRadius.pillShape).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
     options.forEach { (value, label) ->
       val on = value == selected
       Text(
         label,
         Modifier
-          .deskClickable(label = label, role = Role.Tab, shape = DeskRadius.controlShape, selected = on, selectedFill = c.primary) { onSelect(value) }
+          .deskClickable(label = label, role = Role.Tab, shape = DeskRadius.pillShape, selected = on, selectedFill = c.action) { onSelect(value) }
           .padding(horizontal = 10.dp, vertical = 5.dp),
         style = DeskType.label,
-        color = if (on) c.onPrimary else c.ink,
+        color = if (on) c.actionText else c.ink,
         maxLines = 1,
       )
     }
@@ -441,7 +439,7 @@ internal fun DeskMetricCard(kpi: DeskKpi, modifier: Modifier, featured: Boolean,
         Modifier.size(30.dp).clip(DeskRadius.controlShape)
           .background(if (featured) TerminalRail.text.copy(alpha = .18f) else kpi.tone.tile),
         contentAlignment = Alignment.Center,
-      ) { Icon(kpi.icon, null, tint = if (featured) foreground else kpi.tone.ink, modifier = Modifier.size(19.dp)) }
+      ) { Icon(kpi.icon, null, tint = if (featured) foreground else kpi.tone.ink, modifier = Modifier.size(DeskSize.glyph)) }
     }
     Spacer(Modifier.height(DeskSpace.x1))
     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.Center) {

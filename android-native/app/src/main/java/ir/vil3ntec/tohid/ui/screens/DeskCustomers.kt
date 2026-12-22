@@ -1,6 +1,6 @@
 package ir.vil3ntec.tohid.ui.screens
 
-import ir.vil3ntec.tohid.ui.desk.deskAccent
+import ir.vil3ntec.tohid.ui.desk.DeskBrief
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Icon
@@ -321,7 +321,7 @@ private fun CustomerCards(
               status = when { r.balance > 0.5 -> r.debtDays?.let { ir.vil3ntec.tohid.core.i18n.Str.days(it) } ?: ir.vil3ntec.tohid.core.i18n.StrCustomerPages.owing; r.balance < -0.5 -> ir.vil3ntec.tohid.core.i18n.StrCustomerPages.inCredit; else -> "" },
               amountColor = if (r.balance > 0.5) tone.ink else if (r.balance < -0.5) tone.ink else null,
               selected = r.id == selectedId,
-              leading = { DeskLetterTile(r.name, tone.ink, tone.fill) },
+              leading = { DeskLetterTile(r.name, tone.ink, tone.fill, size = DeskSize.avatar) },
               onClick = { onOpen(r.id) },
             )
           }
@@ -348,24 +348,21 @@ private fun CustomerCard(s: CustomerEngine.Summary, selected: Boolean, onClick: 
   val shape = DeskRadius.cardShape
   Column(
     Modifier
-      .heightIn(min = 108.dp)
-      .clip(shape)
-      .background(c.surface)
-      .border(if (selected) DeskSize.focusRing else DeskSize.hairline, if (selected) c.brand else c.hairline, shape)
+      .deskCard(c)
+      .then(if (selected) Modifier.border(DeskSize.focusRing, c.brand, shape) else Modifier)
       .deskClickable(label = s.name, shape = shape, selected = false, onClick = onClick)
-      .deskAccent(tone.ink).padding(start = 14.dp, end = 10.dp, top = 9.dp, bottom = 9.dp),
+      .padding(horizontal = 13.dp, vertical = 10.dp),
   ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      DeskLetterTile(s.name, tone.ink, tone.fill, size = 30.dp)
+      DeskLetterTile(s.name, tone.ink, tone.fill, size = DeskSize.avatar)
       Column(Modifier.weight(1f)) {
-        Text(s.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = DeskType.bodyStrong, color = c.ink)
-        Text(ir.vil3ntec.tohid.ui.components.customerPhone(s.phone, ir.vil3ntec.tohid.ui.components.rememberCanSeeContacts())
+        DeskBrief(s.name, style = DeskType.bodyStrong, color = c.ink)
+        DeskBrief(ir.vil3ntec.tohid.ui.components.customerPhone(s.phone, ir.vil3ntec.tohid.ui.components.rememberCanSeeContacts())
           .ifBlank { ir.vil3ntec.tohid.core.i18n.StrCustomerPages.noPhone }, style = DeskType.secondary, color = c.inkSecondary)
       }
     }
     Spacer(Modifier.height(6.dp))
-    ir.vil3ntec.tohid.ui.desk.DeskDivider()
-    Row(Modifier.fillMaxWidth().padding(top = 5.dp),
+    Row(Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
       Text(
         when {
@@ -373,14 +370,15 @@ private fun CustomerCard(s: CustomerEngine.Summary, selected: Boolean, onClick: 
           s.balance < -0.5 -> ir.vil3ntec.tohid.core.i18n.StrCustomerPages.inCredit
           else -> ir.vil3ntec.tohid.core.i18n.StrCustomerPages.noBalance
         },
-        modifier = Modifier.weight(1f), style = DeskType.label, color = tone.ink,
+        modifier = Modifier.background(tone.fill, DeskRadius.pillShape).padding(horizontal = 9.dp, vertical = 2.dp), style = DeskType.caption, color = tone.ink,
       )
-      Text("${money(kotlin.math.abs(s.balance))} ؋", Modifier.widthIn(max = 145.dp), style = DeskType.sectionTitle, color = tone.ink)
+      Spacer(Modifier.weight(1f))
+      DeskBrief("${money(kotlin.math.abs(s.balance))} ؋", Modifier.widthIn(max = 145.dp), style = DeskType.sectionTitle, color = tone.ink)
     }
     Spacer(Modifier.height(DeskSpace.x1))
-    Text(
+    DeskBrief(
       s.lastPurchase?.let { ir.vil3ntec.tohid.core.i18n.StrCustomerPages.lastBoughtOn(formatDate(it)) } ?: ir.vil3ntec.tohid.core.i18n.StrCustomerPages.noPurchases,
-      style = DeskType.secondary, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+      style = DeskType.secondary, color = c.inkSecondary,
     )
   }
 }
@@ -470,10 +468,10 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
         DeskDisclosure(ir.vil3ntec.tohid.core.i18n.StrDebtor.details, detailsOpen) { detailsOpen = it }
       }
       Row(Modifier.weight(2f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        DeskLetterTile(debtor.name, tone.ink, tone.fill, size = DeskSize.control)
+        DeskLetterTile(debtor.name, tone.ink, tone.fill, size = DeskSize.avatar)
         Spacer(Modifier.width(DeskSpace.x2))
         Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
-          Text(debtor.name, style = DeskType.sectionTitle, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          DeskBrief(debtor.name, style = DeskType.sectionTitle, color = c.ink)
           Text(listOf(ir.vil3ntec.tohid.ui.components.customerPhone(debtor.phone, ir.vil3ntec.tohid.ui.components.rememberCanSeeContacts()), DebtorEngine.stateText(s.balance)).filter { it.isNotBlank() }.joinToString(" • "),
             style = DeskType.secondary, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -601,7 +599,7 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
                     .padding(horizontal = 9.dp, vertical = 4.dp),
                   verticalAlignment = Alignment.CenterVertically,
                 ) {
-                  Icon(if (give) Icons.Outlined.NorthEast else Icons.Outlined.SouthWest, contentDescription = null, tint = ink, modifier = Modifier.size(14.dp))
+                  Icon(if (give) Icons.Outlined.NorthEast else Icons.Outlined.SouthWest, contentDescription = null, tint = ink, modifier = Modifier.size(DeskSize.glyph))
                   Spacer(Modifier.width(DeskSpace.x1))
                   DeskCell(if (give) ir.vil3ntec.tohid.core.i18n.StrMoney.giveTag else ir.vil3ntec.tohid.core.i18n.StrMoney.receiveTag, color = ink, strong = true)
                 }

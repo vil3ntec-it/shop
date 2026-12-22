@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.v3.account.profile
 
+import ir.vil3ntec.tohid.ui.desk.DeskBrief
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -32,7 +33,7 @@ internal fun DesktopProfile(ui: ProfileUi, onOpen: (String) -> Unit, modes: (@Co
   val doors = ui.doors.filter { availability.visible(it.route) }
   val sessions = ui.menu.filter { it.danger }
   val links = ui.menu.filter { !it.danger && availability.visible(it.route) }
-  BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+  BoxWithConstraints(Modifier.fillMaxSize().background(c.app), contentAlignment = Alignment.TopCenter) {
     val split = maxWidth >= 864.dp
     @Composable fun Metrics() {
       if (doors.isNotEmpty()) DeskKpiRow {
@@ -56,8 +57,8 @@ internal fun DesktopProfile(ui: ProfileUi, onOpen: (String) -> Unit, modes: (@Co
               onOpen(if (account.signedIn) AccountPaths.EDIT else AccountLinks.SIGN_IN)
             })
           Column(Modifier.weight(1f)) {
-            Text(ProfileHomeModel.displayName(account), style = DeskType.pageTitle, color = c.ink)
-            if (contact.isNotBlank()) Text(contact, Modifier.fillMaxWidth(), color = c.inkSecondary,
+            DeskBrief(ProfileHomeModel.displayName(account), style = DeskType.pageTitle, color = c.ink)
+            if (contact.isNotBlank()) DeskBrief(contact, Modifier.fillMaxWidth(), color = c.inkSecondary,
               style = if (account.signedIn) DeskType.body.copy(textDirection = TextDirection.Ltr, textAlign = if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) androidx.compose.ui.text.style.TextAlign.Right else androidx.compose.ui.text.style.TextAlign.Left) else DeskType.body)
             ProfileHomeModel.badge(account)?.let { Text(it, color = c.brandInk, style = DeskType.label) }
           }

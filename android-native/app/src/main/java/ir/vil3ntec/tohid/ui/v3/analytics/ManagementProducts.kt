@@ -1,7 +1,6 @@
 package ir.vil3ntec.tohid.ui.v3.analytics
 
-import ir.vil3ntec.tohid.ui.desk.DeskDivider
-import ir.vil3ntec.tohid.ui.desk.deskAccent
+import ir.vil3ntec.tohid.ui.desk.DeskBrief
 import androidx.compose.foundation.background
 import ir.vil3ntec.tohid.ui.desk.deskClickable
 import ir.vil3ntec.tohid.ui.desk.DeskRadius
@@ -146,17 +145,20 @@ internal fun ProductTile(
   if (inDesktopWorkspace) {
     val c = Desk.colors
     Surface(modifier, shape = DeskRadius.cardShape, color = c.surface,
-      border = androidx.compose.foundation.BorderStroke(1.dp, c.hairline)) {
+      shadowElevation = 2.dp, border = androidx.compose.foundation.BorderStroke(1.dp, c.panelEdge)) {
       Column(Modifier.fillMaxWidth().deskClickable(label = row.product.name, shape = DeskRadius.cardShape, onClick = open)
-        .deskAccent(tint).padding(start = 13.dp, end = 10.dp, top = 9.dp, bottom = 8.dp),
+        .padding(horizontal = 13.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)) {
         leading?.invoke()
-        Text(row.product.name, style = DeskType.bodyStrong, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (row.detail.isNotBlank()) Text(row.detail, style = DeskType.caption, color = c.inkSecondary)
-        DeskDivider()
+        DeskBrief(row.product.name, style = DeskType.bodyStrong, color = c.ink)
+        if (row.detail.isNotBlank()) DeskBrief(row.detail, style = DeskType.caption, color = c.inkSecondary)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
           Column(Modifier.weight(1f)) {
-            if (row.metric.isNotBlank()) Text(row.metric, style = DeskType.caption, color = c.inkSecondary)
+            if (row.metric.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+              Box(Modifier.size(7.dp).background(tint, DeskRadius.pillShape))
+              Spacer(Modifier.width(5.dp))
+              DeskBrief(row.metric, style = DeskType.caption, color = c.inkSecondary)
+            }
             Text(row.value, style = DeskType.number, color = c.ink)
           }
           action?.invoke()

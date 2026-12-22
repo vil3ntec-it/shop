@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.desk
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -120,9 +121,8 @@ fun DeskPage(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
 /** ردیفِ کارت‌های KPI — هم‌بلند، هم‌پهن */
 @Composable
 fun DeskFilterStrip(content: @Composable RowScope.() -> Unit) {
-  val c = Desk.colors
-  Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).deskCard(c, fill = c.divider).padding(1.dp),
-    horizontalArrangement = Arrangement.spacedBy(1.dp), content = content)
+  Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+    horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
 }
 
 @Composable
@@ -211,7 +211,7 @@ fun DeskSearchField(
       Box(
         Modifier.size(24.dp).deskClickable(label = StrKit.clear, shape = DeskRadius.pillShape) { onChange("") },
         contentAlignment = Alignment.Center,
-      ) { Icon(Icons.Outlined.Close, contentDescription = StrKit.clear, tint = c.inkSecondary, modifier = Modifier.size(16.dp)) }
+      ) { Icon(Icons.Outlined.Close, contentDescription = StrKit.clear, tint = c.inkSecondary, modifier = Modifier.size(DeskSize.glyph)) }
     }
   }
 }
@@ -299,7 +299,7 @@ fun <T> DeskDropdown(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       if (icon != null) {
-        Icon(icon, contentDescription = null, tint = c.inkSecondary, modifier = Modifier.size(16.dp))
+        Icon(icon, contentDescription = null, tint = c.inkSecondary, modifier = Modifier.size(DeskSize.glyph))
         Spacer(Modifier.width(DeskSpace.x2))
       }
       if (label != null) {
@@ -360,19 +360,19 @@ fun DeskMenu(open: Boolean, onDismiss: () -> Unit, content: @Composable ColumnSc
 @Composable
 fun DeskMenuRow(text: String, selected: Boolean = false, icon: ImageVector? = null, danger: Boolean = false, onClick: () -> Unit) {
   val c = Desk.colors
-  val ink = if (danger) c.negative else c.ink
+  val ink = if (selected) c.actionText else if (danger) c.negative else c.ink
   Row(
     Modifier
       .fillMaxWidth()
       .heightIn(min = DeskSize.control)
-      .deskClickable(label = text, role = Role.Button, onClick = onClick)
+      .deskClickable(label = text, role = Role.Button, shape = DeskRadius.pillShape, selected = selected, selectedFill = c.action, onClick = onClick)
       .semantics { this.selected = selected }
       .padding(horizontal = DeskSpace.x3),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
       when {
-        selected -> Icon(Icons.Outlined.Check, contentDescription = null, tint = c.brandInk, modifier = Modifier.size(16.dp))
+        selected -> Icon(Icons.Outlined.Check, contentDescription = null, tint = ink, modifier = Modifier.size(DeskSize.glyph))
         icon != null -> Icon(icon, contentDescription = null, tint = if (danger) c.negative else c.brandInk, modifier = Modifier.size(18.dp))
       }
     }
@@ -414,13 +414,14 @@ fun DeskDataRow(
   cell: @Composable (Int) -> Unit,
 ) {
   val c = Desk.colors
-  val rest = wash?.let { androidx.compose.ui.graphics.lerp(c.surface, it, 0.35f) } ?: Color.Transparent
+  val rest = wash?.let { androidx.compose.ui.graphics.lerp(c.surface, it, 0.35f) } ?: c.mist
   val bar = c.brand
   Column(modifier) {
     Row(
       Modifier
         .fillMaxWidth()
         .heightIn(min = DeskSize.tableRow)
+        .clip(DeskRadius.controlShape)
         .then(
           if (onClick != null) Modifier.deskClickable(label = label, selected = selected, rest = rest, shape = androidx.compose.ui.graphics.RectangleShape, onClick = onClick)
           else Modifier.background(if (selected) c.selected else rest),
@@ -437,27 +438,52 @@ fun DeskDataRow(
     ) {
       columns.forEachIndexed { i, col ->
         Box(
-          cellOf(col, i),
+          cellOf(col),
           contentAlignment = Alignment.Center,
         ) { cell(i) }
       }
     }
-    DeskDivider()
+    Spacer(Modifier.height(3.dp))
   }
 }
 
 /** نوشتهٔ یک خانهٔ جدول — رقمِ هم‌پهنا، یک خط؛ [tone]: معمولی، کم‌رنگ، پررنگ یا رنگِ معنادار */
 @Composable
+internal fun DeskBrief(
+  text: String,
+  modifier: Modifier = Modifier,
+  style: TextStyle = DeskType.body,
+  color: Color = Desk.colors.ink,
+  textAlign: TextAlign? = null,
+) {
+  var clipped by remember(text) { mutableStateOf(false) }
+  var open by remember(text) { mutableStateOf(false) }
+  Box(modifier, contentAlignment = when (textAlign) {
+    TextAlign.End -> Alignment.CenterEnd
+    TextAlign.Center -> Alignment.Center
+    else -> Alignment.CenterStart
+  }) {
+    Text(
+      text, if (clipped) Modifier.clickable(onClickLabel = text) { open = true } else Modifier,
+      style = style, color = color, textAlign = textAlign, maxLines = 1, overflow = TextOverflow.Ellipsis,
+      onTextLayout = { result -> clipped = result.hasVisualOverflow || result.isLineEllipsized(0) },
+    )
+    if (open && clipped) DeskMenu(true, { open = false }) {
+      Text(text, Modifier.widthIn(max = 360.dp).clickable { open = false }.padding(12.dp),
+        style = DeskType.body, color = Desk.colors.ink)
+    }
+  }
+}
+
+@Composable
 fun DeskCell(text: String, modifier: Modifier = Modifier, muted: Boolean = false, strong: Boolean = false, color: Color? = null) {
   val c = Desk.colors
-  Text(
+  DeskBrief(
     text,
     modifier,
     style = if (strong) DeskType.table.copy(fontWeight = DeskType.bodyStrong.fontWeight) else DeskType.table,
     color = color ?: if (muted) c.inkSecondary else c.ink,
     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-    maxLines = 2,
-    overflow = TextOverflow.Ellipsis,
   )
 }
 
@@ -540,7 +566,7 @@ fun DeskGrid(
               DeskDataRow(
                 columns, rowLabel(i), selected = i == highlighted,
                 onClick = onPick?.let { p -> { p(i) } },
-                wash = wash?.invoke(i) ?: if (i % 2 == 1) c.surfaceAlt else null,
+                wash = wash?.invoke(i),
               ) { col -> cell(i, col) }
             }
           }
@@ -554,7 +580,7 @@ fun DeskGrid(
           horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3),
         ) {
           columns.forEachIndexed { i, col ->
-            Box(cellOf(col, i), contentAlignment = Alignment.Center) {
+            Box(cellOf(col), contentAlignment = Alignment.Center) {
               Text(footer.getOrElse(i) { "" }, style = DeskType.table.copy(fontWeight = DeskType.bodyStrong.fontWeight), color = if (col.end) c.brandInk else c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
           }
@@ -717,17 +743,17 @@ fun DeskInfoRow(label: String, value: String, modifier: Modifier = Modifier, str
 fun DeskStatBox(label: String, value: String, ink: Color, fill: Color, modifier: Modifier = Modifier, caption: String? = null, icon: ImageVector? = null) {
   val c = Desk.colors
   Column(
-    modifier.fillMaxHeight().deskCard(c).deskAccent(ink)
+    modifier.fillMaxHeight().deskCard(c, fill = androidx.compose.ui.graphics.lerp(c.surface, fill, .24f))
       .semantics(mergeDescendants = true) {}
       .padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
     verticalArrangement = Arrangement.Center,
   ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-      if (icon != null) Icon(icon, null, tint = ink, modifier = Modifier.background(fill, DeskRadius.cardShape).padding(4.dp).size(16.dp))
-      Text(label, Modifier.weight(1f), style = DeskType.label, color = c.ink)
+      if (icon != null) Icon(icon, null, tint = ink, modifier = Modifier.background(fill, DeskRadius.pillShape).padding(5.dp).size(DeskSize.glyph))
+      DeskBrief(label, Modifier.weight(1f), style = DeskType.label, color = c.ink)
       Text(value, Modifier.weight(1f, fill = false), style = DeskType.sectionTitle, color = ink)
     }
-    if (caption != null) Text(caption, Modifier.padding(top = 3.dp), style = DeskType.caption, color = c.inkSecondary)
+    if (caption != null) DeskBrief(caption, Modifier.padding(top = 3.dp), style = DeskType.caption, color = c.inkSecondary)
   }
 }
 

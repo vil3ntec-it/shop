@@ -57,7 +57,7 @@ object DeskSpace {
 
 /** گِردیِ کارت، دکمه و کاشی در میز کار */
 object DeskRadius {
-  val card = 8.dp
+  val card = 18.dp
   val control = 10.dp
   val tile = 14.dp
 
@@ -89,7 +89,9 @@ object DeskSize {
   /** کاشیِ آیکنِ کارت (KPI، کارتِ بخش) */
   val tile = 36.dp
   val tileLarge = 40.dp
-  val tileIcon = 20.dp
+  val tileIcon = 18.dp
+  val glyph = 18.dp
+  val avatar = 28.dp
   /** ردیفِ جدول و سرِ جدول */
   val tableRow = 40.dp
   val tableHead = 36.dp
@@ -206,14 +208,18 @@ data class DeskColors(
 ) {
   // The outline of an editable or actionable control remains visible without focus.
   val outline = lerp(surface, ink, .59f)
-  val tableBand = TerminalRail.hover
-  val tableInk = TerminalRail.text
-  val tableAccent = TerminalRail.marker
-  val alternate = lerp(surface, surfaceAlt, .5f)
+  val tableBand = surface
+  val mist = lerp(surface, ink, if (isDark) .055f else .038f)
+  val action = ink
+  val actionText = surface
+  val tableInk = ink
+  val tableAccent = ink
+  val panelEdge = lerp(surface, ink, if (isDark) .21f else .115f)
+  val alternate = mist
 
   companion object {
     fun from(s: ShopColors): DeskColors = DeskColors(
-      app = s.background,
+      app = if (s.isDark) s.background else lerp(s.surface, s.textPrimary, .072f),
       chrome = s.surface,
       surface = s.surface,
       surfaceAlt = s.surfaceElevated,

@@ -67,10 +67,12 @@ class DeskStyleTest {
         Triple("ink/app", c.ink, c.app),
         Triple("secondary/surface", c.inkSecondary, c.surface),
         Triple("placeholder/surface", c.inkMuted, c.surface),
-        Triple("table title hover", c.tableInk, TerminalRail.hover),
+        Triple("table title hover", c.tableInk, c.hover),
         Triple("secondary/app", c.inkSecondary, c.app),
         Triple("secondary/surfaceAlt", c.inkSecondary, c.surfaceAlt),
         Triple("secondary/hover", c.inkSecondary, c.hover),
+        Triple("action", c.actionText, c.action),
+        Triple("muted row", c.inkSecondary, c.mist),
         Triple("table/header", c.tableInk, c.tableBand),
         Triple("table/sorted", c.tableAccent, c.tableBand),
         Triple("row/text", c.ink, c.alternate),
@@ -124,7 +126,8 @@ class DeskStyleTest {
     val scale = setOf(4.dp, 8.dp, 12.dp, 16.dp, 24.dp, 32.dp)
     assertEquals(scale, setOf(DeskSpace.x1, DeskSpace.x2, DeskSpace.x3, DeskSpace.x4, DeskSpace.x6, DeskSpace.x8))
     assertTrue(DeskSpace.page in scale && DeskSpace.gap in scale)
-    assertEquals(8.dp, DeskRadius.card)
+    assertEquals(18.dp, DeskRadius.card)
+    assertEquals(18.dp, DeskSize.glyph)
     assertEquals(10.dp, DeskRadius.control)
     assertEquals(36.dp, DeskSize.field)
     assertEquals(40.dp, DeskSize.tableRow)

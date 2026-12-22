@@ -1,5 +1,8 @@
 package ir.vil3ntec.tohid.ui.v3.stock
 
+import ir.vil3ntec.tohid.ui.desk.DeskRadius
+import androidx.compose.ui.draw.clip
+import ir.vil3ntec.tohid.ui.desk.DeskBrief
 import androidx.compose.foundation.layout.width
 import ir.vil3ntec.tohid.data.BusinessProfile
 import androidx.compose.foundation.background
@@ -202,7 +205,7 @@ internal fun DeskStockScreen(
       DeskSearchField(
         query, { query = it }, profile.searchHint(StrStock.searchHint), Modifier.weight(1f).widthIn(max = 460.dp), focusRequester = searchFocus,
         clearLabel = StrStock.clearFilters,
-        extra = { DeskIconButton(Icons.Outlined.QrCodeScanner, StrKit.scanBarcode, size = 26.dp, iconSize = 17.dp, onClick = actions.scan) },
+        extra = { DeskIconButton(Icons.Outlined.QrCodeScanner, StrKit.scanBarcode, size = 26.dp, iconSize = DeskSize.glyph, onClick = actions.scan) },
       )
       Spacer(Modifier.weight(0.01f))
       DeskButton(StrStock.menuCount, actions.count, icon = Icons.AutoMirrored.Outlined.FactCheck)
@@ -357,6 +360,7 @@ private fun StockTable(
               Modifier
                 .fillMaxWidth()
                 .heightIn(min = DeskSize.tableRow + 4.dp)
+                .clip(DeskRadius.controlShape).background(c.mist)
                 .deskClickable(label = p.name, selected = on) { actions.open(p.id) }
                 .semantics { this.selected = on }
                 .padding(horizontal = DeskSpace.x3),
@@ -364,17 +368,17 @@ private fun StockTable(
               horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3),
             ) {
               Column(Modifier.weight(if (xw) W_NAME else 1f)) {
-                Text(p.name, style = DeskType.bodyStrong, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                DeskBrief(p.name, style = DeskType.bodyStrong, color = c.ink)
                 val meta = listOf(p.category, p.barcodes.firstOrNull().orEmpty()).filter { it.isNotBlank() }.joinToString(" • ")
-                if (meta.isNotEmpty()) Text(meta, style = DeskType.caption.copy(fontWeight = DeskType.secondary.fontWeight), color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (meta.isNotEmpty()) DeskBrief(meta, style = DeskType.caption.copy(fontWeight = DeskType.secondary.fontWeight), color = c.inkSecondary)
               }
               Text(listOf(qty(row.stock), p.unit).filter { it.isNotBlank() }.joinToString(" "), cell(W_STOCK, 1.2f), style = DeskType.number, color = c.ink, textAlign = TextAlign.End, maxLines = 1)
               if (wide) {
                 if (profile.cartons) Text(if (row.cartons > 0) qty(row.cartons) else "—", cell(W_CARTONS, 0.8f), style = DeskType.table, color = c.inkSecondary, textAlign = TextAlign.End, maxLines = 1)
                 Text(money(p.salePrice), cell(W_PRICE, 1f), style = DeskType.table, color = c.inkSecondary, textAlign = TextAlign.End, maxLines = 1)
-                Text(deskCoverText(row), cell(W_COVER, 1.1f), style = DeskType.table, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                DeskBrief(deskCoverText(row), cell(W_COVER, 1.1f), style = DeskType.table, color = c.inkSecondary)
               }
-              if (profile.datedStock) Text(deskExpiryText(row), cell(W_EXP, 1.1f), style = if (row.expired) DeskType.label else DeskType.table, color = if (row.expired || row.expiresInDays != null) c.ink else c.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+              if (profile.datedStock) DeskBrief(deskExpiryText(row), cell(W_EXP, 1.1f), style = if (row.expired) DeskType.label else DeskType.table, color = if (row.expired || row.expiresInDays != null) c.ink else c.inkMuted)
               //  وضعیت واژهٔ آرام (همان `stockPill`)؛ عادی ⇒ خالی (بی خط‌تیرهٔ تکراری)
               val pill = stockPill(row)
               Text(pill?.text.orEmpty(), cell(W_STATUS, 1f), style = if (pill != null) DeskType.label else DeskType.table, color = if (pill != null) c.ink else c.inkMuted, maxLines = 1)
@@ -383,7 +387,7 @@ private fun StockTable(
                 DeskButton(StrStock.swipeEntry, { actions.entry(p.id) }, kind = DeskButtonKind.GHOST)
               }
             }
-            DeskDivider(Modifier.padding(horizontal = DeskSpace.x3))
+            Spacer(Modifier.height(3.dp))
           }
         }
       }

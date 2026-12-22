@@ -1,6 +1,7 @@
 package ir.vil3ntec.tohid.ui.screens
 
-import ir.vil3ntec.tohid.ui.desk.deskAccent
+import androidx.compose.ui.draw.clip
+import ir.vil3ntec.tohid.ui.desk.DeskBrief
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -165,7 +166,7 @@ internal fun DeskProductsTable(
         sortLabel = StrDeskWork::sortBy,
       )
       LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth(), contentPadding = PaddingValues(bottom = bottomSpace)) {
-        itemsIndexed(rows, key = { _, item -> item.id }) { index, p ->
+        itemsIndexed(rows, key = { _, item -> item.id }) { _, p ->
           val stock = stockOf(p.id)
           val status = ProductListModel.status(p, stock)
           val open = p.id == openId
@@ -175,7 +176,7 @@ internal fun DeskProductsTable(
               Modifier
                 .fillMaxWidth()
                 .heightIn(min = 44.dp)
-                .background(if (index % 2 == 1) c.alternate else c.surface)
+                .clip(DeskRadius.controlShape).background(c.mist)
                 .deskClickable(label = StrProductPages.editItem + ": " + p.name, selected = open || checked, selectedFill = if (open) c.selected else c.surfaceAlt) { onOpen(p.id) }
                 .semantics { this.selected = open }
                 .padding(horizontal = DeskSpace.x3),
@@ -186,22 +187,22 @@ internal fun DeskProductsTable(
                 DeskCheckbox(if (checked) ToggleableState.On else ToggleableState.Off, StrProductPages.selectName(p.name), { onToggle(p.id) })
               }
               Row(Modifier.weight(if (xw) W_NAME else 1f), verticalAlignment = Alignment.CenterVertically) {
-                ProductThumb(p.id, p.name, 30.dp, photos, tintKey = p.category)
+                ProductThumb(p.id, p.name, DeskSize.avatar, photos, tintKey = p.category)
                 Spacer(Modifier.width(DeskSpace.x3))
                 Column(Modifier.weight(1f)) {
-                  Text(p.name, style = DeskType.bodyStrong, color = if (p.active) c.ink else c.inkSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                  DeskBrief(p.name, style = DeskType.bodyStrong, color = if (p.active) c.ink else c.inkSecondary)
                   //  یک خطِ کم‌رنگ: دسته (وقتی ستونش نیست) • تاریخِ ثبت
                   val meta = listOfNotNull(
                     if (mode != DeskProductCols.WIDE) p.category.ifBlank { StrSale.uncategorized } else null,
                     if (p.createdAt > 0) ir.vil3ntec.tohid.formatMillis(p.createdAt) else null,
                   ).joinToString(" • ")
-                  if (meta.isNotEmpty()) Text(meta, style = DeskType.caption.copy(fontWeight = DeskType.secondary.fontWeight), color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                  if (meta.isNotEmpty()) DeskBrief(meta, style = DeskType.caption.copy(fontWeight = DeskType.secondary.fontWeight), color = c.inkSecondary)
                 }
               }
-              Text(p.barcodes.firstOrNull().orEmpty().ifEmpty { "—" }, cell(W_CODE, 1.65f), style = DeskType.table, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+              DeskBrief(p.barcodes.firstOrNull().orEmpty().ifEmpty { "—" }, cell(W_CODE, 1.65f), style = DeskType.table, color = c.inkSecondary)
               if (mode == DeskProductCols.WIDE) {
-                Text(p.category.ifBlank { StrSale.uncategorized }, cell(W_CAT, 1.1f), style = DeskType.table, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(p.unit.ifBlank { "—" }, cell(W_UNIT, 0.7f), style = DeskType.table, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                DeskBrief(p.category.ifBlank { StrSale.uncategorized }, cell(W_CAT, 1.1f), style = DeskType.table, color = c.inkSecondary)
+                DeskBrief(p.unit.ifBlank { "—" }, cell(W_UNIT, 0.7f), style = DeskType.table, color = c.inkSecondary)
               }
               if (mode != DeskProductCols.NARROW) Text(money(p.purchasePrice), cell(W_MONEY, 0.9f), style = DeskType.table, color = c.inkSecondary, textAlign = TextAlign.End, maxLines = 1)
               Text(money(p.salePrice), cell(W_MONEY, 0.9f), style = DeskType.number, color = c.brandInk, textAlign = TextAlign.End, maxLines = 1)
@@ -221,7 +222,7 @@ internal fun DeskProductsTable(
               }
               Text(deskStatusLabel(status), cell(W_STATUS, 0.9f), textAlign = TextAlign.End, style = DeskType.label, color = statusInk, maxLines = 1)
             }
-            DeskDivider(Modifier.padding(horizontal = DeskSpace.x3))
+            Spacer(Modifier.height(3.dp))
           }
         }
       }
@@ -264,13 +265,13 @@ internal fun DeskProductsGrid(
           .deskCard(c, fill = if (open) c.selected else c.surface)
           .then(if (checked || open) Modifier.border(DeskSize.focusRing, c.focus, DeskRadius.cardShape) else Modifier)
           .deskClickable(label = StrProductPages.editItem + ": " + p.name, shape = DeskRadius.cardShape) { onOpen(p.id) }
-          .deskAccent(accent).padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+          .padding(horizontal = 12.dp, vertical = 9.dp),
       ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-          ProductThumb(p.id, p.name, 28.dp, photos, tintKey = p.category)
+          ProductThumb(p.id, p.name, DeskSize.avatar, photos, tintKey = p.category)
           Spacer(Modifier.width(DeskSpace.x2))
           Column(Modifier.weight(1f)) {
-            Text(p.name, style = DeskType.bodyStrong, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            DeskBrief(p.name, style = DeskType.bodyStrong, color = c.ink)
             Text(p.category.ifBlank { StrSale.uncategorized }, style = DeskType.caption, color = c.inkSecondary, maxLines = 1)
           }
           DeskCheckbox(if (checked) ToggleableState.On else ToggleableState.Off, StrProductPages.selectName(p.name), { onToggle(p.id) })
@@ -283,7 +284,7 @@ internal fun DeskProductsGrid(
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
           Text(StrProductPages.buyPrice(money(p.purchasePrice)), Modifier.weight(1f), style = DeskType.caption, color = c.inkSecondary)
-          Text(deskStatusLabel(status), style = DeskType.caption, color = accent)
+          DeskBrief(deskStatusLabel(status), Modifier.background(accent.copy(alpha = .085f), DeskRadius.pillShape).padding(horizontal = 8.dp, vertical = 2.dp), style = DeskType.caption, color = accent)
         }
       }
     }
