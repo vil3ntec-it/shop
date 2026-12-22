@@ -9,15 +9,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import ir.vil3ntec.tohid.core.i18n.t
+import ir.vil3ntec.tohid.core.i18n.StrTillPay
 import ir.vil3ntec.tohid.core.pay.Settlement
 import ir.vil3ntec.tohid.data.*
 import ir.vil3ntec.tohid.money
 import ir.vil3ntec.tohid.pay.*
 import kotlinx.coroutines.launch
 
-internal val chooseTerminal get() = t("انتخاب کارت‌خوان", "Choose terminal", "کارت لوستونکی وټاکئ")
-internal val reviewTerminal get() = ir.vil3ntec.tohid.core.i18n.StrTillPay.reviewTerminal
+internal val chooseTerminal get() = StrTillPay.chooseTerminal
+internal val reviewTerminal get() = StrTillPay.reviewTerminal
 
 @Composable
 internal fun rememberTillEcr(key: String?): TillEcr? {
@@ -45,7 +45,7 @@ internal fun EcrPicker(
   val latestCart by rememberUpdatedState(cart)
   val latestPaid by rememberUpdatedState(onPaid)
   val due = (HesabPaySettle.due(draft.total, draft) as? HesabPaySettle.Due.Amount)?.minor
-  val back = t("بازگشت", "Back", "شاته")
+  val back = StrTillPay.terminalBack
   Dialog(onDismissRequest = { if (!busy) close() }) {
     Surface(shape = MaterialTheme.shapes.large, modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()) {
       Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -54,10 +54,10 @@ internal fun EcrPicker(
           var host by remember { mutableStateOf("") }
           var tid by remember { mutableStateOf("") }
           var mid by remember { mutableStateOf("") }
-          Text(t("فقط پایانهٔ مجهز به GP PAY REST با اتصال امن و پشتیبانی افغانی", "Requires GP PAY REST over TLS and AFN support", "خوندي GP PAY REST او د افغانیو ملاتړ اړین دي"))
-          OutlinedTextField(host, { host = it.trim().take(255) }, label = { Text(t("آدرس امن دستگاه یا رابط (نام:پورت)", "Secure host:port", "خوندي پته او پورټ")) }, singleLine = true)
-          OutlinedTextField(tid, { tid = it.trim().take(32) }, label = { Text(t("شناسهٔ کارت‌خوان", "Terminal ID", "د کارت لوستونکي پېژند")) }, singleLine = true)
-          OutlinedTextField(mid, { mid = it.trim().take(32) }, label = { Text(t("شناسهٔ پذیرنده", "Merchant ID", "د سوداګر پېژند")) }, singleLine = true)
+          Text(StrTillPay.terminalCompatibility)
+          OutlinedTextField(host, { host = it.trim().take(255) }, label = { Text(StrTillPay.terminalHost) }, singleLine = true)
+          OutlinedTextField(tid, { tid = it.trim().take(32) }, label = { Text(StrTillPay.terminalId) }, singleLine = true)
+          OutlinedTextField(mid, { mid = it.trim().take(32) }, label = { Text(StrTillPay.terminalMerchant) }, singleLine = true)
           val device = GpTerminal(host, tid, mid)
           Button(enabled = !busy && device.valid() && terminals.none { it.tid == tid }, onClick = {
             busy = true
@@ -67,10 +67,10 @@ internal fun EcrPicker(
                 selected = device
                 message = null
                 edit = false
-              } else message = t("ذخیره نشد", "Not saved", "خوندي نه شو")
+              } else message = StrTillPay.terminalSaveFailed
               busy = false
             }
-          }) { Text(t("ذخیره", "Save", "خوندي کول")) }
+          }) { Text(StrTillPay.terminalSave) }
         } else {
           if (due != null) Text(money(PayFlow.major(due)) + " ؋", style = MaterialTheme.typography.headlineMedium)
           terminals.forEach { device ->
@@ -85,13 +85,13 @@ internal fun EcrPicker(
                   }
                   busy = false
                 }
-              }) { Text(t("حذف", "Remove", "لرې کول")) }
+              }) { Text(StrTillPay.terminalRemove) }
             }
           }
           if (ecr.owner && !open && terminals.size < 12) TextButton({ edit = true }, enabled = !busy) {
-            Text(t("افزودن دستگاه سازگار", "Add compatible terminal", "مناسب کارت لوستونکی زیات کړئ"))
+            Text(StrTillPay.terminalAdd)
           }
-          if (terminals.isEmpty()) Text(t("دستگاهی تنظیم نشده. برای کارت‌خوان مستقل، رسید را دستی ثبت کنید.", "No paired terminal. Use a manual receipt for standalone readers.", "وسیله نشته. د جلا کارت لوستونکي رسید په لاس ثبت کړئ."))
+          if (terminals.isEmpty()) Text(StrTillPay.terminalUnavailable)
           val device = selected
           if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
           if (open && !busy && pending?.reference == null) {
@@ -106,7 +106,7 @@ internal fun EcrPicker(
                     busy = false
                   }
                 }
-              }) { Text(if (reconcile) t("بررسی کردم، پول کسر نشده است", "Checked journal, no debit occurred", "کتلي مې دي، پیسې نه دي کمې شوې") else t("بررسی پرداخت نامعلوم", "Resolve unknown payment", "نامعلومه ورکړه وڅېړئ")) }
+              }) { Text(if (reconcile) StrTillPay.terminalNoDebit else StrTillPay.terminalResolve) }
             }
           } else if (device != null && due != null) {
             Button({
@@ -124,17 +124,17 @@ internal fun EcrPicker(
                     close()
                     latestPaid(result.settlement)
                   }
-                  result == TillEcr.Result.Offline -> message = t("به دستگاه وصل نشد. مبلغ ارسال نشد.", "Terminal unavailable. No payment sent.", "اړیکه ونه شوه. پیسې نه دي استول شوې.")
-                  result == TillEcr.Result.Declined -> message = t("کارت‌خوان پرداخت را رد کرد.", "Terminal declined.", "ورکړه رد شوه.")
+                  result == TillEcr.Result.Offline -> message = StrTillPay.terminalOffline
+                  result == TillEcr.Result.Declined -> message = StrTillPay.terminalDeclined
                   else -> message = reviewTerminal
                 }
               }
             }, Modifier.fillMaxWidth(), enabled = !busy) {
-              Text(if (open) t("ثبت تأیید قبلی بدون برداشت دوباره", "Use existing approval without charging again", "پخوانی تایید ثبت کړئ")
-                else t("تأیید خرید و ارسال مبلغ", "Confirm purchase and send amount", "پېر تایید او پیسې واستوئ"))
+              Text(if (open) StrTillPay.terminalReuse
+                else StrTillPay.terminalStart)
             }
           }
-          if (!open) TextButton(manual, enabled = !busy) { Text(t("ثبت دستی رسید", "Enter receipt manually", "رسید په لاس ثبت کړئ")) }
+          if (!open) TextButton(manual, enabled = !busy) { Text(StrTillPay.terminalManual) }
         }
         message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         OutlinedButton({ if (edit) edit = false else close() }, enabled = !busy) { Text(back) }
