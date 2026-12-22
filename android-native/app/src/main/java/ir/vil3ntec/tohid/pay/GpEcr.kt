@@ -76,7 +76,7 @@ internal data class GpOrder(
     }.toString()
   }
 
-  // Never store payment response bodies, PAN, customer or merchant receipt text.
+  // Discard raw terminal responses, cardholder details and receipt text after validating approval.
   fun decode(body: String, now: Long): DevicePay.Verdict {
     val r = Json.parseToJsonElement(body).jsonObject
     fun field(k: String) = (r[k] as? JsonPrimitive)?.contentOrNull
