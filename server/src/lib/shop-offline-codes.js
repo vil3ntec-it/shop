@@ -192,7 +192,7 @@ async function revoke(id) {
  * ⛔ باطل ⇒ ۴۱۰ · دکانِ دیگر ⇒ ۴۰۹ ‎code_used_elsewhere‎ · کامپیوترِ دیگر ⇒ ‎computer_mismatch‎
  * ⛔ کد اشتراکِ بلندترِ موجود را کوتاه نمی‌کند (‎covered‎) و دوباره آوردنش روز اضافه نمی‌کند.
  */
-async function redeem({ shopId, userId, code, computer, at = now() }) {
+async function redeem({ shopId, userId, code, computer, registeredOnly = false, at = now() }) {
   const p = await verify(code);
   if (!p) throw badRequest('این کدِ اشتراک معتبر نیست', 'bad_offline_code');
   const pc = pump.parseComputer(computer);
@@ -211,6 +211,11 @@ async function redeem({ shopId, userId, code, computer, at = now() }) {
 
   const claim = await tx(async (c) => {
     let row = (await c.query('SELECT * FROM shop_offline_codes WHERE serial=$1 FOR UPDATE', [p.serial])).rows[0];
+    // Chat must never import an unregistered code, even if signed by this server.
+    if (registeredOnly && (!row || row.computer !== pc.text || row.plan !== p.plan ||
+        Number(row.issued_at) !== p.issuedAt || Number(row.ends_at) !== p.endsAt)) {
+      throw badRequest('کد در فهرست اشتراک‌ها پیدا نشد', 'bad_offline_code');
+    }
     if (!row) {
       //  کدِ امضاشدهٔ خودمان که ردیفش نیست (دیتابیسِ بازگردانده‌شده) ⇒ ثبت. ⛔ دو آوردنِ هم‌زمان (PostgreSQL) هر دو
       //  «نیست» می‌دیدند و دومی روی `serial` ِ یکتا `23505` (۵۰۰) می‌گرفت ⇒ ثبتِ بی‌اثر در تکرار و قفلِ همان ردیف

@@ -353,9 +353,13 @@ data class SalesWhatsAppDto(
 
 /** پاسخِ خرج کردنِ کدِ شش‌رقمی */
 @Serializable
+data class VipGrantDto(val active: Boolean = false, val status: String = "")
+
+@Serializable
 data class VipRedeemDto(
   val ok: Boolean = false,
   val message: String = "",
+  val subscription: VipGrantDto? = null,
 )
 
 /* ============================== پشتیبانی ============================== */

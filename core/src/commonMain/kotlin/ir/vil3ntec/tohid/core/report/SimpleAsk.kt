@@ -152,6 +152,7 @@ object SimpleAsk {
   private class Words(prefix: List<String>, exact: List<String> = emptyList()) {
     private val pre = prefix.map(::normalize)
     private val ex = exact.map(::normalize).toSet()
+    val vocabulary = pre + ex
     fun has(t: String): Boolean = t in ex || pre.any { t.startsWith(it) }
   }
 
@@ -284,6 +285,65 @@ object SimpleAsk {
   }
 
   /** واژه‌هایی که نه کلید‌واژه‌اند، نه واژهٔ بازه، نه واژهٔ بی‌معنا و نه بخشی از نامِ برگزیده */
+  /** Free text is restricted to read-only reports. Names are suggested, never silently substituted. */
+  data class ChatMatch(val parsed: Parsed, val suggestions: List<String> = emptyList())
+
+  private val chatPolite = tokens("سلام لطفا میشه میتونی بهم بگو بگی نشون بده نشان برام برایم رو مقدارش چقد چقدره بوده داشتم داشتیم ام چطور ببینم ببین برایمان hello please show tell me my our could you give thanks مهرباني وکړه راته وښیه").toSet()
+  private val chatWords by lazy {
+    (GROUPS + PERIOD_WORDS).flatMap { it.vocabulary }
+      .plus(tokens("فروشات موجودی فروشها sales expenses profits purchases debts"))
+      .filter { it.length >= 4 }.distinct()
+  }
+
+  private fun near(a: String, b: String): Boolean {
+    if (a.length !in 3..40 || b.length !in 4..40 || a.any { !it.isLetter() } || b.any { !it.isLetter() }) return false
+    if (kotlin.math.abs(a.length - b.length) > 1 || a == b) return false
+    val i = a.commonPrefixWith(b).length
+    if (a.length != b.length) return if (a.length > b.length) a.drop(i + 1) == b.drop(i) else a.drop(i) == b.drop(i + 1)
+    return a.drop(i + 1) == b.drop(i + 1) ||
+      (i + 1 < a.length && a[i] == b[i + 1] && a[i + 1] == b[i] && a.drop(i + 2) == b.drop(i + 2))
+  }
+
+  /** Allow one typo in a long word of a known report phrase. Never rewrite the question or its amounts. */
+  fun mentions(words: List<String>, phrase: String): Boolean {
+    val term = tokens(phrase)
+    if (term.isEmpty() || term.size > words.size) return false
+    return (0..words.size - term.size).any { start ->
+      var edits = 0
+      term.indices.all { i ->
+        val actual = words[start + i]
+        val expected = term[i]
+        actual == expected || (edits++ == 0 && (term.size > 1 || expected.length >= 5) && near(actual, expected))
+      }
+    }
+  }
+
+  fun chat(text: String, catalog: Catalog, jy: Int, jm: Int, fallback: Period?): ChatMatch {
+    fun read(s: String) = parse(s, catalog, jy, jm, fallback)
+    val first = read(text)
+    if (first.query != null || first.unknown.isEmpty()) return ChatMatch(first)
+    val tk = tokens(text)
+    if (tk.size > 60) return ChatMatch(first)
+    val names = Param.entries.asSequence().filter { it != Param.PERIOD }.flatMap { catalog.named(it) }
+      .flatMap { tokens(it.name) }.toSet()
+    val fixed = tk.mapNotNull { word ->
+      when {
+        word in names -> word
+        word in chatPolite -> null
+        word !in first.unknown || word.length < 4 -> word
+        else -> chatWords.filter { near(word, it) }.singleOrNull() ?: word
+      }
+    }
+    val parsed = read(fixed.joinToString(" "))
+    if (parsed.query != null || parsed.unknown.size != 1) return ChatMatch(parsed)
+    val missing = parsed.unknown.single()
+    if (missing.length < 4 || missing in names) return ChatMatch(parsed)
+    val suggestions = names.asSequence().filter { near(missing, it) }.take(6)
+      .map { candidate -> fixed.joinToString(" ") { if (it == missing) candidate else it } }
+      .filter { val p = read(it); p.query != null && p.ambiguous == null }.take(3).toList()
+    return ChatMatch(parsed, suggestions)
+  }
+
   private fun leftover(tk: List<String>, used: Set<Int>): List<String> = tk.filterIndexed { i, t ->
     i !in used && GROUPS.none { it.has(t) } && PERIOD_WORDS.none { it.has(t) } && !STOP.has(t) && t !in MONTH_NAMES &&
       !(t == "7" && "روز" in tk)

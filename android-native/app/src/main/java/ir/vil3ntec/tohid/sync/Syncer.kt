@@ -128,7 +128,12 @@ class Syncer(
   }
 
   /** گرفتن یا تازه‌کردنِ مجوزِ اشتراک */
-  suspend fun refreshLicense(deviceName: String): License.Status {
+  suspend fun refreshLicense(deviceName: String): License.Status = refresh(deviceName, false)
+
+  /** Chat has already submitted one specific code. Never replay an unrelated pending code. */
+  suspend fun refreshChatLicense(deviceName: String): License.Status = refresh(deviceName, true)
+
+  private suspend fun refresh(deviceName: String, requireFresh: Boolean): License.Status {
     if (!Backend.tokens(context).signedIn) return License.Status(License.State.NONE, reason = "no_account")
 
     //  کلیدِ سنجاق‌شده از سرور پرسیده نمی‌شود: سرور — یا هر کسی که خود
@@ -140,7 +145,7 @@ class Syncer(
     //  کدِ آفلاینی که هنوز به سرور نرسیده ⇒ یک بار، پیش از گرفتنِ مجوز —
     //  تا مجوزِ تازه همان اشتراک را داشته باشد
     val offline = state.offlineCode
-    if (offline != null && !state.offlineRedeemed) {
+    if (!requireFresh && offline != null && !state.offlineRedeemed) {
       try {
         api.redeemOffline(offline, LicenseGuard.computerId(context))
         state.offlineRedeemed = true
@@ -152,6 +157,7 @@ class Syncer(
     }
 
     val body = api.license(state.deviceUid, deviceName)
+    var verified = false
     val license = DeviceCap.signedLicense(body)
 
     if (license != null) {
@@ -160,6 +166,7 @@ class Syncer(
       if (key != null &&
         License.verify(license, key, state.deviceUid, state.accountId) is License.Verdict.Valid
       ) {
+        verified = true
         state.license = license
         state.serverDenied = null
         //  O-09: صاحبِ دکانِ بیرون از سقف ⇒ مجوز با هشدار (نوارِ «دستگاه‌ها»)؛ زیرِ سقف ⇒ پاک
@@ -189,6 +196,7 @@ class Syncer(
         LicenseGuard.changed()
       }
     }
+    if (requireFresh && !verified) return License.Status(License.State.NONE, reason = "no_license")
     return status()
   }
 
