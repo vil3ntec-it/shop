@@ -242,7 +242,7 @@ class DeskDataScreensUiTest {
     assertTrue(has(StrHistory.print))
     tap(tools)
     assertTrue(!has(limit) && !has(StrHistory.print))
-    assertTrue(has(StrMoney.given) && has(StrMoney.received) && has(StrMoney.transactions))
+    assertTrue(has(StrMoney.given) && has(StrMoney.received) && has(StrMoney.balance) && !has(StrMoney.transactions))
     assertTrue(has(StrMoney.giveTag))
     assertTrue(has("\u2066−", substring = true))
     //  «فاکتورها» فقط زبانه و پیوندِ ردیفِ «برد» (کهنه‌ترین ردیف، بالای دفتر) — فهرستِ جدای فاکتور نیست

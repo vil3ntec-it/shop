@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.desktop
 
+import androidx.compose.foundation.layout.requiredWidth
 import ir.vil3ntec.tohid.ui.desk.DeskBrief
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
@@ -125,6 +126,34 @@ class DeskSaleD3aUiTest {
    *  می‌سنجد. ذخیرهٔ آن روی `ShopStore` ِ مشترکِ آزمون‌ها ~۱۲۳ هزار INSERT (و با ذخیرهٔ بعدی همان‌قدر DELETE) در صفِ همگام‌سازیِ
    *  مشترک می‌گذاشت (فایلِ ۸۰ مگابایتی) و `push` ِ آزمون‌های بعدی (`TillReceiveStaleTest`) دیگر روی حافظه نمی‌نشست.
    */
+  @Test fun catalogueTableKeepsPricesAndBarcodesAlignedAcrossWidths() {
+    val product = Product(id = "oil", name = "روغن", unit = "عدد", salePrice = 70.0, barcodes = listOf("321789654"))
+    var added = 0
+    val callbacks = PosProductCallbacks(stockOf = { 4.0 }, qtyOf = { 0.0 }, onAdd = { added++ }, onMinus = {})
+    val width = androidx.compose.runtime.mutableStateOf(900.dp)
+    rule.setContent {
+      CompositionLocalProvider(LocalContext provides DesktopContext) {
+        TohidTheme(ThemeChoice.LIGHT) {
+          DeskCatalogTable(listOf(product), -1, false, callbacks, androidx.compose.foundation.lazy.rememberLazyListState(),
+            Modifier.requiredWidth(width.value).height(180.dp))
+        }
+      }
+    }
+    fun center(label: String) = rule.onAllNodes(hasText(label), useUnmergedTree = true)
+      .fetchSemanticsNodes().single().boundsInRoot.center.x
+    fun priceAligned() = assertTrue(kotlin.math.abs(center(StrSale.price) - center(ir.vil3ntec.tohid.money(70.0) + " ؋")) < 2f)
+    rule.waitForIdle()
+    assertTrue(kotlin.math.abs(center(StrDeskWork.colCode) - center("321789654")) < 2f)
+    priceAligned()
+    rule.runOnIdle { width.value = 620.dp }
+    rule.waitForIdle()
+    assertEquals(0, count(hasText(StrDeskWork.colCode)))
+    assertEquals(1, count(hasText("321789654", substring = true)))
+    priceAligned()
+    tap(clickLabel(StrSale.addToCart))
+    assertEquals(1, added)
+  }
+
   @Test fun clippedDesktopTextOpensOnlyWhenItDoesNotFit() {
     val full = "برنج هندی سفید دانه بلند ممتاز، کیسهٔ بیست و پنج کیلویی"
     rule.setContent {

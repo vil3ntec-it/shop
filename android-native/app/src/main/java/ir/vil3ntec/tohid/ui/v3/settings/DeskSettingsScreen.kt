@@ -55,7 +55,7 @@ internal fun RouteScope.DeskSettingsScreen(group: String? = null, section: Strin
       //  باریک فقط «تنظ…» جا می‌داد. همان جست‌وجو، همان شش دسته (ردیفِ `NAV` ِ ۶۵r) و همان «قابلیت‌ها»
       androidx.compose.runtime.CompositionLocalProvider(ir.vil3ntec.tohid.ui.v3.LocalV3RowLook provides ir.vil3ntec.tohid.ui.v3.V3RowLook.NAV) {
         androidx.compose.foundation.lazy.LazyColumn(
-          androidx.compose.ui.Modifier.fillMaxSize().background(ir.vil3ntec.tohid.ui.desk.Desk.colors.chrome),
+          androidx.compose.ui.Modifier.fillMaxSize().background(ir.vil3ntec.tohid.ui.desk.Desk.colors.app),
           contentPadding = androidx.compose.foundation.layout.PaddingValues(
             horizontal = ir.vil3ntec.tohid.ui.desk.DeskSpace.x3,
             vertical = ir.vil3ntec.tohid.ui.desk.DeskSpace.x4,

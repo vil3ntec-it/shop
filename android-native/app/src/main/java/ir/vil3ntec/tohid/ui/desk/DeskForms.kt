@@ -531,28 +531,7 @@ fun DeskStatTile(
   selected: Boolean = false,
   onClick: (() -> Unit)? = null,
 ) {
-  val c = Desk.colors
-  Row(
-    modifier
-      .heightIn(min = 72.dp)
-      .deskCard(c)
-      .then(if (selected) Modifier.border(1.5.dp, tone.solid, DeskRadius.cardShape) else Modifier)
-      .then(if (onClick != null) Modifier.deskClickable(label = "$label: $value", shape = DeskRadius.cardShape, selected = selected, selectedFill = c.surface, onClick = onClick) else Modifier)
-      .semantics { this.selected = selected }
-      .padding(horizontal = DeskSpace.x4, vertical = DeskSpace.x3),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Column(Modifier.fillMaxWidth()) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, Modifier.weight(1f), style = DeskType.label, color = c.inkSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        DeskIconTile(icon, tone, size = 26.dp, iconSize = DeskSize.glyph)
-      }
-      Text(value, style = DeskType.kpiSmall, color = tone.ink)
-      if (note != null) DeskTooltip(note) {
-        Text(note, style = DeskType.caption, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      }
-    }
-  }
+  DeskFilterTile(label, value, icon, tone, modifier, note, selected, onClick)
 }
 
 @Composable
@@ -584,9 +563,8 @@ internal fun DeskFilterTile(
     }
     Column(Modifier.weight(1f)) {
       DeskBrief(value, style = if (compact) DeskType.number else DeskType.sectionTitle, color = tone.ink)
-      if (note != null) DeskTooltip(note) {
-        DeskBrief(label, style = DeskType.caption, color = c.inkSecondary)
-      } else DeskBrief(label, style = DeskType.caption, color = c.inkSecondary)
+      DeskBrief(label, style = DeskType.caption, color = c.inkSecondary)
+      if (note != null) DeskBrief(note, style = DeskType.caption, color = c.inkSecondary)
     }
   }
 }

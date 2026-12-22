@@ -126,7 +126,7 @@ fun Modifier.deskClickable(
 /** کاشیِ گردگوشهٔ آیکن به رنگِ بخش */
 @Composable
 fun DeskIconTile(icon: ImageVector, tone: DeskHue, modifier: Modifier = Modifier, size: Dp = DeskSize.tile, iconSize: Dp = DeskSize.tileIcon) {
-  Box(modifier.size(size).clip(DeskRadius.tileShape).background(tone.tile), contentAlignment = Alignment.Center) {
+  Box(modifier.size(size).clip(DeskRadius.pillShape).background(tone.tile), contentAlignment = Alignment.Center) {
     Icon(icon, contentDescription = null, tint = tone.glyph, modifier = Modifier.size(iconSize))
   }
 }
@@ -420,40 +420,25 @@ fun DeskKpiCard(kpi: DeskKpi, modifier: Modifier = Modifier, onClick: (() -> Uni
 @Composable
 internal fun DeskMetricCard(kpi: DeskKpi, modifier: Modifier, featured: Boolean, onClick: (() -> Unit)?, footer: (@Composable RowScope.() -> Unit)? = null) {
   val c = Desk.colors
-  val foreground = if (featured) TerminalRail.text else kpi.tone.ink
-  val secondary = if (featured) TerminalRail.text else c.ink
-  val panel = if (featured) Brush.linearGradient(listOf(TerminalRail.active, TerminalRail.indigo))
-    else Brush.linearGradient(listOf(c.surface, lerp(c.surface, kpi.tone.tile, 0.18f)))
+  val foreground = if (featured) c.ink else kpi.tone.ink
   Column(
-    modifier
-      .clip(DeskRadius.cardShape).background(panel)
-      .then(if (onClick != null) Modifier.deskClickable(label = kpi.label, shape = DeskRadius.cardShape, hover = if (featured) TerminalRail.hover else c.hover, onClick = onClick) else Modifier)
-      .border(DeskSize.hairline, if (featured) TerminalRail.active else lerp(c.hairline, kpi.tone.solid, 0.24f), DeskRadius.cardShape)
-      .padding(horizontal = DeskSpace.x3, vertical = DeskSpace.x2),
-    horizontalAlignment = Alignment.Start,
+    modifier.deskCard(c)
+      .then(if (onClick != null) Modifier.deskClickable(label = kpi.label, shape = DeskRadius.cardShape, onClick = onClick) else Modifier)
+      .padding(DeskSpace.x2),
+    horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-      Text(kpi.label, Modifier.weight(1f), style = DeskType.label, color = secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-      Spacer(Modifier.width(DeskSpace.x1))
-      Box(
-        Modifier.size(30.dp).clip(DeskRadius.controlShape)
-          .background(if (featured) TerminalRail.text.copy(alpha = .18f) else kpi.tone.tile),
-        contentAlignment = Alignment.Center,
-      ) { Icon(kpi.icon, null, tint = if (featured) foreground else kpi.tone.ink, modifier = Modifier.size(DeskSize.glyph)) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
+      Box(Modifier.size(26.dp).background(if (featured) c.action else c.mist, DeskRadius.pillShape),
+        contentAlignment = Alignment.Center) {
+        Icon(kpi.icon, null, tint = if (featured) c.actionText else kpi.tone.ink, modifier = Modifier.size(DeskSize.glyph))
+      }
+      DeskBrief(kpi.label, Modifier.weight(1f, fill = false), style = DeskType.label, color = c.inkSecondary)
     }
-    Spacer(Modifier.height(DeskSpace.x1))
-    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.Center) {
-      Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
-        Text(kpi.value, style = DeskType.kpi, color = foreground, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).alignByBaseline())
-        if (kpi.unit != null) {
-          Spacer(Modifier.width(DeskSpace.x1))
-          Text(kpi.unit, style = DeskType.bodyStrong, color = secondary, maxLines = 1, modifier = Modifier.alignByBaseline())
-        }
-      }
-      if (kpi.spark.size >= 2) {
-        Spacer(Modifier.width(DeskSpace.x3))
-        DeskSparkline(kpi.spark, if (featured) foreground else kpi.tone.solid, Modifier.width(48.dp).height(22.dp).padding(bottom = 4.dp))
-      }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
+      val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 1200 || kpi.value.length > 10
+      DeskBrief(kpi.value, Modifier.weight(1f, fill = false), style = if (compact) DeskType.kpiSmall else DeskType.kpi, color = foreground)
+      kpi.unit?.let { Text(it, style = DeskType.bodyStrong, color = c.inkSecondary) }
+      if (kpi.spark.size >= 2) DeskSparkline(kpi.spark, foreground, Modifier.width(32.dp).height(16.dp))
     }
     if (kpi.pct != null || !kpi.fallback.isNullOrBlank()) {
       Spacer(Modifier.height(DeskSpace.x1))

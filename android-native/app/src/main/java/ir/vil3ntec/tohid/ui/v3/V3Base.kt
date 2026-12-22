@@ -1,5 +1,9 @@
 package ir.vil3ntec.tohid.ui.v3
 
+import ir.vil3ntec.tohid.ui.desk.deskCard
+import ir.vil3ntec.tohid.ui.desk.DeskRadius
+import ir.vil3ntec.tohid.ui.desk.DeskSize
+import ir.vil3ntec.tohid.ui.desk.Desk
 import ir.vil3ntec.tohid.core.i18n.StrKit
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -75,14 +79,19 @@ fun V3Card(
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val c = PhoneV3.colors
-  val shape = RoundedCornerShape(if (inDesktopWorkspace) minOf(radius, 12.dp) else radius)
+  if (inDesktopWorkspace) {
+    Column(modifier.fillMaxWidth().testTag(V3Anatomy.CARD)
+      .deskCard(Desk.colors, RoundedCornerShape(minOf(radius, DeskRadius.card))).padding(padding), content = content)
+    return
+  }
+  val shape = RoundedCornerShape(radius)
   Column(
     modifier
       .fillMaxWidth()
       .testTag(V3Anatomy.CARD)
       .clip(shape)
       .background(c.card)
-      .border(1.dp, if (inDesktopWorkspace) ir.vil3ntec.tohid.ui.desk.Desk.colors.hairline else c.hairline, shape)
+      .border(1.dp, c.hairline, shape)
       .padding(padding),
     content = content,
   )
@@ -100,7 +109,7 @@ fun V3IconButton(
 ) {
   val c = PhoneV3.colors
   val desk = inDesktopWorkspace
-  val shape = if (desk) ir.vil3ntec.tohid.ui.desk.DeskRadius.controlShape else CircleShape
+  val shape = CircleShape
   Box {
     Box(
       Modifier
@@ -112,7 +121,7 @@ fun V3IconButton(
         .border(1.dp, if (inDesktopWorkspace) ir.vil3ntec.tohid.ui.desk.Desk.colors.hairline else c.hairline, shape),
       contentAlignment = Alignment.Center,
     ) {
-      Icon(icon, contentDescription = label, tint = c.icon, modifier = Modifier.size(iconSize))
+      Icon(icon, contentDescription = label, tint = if (desk) Desk.colors.icon else c.icon, modifier = Modifier.size(if (desk) DeskSize.glyph else iconSize))
     }
     if (dot) {
       Box(

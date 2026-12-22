@@ -177,11 +177,12 @@ internal fun DeskExpensesScreen(d: ShopData, monthArg: String?, categoryArg: Str
       )
     }
     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-      val paneW = deskPaneWidth(maxWidth)
+      val compact = maxWidth < 936.dp
+      val paneW = if (compact) (maxWidth * .32f).coerceIn(196.dp, 280.dp) else deskPaneWidth(maxWidth)
       Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
         val cols = listOf(
-          DeskColumn(StrInvoices.colDate, width = 112.dp), DeskColumn(StrDeskData.colTitle, weight = 1f),
-          DeskColumn(StrMoney.category, width = 160.dp), DeskColumn(ir.vil3ntec.tohid.core.i18n.StrDesk.colAmount, width = 128.dp, end = true),
+          DeskColumn(StrInvoices.colDate, width = if (compact) 84.dp else 112.dp), DeskColumn(StrDeskData.colTitle, weight = 1f),
+          DeskColumn(StrMoney.category, width = if (compact) 96.dp else 160.dp), DeskColumn(ir.vil3ntec.tohid.core.i18n.StrDesk.colAmount, width = if (compact) 108.dp else 128.dp, end = true),
         )
         DeskGrid(
           cols, shown.size, Modifier.weight(1f).fillMaxHeight(),
@@ -202,7 +203,7 @@ internal fun DeskExpensesScreen(d: ShopData, monthArg: String?, categoryArg: Str
           }
         }
         Box(Modifier.width(paneW).fillMaxHeight()) {
-          DeskCard(Modifier.fillMaxSize(), title = StrMoney.byCategory, icon = Icons.Outlined.PieChart, tone = tone,
+          DeskCard(Modifier.fillMaxWidth(), title = StrMoney.byCategory, icon = Icons.Outlined.PieChart, tone = tone,
             action = { if (category != null) DeskLink(StrMoney.allCategories, { category = null }) }) {
             if (byCategory.isEmpty()) DeskNote(StrMoney.noExpensesMonth)
             //  زدنِ هر دسته = پالایهٔ همان دسته (همان کارِ تراشهٔ دستهٔ گوشی)؛ دستهٔ برگزیده پررنگ

@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import ir.vil3ntec.tohid.ui.desk.DeskBrief
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -472,15 +473,11 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
         Spacer(Modifier.width(DeskSpace.x2))
         Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
           DeskBrief(debtor.name, style = DeskType.sectionTitle, color = c.ink)
-          Text(listOf(ir.vil3ntec.tohid.ui.components.customerPhone(debtor.phone, ir.vil3ntec.tohid.ui.components.rememberCanSeeContacts()), DebtorEngine.stateText(s.balance)).filter { it.isNotBlank() }.joinToString(" • "),
-            style = DeskType.secondary, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          DeskBrief(listOf(ir.vil3ntec.tohid.ui.components.customerPhone(debtor.phone, ir.vil3ntec.tohid.ui.components.rememberCanSeeContacts()), DebtorEngine.stateText(s.balance)).filter { it.isNotBlank() }.joinToString(" • "),
+            style = DeskType.secondary, color = c.inkSecondary)
         }
       }
       Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
-          Text(ir.vil3ntec.tohid.core.i18n.StrSimpleAsk.vDebtRemaining, style = DeskType.label, color = c.inkSecondary, maxLines = 1)
-          Text("${money(s.balance)} ؋", style = DeskType.kpiSmall, color = tone.ink, maxLines = 1)
-        }
         DeskIconButton(Icons.Outlined.Close, ir.vil3ntec.tohid.core.i18n.StrCustomerPages.escBack, onBack)
       }
     }
@@ -493,7 +490,7 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
         DeskKpiRow {
           MiniStat(ir.vil3ntec.tohid.core.i18n.StrMoney.given, money(a.given) + " ؋", Modifier.weight(1f), c.negative, c.negativeSoft, Icons.Outlined.NorthEast)
           MiniStat(ir.vil3ntec.tohid.core.i18n.StrMoney.received, money(a.received) + " ؋", Modifier.weight(1f), c.positive, c.positiveSoft, Icons.Outlined.SouthWest)
-          MiniStat(ir.vil3ntec.tohid.core.i18n.StrMoney.transactions, plain(a.transactions.size), Modifier.weight(1f), c.brandInk, c.selected, Icons.AutoMirrored.Outlined.ReceiptLong)
+          MiniStat(ir.vil3ntec.tohid.core.i18n.StrMoney.balance, money(s.balance) + " ؋", Modifier.weight(1f), tone.ink, tone.fill, Icons.Outlined.AccountBalanceWallet)
         }
       }
       book?.let { DebtBookBanner(it) }

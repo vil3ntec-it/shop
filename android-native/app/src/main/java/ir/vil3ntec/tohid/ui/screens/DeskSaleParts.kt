@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import ir.vil3ntec.tohid.ui.desk.cellOf
 import ir.vil3ntec.tohid.ui.theme.TerminalRail
 import ir.vil3ntec.tohid.ui.desk.DeskBrief
 import androidx.compose.material.icons.rounded.Add
@@ -147,14 +148,26 @@ internal fun deskStockText(p: Product, stock: Double): String {
   }
 }
 
-private val COL_STOCK = 132.dp
-private val COL_PRICE = 104.dp
-private val COL_IN_CART = 80.dp
+/** Share each track with its header, including at the narrow checkout breakpoint. */
+@Composable
+private fun SaleTableHead(columns: List<DeskColumn>, showPhotos: Boolean) {
+  val c = Desk.colors
+  Row(Modifier.fillMaxWidth().padding(bottom = 4.dp).background(c.action, DeskRadius.controlShape)
+    .heightIn(min = DeskSize.tableHead).padding(horizontal = DeskSpace.x3, vertical = 5.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3)) {
+    columns.forEachIndexed { i, col ->
+      val inset = if (i == 0 && showPhotos) DeskSize.avatar + DeskSpace.x2 else 0.dp
+      DeskBrief(col.title, cellOf(col).padding(start = inset), style = DeskType.tableHead, color = c.actionText,
+        textAlign = if (i == 0) TextAlign.Start else TextAlign.Center)
+    }
+  }
+}
 
-/**
- *  نتیجه‌ها به‌شکلِ جدول (پیش‌فرضِ صفحه‌کلید): کالا (نام + خطِ کم‌رنگِ دسته • بارکد)، موجودی، قیمت، «در سبد».
- *  ردیفِ برجسته همان پیشنهادِ Enter است (↑↓)؛ زدنِ ردیف ⇐ افزودن. فهرستِ تنبل — ۲۰ هزار کالا فقط ردیف‌های دیده‌شده.
- */
+private fun Modifier.saleRow(c: ir.vil3ntec.tohid.ui.desk.DeskColors, active: Boolean, added: Boolean = false) =
+  this.clip(DeskRadius.controlShape)
+    .background(if (added) c.selected else c.mist)
+    .then(if (active) Modifier.border(1.5.dp, c.focus, DeskRadius.controlShape) else Modifier)
+
 @Composable
 internal fun DeskCatalogTable(
   items: List<Product>,
@@ -174,17 +187,16 @@ internal fun DeskCatalogTable(
   val c = Desk.colors
   androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
   //  کاتالوگِ پهن (مانیتورِ بزرگ): سهمِ وزنی تا موجودی و قیمت کنارِ نام بمانند، نه ته جدول
-  val xw = maxWidth.value >= 1000f
-  fun col(title: String, w: Dp, weight: Float, end: Boolean = false) = if (xw) DeskColumn(title, weight = weight, end = end) else DeskColumn(title, width = w, end = end)
-  fun RowScope.cell(w: Dp, weight: Float): Modifier = if (xw) Modifier.weight(weight) else Modifier.width(w)
-  val cols = listOf(
-    DeskColumn(Str.product, weight = if (xw) 3f else 1f),
-    col(StrSale.stock, COL_STOCK, 1.2f),
-    col(StrSale.price, COL_PRICE, 0.9f, end = true),
-    col(StrPos.inCart, COL_IN_CART, 0.5f, end = true),
-  )
+  val showCode = maxWidth >= 790.dp && LocalDensity.current.fontScale <= 1.35f
+  val compact = maxWidth < 660.dp
+  val product = DeskColumn(Str.product, weight = 2.5f)
+  val barcode = DeskColumn(StrDeskWork.colCode, weight = 1.35f)
+  val inventory = DeskColumn(StrSale.stock, width = if (compact) 110.dp else 148.dp)
+  val price = DeskColumn(StrSale.price, width = if (compact) 88.dp else 122.dp)
+  val cart = DeskColumn(StrPos.inCart, width = if (compact) 82.dp else 112.dp)
+  val cols = listOfNotNull(product, barcode.takeIf { showCode }, inventory, price, cart)
   Column(Modifier.fillMaxSize()) {
-    DeskTableHead(cols)
+    SaleTableHead(cols, showPhotos)
     LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = state, contentPadding = PaddingValues(bottom = DeskSpace.x2)) {
       itemsIndexed(items, key = { _, p -> p.id }) { i, p ->
         val on = i == highlight
@@ -195,30 +207,42 @@ internal fun DeskCatalogTable(
             Modifier
               .fillMaxWidth()
               .heightIn(min = DeskSize.tableRow + 4.dp)
-              .clip(DeskRadius.controlShape).background(c.mist)
+              .saleRow(c, on, inCart > 0)
               .deskClickable(label = StrSale.addToCart, selected = on, onClick = { cb.onAdd(p) })
               .semantics { selected = on }
               .padding(horizontal = DeskSpace.x3),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3),
           ) {
-            Row(Modifier.weight(if (xw) 3f else 1f), verticalAlignment = Alignment.CenterVertically) {
+            Row(cellOf(product), verticalAlignment = Alignment.CenterVertically) {
               if (showPhotos) {
                 ProductThumb(p.id, p.name, DeskSize.avatar, true, tintKey = p.category)
-                Spacer(Modifier.width(DeskSpace.x3))
+                Spacer(Modifier.width(DeskSpace.x2))
               }
               Column(Modifier.weight(1f)) {
                 DeskBrief(p.name, style = DeskType.bodyStrong, color = c.ink)
-                val meta = listOf(p.category, p.barcodes.firstOrNull().orEmpty()).filter { it.isNotBlank() }.joinToString(" • ")
+                val meta = listOf(p.category, if (showCode) "" else p.barcodes.firstOrNull().orEmpty()).filter { it.isNotBlank() }.joinToString(" • ")
                 if (meta.isNotEmpty()) DeskBrief(meta, style = DeskType.caption.copy(fontWeight = DeskType.secondary.fontWeight), color = c.inkSecondary)
               }
             }
-            DeskBrief(deskStockText(p, stock), cell(COL_STOCK, 1.2f), style = DeskType.secondary, color = if (stock <= 0 && p.stockless != true) c.inkMuted else c.inkSecondary)
-            Text("${money(ir.vil3ntec.tohid.data.ProductPlansMap.price(p))} ؋", cell(COL_PRICE, 0.9f), style = DeskType.number, color = c.ink, textAlign = TextAlign.End, maxLines = 1)
-            Box(cell(COL_IN_CART, 0.5f), contentAlignment = Alignment.CenterEnd) {
+            if (showCode) DeskBrief(p.barcodes.firstOrNull().orEmpty().ifBlank { "—" }, cellOf(barcode),
+              style = DeskType.table, color = c.inkSecondary, textAlign = TextAlign.Center)
+            val status = when {
+              p.stockless == true -> c.inkSecondary
+              stock <= 0 -> c.negative
+              p.minStock > 0 && stock <= p.minStock -> c.attention
+              else -> c.positive
+            }
+            Box(cellOf(inventory), contentAlignment = Alignment.Center) {
+              DeskBrief(deskStockText(p, stock), Modifier.background(status.copy(alpha = .09f), DeskRadius.pillShape)
+                .padding(horizontal = 8.dp, vertical = 3.dp), style = DeskType.label, color = status, textAlign = TextAlign.Center)
+            }
+            DeskBrief("${money(ir.vil3ntec.tohid.data.ProductPlansMap.price(p))} ؋", cellOf(price), style = DeskType.number,
+              color = c.ink, textAlign = TextAlign.Center)
+            Box(cellOf(cart), contentAlignment = Alignment.Center) {
               if (inCart > 0) DeskCatalogQuantity(p, inCart, cb)
-          else Box(Modifier.size(26.dp).clip(DeskRadius.controlShape).background(c.selected), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.Add, null, tint = c.brandInk, modifier = Modifier.size(18.dp))
+          else Box(Modifier.size(DeskSize.avatar).clip(DeskRadius.pillShape).background(c.action), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Add, null, tint = c.actionText, modifier = Modifier.size(DeskSize.glyph))
           }
             }
           }
@@ -370,7 +394,7 @@ internal fun DeskCartTable(
   val c = Desk.colors
   val cols = deskCartColumns()
   Column(modifier) {
-    DeskTableHead(cols)
+    SaleTableHead(cols, showPhotos)
     if (lines.isEmpty()) {
       Column(Modifier.weight(1f).fillMaxWidth().padding(DeskSpace.x6), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Icon(Icons.Filled.ShoppingBasket, contentDescription = null, tint = c.inkMuted, modifier = Modifier.size(28.dp))
@@ -389,7 +413,7 @@ internal fun DeskCartTable(
             Modifier
               .fillMaxWidth()
               .heightIn(min = DeskSize.tableRow + 4.dp)
-              .clip(DeskRadius.controlShape).background(c.mist)
+              .saleRow(c, on)
               .deskClickable(label = StrSale.selectRow, selected = on, onClick = { onSelect(line.id) })
               .semantics { this.selected = on }
               .padding(horizontal = DeskSpace.x3),
@@ -424,12 +448,12 @@ internal fun DeskCartTable(
             //  زدنِ قیمت ⇐ برگهٔ تعداد و قیمت (همان F3)
             Box(Modifier.width(CART_PRICE), contentAlignment = Alignment.Center) {
               Text(
-                money(line.price), Modifier.deskClickable(label = StrSale.editQtyPrice, onClick = { onEdit(line.id) }).padding(horizontal = DeskSpace.x1, vertical = 2.dp),
-                style = DeskType.table, color = if (line.customPrice) c.brandInk else c.ink, textAlign = TextAlign.End, maxLines = 1,
+                money(line.price), Modifier.fillMaxWidth().background(c.surface, DeskRadius.controlShape).deskClickable(label = StrSale.editQtyPrice, onClick = { onEdit(line.id) }).padding(horizontal = DeskSpace.x1, vertical = 2.dp),
+                style = DeskType.table, color = if (line.customPrice) c.brandInk else c.ink, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
               )
             }
-            Text(if (line.discount > 0) money(line.discount) else "—", Modifier.width(CART_OFF), style = DeskType.table, color = c.inkSecondary, textAlign = TextAlign.Center, maxLines = 1)
-            Text(money(line.total), Modifier.width(CART_TOTAL), style = DeskType.bodyStrong, color = c.brandInk, textAlign = TextAlign.Center, maxLines = 1)
+            DeskBrief(if (line.discount > 0) money(line.discount) else "—", Modifier.width(CART_OFF), style = DeskType.table, color = if (line.discount > 0) c.positive else c.inkMuted, textAlign = TextAlign.Center)
+            DeskBrief(money(line.total), Modifier.width(CART_TOTAL), style = DeskType.number, color = c.ink, textAlign = TextAlign.Center)
           }
           Spacer(Modifier.height(3.dp))
         }

@@ -1,5 +1,7 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import androidx.compose.foundation.layout.Spacer
+import ir.vil3ntec.tohid.ui.desk.DeskBrief
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -184,10 +186,15 @@ internal fun DeskFreshTable(t: ReportTables.Table, modifier: Modifier, onRow: ((
   BoxWithConstraints(modifier.deskCard(c)) {
     val natural = t.columns.fold(0.dp) { a, col -> a + colWidth(col.kind) }
     //  جدولِ باریک‌تر از کارت تا پهنای کارت کشیده می‌شود (ستونِ نام بزرگ‌تر)، پهن‌تر پیمایشِ افقی
-    val extra = (maxWidth - natural - DeskSpace.x4).coerceAtLeast(0.dp)
-    fun w(i: Int): Dp = colWidth(t.columns[i].kind) + if (i == 0) extra else 0.dp
-    val total = natural + extra
-    Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
+    val available = (maxWidth - DeskSpace.x4).coerceAtLeast(1.dp)
+    val scale = (available / natural.coerceAtLeast(1.dp)).coerceIn(.77f, 1f)
+    val extra = (available - natural * scale).coerceAtLeast(0.dp)
+    fun w(i: Int): Dp = colWidth(t.columns[i].kind) * scale + if (i == 0) extra else 0.dp
+    val total = natural * scale + extra + DeskSpace.x4
+    val scroll = rememberScrollState()
+    val overflow = total > maxWidth + 1.dp
+    if (overflow) ir.vil3ntec.tohid.ui.LocalDeskScrollBar.current(scroll, Modifier.align(Alignment.BottomCenter))
+    Box(Modifier.fillMaxSize().padding(bottom = if (overflow) 12.dp else 0.dp).horizontalScroll(scroll)) {
       Column(Modifier.width(total).padding(DeskSpace.x2)) {
         Row(Modifier.fillMaxWidth().height(DeskSize.tableHead).clip(DeskRadius.controlShape).background(c.surfaceAlt), verticalAlignment = Alignment.CenterVertically) {
           t.columns.forEachIndexed { i, col ->
@@ -206,7 +213,7 @@ internal fun DeskFreshTable(t: ReportTables.Table, modifier: Modifier, onRow: ((
             val open = onRow
             Column {
               Row(
-                Modifier.fillMaxWidth().heightIn(min = 40.dp)
+                Modifier.fillMaxWidth().heightIn(min = DeskSize.tableRow).clip(DeskRadius.controlShape).background(c.mist)
                   .then(
                     if (open != null) Modifier
                       .onPreviewKeyEvent { e -> if (e.matches(KeyMap.REPORTS_DRILL)) { open(rows[r]); true } else false }
@@ -216,23 +223,23 @@ internal fun DeskFreshTable(t: ReportTables.Table, modifier: Modifier, onRow: ((
                 verticalAlignment = Alignment.CenterVertically,
               ) {
                 rows[r].forEachIndexed { i, v ->
-                  Box(Modifier.width(w(i)).padding(horizontal = DeskSpace.x3), contentAlignment = if (t.columns[i].kind == "text" || t.columns[i].kind == "date") Alignment.CenterStart else Alignment.CenterEnd) {
+                  Box(Modifier.width(w(i)).padding(horizontal = DeskSpace.x2), contentAlignment = if (t.columns[i].kind == "text" || t.columns[i].kind == "date") Alignment.CenterStart else Alignment.CenterEnd) {
                     val shown = ReportFreshModel.display(v, t.columns[i].kind, ::formatDate)
                     //  «فاکتور #۱۲» ِ ستونِ سند زدنی ⇒ همان فاکتور (`InvoiceRef`)
                     if (t.columns[i].kind == "text") ir.vil3ntec.tohid.ui.v3.InvoiceRefText(ir.vil3ntec.tohid.ui.v3.InvoiceRefs.split(shown), style = DeskType.table, color = c.ink, maxLines = 1)
-                    else Text(shown, maxLines = 1, overflow = TextOverflow.Ellipsis, style = DeskType.table, color = c.ink)
+                    else DeskBrief(shown, style = DeskType.table, color = c.ink)
                   }
                 }
               }
-              DeskDivider()
+              Spacer(Modifier.height(3.dp))
             }
           }
         }
         t.total?.let { tot ->
           Row(Modifier.fillMaxWidth().padding(top = DeskSpace.x1).height(DeskSize.tableHead).clip(DeskRadius.controlShape).background(c.surfaceAlt), verticalAlignment = Alignment.CenterVertically) {
             tot.forEachIndexed { i, v ->
-              Box(Modifier.width(w(i)).padding(horizontal = DeskSpace.x3), contentAlignment = if (t.columns[i].kind == "text" || t.columns[i].kind == "date") Alignment.CenterStart else Alignment.CenterEnd) {
-                Text(if (v is JsonNull) "" else ReportFreshModel.display(v, t.columns[i].kind, ::formatDate), style = DeskType.table.copy(fontWeight = DeskType.bodyStrong.fontWeight), color = c.ink, maxLines = 1)
+              Box(Modifier.width(w(i)).padding(horizontal = DeskSpace.x2), contentAlignment = if (t.columns[i].kind == "text" || t.columns[i].kind == "date") Alignment.CenterStart else Alignment.CenterEnd) {
+                DeskBrief(if (v is JsonNull) "" else ReportFreshModel.display(v, t.columns[i].kind, ::formatDate), style = DeskType.table.copy(fontWeight = DeskType.bodyStrong.fontWeight), color = c.ink)
               }
             }
           }

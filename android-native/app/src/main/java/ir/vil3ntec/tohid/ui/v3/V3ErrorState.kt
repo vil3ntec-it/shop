@@ -1,5 +1,7 @@
 package ir.vil3ntec.tohid.ui.v3
 
+import ir.vil3ntec.tohid.ui.desk.DeskType
+import ir.vil3ntec.tohid.ui.desk.Desk
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -93,12 +95,13 @@ internal fun V3StateLayout(
       Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp).testTag(V3_STATE_BLOCK),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      V3SceneArt(art, Modifier.widthIn(max = 360.dp).fillMaxWidth().aspectRatio(2f))
+      val desktop = inDesktopWorkspace
+      V3SceneArt(art, Modifier.widthIn(max = if (desktop) 162.dp else 360.dp).fillMaxWidth().aspectRatio(2f))
       Spacer(Modifier.height(18.dp))
-      Text(title, style = V3Type.headline, color = c.ink, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 360.dp).padding(horizontal = 16.dp))
+      Text(title, style = if (desktop) DeskType.sectionTitle else V3Type.headline, color = c.ink, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 360.dp).padding(horizontal = 16.dp))
       if (body != null) {
         Spacer(Modifier.height(6.dp))
-        Text(body, style = V3Type.callout, color = c.inkMuted, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 320.dp).padding(horizontal = 16.dp))
+        Text(body, style = if (desktop) DeskType.body else V3Type.callout, color = if (desktop) Desk.colors.inkSecondary else c.inkMuted, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 320.dp).padding(horizontal = 16.dp))
       }
       if (action != null && onAction != null) {
         Spacer(Modifier.height(22.dp))

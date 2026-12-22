@@ -253,7 +253,7 @@ fun V3Scaffold(
     (if (menu.isEmpty()) emptyList() else listOf(V3Action(Icons.Outlined.MoreHoriz, StrKit.more, dot = split.menuDot) { menuOpen = true }))
 
   //  زدنِ بیرون از کادرِ نوشتن ⇒ صفحه‌کلید بسته (`v3ClearFocusOnTap`، یک جا برای همهٔ صفحه‌های کیت)
-  Box((if (backdrop != null) modifier.fillMaxSize().then(backdrop) else modifier.fillMaxSize().background(c.bg)).v3ClearFocusOnTap().testTag(V3Anatomy.PAGE)) {
+  Box((if (backdrop != null) modifier.fillMaxSize().then(backdrop) else modifier.fillMaxSize().background(if (workstation) Desk.colors.app else c.bg)).v3ClearFocusOnTap().testTag(V3Anatomy.PAGE)) {
     Column(Modifier.fillMaxSize().nestedScroll(connection)) {
       if (searching && search != null) V3SearchBar(search, finder.close, transparent = backdrop != null)
       else if (workstation) {
@@ -522,7 +522,7 @@ fun V3TwoPane(
 ) {
   val c = PhoneV3.colors
   val workstation = inDesktopWorkspace
-  BoxWithConstraints(modifier.fillMaxSize().background(c.bg)) {
+  BoxWithConstraints(modifier.fillMaxSize().background(if (workstation) Desk.colors.app else c.bg)) {
     val panel = when {
       !workstation -> listWidth
       detail == null -> maxWidth

@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.v3
 
+import ir.vil3ntec.tohid.ui.desk.DeskSize
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
@@ -100,7 +101,7 @@ fun V3SearchField(
           .padding(start = 12.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Icon(Icons.Outlined.Search, contentDescription = null, tint = c.icon, modifier = Modifier.size(20.dp))
+        Icon(Icons.Outlined.Search, contentDescription = null, tint = c.icon, modifier = Modifier.size(if (inDesktopWorkspace) DeskSize.glyph else 20.dp))
         Spacer(Modifier.width(8.dp))
         Box(Modifier.weight(1f)) {
           if (value.isEmpty()) Text(placeholder, style = V3Type.body, color = c.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -122,7 +123,7 @@ private fun FieldIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
   Box(
     Modifier.size(36.dp).clip(CircleShape).v3Pressable(label = label, scale = 0.92f, onClick = onClick),
     contentAlignment = Alignment.Center,
-  ) { Icon(icon, contentDescription = label, tint = c.icon, modifier = Modifier.size(20.dp)) }
+  ) { Icon(icon, contentDescription = label, tint = c.icon, modifier = Modifier.size(if (inDesktopWorkspace) DeskSize.glyph else 20.dp)) }
 }
 
 /**

@@ -34,7 +34,7 @@ internal fun DesktopProfile(ui: ProfileUi, onOpen: (String) -> Unit, modes: (@Co
   val sessions = ui.menu.filter { it.danger }
   val links = ui.menu.filter { !it.danger && availability.visible(it.route) }
   BoxWithConstraints(Modifier.fillMaxSize().background(c.app), contentAlignment = Alignment.TopCenter) {
-    val split = maxWidth >= 864.dp
+    val split = maxWidth >= 760.dp
     @Composable fun Metrics() {
       if (doors.isNotEmpty()) DeskKpiRow {
         doors.forEach { door ->
@@ -43,7 +43,7 @@ internal fun DesktopProfile(ui: ProfileUi, onOpen: (String) -> Unit, modes: (@Co
             AccountLinks.PRODUCTS -> "products"
             else -> "debtors"
           }
-          DeskKpiCard(DeskKpi(door.label, plain(door.count), deskIcon(id), DeskHues.tone(id)),
+          DeskFilterTile(door.label, plain(door.count), deskIcon(id), DeskHues.tone(id),
             Modifier.weight(1f), onClick = { onOpen(door.route) })
         }
       }
@@ -51,16 +51,15 @@ internal fun DesktopProfile(ui: ProfileUi, onOpen: (String) -> Unit, modes: (@Co
     }
     @Composable fun AccountPanel() {
       DeskCard {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-          ProfileAvatar(accountId = ui.accountId, version = ui.avatarVersion, size = 60.dp,
-            modifier = Modifier.deskClickable(label = StrAccount.changePhotoA11y) {
-              onOpen(if (account.signedIn) AccountPaths.EDIT else AccountLinks.SIGN_IN)
-            })
-          Column(Modifier.weight(1f)) {
-            DeskBrief(ProfileHomeModel.displayName(account), style = DeskType.pageTitle, color = c.ink)
-            if (contact.isNotBlank()) DeskBrief(contact, Modifier.fillMaxWidth(), color = c.inkSecondary,
-              style = if (account.signedIn) DeskType.body.copy(textDirection = TextDirection.Ltr, textAlign = if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) androidx.compose.ui.text.style.TextAlign.Right else androidx.compose.ui.text.style.TextAlign.Left) else DeskType.body)
-            ProfileHomeModel.badge(account)?.let { Text(it, color = c.brandInk, style = DeskType.label) }
+        val edit = if (account.signedIn) AccountPaths.EDIT else AccountLinks.SIGN_IN
+        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(5.dp)) {
+          ProfileAvatar(ui.accountId, ui.avatarVersion, 56.dp, Modifier.deskClickable(label = StrAccount.changePhotoA11y, shape = CircleShape) { onOpen(edit) })
+          DeskBrief(ProfileHomeModel.displayName(account), style = DeskType.sectionTitle)
+          if (contact.isNotBlank()) DeskBrief(contact, color = c.inkSecondary,
+            style = if (account.signedIn) DeskType.body.copy(textDirection = TextDirection.Ltr) else DeskType.body)
+          ProfileHomeModel.badge(account)?.let {
+            DeskBrief(it, Modifier.background(c.mist, DeskRadius.pillShape).padding(horizontal = 10.dp, vertical = 3.dp), color = c.ink, style = DeskType.label)
           }
         }
         Spacer(Modifier.height(12.dp))
@@ -93,8 +92,8 @@ internal fun DesktopProfile(ui: ProfileUi, onOpen: (String) -> Unit, modes: (@Co
     }
     @Composable fun Services() {
       if (signIn || availability.visible("subscription")) {
-        DeskCard(title = banner.title) {
-          Text(banner.subtitle, style = DeskType.body, color = c.inkSecondary)
+        DeskCard(title = banner.title, icon = deskIcon("receipts"), tone = DeskHues.tone("receipts")) {
+          Text(banner.subtitle, Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = DeskType.body, color = c.inkSecondary)
           Spacer(Modifier.height(12.dp))
           DeskToolbar {
             DeskButton(banner.button, { onOpen(banner.action.route) }, kind = DeskButtonKind.PRIMARY)

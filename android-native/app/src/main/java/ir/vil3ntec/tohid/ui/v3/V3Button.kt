@@ -1,5 +1,7 @@
 package ir.vil3ntec.tohid.ui.v3
 
+import ir.vil3ntec.tohid.ui.desk.DeskType
+import ir.vil3ntec.tohid.ui.desk.DeskSize
 import ir.vil3ntec.tohid.core.i18n.StrKit
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -81,13 +83,16 @@ fun V3Button(
   val fill = if (down && enabled && !loading) PhoneV3Roles.pressed(c, kind) else pair.bg
   val bg by animateColorAsState(fill, MotionSpec.tweenOf(MotionTokens.SHORT), label = "btnBg")
   val fg by animateColorAsState(pair.fg, MotionSpec.tweenOf(MotionTokens.SHORT), label = "btnFg")
-  val shape = if (pill) RoundedCornerShape(percent = 50) else RoundedCornerShape(V3ButtonSpec.radius)
-  val focusRadius = if (pill) height / 2 else V3ButtonSpec.radius
+  val desktop = inDesktopWorkspace
+  val round = desktop || pill
+  val controlHeight = if (desktop && height == V3Space.control) DeskSize.control else height
+  val shape = if (round) RoundedCornerShape(percent = 50) else RoundedCornerShape(V3ButtonSpec.radius)
+  val focusRadius = if (round) controlHeight / 2 else V3ButtonSpec.radius
   val ring = PhoneV3Roles.focus(c)
   Row(
     modifier
       .v3Pressable(enabled = enabled && !loading, label = text, role = Role.Button, haptic = haptic, interaction = src, onClick = onClick)
-      .heightIn(min = height)
+      .heightIn(min = controlHeight)
       .v3FocusRing(focused && enabled, ring, focusRadius)
       .clip(shape)
       .background(bg)
@@ -105,12 +110,12 @@ fun V3Button(
         busy -> Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
           V3LiveSpinner(Modifier.size(18.dp), color = fg, strokeWidth = 2.dp)
         }
-        icon != null -> Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(V3ButtonSpec.icon))
+        icon != null -> Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(if (desktop) DeskSize.glyph else V3ButtonSpec.icon))
         else -> Spacer(Modifier.height(0.dp))
       }
     }
     if (icon != null || loading) Spacer(Modifier.width(V3ButtonSpec.iconGap))
-    Text(text, style = v3Text(15, FontWeight.SemiBold, 22), color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(text, style = if (desktop) DeskType.bodyStrong else v3Text(15, FontWeight.SemiBold, 22), color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
   }
 }
 

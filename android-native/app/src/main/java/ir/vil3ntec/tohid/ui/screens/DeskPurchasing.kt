@@ -279,8 +279,8 @@ private fun ColumnScope.PurchaseInvoices(d: ShopData, toast: (String) -> Unit, o
         }
         3 -> DeskCell(ir.vil3ntec.tohid.plain(v.lines.size), muted = true)
         4 -> DeskCell(money(v.total), strong = true)
-        5 -> DeskCell(money(v.paid), muted = true)
-        else -> DeskCell(if (v.debt > 0.5) money(v.debt) else "", strong = true)
+        5 -> DeskCell(money(v.paid), color = if (v.paid > 0) Desk.colors.positive else Desk.colors.inkSecondary)
+        else -> DeskCell(if (v.debt > 0.5) money(v.debt) else "", strong = true, color = Desk.colors.negative)
       }
     }
    }

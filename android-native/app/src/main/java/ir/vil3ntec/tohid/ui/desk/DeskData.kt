@@ -159,13 +159,13 @@ internal fun DeskDisclosure(label: String, expanded: Boolean, change: (Boolean) 
   val c = Desk.colors
   Row(
     Modifier.heightIn(min = DeskSize.control)
-      .border(DeskSize.hairline, if (expanded) c.focus else c.outline, DeskRadius.controlShape)
-      .deskClickable(label = label, selected = expanded, rest = c.surfaceAlt, onClick = { change(!expanded) })
+      .border(DeskSize.hairline, if (expanded) c.action else c.hairline, DeskRadius.pillShape)
+      .deskClickable(label = label, selected = expanded, shape = DeskRadius.pillShape, selectedFill = c.action, rest = c.surface, onClick = { change(!expanded) })
       .padding(horizontal = DeskSpace.x3, vertical = DeskSpace.x1),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x1),
   ) {
-    Text(label, style = DeskType.label, color = if (expanded) c.brandInk else c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp).then(if (expanded) Modifier.rotate(180f) else Modifier), tint = c.icon)
+    Text(label, style = DeskType.label, color = if (expanded) c.actionText else c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Icon(Icons.Outlined.ExpandMore, null, Modifier.size(DeskSize.glyph).then(if (expanded) Modifier.rotate(180f) else Modifier), tint = if (expanded) c.actionText else c.icon)
   }
 }
 
@@ -727,9 +727,9 @@ fun DeskSubhead(text: String, modifier: Modifier = Modifier) {
 fun DeskInfoRow(label: String, value: String, modifier: Modifier = Modifier, strong: Boolean = false, valueColor: Color? = null) {
   val c = Desk.colors
   Row(modifier.fillMaxWidth().heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(label, Modifier.weight(1f), style = DeskType.secondary, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    DeskBrief(label, Modifier.weight(1f), style = DeskType.secondary, color = c.inkSecondary)
     Spacer(Modifier.width(DeskSpace.x3))
-    Text(value, style = if (strong) DeskType.number else DeskType.table, color = valueColor ?: c.ink, maxLines = 1)
+    DeskBrief(value, Modifier.weight(1.4f, fill = false), style = if (strong) DeskType.number else DeskType.table, color = valueColor ?: c.ink)
   }
 }
 
@@ -751,7 +751,7 @@ fun DeskStatBox(label: String, value: String, ink: Color, fill: Color, modifier:
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
       if (icon != null) Icon(icon, null, tint = ink, modifier = Modifier.background(fill, DeskRadius.pillShape).padding(5.dp).size(DeskSize.glyph))
       DeskBrief(label, Modifier.weight(1f), style = DeskType.label, color = c.ink)
-      Text(value, Modifier.weight(1f, fill = false), style = DeskType.sectionTitle, color = ink)
+      DeskBrief(value, Modifier.weight(1f, fill = false), style = DeskType.sectionTitle, color = ink)
     }
     if (caption != null) DeskBrief(caption, Modifier.padding(top = 3.dp), style = DeskType.caption, color = c.inkSecondary)
   }
