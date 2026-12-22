@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -270,6 +271,7 @@ fun DeskFreshReports(d: ShopData, snackbar: SnackbarHostState) {
   val shifting = keys && def.ranged && def.id in ReportFreshModel.SHIFTABLE && ReportFreshModel.canShift(span, today, -1)
   val rng = remember(span, today, shift, shifting) { ReportFreshModel.rangeOf(span, today, if (shifting) shift else 0) }
   val comparing = keys && def.id in ReportFreshModel.COMPARABLE
+  var showCharts by remember(def.id) { mutableStateOf(false) }
   fun step(by: Int) { if (ReportFreshModel.canShift(span, today, shift + by)) shift += by }
   //  PERF (e-desk-d3b): دفتر و هر زبانه بیرون از رشتهٔ صفحه — ۱۵۰ هزار قلمِ فروش صفحه را نمی‌خواباند
   val ledgerNow = rememberDeskLoad(d) { ReportBridge.ledgerOf(d) }
@@ -343,14 +345,13 @@ fun DeskFreshReports(d: ShopData, snackbar: SnackbarHostState) {
       spans = if (def.ranged) ReportBoard.SPANS.map { it to ReportBoard.SPAN_LABELS.getValue(it) } else null, span = span, onSpan = { span = it },
       dims = if (def.id == "sales" || def.id == "profit") ReportBoard.DIMS.map { it to ReportBoard.DIM_LABELS.getValue(it) } else null, dim = dim, onDim = { dim = it },
       view = viewMode, onPrint = ::print, onPdf = ::pdf, onExcel = ::excel,
-      freshSwitch = !(shifting || comparing),
+      charts = showCharts.takeIf { (def.id == "sales" || def.id == "profit") && money },
+      onCharts = { showCharts = it },
+      period = {
+        if (shifting || comparing) FreshPeriodBar(shifting, comparing, compare, rng, onStep = ::step, onCompare = { compare = !compare })
+      },
     )
-    //  RPT-13: دورهٔ قبل/بعد با برچسبِ کلید، «از … تا …» ِ بازهٔ جابه‌جاشده، «مقایسه» و خطِ «نسبت به دورهٔ قبل» (`ReportKeys.kt`)؛
-    //  کلیدِ «گزارشِ تازه» در پایانِ همین ردیف تا نوارِ ابزار در ۱۳۶۶ یک خط بماند
-    if (shifting || comparing) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-      Box(Modifier.weight(1f)) { FreshPeriodBar(shifting, comparing, compare, rng, onStep = ::step, onCompare = { compare = !compare }) }
-      ReportFreshSwitch()
-    }
+    if (shifting && shift != 0) ir.vil3ntec.tohid.ui.desk.DeskNote(StrSimpleAsk.range(formatDate(rng.from), formatDate(rng.to)))
     if (comparing && compare) ReportCompareLine(d, def.id, ReportFreshModel.keysSpan(span), rng.from, rng.to, today)
 
     val l = load
@@ -371,40 +372,43 @@ fun DeskFreshReports(d: ShopData, snackbar: SnackbarHostState) {
       }
 
       /* ۳ ─ جدول‌ها؛ فروش و سود: نمودارِ روند و سهمِ روش‌ها در کنار */
-      val charts = view.sales != null && (def.id == "sales" || def.id == "profit") && money
-      Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(ir.vil3ntec.tohid.ui.desk.DeskSpace.gap)) {
-        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(ir.vil3ntec.tohid.ui.desk.DeskSpace.x3)) {
-          if (tables.isEmpty()) ir.vil3ntec.tohid.ui.desk.DeskNote(StrReportPages.noReport)
-          tables.forEach { t ->
-            if (tables.size > 1) ir.vil3ntec.tohid.ui.desk.DeskSubhead(t.title)
-            val sales = view.sales
-            val onRow: ((List<JsonPrimitive>) -> Unit)? = when {
-              dayEnd != null && t.id == DayEndModel.METHODS_ID -> { row -> DayEndModel.methodOf(dayEnd.report, row.first().content)?.let { drill = it } }
-              sales != null && (t.id.startsWith("sales.") || t.id == "profit") -> { row ->
-                val dimNow = if (dim in ReportBoard.DIMS) dim else "product"
-                //  POS-23: «فروشندهٔ هر ردیف» ⇒ ریزِ «کاربر» به فروشندهٔ ردیف؛ خاموش ⇒ همان فراخوانِ امروز
-                salesDrill = if (lineSeller) ReportFreshModel.drill(ledger, sales, dimNow, t.rows.indexOf(row), row.first().content, clock, lineSeller = true, doc = ::saleDoc)
-                else ReportFreshModel.drill(ledger, sales, dimNow, t.rows.indexOf(row), row.first().content, clock, ::saleDoc)
+      val charts = showCharts && view.sales != null && (def.id == "sales" || def.id == "profit") && money
+      BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+        val chartWidth = (maxWidth * .34f).coerceIn(230.dp, 380.dp)
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(ir.vil3ntec.tohid.ui.desk.DeskSpace.gap)) {
+          Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(ir.vil3ntec.tohid.ui.desk.DeskSpace.x3)) {
+            if (tables.isEmpty()) ir.vil3ntec.tohid.ui.desk.DeskNote(StrReportPages.noReport)
+            tables.forEach { t ->
+              if (tables.size > 1) ir.vil3ntec.tohid.ui.desk.DeskSubhead(t.title)
+              val sales = view.sales
+              val onRow: ((List<JsonPrimitive>) -> Unit)? = when {
+                dayEnd != null && t.id == DayEndModel.METHODS_ID -> { row -> DayEndModel.methodOf(dayEnd.report, row.first().content)?.let { drill = it } }
+                sales != null && (t.id.startsWith("sales.") || t.id == "profit") -> { row ->
+                  val dimNow = if (dim in ReportBoard.DIMS) dim else "product"
+                  //  POS-23: «فروشندهٔ هر ردیف» ⇒ ریزِ «کاربر» به فروشندهٔ ردیف؛ خاموش ⇒ همان فراخوانِ امروز
+                  salesDrill = if (lineSeller) ReportFreshModel.drill(ledger, sales, dimNow, t.rows.indexOf(row), row.first().content, clock, lineSeller = true, doc = ::saleDoc)
+                  else ReportFreshModel.drill(ledger, sales, dimNow, t.rows.indexOf(row), row.first().content, clock, ::saleDoc)
+                }
+                t.id == "today" -> { row ->
+                  ReportFreshModel.dayDrill(ledger, row, clock, ::saleDoc)?.let { rowDrill = it to StrReportPages.dayDrillNote }
+                }
+                view.debts != null && t.id.startsWith("debts.") -> { row ->
+                  ReportFreshModel.debtDrill(ledger, view.debts, t.id == "debts.suppliers", t.rows.indexOf(row), row.first().content, clock, ::debtDoc)
+                    ?.let { rowDrill = it to StrReportPages.debtDrillNote }
+                }
+                view.fraud != null && t.id == "fraud" -> { row ->
+                  ReportFreshModel.fraudDrill(ledger, view.fraud, t.rows.indexOf(row), clock, ::saleDoc)
+                    ?.let { rowDrill = it to StrReportPages.fraudDrillNote }
+                }
+                else -> null
               }
-              t.id == "today" -> { row ->
-                ReportFreshModel.dayDrill(ledger, row, clock, ::saleDoc)?.let { rowDrill = it to StrReportPages.dayDrillNote }
-              }
-              view.debts != null && t.id.startsWith("debts.") -> { row ->
-                ReportFreshModel.debtDrill(ledger, view.debts, t.id == "debts.suppliers", t.rows.indexOf(row), row.first().content, clock, ::debtDoc)
-                  ?.let { rowDrill = it to StrReportPages.debtDrillNote }
-              }
-              view.fraud != null && t.id == "fraud" -> { row ->
-                ReportFreshModel.fraudDrill(ledger, view.fraud, t.rows.indexOf(row), clock, ::saleDoc)
-                  ?.let { rowDrill = it to StrReportPages.fraudDrillNote }
-              }
-              else -> null
+              if (viewMode.mode == ViewMode.TABLE) FreshTable(t, Modifier.weight(1f, fill = false).fillMaxWidth(), onRow)
+              else FreshCards(t, Modifier.weight(1f).fillMaxWidth())
             }
-            if (viewMode.mode == ViewMode.TABLE) FreshTable(t, Modifier.weight(1f).fillMaxWidth(), onRow)
-            else FreshCards(t, Modifier.weight(1f).fillMaxWidth())
+            ir.vil3ntec.tohid.ui.desk.DeskNote(StrReportPages.sourceNote)
           }
-          ir.vil3ntec.tohid.ui.desk.DeskNote(StrReportPages.sourceNote)
+          if (charts) DeskReportCharts(l.trend, view.sales!!, Modifier.width(chartWidth).fillMaxHeight())
         }
-        if (charts) DeskReportCharts(l.trend, view.sales!!, Modifier.width(380.dp).fillMaxHeight())
       }
     }
   }
@@ -423,19 +427,19 @@ private fun Summary(view: ReportFreshModel.View, tab: String, d: ShopData, showM
   //  کامپیوتر (`claude/e-desk-d3b`): کارتِ KPI ِ کامپیوتر با رنگ‌های آرامِ همان نقشه (بی صورتی)، به ترتیبِ ثابت
   val hues = listOf(ir.vil3ntec.tohid.ui.v3.V3Hue.BRAND, ir.vil3ntec.tohid.ui.v3.V3Hue.SKY, ir.vil3ntec.tohid.ui.v3.V3Hue.MINT, ir.vil3ntec.tohid.ui.v3.V3Hue.AMBER, ir.vil3ntec.tohid.ui.v3.V3Hue.VIOLET)
   val order = intArrayOf(0)
-  @Composable fun card(title: String, value: String, period: String, m: Modifier) =
-    ir.vil3ntec.tohid.ui.desk.DeskKpiCard(
-      //  بازه یک بار در ردیفِ دوره نوشته شده؛ زیرِ هر کارت تکرار نمی‌شود — جز وقتی معنای دیگری دارد («تا امروز»، «مشتری»)
-      ir.vil3ntec.tohid.ui.desk.DeskKpi(title, value, Icons.Outlined.InsertChart, ir.vil3ntec.tohid.ui.desk.DeskHues.tone(hues[order[0]++ % hues.size]), fallback = period.takeIf { it.isNotBlank() && it.none { ch -> ch.isDigit() } }),
-      m.fillMaxHeight(),
-    )
+  @Composable fun card(title: String, value: String, period: String, m: Modifier) {
+    val hue = hues[order[0]++ % hues.size]
+    DeskReportMetric(title, value, ir.vil3ntec.tohid.ui.desk.DeskHues.tone(hue).ink, m) {
+      if (period.isNotBlank() && period.none { it.isDigit() }) ir.vil3ntec.tohid.ui.desk.DeskNote(period)
+    }
+  }
   fun af(v: Long) = "${money(v / 100.0)} ؋"
   when (tab) {
     //  کامپیوتر (`claude/e-desk-d3b`): همان تابلوی «امروز» با کارتِ KPI ِ کامپیوتر، بیرون از رشتهٔ صفحه
     "today" -> DeskTodayKpis(d, showMoney)
     "sales" -> view.sales?.let { s ->
       val p = if (s.from == s.to) formatDate(s.from) else if (s.from == "0000-01-01") StrReports.allDates else StrSimpleAsk.range(formatDate(s.from), formatDate(s.to))
-      ir.vil3ntec.tohid.ui.desk.DeskKpiRow {
+      DeskReportStrip {
         card(StrReports.netSales, af(s.totals.netSales), p, Modifier.weight(1f))
         card(StrInvoices.colInvoice, s.totals.invoices.toString(), p, Modifier.weight(1f))
         card(Str.discount, af(s.totals.discount), p, Modifier.weight(1f))
@@ -448,7 +452,7 @@ private fun Summary(view: ReportFreshModel.View, tab: String, d: ShopData, showM
       //  RPT-03: روشِ بها همان که هسته با آن حساب کرد (`s.costing`)، نه حدسِ صفحه
       val m = CostPolicy.parse(s.costing)
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ir.vil3ntec.tohid.ui.desk.DeskKpiRow {
+        DeskReportStrip {
           card(StrReports.netSales, af(s.totals.netSales), p, Modifier.weight(1f))
           card(CostPolicy.label(StrReportPages.cogs, m), af(s.totals.cogs), p, Modifier.weight(1f))
           card(CostPolicy.label(StrReports.grossProfit, m), af(s.totals.grossProfit), p, Modifier.weight(1f))
@@ -471,7 +475,7 @@ private fun Summary(view: ReportFreshModel.View, tab: String, d: ShopData, showM
     }
     "debts" -> view.debts?.let { x ->
       val late = x.customers.rows.count { (it.buckets.lastOrNull() ?: 0L) > 0 }
-      ir.vil3ntec.tohid.ui.desk.DeskKpiRow {
+      DeskReportStrip {
         card(StrHome.receivablesCustomers, af(x.customers.totals.balance), StrReportPages.untilToday, Modifier.weight(1f))
         card(StrReportPages.owingCustomers, x.customers.rows.count { it.balance > 0 }.toString(), StrReportPages.untilToday, Modifier.weight(1f))
         card(StrReportPages.creditOver(x.buckets.lastOrNull() ?: 0), late.toString(), StrOnline.customer, Modifier.weight(1f))
@@ -487,7 +491,7 @@ private fun Summary(view: ReportFreshModel.View, tab: String, d: ShopData, showM
         AnomalyBook.view(anomalyOn, d, f.from, f.to, alerts, ReportBridge.offsetMinutes(), ir.vil3ntec.tohid.todayIso())
       }
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ir.vil3ntec.tohid.ui.desk.DeskKpiRow {
+        DeskReportStrip {
           card(StrReportPages.invoiceVoids, f.totals.voidCount.toString(), p, Modifier.weight(1f))
           card(StrBranches.returns, f.totals.returnCount.toString(), p, Modifier.weight(1f))
           card(StrStock.removeRow, f.totals.lineDeleteCount.toString(), p, Modifier.weight(1f))

@@ -1,5 +1,8 @@
 package ir.vil3ntec.tohid.ui.desk
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -84,7 +87,7 @@ fun DeskTextField(
   placeholder: String? = null,
   leading: ImageVector? = null,
   trailing: (@Composable RowScope.() -> Unit)? = null,
-  height: Dp = DeskSize.control,
+  height: Dp = DeskSize.field,
   focusRequester: FocusRequester? = null,
   onKey: ((KeyEvent) -> Boolean)? = null,
   isError: Boolean = false,
@@ -102,7 +105,7 @@ fun DeskTextField(
   val border = when {
     isError -> c.negative
     focused -> c.focus
-    else -> c.hairline
+    else -> c.outline
   }
   BasicTextField(
     value = value,
@@ -186,7 +189,7 @@ fun DeskIconButton(
   label: String,
   modifier: Modifier = Modifier,
   size: Dp = DeskSize.controlSmall,
-  iconSize: Dp = 18.dp,
+  iconSize: Dp = DeskSize.glyph,
   enabled: Boolean = true,
   tint: androidx.compose.ui.graphics.Color? = null,
   shortcut: String? = null,
@@ -225,7 +228,7 @@ fun <T> DeskDropdown(
     Row(
       Modifier
         .heightIn(min = DeskSize.control)
-        .border(DeskSize.hairline, if (selected != null) c.focus else c.hairline, DeskRadius.controlShape)
+        .border(DeskSize.hairline, if (selected != null) c.focus else c.outline, DeskRadius.controlShape)
         .deskClickable(label = "$label: $current", rest = c.surface) { open = true }
         .padding(horizontal = DeskSpace.x3),
       verticalAlignment = Alignment.CenterVertically,
@@ -271,7 +274,7 @@ fun <S> DeskSortHead(
 ) {
   val c = Desk.colors
   Row(
-    modifier.fillMaxWidth().height(DeskSize.tableHead).clip(DeskRadius.controlShape).background(c.surfaceAlt).padding(horizontal = DeskSpace.x3),
+    modifier.fillMaxWidth().heightIn(min = DeskSize.tableHead).clip(DeskRadius.cardShape).background(c.tableBand).padding(horizontal = DeskSpace.x3),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3),
   ) {
@@ -282,19 +285,19 @@ fun <S> DeskSortHead(
       val on = sc.sort != null && sc.sort == sort
       Box(cell, contentAlignment = if (col.end) Alignment.CenterEnd else Alignment.CenterStart) {
         if (sc.sort == null) {
-          Text(col.title, style = DeskType.tableHead, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          Text(col.title, style = DeskType.tableHead, color = c.tableInk, maxLines = 2, overflow = TextOverflow.Ellipsis)
         } else {
           Row(
             Modifier
-              .deskClickable(label = sortLabel(col.title), role = Role.Button) { onSort(sc.sort) }
+              .deskClickable(label = sortLabel(col.title), role = Role.Button, hover = c.hover) { onSort(sc.sort) }
               .semantics { selected = on; if (on) stateDescription = if (asc) "▲" else "▼" }
               .padding(horizontal = DeskSpace.x1, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            Text(col.title, style = DeskType.tableHead, color = if (on) c.ink else c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(col.title, modifier = Modifier.weight(1f, fill = false), style = DeskType.tableHead, color = if (on) c.tableAccent else c.tableInk, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (on) {
               Spacer(Modifier.width(2.dp))
-              Icon(if (asc) Icons.Filled.ArrowUpward else Icons.Filled.ArrowDownward, contentDescription = null, tint = c.ink, modifier = Modifier.size(14.dp))
+              Icon(if (asc) Icons.Filled.ArrowUpward else Icons.Filled.ArrowDownward, contentDescription = null, tint = c.tableAccent, modifier = Modifier.size(DeskSize.glyph))
             }
           }
         }
@@ -372,19 +375,19 @@ fun DeskStepper(
 ) {
   val c = Desk.colors
   Row(
-    modifier.height(DeskSize.controlSmall).clip(DeskRadius.controlShape).border(DeskSize.hairline, c.hairline, DeskRadius.controlShape),
+    modifier.height(DeskSize.controlSmall).clip(DeskRadius.controlShape).background(c.surface).border(DeskSize.hairline, c.outline, DeskRadius.controlShape).padding(1.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    DeskIconButton(Icons.Filled.Remove, minusLabel, size = 26.dp, iconSize = 15.dp, enabled = minusEnabled, onClick = onMinus)
+    DeskIconButton(Icons.Filled.Remove, minusLabel, modifier = Modifier.background(c.selected, DeskRadius.controlShape), size = 26.dp, iconSize = DeskSize.glyph, tint = c.brandInk, enabled = minusEnabled, onClick = onMinus)
     Box(
-      Modifier.widthIn(min = 40.dp).fillMaxHeight()
+      Modifier.weight(1f).widthIn(min = 38.dp).fillMaxHeight()
         .then(if (onValue != null) Modifier.deskClickable(label = valueLabel ?: text, shape = androidx.compose.ui.graphics.RectangleShape, onClick = onValue) else Modifier)
         .padding(horizontal = DeskSpace.x1),
       contentAlignment = Alignment.Center,
     ) {
-      Text(text, style = DeskType.number, color = c.ink, maxLines = 1, textAlign = TextAlign.Center)
+      Text(text, style = DeskType.number, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
-    DeskIconButton(Icons.Filled.Add, plusLabel, size = 26.dp, iconSize = 15.dp, enabled = plusEnabled, onClick = onPlus)
+    DeskIconButton(Icons.Filled.Add, plusLabel, modifier = Modifier.background(c.selected, DeskRadius.controlShape), size = 26.dp, iconSize = DeskSize.glyph, tint = c.brandInk, enabled = plusEnabled, onClick = onPlus)
   }
 }
 
@@ -406,7 +409,7 @@ fun DeskChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Mo
     verticalAlignment = Alignment.CenterVertically,
   ) {
     if (icon != null) {
-      Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(15.dp))
+      Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(DeskSize.glyph))
       Spacer(Modifier.width(DeskSpace.x1))
     }
     Text(label, style = DeskType.label, color = if (selected) fg else c.ink, maxLines = 1)
@@ -528,26 +531,40 @@ fun DeskStatTile(
   selected: Boolean = false,
   onClick: (() -> Unit)? = null,
 ) {
+  DeskFilterTile(label, value, icon, tone, modifier, note, selected, onClick)
+}
+
+@Composable
+internal fun DeskFilterTile(
+  label: String,
+  value: String,
+  icon: ImageVector,
+  tone: DeskHue,
+  modifier: Modifier = Modifier,
+  note: String? = null,
+  selected: Boolean = false,
+  onClick: (() -> Unit)? = null,
+) {
   val c = Desk.colors
+  val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 980
+  val marker by animateColorAsState(if (selected) c.action else c.mist, tween(150), label = "deskFilter")
+  val glyph by animateColorAsState(if (selected) c.actionText else tone.ink, tween(150), label = "deskFilterGlyph")
   Row(
-    modifier
-      .heightIn(min = 72.dp)
-      .deskCard(c)
-      .then(if (selected) Modifier.border(1.5.dp, tone.solid, DeskRadius.cardShape) else Modifier)
-      .then(if (onClick != null) Modifier.deskClickable(label = "$label: $value", shape = DeskRadius.cardShape, selected = selected, selectedFill = c.surface, onClick = onClick) else Modifier)
-      .semantics { this.selected = selected }
-      .padding(horizontal = DeskSpace.x4, vertical = DeskSpace.x3),
+    modifier.deskCard(c)
+      .then(if (onClick != null) Modifier.deskClickable(label = "$label: $value", shape = DeskRadius.cardShape,
+        selected = selected, selectedFill = c.surface, onClick = onClick) else Modifier)
+      .semantics { this.selected = selected; if (note != null) stateDescription = note }
+      .heightIn(min = 52.dp).padding(horizontal = 8.dp, vertical = 6.dp),
     verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(7.dp),
   ) {
-    Column(Modifier.fillMaxWidth()) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, Modifier.weight(1f), style = DeskType.label, color = c.inkSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        DeskIconTile(icon, tone, size = 26.dp, iconSize = 16.dp)
-      }
-      Text(value, style = DeskType.kpiSmall, color = tone.ink)
-      if (note != null) DeskTooltip(note) {
-        Text(note, style = DeskType.caption, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      }
+    Box(Modifier.size(DeskSize.avatar).background(marker, DeskRadius.pillShape), contentAlignment = Alignment.Center) {
+      Icon(icon, null, tint = glyph, modifier = Modifier.size(DeskSize.glyph))
+    }
+    Column(Modifier.weight(1f)) {
+      DeskBrief(value, style = if (compact) DeskType.number else DeskType.sectionTitle, color = tone.ink)
+      DeskBrief(label, style = DeskType.caption, color = c.inkSecondary)
+      if (note != null) DeskBrief(note, style = DeskType.caption, color = c.inkSecondary)
     }
   }
 }

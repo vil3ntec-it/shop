@@ -1,5 +1,7 @@
 package ir.vil3ntec.tohid.ui.v3.account.support
 
+import ir.vil3ntec.tohid.data.ChatSubscription.Reply
+import ir.vil3ntec.tohid.data.ChatSubscription
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -83,6 +85,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** آن‌چه صفحهٔ پشتیبانی نشان می‌دهد */
+internal class ChatAction(val result: Reply?, val busy: Boolean, val enabled: Boolean, val click: () -> Unit)
+
 internal data class SupportUi(
   val items: List<SupportModel.Item>,
   val greeting: String = "",
@@ -100,7 +104,15 @@ internal data class SupportUi(
  *  نوشتن که بالای صفحه‌کلید می‌ماند — «فرستادن» تا نوشته خالی است خاموش.
  */
 @Composable
-internal fun SupportContent(ui: SupportUi, onBack: (() -> Unit)?, onDraft: (String) -> Unit, onSend: () -> Unit, onRetryAsk: (() -> Unit)? = null, switchMode: (@Composable () -> Unit)? = null) {
+internal fun SupportContent(
+  ui: SupportUi,
+  onBack: (() -> Unit)?,
+  onDraft: (String) -> Unit,
+  onSend: () -> Unit,
+  onRetryAsk: (() -> Unit)? = null,
+  switchMode: (@Composable () -> Unit)? = null,
+  activation: (String) -> ChatAction? = { null },
+) {
   val c = PhoneV3.colors
   val list = rememberLazyListState()
   val stagger = rememberV3Stagger()
@@ -142,7 +154,7 @@ internal fun SupportContent(ui: SupportUi, onBack: (() -> Unit)?, onDraft: (Stri
             when (item) {
               //  پیامِ تازه با جابه‌جاییِ نرمِ بقیه می‌آید (`v3AnimateItem`)، بارِ اول پلکانی
               is SupportModel.Item.Day -> DaySeparator(item.label, Modifier.v3AnimateItem(this))
-              is SupportModel.Item.Bubble -> Bubble(item, Modifier.v3AnimateItem(this).v3Stagger(stagger, item.key, i))
+              is SupportModel.Item.Bubble -> Bubble(item, Modifier.v3AnimateItem(this).v3Stagger(stagger, item.key, i), activation)
             }
           }
         }
@@ -160,9 +172,26 @@ private fun DaySeparator(label: String, modifier: Modifier) {
 }
 
 @Composable
-private fun Bubble(b: SupportModel.Item.Bubble, modifier: Modifier) {
+private fun Bubble(b: SupportModel.Item.Bubble, modifier: Modifier, activation: (String) -> ChatAction?) {
   val c = PhoneV3.colors
   val warn = PhoneV3Roles.tone(c, V3Tone.WARNING)
+  val action = if (b.kind == SupportModel.Kind.THEIRS) activation(b.id) else null
+  if (action != null) {
+    val code = remember(b.body) { ChatSubscription.extract(b.body) }
+    Column(modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.Start) {
+      b.sender?.let { Text(it, style = V3Type.caption, color = PhoneV3Roles.brandText(c)) }
+      Spacer(Modifier.height(6.dp))
+      SubscriptionPass(action.result, action.busy, code = code, enabled = action.enabled, onActivate = action.click)
+      if (code != null && code.length > 6) {
+        androidx.compose.foundation.text.selection.SelectionContainer {
+          Text(b.body, style = V3Type.caption, color = c.inkMuted, modifier = Modifier.widthIn(max = 318.dp))
+        }
+      }
+      Spacer(Modifier.height(5.dp))
+      Text(b.time, style = V3Type.caption, color = c.inkMuted)
+    }
+    return
+  }
   val shape = RoundedCornerShape(18.dp)
   val (bg, edge) = when (b.kind) {
     SupportModel.Kind.MINE -> PhoneV3Palette.selected(c) to PhoneV3Palette.selected(c)
@@ -254,19 +283,30 @@ internal fun RouteScope.SupportRoute() {
 
   val allowed = assistantAllowed() && pendingAsk == null
   var assistant by rememberSaveable { mutableStateOf(args.query("mode") == "assistant") }
+  val offers = remember(messages) {
+    messages.mapNotNull { m -> ChatSubscription.offer(m)?.let { m.id to it } }.toMap()
+  }
+  var checking by remember { mutableStateOf<String?>(null) }
+  val responses = remember { androidx.compose.runtime.mutableStateMapOf<String, Reply>() }
   val switchMode: @Composable () -> Unit = {
     if (allowed) ir.vil3ntec.tohid.ui.v3.V3Segmented(
       listOf(Str.support, StrSimpleAsk.assistant), if (assistant) 1 else 0,
-      { if (pending == null) assistant = it == 1 }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+      { if (pending == null && checking == null) assistant = it == 1 }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
     )
   }
   if (allowed && assistant) {
     V3Scaffold(title = StrSimpleAsk.assistant, onBack = backOrNull, largeTitle = false) { pad ->
       Column(Modifier.fillMaxSize()) {
         switchMode()
-        Text(StrSimpleAsk.privateQuery, style = V3Type.footnote, color = PhoneV3.colors.inkMuted,
-          modifier = Modifier.padding(horizontal = 16.dp), textAlign = TextAlign.Center)
-        ir.vil3ntec.tohid.ui.screens.DeskSimpleAsk(data, true, Modifier.weight(1f).padding(pad).padding(horizontal = 12.dp)) { nav.open(it) }
+        ir.vil3ntec.tohid.ui.screens.AssistantChat(
+          data, Modifier.weight(1f).padding(pad).padding(horizontal = 12.dp),
+          onRedeem = {
+            checking = "assistant"
+            try { ChatSubscription.redeem(context, store, state, it) }
+            finally { checking = null }
+          },
+          onReview = { nav.open(it) },
+        )
       }
     }
     return
@@ -306,6 +346,20 @@ internal fun RouteScope.SupportRoute() {
     SupportUi(SupportModel.items(messages, System.currentTimeMillis(), pending), greeting, loading, error, draft, pending != null, askUi),
     onBack = backOrNull,
     switchMode = switchMode,
+    activation = { id ->
+      val code = offers[id]
+      if (code == null || ShopRole.current(context) != ShopRole.OWNER) null
+      else ChatAction(responses[id], checking == id, checking == null) {
+        if (checking == null) {
+          checking = id
+          responses.remove(id)
+          scope.launch {
+            try { responses[id] = ChatSubscription.redeem(context, store, state, code) }
+            finally { checking = null }
+          }
+        }
+      }
+    },
     onDraft = { draft = it },
     onSend = {
       val body = draft.trim()

@@ -49,11 +49,11 @@ fun DeskMoreScreen(d: ShopData, onOpen: (String) -> Unit) {
     ) {
       Box(Modifier.size(34.dp).clip(DeskRadius.pillShape).background(if (card.off) c.surfaceAlt else tone.tile),
         contentAlignment = Alignment.Center) {
-        androidx.compose.material3.Icon(deskIcon(card.id), null, Modifier.size(20.dp), tint = if (card.off) c.icon else tone.ink)
+        androidx.compose.material3.Icon(deskIcon(card.id), null, Modifier.size(DeskSize.glyph), tint = if (card.off) c.icon else tone.ink)
       }
-      Text(card.title, Modifier.weight(1f), style = DeskType.bodyStrong, color = if (card.off) c.inkSecondary else c.ink)
+      DeskBrief(card.title, Modifier.weight(1f), style = DeskType.bodyStrong, color = if (card.off) c.inkSecondary else c.ink)
       (if (card.off) StrDeskOff.badge else card.badge)?.let {
-        Text(it, style = DeskType.label, color = tone.ink)
+        DeskBrief(it, Modifier.background(tone.tile, DeskRadius.pillShape).padding(horizontal = 8.dp, vertical = 2.dp), style = DeskType.label, color = tone.ink)
       }
     }
   }

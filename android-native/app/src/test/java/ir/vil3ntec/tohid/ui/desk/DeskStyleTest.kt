@@ -66,9 +66,17 @@ class DeskStyleTest {
         Triple("ink/surface", c.ink, c.surface),
         Triple("ink/app", c.ink, c.app),
         Triple("secondary/surface", c.inkSecondary, c.surface),
+        Triple("placeholder/surface", c.inkMuted, c.surface),
+        Triple("table title hover", c.tableInk, c.hover),
         Triple("secondary/app", c.inkSecondary, c.app),
         Triple("secondary/surfaceAlt", c.inkSecondary, c.surfaceAlt),
         Triple("secondary/hover", c.inkSecondary, c.hover),
+        Triple("action", c.actionText, c.action),
+        Triple("muted row", c.inkSecondary, c.mist),
+        Triple("table/header", c.tableInk, c.tableBand),
+        Triple("table/sorted", c.tableAccent, c.tableBand),
+        Triple("row/text", c.ink, c.alternate),
+        Triple("row/secondary", c.inkSecondary, c.alternate),
         Triple("ink/selected", c.ink, c.selected),
         Triple("brandInk/surface", c.brandInk, c.surface),
         Triple("onPrimary/primary", c.onPrimary, c.primary),
@@ -79,6 +87,7 @@ class DeskStyleTest {
         Triple("onAlert/alert", c.onAlert, c.alert),
       )) assertTrue("$name $label ${contrast(fg, bg)}", contrast(fg, bg) >= 4.5)
       //  حلقهٔ تمرکز، آیکن و نقطهٔ «کاری مانده» (غیرِ متنی) ≥ ۳:۱
+      assertTrue("$name field outline", contrast(c.outline, c.surface) >= 3.0)
       assertTrue("$name attention", contrast(c.attention, c.surface) >= 3.0)
       assertTrue("$name focus", contrast(c.focus, c.surface) >= 3.0)
       assertTrue("$name icon", contrast(c.icon, c.surface) >= 3.0)
@@ -117,8 +126,12 @@ class DeskStyleTest {
     val scale = setOf(4.dp, 8.dp, 12.dp, 16.dp, 24.dp, 32.dp)
     assertEquals(scale, setOf(DeskSpace.x1, DeskSpace.x2, DeskSpace.x3, DeskSpace.x4, DeskSpace.x6, DeskSpace.x8))
     assertTrue(DeskSpace.page in scale && DeskSpace.gap in scale)
-    assertEquals(15.dp, DeskRadius.card)
+    assertEquals(18.dp, DeskRadius.card)
+    assertEquals(18.dp, DeskSize.glyph)
     assertEquals(10.dp, DeskRadius.control)
+    assertEquals(36.dp, DeskSize.field)
+    assertEquals(40.dp, DeskSize.tableRow)
+    assertEquals(36.dp, DeskSize.tableHead)
     assertEquals(218.dp, DeskSize.sidebar)
     assertEquals(60.dp, DeskSize.sidebarCompact)
   }

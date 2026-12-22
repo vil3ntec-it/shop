@@ -1,5 +1,7 @@
 package ir.vil3ntec.tohid.ui.v3.stock
 
+import ir.vil3ntec.tohid.ui.desk.DeskBrief
+import ir.vil3ntec.tohid.ui.desk.DeskRadius
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -134,19 +136,19 @@ internal fun DeskMovementsScreen(
             val positive = m.move.qty >= 0
             Column {
               Row(
-                Modifier.fillMaxWidth().heightIn(min = DeskSize.tableRow).padding(horizontal = DeskSpace.x3),
+                Modifier.fillMaxWidth().heightIn(min = DeskSize.tableRow).background(Desk.colors.mist, DeskRadius.controlShape).padding(horizontal = DeskSpace.x3),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3),
               ) {
                 Text(deskMoveWhen(m.move.date, m.move.createdAt, today, yesterday), Modifier.width(W_WHEN), style = DeskType.table, color = c.inkSecondary, maxLines = 1)
-                Text(moveLabel(m.kind, m.move.type), Modifier.width(W_KIND), style = DeskType.bodyStrong, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("\u200E" + (if (positive) "+" else "−") + qty(kotlin.math.abs(m.move.qty)), Modifier.width(W_QTY), style = DeskType.number, color = c.ink, textAlign = TextAlign.End, maxLines = 1)
-                Text(MovementsModel.detail(m.move) ?: "—", Modifier.weight(1f), style = DeskType.secondary, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                DeskBrief(moveLabel(m.kind, m.move.type), Modifier.width(W_KIND), style = DeskType.bodyStrong, color = c.ink)
+                Text("\u200E" + (if (positive) "+" else "−") + qty(kotlin.math.abs(m.move.qty)), Modifier.width(W_QTY), style = DeskType.number, color = if (positive) c.positive else c.negative, textAlign = TextAlign.Center, maxLines = 1)
+                DeskBrief(MovementsModel.detail(m.move) ?: "—", Modifier.weight(1f), style = DeskType.secondary, color = c.inkSecondary)
                 Box(Modifier.width(W_OPEN), contentAlignment = Alignment.CenterEnd) {
                   m.link?.let { link -> DeskButton(StrDeskWork.openLink, { onOpen(link) }, kind = DeskButtonKind.GHOST) }
                 }
               }
-              DeskDivider(Modifier.padding(horizontal = DeskSpace.x3))
+              Spacer(Modifier.height(3.dp))
             }
           }
         }

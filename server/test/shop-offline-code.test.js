@@ -44,6 +44,19 @@ async function shopOwner(name) {
   assert.equal(made.status, 201, JSON.stringify(made.body));
   return { ...u, shopId: made.body.shop.id };
 }
+test('Chat only redeems registered shop codes once, without importing missing records', async () => {
+  const o = await shopOwner('chat');
+  const chat = (code, computer = PC_A) => h.post('/api/vip/offline-code/chat', { code, computer }, { token: o.accessToken });
+  const made = (await issue({ plan: 'sub', computer: PC_A, days: 400 })).body;
+  assert.equal((await chat(made.code, PC_B)).status, 400);
+  assert.equal((await chat(made.code)).body.status, 'granted');
+  assert.equal((await chat(made.code)).body.status, 'already');
+  const missing = (await issue({ plan: 'sub', computer: PC_A, days: 600 })).body;
+  await query('DELETE FROM shop_offline_codes WHERE id=$1', [missing.offline.id]);
+  assert.equal((await chat(missing.code)).status, 400);
+  assert.equal((await query('SELECT id FROM shop_offline_codes WHERE serial=$1', [missing.offline.serial])).rows.length, 0);
+});
+
 const redeem = (o, code, computer) => h.post('/api/vip/offline-code', { code, computer }, { token: o.accessToken });
 
 test('صدور: ۱۳۸ نویسه، امضای درست، بسته به همان کامپیوتر', async () => {

@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.v3.analytics
 
+import ir.vil3ntec.tohid.ui.desk.DeskBrief
 import androidx.compose.foundation.background
 import ir.vil3ntec.tohid.ui.desk.deskClickable
 import ir.vil3ntec.tohid.ui.desk.DeskRadius
@@ -73,7 +74,7 @@ internal fun ManagementProducts(
       ProductListTools(title, rows.size, list, { list = !list }) { managementSheet(rows, today) }
       val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
       LazyVerticalGrid(
-        columns = if (list) GridCells.Fixed(1) else GridCells.Adaptive((if (desktop) 218.dp else 138.dp) * scale),
+        columns = if (list) GridCells.Fixed(1) else GridCells.Adaptive((if (desktop) 246.dp else 138.dp) * scale),
         modifier = Modifier.fillMaxWidth().weight(1f),
         horizontalArrangement = Arrangement.spacedBy(9.dp),
         verticalArrangement = Arrangement.spacedBy(if (list) 5.dp else 9.dp),
@@ -144,21 +145,24 @@ internal fun ProductTile(
   if (inDesktopWorkspace) {
     val c = Desk.colors
     Surface(modifier, shape = DeskRadius.cardShape, color = c.surface,
-      border = androidx.compose.foundation.BorderStroke(1.dp, c.hairline)) {
+      shadowElevation = 2.dp, border = androidx.compose.foundation.BorderStroke(1.dp, c.panelEdge)) {
       Column(Modifier.fillMaxWidth().deskClickable(label = row.product.name, shape = DeskRadius.cardShape, onClick = open)
-        .padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        .padding(horizontal = 13.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)) {
         leading?.invoke()
-        Text(row.product.name, style = DeskType.bodyStrong, color = c.ink, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        DeskBrief(row.product.name, style = DeskType.bodyStrong, color = c.ink)
+        if (row.detail.isNotBlank()) DeskBrief(row.detail, style = DeskType.caption, color = c.inkSecondary)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.size(8.dp).background(tint, RoundedCornerShape(4.dp)))
-            Text(row.metric, style = DeskType.secondary, color = c.inkSecondary)
+          Column(Modifier.weight(1f)) {
+            if (row.metric.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+              Box(Modifier.size(7.dp).background(tint, DeskRadius.pillShape))
+              Spacer(Modifier.width(5.dp))
+              DeskBrief(row.metric, style = DeskType.caption, color = c.inkSecondary)
+            }
+            Text(row.value, style = DeskType.number, color = c.ink)
           }
-          Text(row.value, Modifier.widthIn(max = 120.dp), style = DeskType.number, color = c.ink)
+          action?.invoke()
         }
-        HorizontalDivider(color = c.hairline)
-        Text(row.detail, style = DeskType.secondary, color = c.inkSecondary, minLines = 2)
-        action?.invoke()
         if (row.extra.isNotEmpty()) ir.vil3ntec.tohid.ui.desk.DeskButton(StrMoney.details, { details = true })
       }
     }

@@ -1,5 +1,8 @@
 package ir.vil3ntec.tohid.ui.v3.sales.checkout
 
+import ir.vil3ntec.tohid.ui.components.pos.rememberTillEcr
+import ir.vil3ntec.tohid.ui.components.pos.chooseTerminal
+import ir.vil3ntec.tohid.ui.components.pos.EcrPicker
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -62,6 +65,7 @@ internal fun RouteScope.PaymentContent(
   till: TillHesab, env: ir.vil3ntec.tohid.pay.platform.HesabPayEnv, onChoose: (String) -> Unit,
   saleKey: String, postError: String?, recorded: Boolean, onPaid: (Settlement) -> Unit, onRetry: () -> Unit,
   adjustments: @Composable () -> Unit,
+  ecrCart: () -> String,
   onHesab: () -> Unit, setup: Boolean, needsCustomer: Boolean, onValidate: () -> String?,
 ) {
   val pay = CheckoutSession.pay
@@ -69,6 +73,16 @@ internal fun RouteScope.PaymentContent(
   var error by remember { mutableStateOf<String?>(null) }
   var picking by remember { mutableStateOf(needsCustomer) }
   val picture = ir.vil3ntec.tohid.ui.components.pos.rememberShopQr(env, till.simple)
+  val ecr = rememberTillEcr(saleKey)
+  var pickerOpen by remember(ecr) { mutableStateOf(false) }
+  var useManual by remember(ecr) { mutableStateOf(false) }
+  val card = entry.tile?.kind == TillMethods.Kind.CARD
+  val direct = ecr != null && (ecr.open() || (card && !useManual && ecr.terminals().isNotEmpty()))
+  if (pickerOpen && ecr != null && !recorded) {
+    EcrPicker(ecr, pay.draft(total, customerId), ecrCart(), data,
+      validate = { if (busy) StrSale.posting else if (needsCustomer) StrTillPay.creditNeedsCustomer else onValidate() },
+      onPaid = onPaid, close = { pickerOpen = false }, manual = { pickerOpen = false; useManual = true })
+  }
   fun choose(id: String) {
     onChoose(id)
     error = null
@@ -79,6 +93,7 @@ internal fun RouteScope.PaymentContent(
     if (recorded) { onRetry(); return }
     if (needsCustomer) { picking = true; return }
     onValidate()?.let { error = it; return }
+    if (direct) { pickerOpen = true; return }
     when (val r = PayStep.confirm(entry, pay, total, customerId, data)) {
       is PayStep.Result.Done -> { error = null; onPaid(r.settlement) }
       PayStep.Result.More -> {
@@ -95,7 +110,9 @@ internal fun RouteScope.PaymentContent(
 
   fun pick(t: TillMethods.Tile) {
     if (!t.enabled || busy) return
+    if (ecr?.open() == true) { pickerOpen = true; return }
     error = null
+    useManual = false
     when (t.kind) {
       //  حساب‌پی باقیِ همین گام را می‌گیرد (همان برگهٔ QR/NFC و «پول رسید» یا وب‌هوکِ رسمی)
       TillMethods.Kind.HESABPAY -> if (PayStep.dueMinor(pay, total) > 0) onHesab()
@@ -106,7 +123,10 @@ internal fun RouteScope.PaymentContent(
 
   PayStepSheet(
     total = total,
-    readerAttached = env.readerAttached(),
+    readerAttached = env.readerAttached() || ecr?.terminals()?.isNotEmpty() == true,
+    direct = direct,
+    ecrPending = ecr?.open() == true,
+    chooseReader = if (card && !direct && ecr != null && (ecr.owner || ecr.terminals().isNotEmpty())) ({ pickerOpen = true }) else null,
     tiles = tiles,
     pay = pay,
     entry = entry,
@@ -160,6 +180,9 @@ internal fun PayStepSheet(
   picker: (@Composable () -> Unit)? = null,
   closePicker: () -> Unit = {},
   readerAttached: Boolean = false,
+  direct: Boolean = false,
+  ecrPending: Boolean = false,
+  chooseReader: (() -> Unit)? = null,
   recorded: Boolean = false,
   adjustments: @Composable () -> Unit = {},
   localQr: @Composable () -> Unit = {},
@@ -222,18 +245,19 @@ internal fun PayStepSheet(
               tiles.filter { manual || it.primary || (readerAttached && it.kind == TillMethods.Kind.CARD) }, { it.kind == entry.tile?.kind }, busy, onPick, onSetup,
               title = if (paid.isEmpty()) StrTillPay.methodsTitle else StrTillPay.otherForRest,
             )
-            localQr()
-            if (picture != null) ir.vil3ntec.tohid.ui.components.pos.ShopQrThumbnail(picture, onHesab)
+            if (!ecrPending) localQr()
+            if (!ecrPending && picture != null) ir.vil3ntec.tohid.ui.components.pos.ShopQrThumbnail(picture, onHesab)
             if (tiles.any { !it.primary }) V3TextButton(StrTillPay.manualReceipt, { manual = !manual })
             Spacer(Modifier.height(4.dp))
-            EntryPanel(total, pay, entry, customerName, onConfirm, onPickCustomer, ledger, customerId)
+            if (!direct) EntryPanel(total, pay, entry, customerName, onConfirm, onPickCustomer, ledger, customerId)
+            if (chooseReader != null) V3TextButton(chooseTerminal, chooseReader)
           }
-          if (!recorded && paid.isEmpty()) adjustments()
+          if (!recorded && !ecrPending && paid.isEmpty()) adjustments()
           Spacer(Modifier.height(12.dp))
         }
         if (due > 0 && !recorded) {
           entry.tile?.let { t ->
-            val label = when (t.kind) {
+            val label = if (direct) chooseTerminal else when (t.kind) {
               TillMethods.Kind.CASH -> StrTillPay.received
               TillMethods.Kind.CARD -> StrTillPay.cardApproved
               TillMethods.Kind.CREDIT -> if (customerName == null) StrSale.pickCustomer else StrTillPay.toAccountButton
@@ -242,7 +266,7 @@ internal fun PayStepSheet(
             V3Button(
               if (busy) StrSale.posting else label,
               { if (t.kind == TillMethods.Kind.CREDIT && customerName == null) onPickCustomer() else onConfirm() },
-              Modifier.fillMaxWidth(), enabled = !busy && t.kind != TillMethods.Kind.HESABPAY, loading = busy, haptic = true,
+              Modifier.fillMaxWidth(), enabled = !busy && (direct || t.kind != TillMethods.Kind.HESABPAY), loading = busy, haptic = true,
             )
           }
         } else {

@@ -1,5 +1,13 @@
 package ir.vil3ntec.tohid.desktop
 
+import ir.vil3ntec.tohid.pay.TillEcr
+import ir.vil3ntec.tohid.pay.GpTerminal
+import ir.vil3ntec.tohid.ui.components.pos.chooseTerminal
+import androidx.compose.foundation.layout.requiredWidth
+import ir.vil3ntec.tohid.ui.desk.DeskBrief
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.test.hasContentDescription
 import ir.vil3ntec.tohid.ui.components.pos.HeldInvoicePrefs
 import androidx.compose.material3.SnackbarHostState
@@ -121,6 +129,51 @@ class DeskSaleD3aUiTest {
    *  می‌سنجد. ذخیرهٔ آن روی `ShopStore` ِ مشترکِ آزمون‌ها ~۱۲۳ هزار INSERT (و با ذخیرهٔ بعدی همان‌قدر DELETE) در صفِ همگام‌سازیِ
    *  مشترک می‌گذاشت (فایلِ ۸۰ مگابایتی) و `push` ِ آزمون‌های بعدی (`TillReceiveStaleTest`) دیگر روی حافظه نمی‌نشست.
    */
+  @Test fun catalogueTableKeepsPricesAndBarcodesAlignedAcrossWidths() {
+    val product = Product(id = "oil", name = "روغن", unit = "عدد", salePrice = 70.0, barcodes = listOf("321789654"))
+    var added = 0
+    val callbacks = PosProductCallbacks(stockOf = { 4.0 }, qtyOf = { 0.0 }, onAdd = { added++ }, onMinus = {})
+    val width = androidx.compose.runtime.mutableStateOf(900.dp)
+    rule.setContent {
+      CompositionLocalProvider(LocalContext provides DesktopContext) {
+        TohidTheme(ThemeChoice.LIGHT) {
+          DeskCatalogTable(listOf(product), -1, false, callbacks, androidx.compose.foundation.lazy.rememberLazyListState(),
+            Modifier.requiredWidth(width.value).height(180.dp))
+        }
+      }
+    }
+    fun center(label: String) = rule.onAllNodes(hasText(label), useUnmergedTree = true)
+      .fetchSemanticsNodes().single().boundsInRoot.center.x
+    fun priceAligned() = assertTrue(kotlin.math.abs(center(StrSale.price) - center(ir.vil3ntec.tohid.money(70.0) + " ؋")) < 2f)
+    rule.waitForIdle()
+    assertTrue(kotlin.math.abs(center(StrDeskWork.colCode) - center("321789654")) < 2f)
+    priceAligned()
+    rule.runOnIdle { width.value = 620.dp }
+    rule.waitForIdle()
+    assertEquals(0, count(hasText(StrDeskWork.colCode)))
+    assertEquals(1, count(hasText("321789654", substring = true)))
+    priceAligned()
+    tap(clickLabel(StrSale.addToCart))
+    assertEquals(1, added)
+  }
+
+  @Test fun clippedDesktopTextOpensOnlyWhenItDoesNotFit() {
+    val full = "برنج هندی سفید دانه بلند ممتاز، کیسهٔ بیست و پنج کیلویی"
+    rule.setContent {
+      TohidTheme(ThemeChoice.LIGHT) {
+        androidx.compose.foundation.layout.Column(Modifier.width(118.dp)) {
+          DeskBrief(full)
+          DeskBrief("کالا")
+        }
+      }
+    }
+    rule.waitForIdle()
+    assertEquals(0, count(clickLabel("کالا")))
+    assertEquals(1, count(hasText(full)))
+    tap(clickLabel(full))
+    assertEquals(2, count(hasText(full)))
+  }
+
   private fun open(d: ShopData, memory: Boolean = false): Till {
     val store = if (memory) RouteUiHarness.loadedStore(d)
     else ShopStore(ctx).also { runBlocking { it.load() } }.also { assertTrue(runBlocking { it.save(d) }) }
@@ -166,6 +219,42 @@ class DeskSaleD3aUiTest {
   private fun openCatalogue() = tap(clickLabel(Str.products))
 
   private fun shown(text: String) = rule.onAllNodes(hasText(text, substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+  @Test fun pairedCardSelectionDoesNotChargeAndExactCashStartsAnotherSale() {
+    val old = roles.getString("owner_shop_id", null)
+    val shopId = "test-terminal-" + java.util.UUID.randomUUID()
+    try {
+      val t = open(shop())
+      roles.edit().putString("owner_shop_id", shopId).commit()
+      val terminal = GpTerminal("reader.invalid", "T001", "M001")
+      assertTrue(runBlocking { TillEcr(ctx, "setup").configure(listOf(terminal)) })
+      val box = scanBox()
+      box.performTextInput(milk.barcodes.single())
+      box.performKeyInput { pressKey(Key.Enter) }
+      rule.waitForIdle()
+      box.performKeyInput { pressKey(Key.F9) }
+      rule.waitUntil(10_000) { rule.onAllNodes(hasText(StrTillPay.tileCard) and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+      rule.onNode(hasText(StrTillPay.tileCard) and hasClickAction()).performClick()
+      rule.onNode(hasText("$chooseTerminal (Enter)") and hasClickAction()).performClick()
+      rule.waitUntil(10_000) { shown("T001") }
+      assertTrue(t.store.data.value.sales.isEmpty())
+      assertTrue(!TillEcr(ctx, t.cart.saleKey()).open())
+      rule.onNode(hasText("بازگشت") and hasClickAction()).performClick()
+      rule.onNode(hasText(StrPos.cancelEsc) and hasClickAction()).performClick()
+      rule.waitForIdle()
+      scanBox().performKeyInput { pressKey(Key.F12) }
+      rule.waitUntil(15_000) { t.store.data.value.sales.size == 1 && t.cart.lines.value.isEmpty() }
+      assertEquals("cash", t.store.data.value.sales.single().paymentMethod)
+      box.assertIsFocused()
+      box.performTextInput(tea.barcodes.single())
+      box.performKeyInput { pressKey(Key.Enter) }
+      rule.waitForIdle()
+      assertEquals(listOf(tea.id), t.cart.lines.value.map { it.productId })
+    } finally {
+      ctx.getSharedPreferences("counter-ecr", 0).edit().remove("devices:$shopId").commit()
+      roles.edit().apply { if (old == null) remove("owner_shop_id") else putString("owner_shop_id", old) }.commit()
+    }
+  }
 
   @Test fun parkFirstCustomerPaySecondAndScanAnotherItemForFirst() {
     HeldInvoicePrefs.load(ctx)
@@ -302,6 +391,9 @@ class DeskSaleD3aUiTest {
     rule.waitForIdle()
     scanBox()
     //  نمای جدول/کارت، دسته‌ها و نوارِ کلیدها
+    val shortcuts = clickLabel(ir.vil3ntec.tohid.core.i18n.StrShell.keyboardShortcuts)
+    assertTrue(!shown(StrDeskWork.keyFreeItem))
+    tap(shortcuts)
     for (label in listOf(Str.tableView, Str.cardView, Str.all, StrDeskWork.keyCustomer, StrDeskWork.keyFreeItem, StrDeskWork.keyEditRow, StrDeskWork.keyAll)) {
       assertTrue("«$label» نیست", shown(label))
     }

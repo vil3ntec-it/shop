@@ -265,9 +265,9 @@ internal fun DeskHistoryPage(
       end = {
         if (reviews > 0) actions.payReview?.let { DeskButton(StrPayStatus.reviewCount(ir.vil3ntec.tohid.plain(reviews)), it, icon = Icons.Outlined.CreditScore) }
         DeskButton(if (drawer?.open == true) StrDeskData.drawerOpen else StrSale.drawerWord, actions.drawer, icon = Icons.Outlined.PointOfSale)
-        DeskButton(StrReports.excel, ::excel, icon = Icons.Outlined.TableChart, shortcut = "Ctrl+E")
         DeskOverflow(
           buildList {
+            add(DeskMenuItem(StrReports.excel, Icons.Outlined.TableChart, onClick = ::excel))
             add(DeskMenuItem(StrDeskData.printList, Icons.Outlined.Print) { printList() })
             val p = period
             val print = actions.print
@@ -279,7 +279,7 @@ internal fun DeskHistoryPage(
         )
       },
     ) {
-      DeskSearchField(query.search, { query.search = it }, StrInvoices.deskSearchHint, Modifier.width(320.dp), searchFocus)
+      DeskSearchField(query.search, { query.search = it }, StrInvoices.deskSearchHint, Modifier.weight(1f).widthIn(min = 190.dp, max = 510.dp), searchFocus)
       if (book != null) Box {
         var summary by remember { mutableStateOf(false) }
         val count = ir.vil3ntec.tohid.plain(list.size)
@@ -338,7 +338,7 @@ internal fun DeskHistoryPage(
             val off = s.status == "cancelled"
             val colors = Desk.colors
             when (cols[c].title) {
-              cols.first().title -> Column(Modifier.padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+              cols.first().title -> Column(Modifier.padding(vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 DeskCell(r.number, muted = off, strong = true, color = if (off) null else colors.brandInk)
                 Text(if (day) SaleTime.clock(s.createdAt).ifEmpty { "—" }
                   else RowWhen.of(book.dayOf(s.id)?.date ?: s.date, today, SaleTime.clock(s.createdAt)),
@@ -355,7 +355,7 @@ internal fun DeskHistoryPage(
                   r.refundedAll || r.refunded > 0 -> colors.warning
                   else -> colors.positive
                 }
-                DeskCell(statusWord(r), Modifier.clip(DeskRadius.pillShape).background(ink.copy(alpha = .09f))
+                DeskCell(statusWord(r), Modifier.clip(DeskRadius.cardShape).background(ink.copy(alpha = .08f))
                   .padding(horizontal = 7.dp, vertical = 3.dp), color = ink)
               }
             }

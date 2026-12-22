@@ -78,7 +78,7 @@ router.post(
  * تا سرور هم بداند. ⛔ یک کد ⇒ یک دکان؛ باطل ⇒ ۴۱۰.
  */
 router.post(
-  '/offline-code',
+  ['/offline-code', '/offline-code/chat'],
   rateLimit({ max: config.rateLimit.joinMax, keyPrefix: 'shop-offline-code' }),
   requireUser,
   requireShop,
@@ -86,7 +86,10 @@ router.post(
     try {
       const code = v.text(req.body?.code, { max: 300, required: true, field: 'کد' });
       const computer = v.text(req.body?.computer, { max: 40, required: true, field: 'شناسهٔ کامپیوتر' });
-      const out = await offline.redeem({ shopId: req.shopId, userId: req.user.id, code, computer });
+      const out = await offline.redeem({
+        shopId: req.shopId, userId: req.user.id, code, computer,
+        registeredOnly: req.path.toLowerCase().replace(/\/$/, '') === '/offline-code/chat',
+      });
       await audit.log({
         shopId: req.shopId, userId: req.user.id, action: 'shop.offline_code_redeemed',
         detail: { serial: out.offline.serial, status: out.status }, ip: clientIp(req),

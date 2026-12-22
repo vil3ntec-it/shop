@@ -1,5 +1,15 @@
 package ir.vil3ntec.tohid.desktop
 
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.width
+import ir.vil3ntec.tohid.ui.screens.DeskReportGrid
+import ir.vil3ntec.tohid.ui.screens.reportColumns
+import ir.vil3ntec.tohid.ui.screens.ReportField
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.toPixelMap
 import ir.vil3ntec.tohid.ui.DesktopNotification
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -242,8 +252,18 @@ class DeskDataScreensUiTest {
     assertTrue(has(StrHistory.print))
     tap(tools)
     assertTrue(!has(limit) && !has(StrHistory.print))
-    assertTrue(has(StrMoney.given) && has(StrMoney.received) && has(StrMoney.transactions))
+    assertTrue(has(StrMoney.given) && has(StrMoney.received) && has(StrMoney.balance) && !has(StrMoney.transactions))
+    fun checkLedgerRow(tag: String, give: Boolean) {
+      val pixels = onAllNodes(hasText(tag) and hasClickAction())[0].captureToImage().toPixelMap()
+      // Require the colour on both sides of the row, beyond the type and amount labels.
+      assertTrue(pixels.width > 600)
+      for (x in listOf(6, pixels.width - 7)) {
+        val sample = pixels[x, pixels.height / 2]
+        assertTrue("${tag} at ${x}: ${sample}", if (give) sample.red > sample.green else sample.green > sample.red)
+      }
+    }
     assertTrue(has(StrMoney.giveTag))
+    checkLedgerRow(StrMoney.giveTag, true)
     assertTrue(has("\u2066−", substring = true))
     //  «فاکتورها» فقط زبانه و پیوندِ ردیفِ «برد» (کهنه‌ترین ردیف، بالای دفتر) — فهرستِ جدای فاکتور نیست
     assertTrue(has("#12"))
@@ -253,6 +273,7 @@ class DeskDataScreensUiTest {
     }
     waitForIdle()
     assertTrue(has(StrMoney.receiveTag))
+    checkLedgerRow(StrMoney.receiveTag, false)
     assertTrue(has("\u2066+", substring = true))
     assertTrue(has(StrCustomerPages.receivePayment) && has(StrCustomerPages.manualCredit))
     tap(Str.invoices, substring = true)
@@ -350,6 +371,11 @@ class DeskDataScreensUiTest {
     )
     set { DeskExpensesScreen(d, null, null, actions) }
     await(StrMoney.byCategory)
+    assertEquals(1, count(StrMoney.byCategory))
+    tap(StrMoney.byCategory)
+    waitUntil(timeoutMillis = 5_000) { count(StrMoney.byCategory) == 2 }
+    tap(StrMoney.byCategory)
+    waitUntil(timeoutMillis = 5_000) { count(StrMoney.byCategory) == 1 }
     tap("کرایهٔ دکان")
     await(StrMoney.edit)
     tap(StrMoney.edit)
@@ -375,7 +401,45 @@ class DeskDataScreensUiTest {
 
   /* ------------------------------ گزارش‌ها ------------------------------ */
 
-  @Test fun reportsShowKpisAndTheTrendNextToTheTable() = ui { set ->
+  @Test fun hiddenReportFieldsOpenInPlaceWithoutTriggeringDrillDown() = ui { set ->
+    val fields = listOf(ReportField("Item", "text"), ReportField("Cost", "money"), ReportField("Net", "money", "netSales"))
+    val values = listOf("Product", "1,200", "1,800")
+    var drilled = false
+    set {
+      DeskReportGrid(fields, 1, Modifier.width(348.dp), hasTotal = false, onRow = { drilled = true }) { _, col -> values[col] }
+    }
+    await("Product")
+    assertTrue(has("1,800") && !has("1,200"))
+    tapDesc(StrMoney.details + " · Product")
+    await("1,200")
+    assertTrue(!drilled)
+    tapDesc(StrMoney.details + " · Product")
+    assertTrue(!has("1,200"))
+    tap("Product")
+    assertTrue(drilled)
+    drilled = false
+    val product = onAllNodes(hasText("Product") and hasClickAction())[0]
+    product.performSemanticsAction(SemanticsActions.RequestFocus)
+    waitForIdle()
+    product.performKeyInput { pressKey(Key.Enter) }
+    waitForIdle()
+    assertTrue(drilled)
+  }
+
+  @Test fun reportColumnsFitAndKeepFinancialResultsInView() {
+    val fields = listOf(ReportField("product", "text"), ReportField("invoice", "count", "invoices"),
+      ReportField("qty", "qty", "qty"), ReportField("cost", "money", "cogs"),
+      ReportField("sales", "money", "netSales"), ReportField("profit", "money", "grossProfit"))
+    for (width in 360..1400) {
+      val main = reportColumns(fields, width)
+      val details = if (main.size < fields.size) 64 else 0
+      assertTrue(main.sumOf { fields[it].width } + details <= width)
+      assertTrue(main.first() == 0 && 4 in main)
+      if (width >= 418) assertTrue(5 in main)
+    }
+  }
+
+  @Test fun reportsStartWithTheFullTableAndOpenToolsAndChartsOnDemand() = ui { set ->
     val d = D3bDemo.full()
     ReportFresh.on.value = true
     set { DeskFreshReports(d, remember { SnackbarHostState() }) }
@@ -387,8 +451,19 @@ class DeskDataScreensUiTest {
       .performSemanticsAction(SemanticsActions.OnClick)
     waitForIdle()
     await(StrReports.netSales)
+    val payment = ir.vil3ntec.tohid.core.report.ReportBoard.DIM_LABELS.getValue("payment")
+    assertTrue(!has(payment) && !has("PDF"))
+    tap(StrDeskData.printExport)
+    await("PDF")
+    tap(StrDeskData.printExport)
+    tap(StrDeskData.reportTools)
+    await(ir.vil3ntec.tohid.core.i18n.StrReach.freshOn)
+    tap(StrDeskData.reportTools)
+    tap(StrDeskData.reportCharts)
     waitUntil(timeoutMillis = 20_000) { has(ir.vil3ntec.tohid.core.i18n.StrDesk.salesChart) || has(StrDeskData.salesByHour) || has(StrDeskData.salesByMonth) }
-    assertTrue(has(ir.vil3ntec.tohid.core.report.ReportBoard.DIM_LABELS.getValue("payment")))
+    assertTrue(has(payment))
+    tap(StrDeskData.reportCharts)
+    waitUntil(timeoutMillis = 5_000) { !has(payment) }
   }
 
   /* ------------------------------ ردیفِ آرام ------------------------------ */

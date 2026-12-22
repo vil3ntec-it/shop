@@ -105,9 +105,10 @@ fun V3Form(
       V3FormBar(primary, onPrimary, primaryEnabled, loading, secondary, onSecondary, summary)
     },
   ) { pad ->
+    val canvas = if (inDesktopWorkspace) Desk.colors.app else c.bg
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
       if (listContent != null) LazyColumn(
-        Modifier.widthIn(max = LocalFormWidth.current).fillMaxWidth().background(c.bg),
+        Modifier.widthIn(max = LocalFormWidth.current).fillMaxWidth().background(canvas),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = pad.calculateBottomPadding()),
         state = listState ?: rememberLazyListState(),
         content = listContent,
@@ -117,7 +118,7 @@ fun V3Form(
           .fillMaxWidth()
           .verticalScroll(rememberScrollState())
           .padding(start = 16.dp, end = 16.dp, bottom = pad.calculateBottomPadding())
-          .background(c.bg),
+          .background(canvas),
         content = content,
       )
     }

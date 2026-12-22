@@ -1,5 +1,9 @@
 package ir.vil3ntec.tohid.ui.v3
 
+import ir.vil3ntec.tohid.ui.desk.DeskType
+import ir.vil3ntec.tohid.ui.desk.DeskRadius
+import ir.vil3ntec.tohid.ui.desk.DeskChip
+import ir.vil3ntec.tohid.ui.desk.Desk
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -80,6 +84,10 @@ fun V3Chip(
   count: Int? = null,
 ) {
   val c = PhoneV3.colors
+  if (inDesktopWorkspace) {
+    DeskChip(label, selected, onClick, modifier, count = count, icon = icon)
+    return
+  }
   val bg by animateColorAsState(if (selected) PhoneV3Palette.selected(c) else c.card, MotionSpec.tweenOf(MotionTokens.SHORT), label = "chipBg")
   val edge by animateColorAsState(if (selected) PhoneV3Roles.focus(c) else PhoneV3Roles.inputBorder(c), MotionSpec.tweenOf(MotionTokens.SHORT), label = "chipEdge")
   val ink = if (selected) PhoneV3Roles.brandText(c) else c.ink
@@ -191,14 +199,15 @@ fun V3Segmented(
   modifier: Modifier = Modifier,
 ) {
   val c = PhoneV3.colors
-  val track = RoundedCornerShape(12.dp)
+  val desk = inDesktopWorkspace
+  val track = if (desk) DeskRadius.pillShape else RoundedCornerShape(12.dp)
   BoxWithConstraints(
     modifier
       .fillMaxWidth()
       //  درشتیِ نوشتهٔ سیستم (۱٫۳–۲×): بلندی با آن بزرگ می‌شود، نوشته بیرون نمی‌زند (AUDIT-NAV S4)
       .height(40.dp * LocalDensity.current.fontScale.coerceAtLeast(1f))
       .clip(track)
-      .background(if (c.isDark) c.tile else androidx.compose.ui.graphics.lerp(c.bg, c.hairline, 0.55f))
+      .background(if (desk) Desk.colors.mist else if (c.isDark) c.tile else androidx.compose.ui.graphics.lerp(c.bg, c.hairline, 0.55f))
       .padding(3.dp),
   ) {
     val w = maxWidth / options.size.coerceAtLeast(1)
@@ -208,14 +217,14 @@ fun V3Segmented(
         .offset { IntOffset(x.roundToPx(), 0) }
         .width(w)
         .fillMaxHeight()
-        .shadow(3.dp, RoundedCornerShape(10.dp), clip = false, ambientColor = c.ink.copy(alpha = 0.12f), spotColor = c.ink.copy(alpha = 0.12f))
-        .clip(RoundedCornerShape(10.dp))
-        .background(c.card),
+        .shadow(if (desk) 0.dp else 3.dp, RoundedCornerShape(10.dp), clip = false, ambientColor = c.ink.copy(alpha = 0.12f), spotColor = c.ink.copy(alpha = 0.12f))
+        .clip(if (desk) DeskRadius.pillShape else RoundedCornerShape(10.dp))
+        .background(if (desk) Desk.colors.action else c.card),
     )
     Row(Modifier.fillMaxWidth().fillMaxHeight().selectableGroup()) {
       options.forEachIndexed { i, label ->
         val on = i == selected
-        val ink by animateColorAsState(if (on) c.ink else c.inkMuted, MotionSpec.tweenOf(MotionTokens.SHORT), label = "segInk")
+        val ink by animateColorAsState(if (desk) { if (on) Desk.colors.actionText else Desk.colors.ink } else if (on) c.ink else c.inkMuted, MotionSpec.tweenOf(MotionTokens.SHORT), label = "segInk")
         Box(
           Modifier
             .weight(1f)
@@ -223,7 +232,7 @@ fun V3Segmented(
             .selectable(selected = on, role = Role.Tab, onClick = { onSelect(i) }),
           contentAlignment = Alignment.Center,
         ) {
-          Text(label, style = v3Text(14, if (on) FontWeight.SemiBold else FontWeight.Medium, 20), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          Text(label, style = if (desk) DeskType.bodyStrong else v3Text(14, if (on) FontWeight.SemiBold else FontWeight.Medium, 20), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
       }
     }

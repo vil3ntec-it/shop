@@ -108,9 +108,9 @@ class SyncRepository(private val api: ApiClient) {
       .ifBlank { throw ApiFailure.InvalidResponse(StrAppData.noPublicKey) }
 
   /** کدِ اشتراکِ آفلاین ⇒ اشتراکِ دکانِ همین حساب روی سرور (یک کد، یک دکان) */
-  suspend fun redeemOffline(code: String, computer: String): JsonObject =
+  suspend fun redeemOffline(code: String, computer: String, registeredOnly: Boolean = false): JsonObject =
     api.post(
-      ApiEndpoints.Vip.OFFLINE_CODE,
+      if (registeredOnly) ApiEndpoints.Vip.CHAT_OFFLINE_CODE else ApiEndpoints.Vip.OFFLINE_CODE,
       buildJsonObject {
         put("code", JsonPrimitive(code))
         put("computer", JsonPrimitive(computer))

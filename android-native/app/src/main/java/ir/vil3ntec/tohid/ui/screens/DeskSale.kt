@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import ir.vil3ntec.tohid.ui.desk.DeskDisclosure
 import ir.vil3ntec.tohid.ui.components.pos.repriceCart
 import ir.vil3ntec.tohid.ui.components.pos.CustomerPricePrefs
 import ir.vil3ntec.tohid.data.ShopRole
@@ -717,7 +718,9 @@ fun DeskSaleScreen(
       }
       //  کلیدهای اصلیِ صندوق — یک خطِ کم‌رنگ؛ فهرستِ کامل در F1 (همان نقشهٔ `KeyMap`/`PosKeys`، کلیدِ تازه‌ای نیست)
       Spacer(Modifier.height(DeskSpace.x3))
-      DeskKeyBar(keyHints)
+      var keysOpen by remember { mutableStateOf(false) }
+      DeskDisclosure(ir.vil3ntec.tohid.core.i18n.StrShell.keyboardShortcuts, keysOpen) { keysOpen = it }
+      if (keysOpen) DeskKeyBar(keyHints, Modifier.padding(top = 6.dp))
     }
   }
 
@@ -899,7 +902,7 @@ fun DeskSaleScreen(
           else -> false
         }
       }
-      .padding(start = DeskSpace.x4, end = DeskSpace.x4, top = DeskSpace.x3, bottom = DeskSpace.x3),
+      .padding(horizontal = DeskSpace.x3, vertical = DeskSpace.x2),
   ) {
     // Keep pricing and dialog state alive even when the tools menu is closed.
     CompositionLocalProvider(ir.vil3ntec.tohid.ui.components.pos.LocalTillMenu provides commands) {
@@ -910,7 +913,7 @@ fun DeskSaleScreen(
       ir.vil3ntec.tohid.ui.components.pos.PriceListAtPos(cartStore, d, cart, cartDebtorId, toggles = priceListToggles)
     }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-      val horizontal = maxWidth >= 1060.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.15f
+      val horizontal = maxWidth >= 920.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.15f
       val tools: @Composable () -> Unit = {
         DeskTillToolbar(cartPage, { cartPage = it }, cart.size, totals.finalTotal + rounding, commands, cartToolsOpen,
           onCalculator = calculator?.let { { calculation = TillCalculation() } }) { cartToolsOpen = it }
@@ -1084,6 +1087,7 @@ fun DeskSaleScreen(
       busy = posting,
       target = target,
       onDismiss = { payOpen = false; payInitial = null; refocus() },
+      ecrCart = { loyal.toString() },
       onConfirm = { st -> payInitial = null; finish(st) }, tiles = payTiles, initial = payInitial, // e-paymethods: کاشی‌ها و روشِ زده‌شده
       customerPicker = { close ->
         val rules = ir.vil3ntec.tohid.ui.components.rememberCreditLimitRules()

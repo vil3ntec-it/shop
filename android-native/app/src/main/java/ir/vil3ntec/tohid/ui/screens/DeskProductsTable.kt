@@ -1,5 +1,9 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import androidx.compose.ui.draw.clip
+import ir.vil3ntec.tohid.ui.desk.DeskBrief
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -104,7 +108,7 @@ private val W_STOCK = 104.dp
 private val W_EXP = 84.dp
 private val W_STATUS = 92.dp
 private val W_CHECK = 28.dp
-private const val W_NAME = 3f
+private const val W_NAME = 2.1f
 
 /**
  *  جدولِ کالاها. [expiry] از [deskExpiryOf]؛ [selected] تیک‌خورده‌ها؛ [openId] ردیفِ بازِ پنل. سرستون ⇐ [onSort].
@@ -127,24 +131,24 @@ internal fun DeskProductsTable(
 ) {
   val c = Desk.colors
   val ids = remember(rows) { rows.map { it.id } }
-  BoxWithConstraints(Modifier.fillMaxSize().deskCard(c).padding(DeskSpace.x2)) {
+  BoxWithConstraints(Modifier.fillMaxWidth().deskCard(c).padding(DeskSpace.x2)) {
     val mode = DeskProductCols.of(maxWidth.value)
     //  پنجرهٔ خیلی پهن: سهمِ وزنی (عددها کنارِ نام پخش می‌شوند، نه همه ته جدول)
-    val xw = mode == DeskProductCols.WIDE && maxWidth.value >= 1400f
+    val xw = mode != DeskProductCols.NARROW && maxWidth.value >= 980f
     fun col(title: String, w: Dp, weight: Float, end: Boolean = false) = if (xw) DeskColumn(title, weight = weight, end = end) else DeskColumn(title, width = w, end = end)
     val head = buildList {
       add(DeskSortColumn(DeskColumn(StrGrid.name, weight = if (xw) W_NAME else 1f), ProductListModel.Sort.NAME))
-      add(DeskSortColumn(col(StrDeskWork.colCode, W_CODE, 1.3f), ProductListModel.Sort.CODE))
+      add(DeskSortColumn(col(StrDeskWork.colCode, W_CODE, 1.65f), ProductListModel.Sort.CODE))
       if (mode == DeskProductCols.WIDE) add(DeskSortColumn(col(StrDeskWork.colCategory, W_CAT, 1.1f), ProductListModel.Sort.CATEGORY))
       if (mode == DeskProductCols.WIDE) add(DeskSortColumn<ProductListModel.Sort>(col(StrDeskWork.colUnit, W_UNIT, 0.7f)))
       if (mode != DeskProductCols.NARROW) add(DeskSortColumn(col(StrDeskWork.colCost, W_MONEY, 0.9f, end = true), ProductListModel.Sort.BUY))
       add(DeskSortColumn(col(StrDeskWork.colPrice, W_MONEY, 0.9f, end = true), ProductListModel.Sort.SELL))
       add(DeskSortColumn(col(StrDeskWork.colStock, W_STOCK, 1f, end = true), ProductListModel.Sort.STOCK))
       if (mode != DeskProductCols.NARROW) add(DeskSortColumn<ProductListModel.Sort>(col(StrDeskWork.colExpiry, W_EXP, 0.8f)))
-      add(DeskSortColumn(col(StrDeskWork.colStatus, W_STATUS, 0.9f), ProductListModel.Sort.STATUS))
+      add(DeskSortColumn(col(StrDeskWork.colStatus, W_STATUS, 0.9f, end = true), ProductListModel.Sort.STATUS))
     }
     fun RowScope.cell(w: Dp, weight: Float): Modifier = if (xw) Modifier.weight(weight) else Modifier.width(w)
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxWidth()) {
       DeskSortHead(
         head, sortBy, asc, onSort,
         leading = {
@@ -161,8 +165,8 @@ internal fun DeskProductsTable(
         leadingWidth = W_CHECK,
         sortLabel = StrDeskWork::sortBy,
       )
-      LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = bottomSpace)) {
-        items(rows, key = { it.id }) { p ->
+      LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth(), contentPadding = PaddingValues(bottom = bottomSpace)) {
+        itemsIndexed(rows, key = { _, item -> item.id }) { _, p ->
           val stock = stockOf(p.id)
           val status = ProductListModel.status(p, stock)
           val open = p.id == openId
@@ -171,7 +175,8 @@ internal fun DeskProductsTable(
             Row(
               Modifier
                 .fillMaxWidth()
-                .heightIn(min = DeskSize.tableRow + 4.dp)
+                .heightIn(min = 44.dp)
+                .clip(DeskRadius.controlShape).background(c.mist)
                 .deskClickable(label = StrProductPages.editItem + ": " + p.name, selected = open || checked, selectedFill = if (open) c.selected else c.surfaceAlt) { onOpen(p.id) }
                 .semantics { this.selected = open }
                 .padding(horizontal = DeskSpace.x3),
@@ -182,38 +187,42 @@ internal fun DeskProductsTable(
                 DeskCheckbox(if (checked) ToggleableState.On else ToggleableState.Off, StrProductPages.selectName(p.name), { onToggle(p.id) })
               }
               Row(Modifier.weight(if (xw) W_NAME else 1f), verticalAlignment = Alignment.CenterVertically) {
-                ProductThumb(p.id, p.name, 30.dp, photos, tintKey = p.category)
+                ProductThumb(p.id, p.name, DeskSize.avatar, photos, tintKey = p.category)
                 Spacer(Modifier.width(DeskSpace.x3))
                 Column(Modifier.weight(1f)) {
-                  Text(p.name, style = DeskType.bodyStrong, color = if (p.active) c.ink else c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                  DeskBrief(p.name, style = DeskType.bodyStrong, color = if (p.active) c.ink else c.inkSecondary)
                   //  یک خطِ کم‌رنگ: دسته (وقتی ستونش نیست) • تاریخِ ثبت
                   val meta = listOfNotNull(
                     if (mode != DeskProductCols.WIDE) p.category.ifBlank { StrSale.uncategorized } else null,
                     if (p.createdAt > 0) ir.vil3ntec.tohid.formatMillis(p.createdAt) else null,
                   ).joinToString(" • ")
-                  if (meta.isNotEmpty()) Text(meta, style = DeskType.caption.copy(fontWeight = DeskType.secondary.fontWeight), color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                  if (meta.isNotEmpty()) DeskBrief(meta, style = DeskType.caption.copy(fontWeight = DeskType.secondary.fontWeight), color = c.inkSecondary)
                 }
               }
-              Text(p.barcodes.firstOrNull().orEmpty().ifEmpty { "—" }, cell(W_CODE, 1.3f), style = DeskType.table, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+              DeskBrief(p.barcodes.firstOrNull().orEmpty().ifEmpty { "—" }, cell(W_CODE, 1.65f), style = DeskType.table, color = c.inkSecondary)
               if (mode == DeskProductCols.WIDE) {
-                Text(p.category.ifBlank { StrSale.uncategorized }, cell(W_CAT, 1.1f), style = DeskType.table, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(p.unit.ifBlank { "—" }, cell(W_UNIT, 0.7f), style = DeskType.table, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                DeskBrief(p.category.ifBlank { StrSale.uncategorized }, cell(W_CAT, 1.1f), style = DeskType.table, color = c.inkSecondary)
+                DeskBrief(p.unit.ifBlank { "—" }, cell(W_UNIT, 0.7f), style = DeskType.table, color = c.inkSecondary)
               }
               if (mode != DeskProductCols.NARROW) Text(money(p.purchasePrice), cell(W_MONEY, 0.9f), style = DeskType.table, color = c.inkSecondary, textAlign = TextAlign.End, maxLines = 1)
-              Text(money(p.salePrice), cell(W_MONEY, 0.9f), style = DeskType.number, color = c.ink, textAlign = TextAlign.End, maxLines = 1)
+              Text(money(p.salePrice), cell(W_MONEY, 0.9f), style = DeskType.number, color = c.brandInk, textAlign = TextAlign.End, maxLines = 1)
               Text(
                 if (mode == DeskProductCols.WIDE || p.unit.isBlank()) qty(stock) else "${qty(stock)} ${p.unit}",
-                cell(W_STOCK, 1f), style = DeskType.table, color = c.ink, textAlign = TextAlign.End, maxLines = 1,
+                cell(W_STOCK, 1f), style = DeskType.table, color = c.ink, textAlign = TextAlign.End, maxLines = 2,
               )
               if (mode != DeskProductCols.NARROW) {
                 val e = expiry[p.id]
                 Text(e?.label ?: "—", cell(W_EXP, 0.8f), style = if (e?.expired == true) DeskType.label else DeskType.table, color = if (e != null) c.ink else c.inkMuted, maxLines = 1)
               }
               //  وضعیت واژهٔ آرام است؛ کم/تمام پررنگ‌تر (نه رنگی) تا چشم بی‌رنگ هم ببیند
-              val loud = status == ProductListModel.Status.LOW || status == ProductListModel.Status.OUT
-              Text(deskStatusLabel(status), cell(W_STATUS, 0.9f), style = if (loud) DeskType.label else DeskType.secondary, color = if (loud) c.ink else c.inkSecondary, maxLines = 1)
+              val statusInk = when (status) {
+                ProductListModel.Status.LOW -> c.warning
+                ProductListModel.Status.OUT -> c.negative
+                else -> if (p.active) c.positive else c.inkSecondary
+              }
+              Text(deskStatusLabel(status), cell(W_STATUS, 0.9f), textAlign = TextAlign.End, style = DeskType.label, color = statusInk, maxLines = 1)
             }
-            DeskDivider(Modifier.padding(horizontal = DeskSpace.x3))
+            Spacer(Modifier.height(3.dp))
           }
         }
       }
@@ -235,7 +244,7 @@ internal fun DeskProductsGrid(
 ) {
   val c = Desk.colors
   LazyVerticalGrid(
-    columns = GridCells.Adaptive(minSize = 220.dp),
+    columns = GridCells.Adaptive(minSize = 226.dp),
     modifier = Modifier.fillMaxSize(),
     contentPadding = PaddingValues(start = DeskSpace.x1, end = DeskSpace.x1, top = DeskSpace.x1, bottom = bottomSpace + DeskSpace.x2),
     horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3),
@@ -245,33 +254,38 @@ internal fun DeskProductsGrid(
       val stock = stockOf(p.id)
       val checked = p.id in selected
       val open = p.id == openId
+      val status = ProductListModel.status(p, stock)
+      val accent = when (status) {
+        ProductListModel.Status.LOW -> c.warning
+        ProductListModel.Status.OUT -> c.negative
+        else -> if (p.active) c.positive else c.inkSecondary
+      }
       Column(
         Modifier
           .deskCard(c, fill = if (open) c.selected else c.surface)
           .then(if (checked || open) Modifier.border(DeskSize.focusRing, c.focus, DeskRadius.cardShape) else Modifier)
           .deskClickable(label = StrProductPages.editItem + ": " + p.name, shape = DeskRadius.cardShape) { onOpen(p.id) }
-          .padding(DeskSpace.x3),
+          .padding(horizontal = 12.dp, vertical = 9.dp),
       ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-          DeskCheckbox(if (checked) ToggleableState.On else ToggleableState.Off, StrProductPages.selectName(p.name), { onToggle(p.id) })
-          Spacer(Modifier.weight(1f))
-          Text(deskStatusLabel(ProductListModel.status(p, stock)), style = DeskType.caption, color = c.inkSecondary, maxLines = 1)
-        }
-        Spacer(Modifier.height(DeskSpace.x1))
-        Row(verticalAlignment = Alignment.Top) {
-          ProductThumb(p.id, p.name, 40.dp, photos, tintKey = p.category)
-          Spacer(Modifier.width(DeskSpace.x3))
+          ProductThumb(p.id, p.name, DeskSize.avatar, photos, tintKey = p.category)
+          Spacer(Modifier.width(DeskSpace.x2))
           Column(Modifier.weight(1f)) {
-            Text(p.name, style = DeskType.bodyStrong, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            DeskBrief(p.name, style = DeskType.bodyStrong, color = c.ink)
             Text(p.category.ifBlank { StrSale.uncategorized }, style = DeskType.caption, color = c.inkSecondary, maxLines = 1)
           }
+          DeskCheckbox(if (checked) ToggleableState.On else ToggleableState.Off, StrProductPages.selectName(p.name), { onToggle(p.id) })
         }
-        Spacer(Modifier.height(DeskSpace.x2))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.height(6.dp))
+        DeskDivider()
+        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
           Text("${money(p.salePrice)} ؋", Modifier.weight(1f), style = DeskType.number.copy(fontSize = DeskType.sectionTitle.fontSize), color = c.ink, maxLines = 1)
           Text("${qty(stock)} ${p.unit}", style = DeskType.secondary, color = c.inkSecondary, maxLines = 1)
         }
-        Text(StrProductPages.buyPrice(money(p.purchasePrice)), style = DeskType.caption, color = c.inkSecondary, maxLines = 1)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text(StrProductPages.buyPrice(money(p.purchasePrice)), Modifier.weight(1f), style = DeskType.caption, color = c.inkSecondary)
+          DeskBrief(deskStatusLabel(status), Modifier.background(accent.copy(alpha = .085f), DeskRadius.pillShape).padding(horizontal = 8.dp, vertical = 2.dp), style = DeskType.caption, color = accent)
+        }
       }
     }
   }

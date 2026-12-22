@@ -1,5 +1,12 @@
 package ir.vil3ntec.tohid.ui.v3.account.profile
 
+import ir.vil3ntec.tohid.ui.desk.DeskSize
+import ir.vil3ntec.tohid.ui.desk.DeskMenuRow
+import ir.vil3ntec.tohid.ui.desk.DeskDivider
+import ir.vil3ntec.tohid.ui.desk.DeskCard
+import ir.vil3ntec.tohid.ui.desk.DeskType
+import ir.vil3ntec.tohid.ui.desk.Desk
+import ir.vil3ntec.tohid.ui.desk.DeskBrief
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Storefront
@@ -150,18 +157,7 @@ internal fun ProfileEditContent(
       //  عکس و گروه‌ها با ورودِ پلکانیِ کیت می‌نشینند
       val stagger = rememberV3Stagger()
       val contact: @Composable () -> Unit = {
-        if (desktop) {
-          ir.vil3ntec.tohid.ui.desk.DeskCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              ProfileAvatar(ui.accountId, ui.avatarVersion, 50.dp)
-              Spacer(Modifier.width(12.dp))
-              Column(Modifier.weight(1f)) {
-                Text(StrAccount.photoLocal, color = c.inkMuted, style = V3Type.footnote)
-              }
-              ir.vil3ntec.tohid.ui.desk.DeskButton(StrAccount.changePhoto, onPhoto, icon = Icons.Outlined.PhotoCamera)
-            }
-          }
-        } else Column(Modifier.fillMaxWidth().padding(top = 12.dp).v3Stagger(stagger, "photo", 0), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (!desktop) Column(Modifier.fillMaxWidth().padding(top = 12.dp).v3Stagger(stagger, "photo", 0), horizontalAlignment = Alignment.CenterHorizontally) {
           Box(Modifier.v3Pressable(label = StrAccount.changePhoto, scale = 0.96f, onClick = onPhoto)) {
             ProfileAvatar(ui.accountId, ui.avatarVersion, 88.dp)
             val pair = PhoneV3Roles.button(c, V3ButtonKind.PRIMARY)
@@ -254,22 +250,35 @@ internal fun ProfileEditContent(
             else -> contact()
           }
         }
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
-          if (maxWidth >= 786.dp) {
+        @Composable fun Identity() {
+          ProfileAvatar(ui.accountId, ui.avatarVersion, 50.dp)
+          if (ui.name.isNotBlank()) DeskBrief(ui.name, style = DeskType.sectionTitle)
+          if (ui.shopName.isNotBlank()) DeskBrief(ui.shopName, style = DeskType.secondary, color = Desk.colors.inkSecondary)
+          DeskButton(StrAccount.changePhoto, onPhoto, icon = Icons.Outlined.PhotoCamera)
+          DeskBrief(StrAccount.photoLocal, style = DeskType.caption, color = Desk.colors.inkSecondary)
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
+          if (maxWidth >= 740.dp) {
             Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)) {
-              ir.vil3ntec.tohid.ui.desk.DeskCard(Modifier.width(224.dp), padding = PaddingValues(8.dp)) {
+              DeskCard(Modifier.width(238.dp).padding(top = 12.dp), padding = PaddingValues(10.dp)) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                  verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) { Identity() }
+                DeskDivider(Modifier.padding(vertical = 6.dp))
                 pages.forEachIndexed { index, (label, icon) ->
-                  ir.vil3ntec.tohid.ui.desk.DeskMenuRow(label, selected = section == index, icon = icon) { section = index }
+                  DeskMenuRow(label, selected = section == index, icon = icon) { section = index }
                 }
               }
               Column(Modifier.weight(1f)) { Page() }
             }
           } else Column {
-            DeskToolbar(Modifier.padding(bottom = 12.dp)) {
+            DeskToolbar(Modifier.padding(top = 10.dp)) {
               pages.forEachIndexed { index, (label, icon) ->
                 DeskButton(label, { section = index }, icon = icon,
                   kind = if (section == index) DeskButtonKind.PRIMARY else DeskButtonKind.SECONDARY)
               }
+            }
+            if (section == 0) DeskCard(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+              DeskToolbar { Identity() }
             }
             Page()
           }
@@ -283,6 +292,20 @@ internal fun ProfileEditContent(
 @Composable
 private fun LockedEmail(value: String, note: String) {
   val c = PhoneV3.colors
+  if (ir.vil3ntec.tohid.ui.v3.inDesktopWorkspace) {
+    Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+      Text(StrAccount.email, style = DeskType.label, color = Desk.colors.ink)
+      val shape = RoundedCornerShape(12.dp)
+      Row(Modifier.fillMaxWidth().background(Desk.colors.mist, shape).border(1.dp, Desk.colors.hairline, shape)
+        .padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+        DeskBrief(value, Modifier.weight(1f), style = DeskType.body.copy(textDirection = TextDirection.Ltr),
+          textAlign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left)
+        Icon(Icons.Outlined.Lock, StrAccount.notEditable, Modifier.size(DeskSize.glyph), tint = Desk.colors.icon)
+      }
+      Text(note, style = DeskType.secondary, color = Desk.colors.inkSecondary)
+    }
+    return
+  }
   val shape = RoundedCornerShape(10.dp)
   Column {
     Text(StrAccount.email, style = V3Type.subhead, color = c.inkMuted, modifier = Modifier.padding(start = 2.dp, bottom = 6.dp))

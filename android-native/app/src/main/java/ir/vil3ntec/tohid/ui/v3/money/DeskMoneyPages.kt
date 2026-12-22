@@ -1,5 +1,8 @@
 package ir.vil3ntec.tohid.ui.v3.money
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import ir.vil3ntec.tohid.ui.desk.DeskDisclosure
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -95,6 +98,7 @@ internal fun DeskExpensesScreen(d: ShopData, monthArg: String?, categoryArg: Str
   LaunchedEffect(monthArg) { ExpensesModel.parseMonth(monthArg)?.let { month = it } }
   var search by remember { mutableStateOf("") }
   var picked by remember { mutableStateOf<String?>(null) }
+  var showBreakdown by remember { mutableStateOf(false) }
   var confirm by remember { mutableStateOf<Expense?>(null) }
   val searchFocus = remember { FocusRequester() }
   val term = search.trim()
@@ -175,13 +179,15 @@ internal fun DeskExpensesScreen(d: ShopData, monthArg: String?, categoryArg: Str
         { category = it; picked = null },
         label = StrMoney.category,
       )
+      DeskDisclosure(StrMoney.byCategory, showBreakdown) { showBreakdown = it }
     }
     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-      val paneW = deskPaneWidth(maxWidth)
+      val compact = maxWidth < 936.dp
+      val paneW = if (compact) (maxWidth * .32f).coerceIn(196.dp, 280.dp) else deskPaneWidth(maxWidth)
       Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
         val cols = listOf(
-          DeskColumn(StrInvoices.colDate, width = 112.dp), DeskColumn(StrDeskData.colTitle, weight = 1f),
-          DeskColumn(StrMoney.category, width = 160.dp), DeskColumn(ir.vil3ntec.tohid.core.i18n.StrDesk.colAmount, width = 128.dp, end = true),
+          DeskColumn(StrInvoices.colDate, width = if (compact) 84.dp else 112.dp), DeskColumn(StrDeskData.colTitle, weight = 1f),
+          DeskColumn(StrMoney.category, width = if (compact) 96.dp else 160.dp), DeskColumn(ir.vil3ntec.tohid.core.i18n.StrDesk.colAmount, width = if (compact) 108.dp else 128.dp, end = true),
         )
         DeskGrid(
           cols, shown.size, Modifier.weight(1f).fillMaxHeight(),
@@ -201,8 +207,8 @@ internal fun DeskExpensesScreen(d: ShopData, monthArg: String?, categoryArg: Str
             else -> DeskCell(money(e.amount), strong = true)
           }
         }
-        Box(Modifier.width(paneW).fillMaxHeight()) {
-          DeskCard(Modifier.fillMaxSize(), title = StrMoney.byCategory, icon = Icons.Outlined.PieChart, tone = tone,
+        if (showBreakdown) Box(Modifier.width(paneW).fillMaxHeight().verticalScroll(rememberScrollState())) {
+          DeskCard(Modifier.fillMaxWidth(), title = StrMoney.byCategory, icon = Icons.Outlined.PieChart, tone = tone,
             action = { if (category != null) DeskLink(StrMoney.allCategories, { category = null }) }) {
             if (byCategory.isEmpty()) DeskNote(StrMoney.noExpensesMonth)
             //  زدنِ هر دسته = پالایهٔ همان دسته (همان کارِ تراشهٔ دستهٔ گوشی)؛ دستهٔ برگزیده پررنگ

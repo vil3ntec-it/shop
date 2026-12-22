@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.desktop
 
+import ir.vil3ntec.tohid.sync.v1.SyncStateV1
 import ir.vil3ntec.tohid.data.AtRest
 import ir.vil3ntec.tohid.data.DebtEntry
 import ir.vil3ntec.tohid.data.DebtTransaction
@@ -48,8 +49,21 @@ class TillReceiveStaleTest {
     File(dir, "atrest").deleteRecursively()
   }
 
-  @Before fun before() = clean()
-  @After fun after() = clean()
+  // The ledger is recreated for each test. Its queue and shadow must be fresh too.
+  private var previousAccount = ""
+  @Before fun before() {
+    previousAccount = SyncStateV1.currentAccount(ctx)
+    SyncStateV1.setCurrentAccount(ctx, "receipt-" + java.util.UUID.randomUUID())
+    engine.rebind(force = true)
+    clean()
+  }
+
+  @After fun after() {
+    try { clean() } finally {
+      SyncStateV1.setCurrentAccount(ctx, previousAccount)
+      engine.rebind(force = true)
+    }
+  }
 
   private fun open(): ShopStore = ShopStore(ctx).also { runBlocking { it.load() } }
 

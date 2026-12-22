@@ -1,5 +1,7 @@
 package ir.vil3ntec.tohid.ui.desk
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -121,7 +123,7 @@ fun DeskDashboard(d: ShopData, onOpen: (String) -> Unit) {
   val pressing = HomeAlerts.pressing(view.alerts)
 
   BoxWithConstraints(Modifier.fillMaxSize().background(c.app), contentAlignment = Alignment.TopCenter) {
-    val wide = maxWidth >= 930.dp
+    val wide = maxWidth >= 770.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
     Column(
       Modifier
         .widthIn(max = DeskSize.contentMax)
@@ -149,29 +151,58 @@ fun DeskDashboard(d: ShopData, onOpen: (String) -> Unit) {
         ShellTargets.heroMoney(safe = false),
         ShellTargets.MOST_DEBT,
       )
-      if (wide) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
-        kpis.forEachIndexed { i, k -> DeskMetricCard(k, Modifier.weight(1f).fillMaxHeight(), featured = i == 0, onClick = { onOpen(targets[i]) }) }
-      } else Column(verticalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
-        kpis.chunked(2).forEachIndexed { r, pair ->
-          Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
-            pair.forEachIndexed { j, k -> DeskMetricCard(k, Modifier.weight(1f).fillMaxHeight(), featured = r * 2 + j == 0, onClick = { onOpen(targets[r * 2 + j]) }) }
+      // A single register summary beside the trend leaves room for today's activity.
+      RegisterSummary(kpis, Modifier.fillMaxWidth()) { onOpen(targets[it]) }
+      if (wide) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
+          SalesChartCard(d, today, onOpen, view.canSeeMoney, Modifier.weight(1.65f).height(286.dp))
+          TopProductsCard(d, today, Modifier.weight(1f).heightIn(min = 286.dp))
+        }
+      } else {
+        SalesChartCard(d, today, onOpen, view.canSeeMoney, Modifier.fillMaxWidth().height(252.dp))
+        TopProductsCard(d, today, Modifier.fillMaxWidth())
+      }
+      TodayTable(d, today, view.canSeeMoney, onOpen, Modifier.fillMaxWidth())
+      DeskProgrammeGoal()
+    }
+  }
+}
+
+@Composable
+private fun RegisterSummary(metrics: List<DeskKpi>, modifier: Modifier, open: (Int) -> Unit) {
+  val c = Desk.colors
+  BoxWithConstraints(modifier) {
+    val columns = if (maxWidth >= 704.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)) 4 else 2
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      metrics.chunked(columns).forEachIndexed { group, items ->
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          items.forEachIndexed { n, k ->
+            val index = group * columns + n
+            Column(
+              Modifier.weight(1f).fillMaxHeight().deskCard(c)
+                .deskClickable(label = k.label, shape = DeskRadius.cardShape, onClick = { open(index) })
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+            ) {
+              Box(Modifier.size(32.dp).background(if (index == 0) c.action else c.mist, DeskRadius.pillShape),
+                contentAlignment = Alignment.Center) {
+                Icon(k.icon, null, tint = if (index == 0) c.actionText else c.ink, modifier = Modifier.size(DeskSize.glyph))
+              }
+              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                val valueColor = if (index == 0) c.ink else k.tone.ink
+                DeskBrief(k.value, Modifier.weight(1f, fill = false), style = DeskType.kpiSmall, color = valueColor)
+                k.unit?.let { Text(it, style = DeskType.bodyStrong, color = valueColor) }
+              }
+              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                DeskBrief(k.label, Modifier.weight(1f, fill = false), style = DeskType.bodyStrong, color = c.ink)
+                if (k.spark.size > 1) DeskSparkline(k.spark, c.inkSecondary, Modifier.width(32.dp).height(14.dp))
+              }
+              DeskDelta(k.pct, k.versus, higherIsBetter = k.higherIsBetter, fallback = k.fallback)
+            }
           }
         }
       }
-
-      //  ── ۲: نمودار و پرفروش‌ها ──
-      // Keep the register and current transactions in sight. The programme goal never replaces a financial metric.
-      if (wide) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
-          SalesChartCard(d, today, onOpen, view.canSeeMoney, Modifier.weight(1.65f).height(306.dp))
-          TopProductsCard(d, today, Modifier.weight(1f).height(306.dp))
-        }
-      } else {
-        SalesChartCard(d, today, onOpen, view.canSeeMoney, Modifier.fillMaxWidth().height(304.dp))
-      }
-      TodayTable(d, today, view.canSeeMoney, onOpen, Modifier.fillMaxWidth())
-      if (!wide) TopProductsCard(d, today, Modifier.fillMaxWidth().height(326.dp))
-      DeskProgrammeGoal()
     }
   }
 }
@@ -255,7 +286,7 @@ private fun SalesChartCard(d: ShopData, today: String, onOpen: (String) -> Unit,
     Row(verticalAlignment = Alignment.CenterVertically) {
       Text(StrDesk.rangeTotal(money(total)), style = DeskType.number, color = c.ink, maxLines = 1)
       Spacer(Modifier.width(DeskSpace.x4))
-      if (best > 0) Text(StrDesk.bestDayLine(money(best)), style = DeskType.secondary, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      if (best > 0) DeskBrief(StrDesk.bestDayLine(money(best)), style = DeskType.secondary, color = c.inkSecondary)
     }
     Spacer(Modifier.height(DeskSpace.x3))
     if (series.none { it.total > 0.0 }) {
@@ -273,8 +304,7 @@ private fun SalesChartCard(d: ShopData, today: String, onOpen: (String) -> Unit,
 @Composable
 private fun SalesTrendChart(series: List<DeskDashModel.Day>, today: String, modifier: Modifier) {
   val c = Desk.colors
-  val s = c.source
-  val bar = s.chart.sales
+  val bar = c.action
   val density = LocalDensity.current
   var hover by remember(series) { mutableStateOf<Int?>(null) }
   val axisW = 44.dp
@@ -326,27 +356,16 @@ private fun SalesTrendChart(series: List<DeskDashModel.Day>, today: String, modi
           }
           // Horizontal tangents keep the segment within its two recorded daily totals.
           fun y(i: Int) = size.height * (1f - (series[i].total / max).toFloat().coerceIn(0f, 1f))
-          val curve = Path().apply {
-            moveTo(slot / 2, y(0))
-            for (i in 1 until n) {
-              val mid = slot * i
-              cubicTo(mid, y(i - 1), mid, y(i), mid + slot / 2, y(i))
-            }
-          }
-          val area = Path().apply {
-            addPath(curve)
-            lineTo(size.width - slot / 2, size.height)
-            lineTo(slot / 2, size.height)
-            close()
-          }
-          drawPath(area, Brush.verticalGradient(listOf(bar.copy(alpha = 0.22f), bar.copy(alpha = 0.01f))))
-          drawPath(curve, bar, style = Stroke(width = 2.5.dp.toPx()))
-          for (i in 0 until n) {
-            if (n <= 7 || i == hover || i == n - 1) {
-              val point = Offset((i + 0.5f) * slot, y(i))
-              if (i == hover) drawCircle(bar.copy(alpha = 0.18f), 9.dp.toPx(), point)
-              drawCircle(bar, (if (i == hover) 5.dp else 3.5.dp).toPx(), point)
-            }
+          val width = minOf(slot * .50f, 13.dp.toPx())
+          for (i in series.indices) {
+            val height = size.height - y(i)
+            if (height <= 0f) continue
+            val radius = minOf(width, height) / 2
+            drawRoundRect(
+              color = if (hover == i) c.brandInk else bar,
+              topLeft = Offset(slot * (i + .5f) - width / 2, size.height - height),
+              size = Size(width, height), cornerRadius = CornerRadius(radius),
+            )
           }
         }
         //  برچسبِ روزها: ۷ روز همه؛ ۳۰ روز هر پنج روز و امروز
@@ -374,9 +393,9 @@ private fun SalesTrendChart(series: List<DeskDashModel.Day>, today: String, modi
           Box(Modifier.offset { IntOffset(left.toInt(), 0) }.width(220.dp), contentAlignment = Alignment.Center) {
             Text(
               tip,
-              Modifier.clip(DeskRadius.controlShape).background(s.inverse).padding(horizontal = DeskSpace.x2, vertical = DeskSpace.x1),
+              Modifier.clip(DeskRadius.controlShape).background(c.action).padding(horizontal = DeskSpace.x2, vertical = DeskSpace.x1),
               style = DeskType.secondary,
-              color = s.onInverse,
+              color = c.actionText,
               maxLines = 1,
             )
           }
@@ -399,24 +418,20 @@ private fun TopProductsCard(d: ShopData, today: String, modifier: Modifier) {
     action = { DeskSegmented(listOf(false to Str.today, true to StrDesk.thisWeek), week, { week = it }) },
   ) {
     if (rows.isEmpty()) {
-      Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-        V3EmptyState(icon = Icons.Outlined.ShoppingBasket, title = if (week) StrDesk.noTopWeek else StrDesk.noTopToday)
-      }
-      return@DeskCard
-    }
-    //  ردیفِ آرام (قاعدهٔ فهرست‌ها): نام یک خط، زیرش «N فروخته» کم‌رنگ، مبلغ کم‌رنگ در پایان — بی نشانِ رنگی و بی نوارِ رنگی
-    Column {
-      rows.forEachIndexed { i, r ->
-        if (i > 0) DeskDivider()
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-          Text(plain(i + 1), Modifier.width(20.dp), style = DeskType.secondary.tabular(), color = c.inkSecondary, maxLines = 1)
-          Spacer(Modifier.width(DeskSpace.x2))
-          Column(Modifier.weight(1f)) {
-            Text(r.name, style = DeskType.body, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(StrDesk.soldQty(qty(r.qty) + (if (r.unit.isNotBlank()) " " + r.unit else "")), style = DeskType.secondary, color = c.inkSecondary, maxLines = 1)
+      Text(if (week) StrDesk.noTopWeek else StrDesk.noTopToday, style = DeskType.body, color = c.inkSecondary)
+    } else {
+      rows.forEachIndexed { index, r ->
+        Row(Modifier.fillMaxWidth().heightIn(min = 42.dp), verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Box(Modifier.size(DeskSize.avatar).background(c.mist, DeskRadius.pillShape), contentAlignment = Alignment.Center) {
+            Text(plain(index + 1), style = DeskType.label, color = c.ink)
           }
-          Spacer(Modifier.width(DeskSpace.x2))
-          Text("${money(r.total)} ؋", style = DeskType.table, color = c.inkSecondary, maxLines = 1)
+          Column(Modifier.weight(1f)) {
+            DeskBrief(r.name, style = DeskType.bodyStrong, color = c.ink)
+            DeskBrief(StrDesk.soldQty(qty(r.qty) + (if (r.unit.isNotBlank()) " " + r.unit else "")),
+              style = DeskType.caption, color = c.inkSecondary)
+          }
+          DeskBrief("${money(r.total)} ؋", Modifier.widthIn(max = 112.dp), style = DeskType.number, color = c.positive)
         }
       }
     }
@@ -462,14 +477,14 @@ private fun TodayTable(d: ShopData, today: String, canSeeMoney: Boolean, onOpen:
     BoxWithConstraints(Modifier.fillMaxWidth()) {
       Column(if (maxWidth < 768.dp) Modifier.horizontalScroll(scroll).width(768.dp) else Modifier.fillMaxWidth()) {
         DeskTableHead(cols, Modifier.padding(horizontal = DeskSpace.x2))
-        rows.forEach { r ->
-          DeskTableRow(cols, label = r.tx.who, onClick = { open = r.tx }, modifier = Modifier.padding(horizontal = DeskSpace.x2)) { i ->
+        rows.forEachIndexed { index, r ->
+          DeskTableRow(cols, label = r.tx.who, onClick = { open = r.tx }, modifier = Modifier.padding(horizontal = DeskSpace.x2, vertical = 2.dp).background(if (index % 2 == 0) c.mist else c.surface, DeskRadius.controlShape)) { i ->
             //  قاعدهٔ فهرست‌های آرام: فقط نامِ طرف پررنگ؛ ساعت، شماره، مبلغ، پرداخت و وضعیت نوشتهٔ کم‌رنگ؛ تنها نشانِ رنگی نقطهٔ
             //  کوچکِ «نسیه» (کاری مانده: گرفتنِ پول)؛ لغوشده مبلغِ خط‌خورده — بی قرص و بی خطِ رنگارنگ
             when (i) {
               0 -> Text(r.time, style = DeskType.table, color = c.inkSecondary, maxLines = 1)
               1 -> Text(r.tx.invoice?.let { "#$it" } ?: "—", style = DeskType.table, color = c.inkSecondary, maxLines = 1)
-              2 -> Text(r.tx.who, style = DeskType.body, color = if (r.tx.cancelled) c.inkSecondary else c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+              2 -> DeskBrief(r.tx.who, style = DeskType.body, color = if (r.tx.cancelled) c.inkSecondary else c.ink)
               3 -> Text(plain(r.tx.itemCount), style = DeskType.table, color = c.inkSecondary, maxLines = 1)
               4 -> Text(
                 (if (r.tx.incoming) "" else "−") + "${money(r.tx.amount)} ؋",

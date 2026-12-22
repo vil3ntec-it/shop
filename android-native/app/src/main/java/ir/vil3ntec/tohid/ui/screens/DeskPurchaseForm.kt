@@ -1,5 +1,9 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import ir.vil3ntec.tohid.ui.desk.DeskBrief
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -190,7 +194,7 @@ internal fun DeskPurchaseLineRow(
   val cols = purchaseLineColumns(fx?.code)
   Column(Modifier.fillMaxWidth()) {
     Row(
-      Modifier.fillMaxWidth().heightIn(min = DeskSize.tableRow).padding(horizontal = DeskSpace.x3, vertical = DeskSpace.x1),
+      Modifier.fillMaxWidth().heightIn(min = DeskSize.tableRow).background(Desk.colors.mist, DeskRadius.controlShape).padding(horizontal = DeskSpace.x3, vertical = DeskSpace.x1),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3),
     ) {
@@ -244,6 +248,6 @@ internal fun DeskPurchaseLineRow(
     }
     //  PUR-09: آخرین فیِ همین تأمین‌کننده برای همین کالا (هنگامِ ورود)
     if (hint != null) DeskNote(hint, Modifier.padding(start = DeskSpace.x3 * 2 + 32.dp, bottom = DeskSpace.x1))
-    DeskDivider(Modifier.padding(horizontal = DeskSpace.x3))
+    Spacer(Modifier.height(3.dp))
   }
 }

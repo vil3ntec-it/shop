@@ -1,5 +1,8 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import ir.vil3ntec.tohid.ui.desk.DeskBrief
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.heightIn
@@ -280,7 +283,7 @@ private fun CustomerCards(
       DeskDisclosure(filterLabel, filtersOpen) { filtersOpen = it }
       if (!adding) DeskButton(ir.vil3ntec.tohid.core.i18n.StrMoney.newDebtor, add, kind = DeskButtonKind.PRIMARY)
       if (view.toggleVisible) DeskSegmented(listOf(ViewMode.TABLE to ir.vil3ntec.tohid.core.i18n.Str.tableView, ViewMode.CARD to ir.vil3ntec.tohid.core.i18n.Str.cardView), view.mode, { view.set(it) })
-      DeskIconButton(Icons.Outlined.TableChart, ir.vil3ntec.tohid.core.i18n.StrInvoices.excelKey, ::excel)
+      DeskIconButton(Icons.Outlined.TableChart, ir.vil3ntec.tohid.core.i18n.StrInvoices.excelKey, ::excel, bordered = true)
     }
     if (filtersOpen) {
       DeskToolbar {
@@ -319,17 +322,17 @@ private fun CustomerCards(
               status = when { r.balance > 0.5 -> r.debtDays?.let { ir.vil3ntec.tohid.core.i18n.Str.days(it) } ?: ir.vil3ntec.tohid.core.i18n.StrCustomerPages.owing; r.balance < -0.5 -> ir.vil3ntec.tohid.core.i18n.StrCustomerPages.inCredit; else -> "" },
               amountColor = if (r.balance > 0.5) tone.ink else if (r.balance < -0.5) tone.ink else null,
               selected = r.id == selectedId,
-              leading = { DeskLetterTile(r.name, tone.ink, tone.fill) },
+              leading = { DeskLetterTile(r.name, tone.ink, tone.fill, size = DeskSize.avatar) },
               onClick = { onOpen(r.id) },
             )
           }
         }
       }
       else -> LazyVerticalGrid(
-        columns = GridCells.Adaptive(208.dp),
+        columns = GridCells.Adaptive(242.dp),
         horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3),
         verticalArrangement = Arrangement.spacedBy(DeskSpace.x3),
-        modifier = Modifier.fillMaxWidth().weight(1f),
+        modifier = Modifier.widthIn(max = 360.dp * list.size.coerceIn(1, 8)).fillMaxWidth().weight(1f),
       ) {
         items(list, key = { it.id }) { s -> CustomerCard(s, s.id == selectedId) { onOpen(s.id) } }
       }
@@ -346,31 +349,37 @@ private fun CustomerCard(s: CustomerEngine.Summary, selected: Boolean, onClick: 
   val shape = DeskRadius.cardShape
   Column(
     Modifier
-      .heightIn(min = 140.dp)
-      .clip(shape)
-      .background(c.surface)
-      .border(if (selected) DeskSize.focusRing else DeskSize.hairline, if (selected) c.brand else c.hairline, shape)
+      .deskCard(c)
+      .then(if (selected) Modifier.border(DeskSize.focusRing, c.brand, shape) else Modifier)
       .deskClickable(label = s.name, shape = shape, selected = false, onClick = onClick)
-      .padding(DeskSpace.x4),
+      .padding(horizontal = 13.dp, vertical = 10.dp),
   ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      Icon(ir.vil3ntec.tohid.ui.desk.deskIcon("debtors"), null, tint = c.icon, modifier = Modifier.size(20.dp))
-      Spacer(Modifier.width(DeskSpace.x2))
-      Text(s.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = DeskType.bodyStrong, color = c.ink)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      DeskLetterTile(s.name, tone.ink, tone.fill, size = DeskSize.avatar)
+      Column(Modifier.weight(1f)) {
+        DeskBrief(s.name, style = DeskType.bodyStrong, color = c.ink)
+        DeskBrief(ir.vil3ntec.tohid.ui.components.customerPhone(s.phone, ir.vil3ntec.tohid.ui.components.rememberCanSeeContacts())
+          .ifBlank { ir.vil3ntec.tohid.core.i18n.StrCustomerPages.noPhone }, style = DeskType.secondary, color = c.inkSecondary)
+      }
     }
-    Text(ir.vil3ntec.tohid.ui.components.customerPhone(s.phone, ir.vil3ntec.tohid.ui.components.rememberCanSeeContacts()).ifBlank { ir.vil3ntec.tohid.core.i18n.StrCustomerPages.noPhone }, maxLines = 1, style = DeskType.secondary, color = c.inkSecondary)
-    Spacer(Modifier.height(DeskSpace.x2))
-    DeskDivider()
+    Spacer(Modifier.height(6.dp))
+    Row(Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+      Text(
+        when {
+          s.balance > 0.5 -> ir.vil3ntec.tohid.core.i18n.StrCustomerPages.owing
+          s.balance < -0.5 -> ir.vil3ntec.tohid.core.i18n.StrCustomerPages.inCredit
+          else -> ir.vil3ntec.tohid.core.i18n.StrCustomerPages.noBalance
+        },
+        modifier = Modifier.background(tone.fill, DeskRadius.pillShape).padding(horizontal = 9.dp, vertical = 2.dp), style = DeskType.caption, color = tone.ink,
+      )
+      Spacer(Modifier.weight(1f))
+      DeskBrief("${money(kotlin.math.abs(s.balance))} ؋", Modifier.widthIn(max = 145.dp), style = DeskType.sectionTitle, color = tone.ink)
+    }
     Spacer(Modifier.height(DeskSpace.x1))
-    Text(
-      when { s.balance > 0.5 -> ir.vil3ntec.tohid.core.i18n.StrCustomerPages.owing; s.balance < -0.5 -> ir.vil3ntec.tohid.core.i18n.StrCustomerPages.inCredit; else -> ir.vil3ntec.tohid.core.i18n.StrCustomerPages.noBalance },
-      style = DeskType.label, color = tone.ink,
-    )
-    Text("${money(kotlin.math.abs(s.balance))} ؋", style = DeskType.kpiSmall, color = tone.ink, maxLines = 1)
-    Spacer(Modifier.height(DeskSpace.x1))
-    Text(
+    DeskBrief(
       s.lastPurchase?.let { ir.vil3ntec.tohid.core.i18n.StrCustomerPages.lastBoughtOn(formatDate(it)) } ?: ir.vil3ntec.tohid.core.i18n.StrCustomerPages.noPurchases,
-      style = DeskType.secondary, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+      style = DeskType.secondary, color = c.inkSecondary,
     )
   }
 }
@@ -460,19 +469,15 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
         DeskDisclosure(ir.vil3ntec.tohid.core.i18n.StrDebtor.details, detailsOpen) { detailsOpen = it }
       }
       Row(Modifier.weight(2f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        DeskLetterTile(debtor.name, tone.ink, tone.fill, size = DeskSize.control)
+        DeskLetterTile(debtor.name, tone.ink, tone.fill, size = DeskSize.avatar)
         Spacer(Modifier.width(DeskSpace.x2))
         Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
-          Text(debtor.name, style = DeskType.sectionTitle, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-          Text(listOf(ir.vil3ntec.tohid.ui.components.customerPhone(debtor.phone, ir.vil3ntec.tohid.ui.components.rememberCanSeeContacts()), DebtorEngine.stateText(s.balance)).filter { it.isNotBlank() }.joinToString(" • "),
-            style = DeskType.secondary, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          DeskBrief(debtor.name, style = DeskType.sectionTitle, color = c.ink)
+          DeskBrief(listOf(ir.vil3ntec.tohid.ui.components.customerPhone(debtor.phone, ir.vil3ntec.tohid.ui.components.rememberCanSeeContacts()), DebtorEngine.stateText(s.balance)).filter { it.isNotBlank() }.joinToString(" • "),
+            style = DeskType.secondary, color = c.inkSecondary)
         }
       }
       Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
-          Text(ir.vil3ntec.tohid.core.i18n.StrSimpleAsk.vDebtRemaining, style = DeskType.label, color = c.inkSecondary, maxLines = 1)
-          Text("${money(s.balance)} ؋", style = DeskType.kpiSmall, color = tone.ink, maxLines = 1)
-        }
         DeskIconButton(Icons.Outlined.Close, ir.vil3ntec.tohid.core.i18n.StrCustomerPages.escBack, onBack)
       }
     }
@@ -485,7 +490,7 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
         DeskKpiRow {
           MiniStat(ir.vil3ntec.tohid.core.i18n.StrMoney.given, money(a.given) + " ؋", Modifier.weight(1f), c.negative, c.negativeSoft, Icons.Outlined.NorthEast)
           MiniStat(ir.vil3ntec.tohid.core.i18n.StrMoney.received, money(a.received) + " ؋", Modifier.weight(1f), c.positive, c.positiveSoft, Icons.Outlined.SouthWest)
-          MiniStat(ir.vil3ntec.tohid.core.i18n.StrMoney.transactions, plain(a.transactions.size), Modifier.weight(1f), c.brandInk, c.selected, Icons.AutoMirrored.Outlined.ReceiptLong)
+          MiniStat(ir.vil3ntec.tohid.core.i18n.StrMoney.balance, money(s.balance) + " ؋", Modifier.weight(1f), tone.ink, tone.fill, Icons.Outlined.AccountBalanceWallet)
         }
       }
       book?.let { DebtBookBanner(it) }
@@ -566,6 +571,7 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
             DeskGrid(
               cols, ledger.size, Modifier.fillMaxWidth().weight(1f),
               key = { ledger[it].tx.id },
+              wash = { i -> if (ledger[i].give > 0) debt.oweTint else debt.settledTint },
               selected = sel,
               opensWorkspace = false, onPick = { pickedTx = ledger[it].tx.id },
               rowLabel = { i -> ledger[i].let { l -> (if (l.give > 0) ir.vil3ntec.tohid.core.i18n.StrMoney.giveTag else ir.vil3ntec.tohid.core.i18n.StrMoney.receiveTag) + " " + money(if (l.give > 0) l.give else l.receive) } },
@@ -587,11 +593,10 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
                 ir.vil3ntec.tohid.core.i18n.StrCustomerPages.colRow -> DeskCell(plain(l.row), muted = true)
                 ir.vil3ntec.tohid.core.i18n.StrInvoices.colDate -> DeskCell(formatDate(l.tx.date))
                 ir.vil3ntec.tohid.core.i18n.StrInvoices.colKind -> Row(
-                  Modifier.background(if (give) debt.oweTint else debt.settledTint, ir.vil3ntec.tohid.ui.desk.DeskRadius.pillShape)
-                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                  Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                   verticalAlignment = Alignment.CenterVertically,
                 ) {
-                  Icon(if (give) Icons.Outlined.NorthEast else Icons.Outlined.SouthWest, contentDescription = null, tint = ink, modifier = Modifier.size(14.dp))
+                  Icon(if (give) Icons.Outlined.NorthEast else Icons.Outlined.SouthWest, contentDescription = null, tint = ink, modifier = Modifier.size(DeskSize.glyph))
                   Spacer(Modifier.width(DeskSpace.x1))
                   DeskCell(if (give) ir.vil3ntec.tohid.core.i18n.StrMoney.giveTag else ir.vil3ntec.tohid.core.i18n.StrMoney.receiveTag, color = ink, strong = true)
                 }
@@ -768,15 +773,7 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
 /** عددِ آرامِ پرونده: برچسب و مقدار روی سطحِ دوم */
 @Composable
 private fun MiniStat(label: String, value: String, modifier: Modifier, ink: Color, fill: Color, icon: ImageVector) {
-  Row(modifier.fillMaxHeight().clip(DeskRadius.cardShape).background(fill).padding(horizontal = 10.dp, vertical = 8.dp),
-    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-    Icon(icon, null, Modifier.size(20.dp), tint = ink)
-    Spacer(Modifier.width(8.dp))
-    Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
-      Text(label, style = DeskType.label, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      Text(value, style = DeskType.kpiSmall, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-  }
+  DeskStatBox(label, value, ink, fill, modifier, icon = icon)
 }
 
 private fun qty(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else v.toString()

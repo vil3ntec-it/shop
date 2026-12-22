@@ -1,5 +1,14 @@
 package ir.vil3ntec.tohid.desktop
 
+import ir.vil3ntec.tohid.data.ChatSubscription.Reply
+import ir.vil3ntec.tohid.ui.v3.account.support.ChatAction
+import kotlinx.coroutines.CompletableDeferred
+import ir.vil3ntec.tohid.ui.screens.AssistantChat
+import ir.vil3ntec.tohid.data.ShopData
+import ir.vil3ntec.tohid.core.i18n.StrSimpleAsk
+import ir.vil3ntec.tohid.core.i18n.StrAccount
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.requiredSize
@@ -83,6 +92,46 @@ class SupportAskUiTest {
 
   private fun texts(): List<String> = rule.onAllNodes(SemanticsMatcher("any") { true }, useUnmergedTree = true).fetchSemanticsNodes()
     .flatMap { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
+
+  @Test fun assistantOnlySendsOnSubmitAndWaitsForResponse() {
+    val response = CompletableDeferred<Reply>()
+    val submitted = mutableListOf<String>()
+    rule.setContent {
+      Phone {
+        AssistantChat(ShopData(), Modifier, onRedeem = { submitted += it; response.await() }, onReview = {})
+      }
+    }
+    assertFalse(StrSimpleAsk.intro in texts())
+    assertFalse(StrSimpleAsk.qProfit in texts())
+    rule.onNode(hasSetTextAction()).performTextInput("۰۰۱۲۳۴")
+    rule.waitForIdle()
+    assertTrue(submitted.isEmpty())
+    rule.onNode(hasText(StrAccount.send) and hasClickAction()).performClick()
+    rule.waitForIdle()
+    assertEquals(listOf("001234"), submitted)
+    assertTrue(StrSimpleAsk.chatChecking in texts())
+    assertFalse(StrAccount.activated in texts())
+    response.complete(Reply.ACTIVE)
+    rule.waitUntil(5000) { StrAccount.activated in texts() }
+    assertEquals(1, submitted.size)
+    assertFalse(texts().any { "001234" in it || "۰۰۱۲۳۴" in it })
+  }
+
+  @Test fun tappingSupportCodeIsAnExplicitAction() {
+    val messages = listOf(SupportMessageDto("offer", sender = "admin", body = "123456", createdAt = 1000))
+    var clicks = 0
+    rule.setContent {
+      Phone {
+        SupportContent(SupportUi(SupportModel.items(messages, 2000)), null, {}, {},
+          activation = { ChatAction(null, false, true) { clicks++ } })
+      }
+    }
+    rule.waitForIdle()
+    assertEquals(0, clicks)
+    rule.onNode(hasText("123456") and hasClickAction()).performClick()
+    rule.waitForIdle()
+    assertEquals(1, clicks)
+  }
 
   private fun noInternals() {
     val shown = texts()

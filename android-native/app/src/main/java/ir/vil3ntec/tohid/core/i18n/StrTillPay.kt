@@ -8,6 +8,29 @@ package ir.vil3ntec.tohid.core.i18n
  */
 @Suppress("unused")
 object StrTillPay {
+  val chooseTerminal: String get() = t("انتخاب کارت‌خوان", "Choose terminal", "کارت لوستونکی وټاکئ")
+  val terminalBack: String get() = t("بازگشت", "Back", "شاته")
+  val terminalCompatibility: String get() = t("فقط پایانهٔ مجهز به GP PAY REST با اتصال امن و پشتیبانی افغانی", "Requires GP PAY REST over TLS and AFN support", "خوندي GP PAY REST او د افغانیو ملاتړ اړین دي")
+  val terminalHost: String get() = t("آدرس امن دستگاه یا رابط (نام:پورت)", "Secure host:port", "خوندي پته او پورټ")
+  val terminalId: String get() = t("شناسهٔ کارت‌خوان", "Terminal ID", "د کارت لوستونکي پېژند")
+  val terminalMerchant: String get() = t("شناسهٔ پذیرنده", "Merchant ID", "د سوداګر پېژند")
+  val terminalSaveFailed: String get() = t("ذخیره نشد", "Not saved", "خوندي نه شو")
+  val terminalSave: String get() = t("ذخیره", "Save", "خوندي کول")
+  val terminalRemove: String get() = t("حذف", "Remove", "لرې کول")
+  val terminalAdd: String get() = t("افزودن دستگاه سازگار", "Add compatible terminal", "مناسب کارت لوستونکی زیات کړئ")
+  val terminalUnavailable: String get() = t("دستگاهی تنظیم نشده. برای کارت‌خوان مستقل، رسید را دستی ثبت کنید.", "No paired terminal. Use a manual receipt for standalone readers.", "وسیله نشته. د جلا کارت لوستونکي رسید په لاس ثبت کړئ.")
+  val terminalNoDebit: String get() = t("بررسی کردم، پول کسر نشده است", "Checked journal, no debit occurred", "کتلي مې دي، پیسې نه دي کمې شوې")
+  val terminalResolve: String get() = t("بررسی پرداخت نامعلوم", "Resolve unknown payment", "نامعلومه ورکړه وڅېړئ")
+  val terminalOffline: String get() = t("به دستگاه وصل نشد. مبلغ ارسال نشد.", "Terminal unavailable. No payment sent.", "اړیکه ونه شوه. پیسې نه دي استول شوې.")
+  val terminalDeclined: String get() = t("کارت‌خوان پرداخت را رد کرد.", "Terminal declined.", "ورکړه رد شوه.")
+  val terminalReuse: String get() = t("ثبت تأیید قبلی بدون برداشت دوباره", "Use existing approval without charging again", "پخوانی تایید ثبت کړئ")
+  val terminalStart: String get() = t("تأیید خرید و ارسال مبلغ", "Confirm purchase and send amount", "پېر تایید او پیسې واستوئ")
+  val terminalManual: String get() = t("ثبت دستی رسید", "Enter receipt manually", "رسید په لاس ثبت کړئ")
+  val reviewTerminal get() = t(
+    "نتیجهٔ کارت‌خوان را بررسی کنید. تا روشن شدن نتیجه دوباره پول نگیرید.",
+    "Check the terminal journal. Do not collect payment again until resolved.",
+    "د کارت لوستونکي پایله وګورئ. تر روښانتیا پورې بیا پیسې مه اخلئ."
+  )
   val manualReceipt: String get() = t("کارت‌خوان و ثبت دستی رسید", "Card terminal and manual receipts", "کارت لوستونکی او لاسي رسیدونه")
 
 
@@ -70,7 +93,7 @@ object StrTillPay {
     "Enter $a on your card terminal. Record the payment only after approval on the terminal.",
     "$a په کارت لوستونکي ووهئ؛ کله چې کارت لوستونکي تایید کړ، لاندې تڼۍ ووهئ",
   )
-  val cardApproved: String get() = t("کارت‌خوان تأیید کرد", "Terminal approved", "کارت لوستونکي تایید کړ")
+  val cardApproved: String get() = t("رسید کارت را دستی تأیید می‌کنم", "Confirm receipt manually", "د کارت رسید په لاس تاییدوم")
   val approvalOptional: String get() = t("شمارهٔ تأیید (اختیاری)", "Approval no. (optional)", "د تایید شمېره (اختیاري)")
   val confirmPaid: String get() = t("تأییدِ پرداخت", "Confirm payment", "ورکړه تایید کړئ")
   val toAccountButton: String get() = t("ثبت به حسابِ مشتری", "Put on customer's account", "د پیرودونکي حساب ته ثبت")

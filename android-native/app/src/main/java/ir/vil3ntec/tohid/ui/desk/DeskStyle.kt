@@ -57,7 +57,7 @@ object DeskSpace {
 
 /** گِردیِ کارت، دکمه و کاشی در میز کار */
 object DeskRadius {
-  val card = 15.dp
+  val card = 18.dp
   val control = 10.dp
   val tile = 14.dp
 
@@ -84,11 +84,14 @@ object DeskSize {
   val navIcon = 21.dp
   /** دکمه و کادرِ معمولی */
   val control = 36.dp
+  val field = control
   val controlSmall = 30.dp
   /** کاشیِ آیکنِ کارت (KPI، کارتِ بخش) */
   val tile = 36.dp
   val tileLarge = 40.dp
-  val tileIcon = 20.dp
+  val tileIcon = 18.dp
+  val glyph = 18.dp
+  val avatar = 28.dp
   /** ردیفِ جدول و سرِ جدول */
   val tableRow = 40.dp
   val tableHead = 36.dp
@@ -203,18 +206,29 @@ data class DeskColors(
   /** نشانِ کوچکِ «کاری مانده» (نقطهٔ نسیه، قرضِ دیرکرده) — غیرِ متنی، ≥ ۳:۱ روی کارت */
   val attention: Color = source.message.warning.icon,
 ) {
+  // The outline of an editable or actionable control remains visible without focus.
+  val outline = lerp(surface, ink, .59f)
+  val tableBand = surface
+  val mist = lerp(surface, ink, if (isDark) .055f else .038f)
+  val action = ink
+  val actionText = surface
+  val tableInk = ink
+  val tableAccent = ink
+  val panelEdge = lerp(surface, ink, if (isDark) .21f else .115f)
+  val alternate = mist
+
   companion object {
     fun from(s: ShopColors): DeskColors = DeskColors(
-      app = s.background,
+      app = if (s.isDark) s.background else lerp(s.surface, s.textPrimary, .072f),
       chrome = s.surface,
       surface = s.surface,
       surfaceAlt = s.surfaceElevated,
-      hairline = s.borderCard,
-      divider = s.divider,
+      hairline = lerp(s.surface, s.textPrimary, .33f),
+      divider = lerp(s.surface, s.textPrimary, .21f),
       ink = s.textPrimary,
-      inkSecondary = s.textSecondary,
-      inkMuted = s.textMuted,
-      icon = s.icon,
+      inkSecondary = lerp(s.textSecondary, s.textPrimary, .32f),
+      inkMuted = lerp(s.textSecondary, s.textPrimary, .12f),
+      icon = lerp(s.icon, s.textPrimary, .4f),
       hover = lerp(s.surface, s.surfaceElevated, if (s.isDark) 0.75f else 0.9f),
       pressed = lerp(s.surfaceElevated, s.borderCard, 0.35f),
       selected = s.surfaceSelected,

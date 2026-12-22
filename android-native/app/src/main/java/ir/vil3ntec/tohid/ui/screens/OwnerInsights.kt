@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import ir.vil3ntec.tohid.core.report.SimpleAsk
 import ir.vil3ntec.tohid.core.i18n.StrSimpleAsk
 import ir.vil3ntec.tohid.core.purchase.InvoiceOcr
 import ir.vil3ntec.tohid.core.report.ReportDates
@@ -29,7 +30,10 @@ internal object OwnerInsights {
   fun answer(d: ShopData, raw: String, today: String, now: Long, owner: Boolean): String? {
     if (!owner) return null
     val q = InvoiceOcr.latinDigits(raw.trim()).lowercase().replace('ي','ی').replace('ك','ک').replace('‌',' ')
-    fun has(vararg terms: String) = terms.any { it.replace('ي','ی').replace('ك','ک') in q } // داده: یکسان‌سازی حرف‌های عربی و فارسی
+    val words = SimpleAsk.tokens(q)
+    fun has(vararg terms: String) = terms.any {
+      it.replace('ي','ی').replace('ك','ک') in q || SimpleAsk.mentions(words, it)
+    } // داده: یکسان‌سازی حرف‌های عربی و فارسی
     val month = today.take(7) + "-01"
     val result = when {
       has("نقدینگی","cash flow","نغدي بهیر","پول کافی","کافی دارم","can i afford","پیسې لرم") -> // داده: واژگان تشخیص پرسش یا فرمان کاربر

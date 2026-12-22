@@ -124,7 +124,7 @@ fun DeskDialog(
           Spacer(Modifier.width(DeskSpace.x3))
         }
         Column(Modifier.weight(1f)) {
-          Text(title, Modifier.semantics { heading() }, style = DeskType.sectionTitle, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+          DeskBrief(title, Modifier.semantics { heading() }, style = DeskType.sectionTitle, color = c.ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
           if (!subtitle.isNullOrEmpty()) Text(subtitle, style = DeskType.secondary, color = c.inkSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         DeskIconButton(Icons.Outlined.Close, Str.close, onDismiss)

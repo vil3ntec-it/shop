@@ -60,7 +60,7 @@ internal fun DebtBookBanner(book: DebtBook.Book) {
     }
   }
   if (lines.isEmpty()) return
-  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+  ir.vil3ntec.tohid.ui.desk.DeskToolbar {
     lines.forEach { (text, tint) -> DebtPill(text, tint) }
   }
 }
