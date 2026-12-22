@@ -32,11 +32,9 @@ internal fun DesktopProfile(ui: ProfileUi, onOpen: (String) -> Unit, modes: (@Co
   val doors = ui.doors.filter { availability.visible(it.route) }
   val sessions = ui.menu.filter { it.danger }
   val links = ui.menu.filter { !it.danger && availability.visible(it.route) }
-  Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-    Column(
-      Modifier.widthIn(max = 760.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(DeskSpace.page),
-      verticalArrangement = Arrangement.spacedBy(DeskSpace.gap),
-    ) {
+  BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    val split = maxWidth >= 864.dp
+    @Composable fun Metrics() {
       if (doors.isNotEmpty()) DeskKpiRow {
         doors.forEach { door ->
           val id = when (door.route) {
@@ -49,6 +47,8 @@ internal fun DesktopProfile(ui: ProfileUi, onOpen: (String) -> Unit, modes: (@Co
         }
       }
 
+    }
+    @Composable fun AccountPanel() {
       DeskCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
           ProfileAvatar(accountId = ui.accountId, version = ui.avatarVersion, size = 60.dp,
@@ -61,15 +61,15 @@ internal fun DesktopProfile(ui: ProfileUi, onOpen: (String) -> Unit, modes: (@Co
               style = if (account.signedIn) DeskType.body.copy(textDirection = TextDirection.Ltr, textAlign = if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) androidx.compose.ui.text.style.TextAlign.Right else androidx.compose.ui.text.style.TextAlign.Left) else DeskType.body)
             ProfileHomeModel.badge(account)?.let { Text(it, color = c.brandInk, style = DeskType.label) }
           }
-          Box {
-            DeskButton(StrKit.notifications, { onOpen(AccountLinks.NOTIFICATIONS) }, icon = Icons.Outlined.Notifications)
-            if (ui.alerts) Box(Modifier.align(Alignment.TopEnd).size(9.dp).background(c.negative, CircleShape))
-          }
         }
-      }
-      DeskCard(title = StrAccount.groupAccount) {
-        links.forEachIndexed { i, item ->
-          if (i > 0) DeskDivider()
+        Spacer(Modifier.height(12.dp))
+        DeskDivider()
+        Box {
+          DeskMenuRow(StrKit.notifications, icon = Icons.Outlined.Notifications) { onOpen(AccountLinks.NOTIFICATIONS) }
+          if (ui.alerts) Box(Modifier.align(Alignment.TopStart).size(9.dp).background(c.negative, CircleShape))
+        }
+        links.forEach { item ->
+          DeskDivider()
           DeskMenuRow(item.label, icon = menuIcon(item.item)) { onOpen(item.route) }
         }
         if (sessions.isNotEmpty()) {
@@ -89,6 +89,8 @@ internal fun DesktopProfile(ui: ProfileUi, onOpen: (String) -> Unit, modes: (@Co
         }
       }
 
+    }
+    @Composable fun Services() {
       if (signIn || availability.visible("subscription")) {
         DeskCard(title = banner.title) {
           Text(banner.subtitle, style = DeskType.body, color = c.inkSecondary)
@@ -101,6 +103,25 @@ internal fun DesktopProfile(ui: ProfileUi, onOpen: (String) -> Unit, modes: (@Co
       }
       ir.vil3ntec.tohid.ui.v3.branches.BranchProfileCard(onOpen)
       modes?.invoke()
+    }
+    val spacing = Arrangement.spacedBy(DeskSpace.gap)
+    Column(
+      Modifier.widthIn(max = 1480.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(DeskSpace.page),
+      verticalArrangement = spacing,
+    ) {
+      if (split) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = spacing) {
+          Column(Modifier.weight(.39f), verticalArrangement = spacing) { AccountPanel() }
+          Column(Modifier.weight(.61f), verticalArrangement = spacing) {
+            Metrics()
+            Services()
+          }
+        }
+      } else {
+        AccountPanel()
+        Metrics()
+        Services()
+      }
     }
   }
 }

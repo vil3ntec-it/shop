@@ -902,7 +902,6 @@ fun DeskSaleScreen(
       .padding(start = DeskSpace.x4, end = DeskSpace.x4, top = DeskSpace.x3, bottom = DeskSpace.x3),
   ) {
     // Keep pricing and dialog state alive even when the tools menu is closed.
-    ir.vil3ntec.tohid.ui.components.pos.HeldInvoiceBar(held, Modifier.padding(bottom = 8.dp))
     CompositionLocalProvider(ir.vil3ntec.tohid.ui.components.pos.LocalTillMenu provides commands) {
       ir.vil3ntec.tohid.ui.components.pos.QuoteBar(d, cartStore, ::toast)
       ir.vil3ntec.tohid.ui.components.pos.SpecialOrderBar(d, store, cartDebtorId, ::toast)
@@ -910,8 +909,22 @@ fun DeskSaleScreen(
       ir.vil3ntec.tohid.ui.components.pos.LayawayBar(d, store, cartStore, ::toast)
       ir.vil3ntec.tohid.ui.components.pos.PriceListAtPos(cartStore, d, cart, cartDebtorId, toggles = priceListToggles)
     }
-    DeskTillToolbar(cartPage, { cartPage = it }, cart.size, totals.finalTotal + rounding, commands, cartToolsOpen,
-      onCalculator = calculator?.let { { calculation = TillCalculation() } }) { cartToolsOpen = it }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+      val horizontal = maxWidth >= 1060.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.15f
+      val tools: @Composable () -> Unit = {
+        DeskTillToolbar(cartPage, { cartPage = it }, cart.size, totals.finalTotal + rounding, commands, cartToolsOpen,
+          onCalculator = calculator?.let { { calculation = TillCalculation() } }) { cartToolsOpen = it }
+      }
+      if (horizontal) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+          Box(Modifier.weight(1f)) { ir.vil3ntec.tohid.ui.components.pos.HeldInvoiceBar(held) }
+          Box(Modifier.widthIn(max = this@BoxWithConstraints.maxWidth * .6f)) { tools() }
+        }
+      } else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        ir.vil3ntec.tohid.ui.components.pos.HeldInvoiceBar(held)
+        tools()
+      }
+    }
     if (cartPage) {
       androidx.activity.compose.BackHandler { cartPage = false }
       Box(Modifier.weight(1f).fillMaxWidth().focusRequester(cartFocus).focusable()) {

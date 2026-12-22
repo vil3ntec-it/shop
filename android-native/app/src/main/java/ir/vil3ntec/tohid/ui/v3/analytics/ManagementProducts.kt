@@ -1,5 +1,11 @@
 package ir.vil3ntec.tohid.ui.v3.analytics
 
+import androidx.compose.foundation.background
+import ir.vil3ntec.tohid.ui.desk.deskClickable
+import ir.vil3ntec.tohid.ui.desk.DeskRadius
+import ir.vil3ntec.tohid.ui.desk.DeskType
+import ir.vil3ntec.tohid.ui.desk.Desk
+import ir.vil3ntec.tohid.ui.v3.inDesktopWorkspace
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -62,11 +68,12 @@ internal fun ManagementProducts(
     return
   }
   Box(content, contentAlignment = Alignment.TopCenter) {
-    Column(Modifier.widthIn(max = 920.dp).fillMaxSize().padding(horizontal = 14.dp)) {
+    val desktop = inDesktopWorkspace
+    Column(Modifier.widthIn(max = if (desktop) 1680.dp else 920.dp).fillMaxSize().padding(horizontal = 14.dp)) {
       ProductListTools(title, rows.size, list, { list = !list }) { managementSheet(rows, today) }
       val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
       LazyVerticalGrid(
-        columns = if (list) GridCells.Fixed(1) else GridCells.Adaptive(138.dp * scale),
+        columns = if (list) GridCells.Fixed(1) else GridCells.Adaptive((if (desktop) 218.dp else 138.dp) * scale),
         modifier = Modifier.fillMaxWidth().weight(1f),
         horizontalArrangement = Arrangement.spacedBy(9.dp),
         verticalArrangement = Arrangement.spacedBy(if (list) 5.dp else 9.dp),
@@ -134,7 +141,28 @@ internal fun ProductTile(
   val paper = managementPaper
   var details by remember { mutableStateOf(false) }
   // The swipe container already clips its corners. A second round clip exposes the action underneath.
-  Surface(modifier = modifier, shape = if (leading != null) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(16.dp), shadowElevation = 1.dp,
+  if (inDesktopWorkspace) {
+    val c = Desk.colors
+    Surface(modifier, shape = DeskRadius.cardShape, color = c.surface,
+      border = androidx.compose.foundation.BorderStroke(1.dp, c.hairline)) {
+      Column(Modifier.fillMaxWidth().deskClickable(label = row.product.name, shape = DeskRadius.cardShape, onClick = open)
+        .padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        leading?.invoke()
+        Text(row.product.name, style = DeskType.bodyStrong, color = c.ink, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.size(8.dp).background(tint, RoundedCornerShape(4.dp)))
+            Text(row.metric, style = DeskType.secondary, color = c.inkSecondary)
+          }
+          Text(row.value, Modifier.widthIn(max = 120.dp), style = DeskType.number, color = c.ink)
+        }
+        HorizontalDivider(color = c.hairline)
+        Text(row.detail, style = DeskType.secondary, color = c.inkSecondary, minLines = 2)
+        action?.invoke()
+        if (row.extra.isNotEmpty()) ir.vil3ntec.tohid.ui.desk.DeskButton(StrMoney.details, { details = true })
+      }
+    }
+  } else Surface(modifier = modifier, shape = if (leading != null) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(16.dp), shadowElevation = 1.dp,
     color = tint.copy(alpha = if (paper == Color.White) .075f else .15f).compositeOver(paper)) {
     Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = row.product.name, onClick = open)
       .heightIn(min = 104.dp).padding(horizontal = 9.dp, vertical = 12.dp),

@@ -539,12 +539,15 @@ fun DeskStatTile(
       .padding(horizontal = DeskSpace.x4, vertical = DeskSpace.x3),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    DeskIconTile(icon, tone, size = 36.dp, iconSize = 19.dp)
-    Spacer(Modifier.width(DeskSpace.x3))
-    Column(Modifier.weight(1f)) {
-      Text(label, style = DeskType.label, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      Text(value, style = DeskType.kpiSmall, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      if (note != null) Text(note, style = DeskType.caption.copy(fontWeight = DeskType.secondary.fontWeight), color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Column(Modifier.fillMaxWidth()) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, Modifier.weight(1f), style = DeskType.label, color = c.inkSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        DeskIconTile(icon, tone, size = 26.dp, iconSize = 16.dp)
+      }
+      Text(value, style = DeskType.kpiSmall, color = tone.ink)
+      if (note != null) DeskTooltip(note) {
+        Text(note, style = DeskType.caption, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      }
     }
   }
 }

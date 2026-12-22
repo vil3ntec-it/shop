@@ -75,12 +75,13 @@ internal fun <T> PersonalSectionList(
     mutableStateOf<List<String>>(if (deskTiles) groups.filter { it.title.isNotEmpty() && it.items.size >= 5 }.map { it.id } else emptyList())
   }
   Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-    Column(Modifier.widthIn(max = if (deskTiles) 1500.dp else 560.dp).fillMaxSize().padding(horizontal = 16.dp)) {
-      if (editing || showOrderMenu) Box(Modifier.align(Alignment.End).height(48.dp), contentAlignment = Alignment.Center) {
+    Column(Modifier.widthIn(max = if (deskTiles) 1740.dp else 560.dp).fillMaxSize().padding(horizontal = 16.dp)) {
+      if (editing || showOrderMenu) Box(Modifier.align(Alignment.End).height(if (deskTiles) 44.dp else 48.dp), contentAlignment = Alignment.Center) {
         var menu by remember { mutableStateOf(false) }
         if (editing) TextButton(onClick = { editing = false }) { Text(StrKit.done, color = PhoneV3.colors.accentDeep) }
         else {
-          IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreHoriz, StrKit.more) }
+          if (deskTiles) ir.vil3ntec.tohid.ui.desk.DeskButton(StrStockDecisions.editOrder, { editing = true }, icon = Icons.Outlined.SwapVert)
+          else IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreHoriz, StrKit.more) }
           DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text(StrStockDecisions.editOrder) }, onClick = { menu = false; editing = true })
           }
@@ -101,10 +102,13 @@ internal fun <T> PersonalSectionList(
           Column {
             val expanded = group.title.isEmpty() || groupId !in folded
             if (deskTiles && group.title.isNotEmpty()) {
-              Box(groupHandle.fillMaxWidth().semantics { heading() }.padding(bottom = 6.dp), contentAlignment = Alignment.Center) {
+              Row(groupHandle.fillMaxWidth().semantics { heading() }.padding(bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ir.vil3ntec.tohid.ui.desk.DeskDivider(Modifier.weight(1f))
                 DeskDisclosure(group.title, expanded) { show ->
                   folded = if (show) folded - groupId else folded + groupId
                 }
+                ir.vil3ntec.tohid.ui.desk.DeskDivider(Modifier.weight(1f))
               }
             } else if (group.title.isNotEmpty()) {
               MoveMenu(groupIds, groupId, editing, ::moveGroup) { open ->
@@ -148,7 +152,9 @@ private fun DesktopSectionTiles(
   var delta by remember { mutableStateOf(Offset.Zero) }
   val reorder by rememberUpdatedState(move)
   BoxWithConstraints(Modifier.fillMaxWidth()) {
-    val columns = ((maxWidth + 12.dp) / 212.dp).toInt().coerceIn(1, 5)
+    val capacity = ((maxWidth + 12.dp) / 224.dp).toInt().coerceIn(1, 6)
+    val rows = (ids.size + capacity - 1) / capacity
+    val columns = if (rows == 0) 1 else (ids.size + rows - 1) / rows
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
       ids.chunked(columns).forEach { line ->
         Row(Modifier.fillMaxWidth().zIndex(if (held in line) 1f else 0f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -195,7 +201,6 @@ private fun DesktopSectionTiles(
               }) { tile(id) }
             }
           } }
-          repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
         }
       }
     }

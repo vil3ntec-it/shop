@@ -518,15 +518,16 @@ internal fun DeskCartPanel(
     } else Column(Modifier.fillMaxSize()) {
       receipt(Modifier.weight(1f).fillMaxWidth())
       Column(
-        Modifier.align(Alignment.CenterHorizontally).padding(DeskSpace.x2)
-          .widthIn(max = 920.dp).fillMaxWidth()
+        Modifier.align(Alignment.CenterHorizontally).padding(top = DeskSpace.x2)
+          .widthIn(max = 1000.dp).fillMaxWidth()
+          .heightIn(max = this@BoxWithConstraints.maxHeight * .54f).verticalScroll(rememberScrollState())
           .background(c.surfaceAlt, DeskRadius.controlShape)
           .border(DeskSize.hairline, c.hairline, DeskRadius.controlShape)
           .padding(horizontal = DeskSpace.x3, vertical = DeskSpace.x2),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(DeskSpace.x2),
       ) {
-        Column(Modifier.heightIn(max = 140.dp).verticalScroll(rememberScrollState())) { summary() }
+        summary()
         DeskToolbar {
           Column(Modifier.widthIn(max = 336.dp).fillMaxWidth()) { methods() }
           Column(Modifier.widthIn(max = 540.dp).fillMaxWidth()) { actions() }

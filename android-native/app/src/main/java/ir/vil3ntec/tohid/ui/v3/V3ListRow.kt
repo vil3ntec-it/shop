@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.v3
 
+import ir.vil3ntec.tohid.ui.desk.DeskType
 import ir.vil3ntec.tohid.core.i18n.StrA11y
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -270,13 +271,14 @@ fun V3ListRow(
   val tiled = icon != null && (tile || nav || data)
   val tileHue = if (nav) null else hue
   val minH = when {
-    desk && minHeight == PhoneV3.rowHeight -> if (subtitle == null) 42.dp else 56.dp
+    desk && (nav || minHeight == PhoneV3.rowHeight) -> if (subtitle == null) 44.dp else 58.dp
     nav -> maxOf(minHeight, V3NavRowSpec.MIN_HEIGHT)
     data -> maxOf(minHeight, if (dense) V3DataRowSpec.DENSE_MIN_HEIGHT else V3DataRowSpec.MIN_HEIGHT)
     else -> minHeight
   }
   val padV = if (desk) 5.dp else if (data) (if (dense) V3DataRowSpec.DENSE_PAD_V else V3DataRowSpec.PAD_V) else V3NavRowSpec.PAD_V
   val startPad = when {
+    desk -> 12.dp
     tile && !nav || leading != null || selected != null || tiled -> V3NavRowSpec.PAD_START
     nav -> V3NavRowSpec.PAD_START_PLAIN
     else -> 22.dp
@@ -312,13 +314,13 @@ fun V3ListRow(
       }
       Column(Modifier.weight(1f)) {
         if (titleEnd == null) {
-          Text(title, style = if (nav || data) V3Type.rowTitle else V3Type.body, color = if (danger) c.negative else c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          Text(title, style = if (desk) DeskType.bodyStrong else if (nav || data) V3Type.rowTitle else V3Type.body, color = if (danger) c.negative else c.ink, maxLines = if (desk) 2 else 1, overflow = TextOverflow.Ellipsis)
         } else {
           //  صاحب‌کار (p0r3، «مثلِ برنامه‌های مالیِ حرفه‌ای»): مبلغ هم‌خطِ عنوان و در سوی پایان؛ عنوان جای مانده را می‌گیرد و بریده می‌شود
           Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-              title, style = if (nav || data) V3Type.rowTitle else V3Type.body, color = if (danger) c.negative else c.ink,
-              maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+              title, style = if (desk) DeskType.bodyStrong else if (nav || data) V3Type.rowTitle else V3Type.body, color = if (danger) c.negative else c.ink,
+              maxLines = if (desk) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(8.dp))
             titleEnd()
@@ -328,9 +330,9 @@ fun V3ListRow(
           //  ناوبری و داده: راهنما/خطِ دوم همیشه یک خط (۶۵r، ۶۸c — «هرگز دو و سه خط»)
           Text(
             subtitle,
-            style = if (nav || data) V3Type.rowHelp else V3Type.footnote,
+            style = if (desk) DeskType.secondary else if (nav || data) V3Type.rowHelp else V3Type.footnote,
             color = c.inkMuted,
-            maxLines = if (nav || data) 1 else subtitleLines,
+            maxLines = if (desk) maxOf(2, subtitleLines) else if (nav || data) 1 else subtitleLines,
             overflow = TextOverflow.Ellipsis,
           )
         }

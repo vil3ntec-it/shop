@@ -1,5 +1,17 @@
 package ir.vil3ntec.tohid.ui.v3
 
+import ir.vil3ntec.tohid.core.i18n.Str
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.size
+import ir.vil3ntec.tohid.ui.desk.DeskDivider
+import ir.vil3ntec.tohid.ui.desk.DeskIconButton
+import ir.vil3ntec.tohid.ui.desk.DeskMenu
+import ir.vil3ntec.tohid.ui.desk.DeskMenuRow
+import ir.vil3ntec.tohid.ui.desk.DeskButton
+import ir.vil3ntec.tohid.ui.desk.DeskType
+import ir.vil3ntec.tohid.ui.desk.Desk
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -184,7 +196,8 @@ fun V3Scaffold(
   val c = PhoneV3.colors
   val density = LocalDensity.current
   //  پنجرهٔ کوتاه (افقی، دوپاره): عنوانِ درشت نه — همه‌جا برای فهرست (AUDIT-NAV S3)
-  val large = largeTitle && !searching && LocalConfiguration.current.screenHeightDp >= COMPACT_HEIGHT
+  val workstation = inDesktopWorkspace && backdrop == null
+  val large = !workstation && largeTitle && !searching && LocalConfiguration.current.screenHeightDp >= COMPACT_HEIGHT
   //  عنوانِ کوچکِ سربرگ فقط وقتی عوض می‌شود که مرز رد شود — نه هر فریم (AUDIT-NAV F1)
   val deskTitle = LocalDeskPageTitle.current
   val shownAbove = ir.vil3ntec.tohid.ui.Platform.DESKTOP && deskTitle != null && deskTitle == title
@@ -233,7 +246,7 @@ fun V3Scaffold(
     val row = if (icons == 0) 0f else icons * iconPx + (icons - 1) * gapPx
     titlePx + 2 * (maxOf(if (onBack != null) iconPx else 0f, row) + gapPx) <= barPx
   }
-  val split = V3HeaderActions.split(candidates, overflow, visible)
+  val split = V3HeaderActions.split(candidates, overflow, if (workstation) minOf(visible, 2) else visible)
   val shown = split.shown
   val menu = split.menu.partition { it.label == StrKit.guide && guide != null }.let { (g, rest) -> g + rest }
   val headerActions = shown +
@@ -243,7 +256,11 @@ fun V3Scaffold(
   Box((if (backdrop != null) modifier.fillMaxSize().then(backdrop) else modifier.fillMaxSize().background(c.bg)).v3ClearFocusOnTap().testTag(V3Anatomy.PAGE)) {
     Column(Modifier.fillMaxSize().nestedScroll(connection)) {
       if (searching && search != null) V3SearchBar(search, finder.close, transparent = backdrop != null)
-      else if (!shownAbove || onBack != null || headerActions.isNotEmpty()) V3HeaderBar(title, onBack, headerActions, showTitle = showTitle, divider = { if (!headerDivider) 0f else if (large) state.fraction else 1f }, transparent = backdrop != null, heading = !large)
+      else if (workstation) {
+        if (!shownAbove || onBack != null || headerActions.isNotEmpty()) {
+          DeskRouteBar(if (shownAbove) null else title, onBack, shown, menu, split.menuDot, menuOpen) { menuOpen = it }
+        }
+      } else if (!shownAbove || onBack != null || headerActions.isNotEmpty()) V3HeaderBar(title, onBack, headerActions, showTitle = showTitle, divider = { if (!headerDivider) 0f else if (large) state.fraction else 1f }, transparent = backdrop != null, heading = !large)
       //  عنوانِ درشت، پیام‌ها، جست‌وجو (کامپیوتر) و تراشه‌ها با هم جمع می‌شوند تا فهرست جا بگیرد (S3);
       //  بلندی با درشتیِ نوشته اندازه گرفته می‌شود، نه عددِ ثابت (S4)
       V3Collapsing(state, transparent = backdrop != null) {
@@ -278,7 +295,7 @@ fun V3Scaffold(
     }
   }
   if (guideOpen && guide != null) V3GuideSheet(guide) { guideOpen = false }
-  if (menuOpen) {
+  if (menuOpen && !workstation) {
     V3Sheet(onDismiss = { menuOpen = false }, detents = false) { closer ->
       V3Card(padding = PaddingValues(vertical = 4.dp)) {
         menu.forEachIndexed { i, item ->
@@ -287,6 +304,43 @@ fun V3Scaffold(
         }
       }
     }
+  }
+}
+
+private val DeskActionWidth = 168.dp
+
+@Composable
+private fun DeskRouteBar(
+  title: String?, back: (() -> Unit)?, actions: List<V3Action>, menu: List<V3MenuItem>,
+  dot: Boolean, expanded: Boolean, showMenu: (Boolean) -> Unit,
+) {
+  val c = Desk.colors
+  BoxWithConstraints(Modifier.fillMaxWidth().background(c.chrome)) {
+    val withLabels = maxWidth >= 810.dp
+    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 12.dp, vertical = 4.dp),
+      verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+      if (back != null) DeskIconButton(Icons.AutoMirrored.Filled.ArrowBack, Str.back, back)
+      if (title != null) Text(title, Modifier.weight(1f).semantics { heading() }, color = c.ink, style = DeskType.sectionTitle,
+        maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+      else Spacer(Modifier.weight(1f))
+      actions.forEach { action ->
+        Box {
+          if (withLabels) DeskButton(action.label, action.onClick, Modifier.widthIn(max = DeskActionWidth), icon = action.icon)
+          else DeskIconButton(action.icon, action.label, action.onClick)
+          if (action.dot) Box(Modifier.align(Alignment.TopEnd).size(7.dp).background(c.negative, androidx.compose.foundation.shape.CircleShape))
+        }
+      }
+      if (menu.isNotEmpty()) Box {
+        DeskIconButton(Icons.Outlined.MoreHoriz, StrKit.more, { showMenu(true) }, bordered = true)
+        if (dot) Box(Modifier.align(Alignment.TopEnd).size(7.dp).background(c.negative, androidx.compose.foundation.shape.CircleShape))
+        DeskMenu(expanded, { showMenu(false) }) {
+          menu.forEach { item ->
+            DeskMenuRow(item.label, icon = item.icon, danger = item.danger) { showMenu(false); item.onClick() }
+          }
+        }
+      }
+    }
+    DeskDivider(Modifier.align(Alignment.BottomCenter))
   }
 }
 
@@ -467,11 +521,19 @@ fun V3TwoPane(
   detail: (@Composable () -> Unit)? = null,
 ) {
   val c = PhoneV3.colors
-  Row(modifier.fillMaxSize().background(c.bg)) {
-    Box(Modifier.width(listWidth).fillMaxHeight()) { list() }
-    if (detail != null) {
-      Box(Modifier.width(1.dp).fillMaxHeight().background(c.hairline))
-      Box(Modifier.weight(1f).fillMaxHeight()) { detail() }
+  val workstation = inDesktopWorkspace
+  BoxWithConstraints(modifier.fillMaxSize().background(c.bg)) {
+    val panel = when {
+      !workstation -> listWidth
+      detail == null -> maxWidth
+      else -> (maxWidth * .31f).coerceIn(minOf(236.dp, listWidth), listWidth).coerceAtMost(maxWidth * .46f)
+    }
+    Row(Modifier.fillMaxSize()) {
+      Box(Modifier.width(panel).fillMaxHeight()) { list() }
+      if (detail != null) {
+        Box(Modifier.width(1.dp).fillMaxHeight().background(c.hairline))
+        Box(Modifier.weight(1f).fillMaxHeight()) { detail() }
+      }
     }
   }
 }
