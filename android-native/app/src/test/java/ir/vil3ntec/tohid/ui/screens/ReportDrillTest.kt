@@ -65,7 +65,7 @@ class ReportDrillTest {
     //  نامِ فاکتور با `sale:` (شناسهٔ خام در `docLabel` خالی بود؛ `ReportRowDrillTest`)
     assertTrue(src.contains("ReportFreshModel.drill(ledger, sales, dimNow, t.rows.indexOf(row), row.first().content, clock, ::saleDoc)"))
     //  همان جدول و همان Enter ِ `reports.drill`
-    assertTrue(src.contains("FreshTable(t, Modifier.weight(1f).fillMaxWidth(), onRow)"))
+    assertTrue(src.contains("FreshTable(t, Modifier.weight(1f, fill = false).fillMaxWidth(), onRow)"))
     assertTrue(src.contains("e.matches(KeyMap.REPORTS_DRILL)"))
   }
 }

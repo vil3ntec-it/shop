@@ -1,5 +1,8 @@
 package ir.vil3ntec.tohid.desktop
 
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.width
 import ir.vil3ntec.tohid.ui.screens.DeskReportGrid
@@ -413,6 +416,13 @@ class DeskDataScreensUiTest {
     tapDesc(StrMoney.details + " · Product")
     assertTrue(!has("1,200"))
     tap("Product")
+    assertTrue(drilled)
+    drilled = false
+    val product = onAllNodes(hasText("Product") and hasClickAction())[0]
+    product.performSemanticsAction(SemanticsActions.RequestFocus)
+    waitForIdle()
+    product.performKeyInput { pressKey(Key.Enter) }
+    waitForIdle()
     assertTrue(drilled)
   }
 

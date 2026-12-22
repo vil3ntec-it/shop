@@ -231,7 +231,7 @@ class DayEndTest {
     assertTrue(fresh.contains("e.matches(KeyMap.REPORTS_DRILL)"))
     assertTrue(fresh.contains("t.id == DayEndModel.METHODS_ID"))
     assertTrue(fresh.contains("DayEndModel.details(d, day, m, clock, ReportBridge.offsetMinutes())"))
-    assertTrue(fresh.contains("FreshTable(t, Modifier.weight(1f).fillMaxWidth(), onRow)"))
+    assertTrue(fresh.contains("FreshTable(t, Modifier.weight(1f, fill = false).fillMaxWidth(), onRow)"))
   }
 
   private fun at(hour: Int, minute: Int) = base + hour * h + minute * 60_000L

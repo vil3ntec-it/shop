@@ -188,7 +188,11 @@ class ReportDrillSheetTest {
     //  جدولِ «گزارش‌ها» ِ کامپیوتر: کلیک یا Enter ِ `reports.drill` روی ردیف (همان `FreshTable` ِ «گزارشِ تازه»)
     val repo = generateSequence(File(System.getProperty("user.dir")).absoluteFile) { it.parentFile }.first { File(it, "android-native").isDirectory }
     val ui = File(repo, "android-native/app/src/main/java/ir/vil3ntec/tohid/ui/v3/analytics")
-    assertTrue(File(ui, "SheetTable.kt").readText().contains("e.matches(KeyMap.REPORTS_DRILL)"))
+    val sheet = File(ui, "SheetTable.kt").readText()
+    assertTrue(sheet.contains("DeskReportGrid(fields, body.size, modifier, hasTotal = footer != null, onRow = onRow)"))
+    val grid = File(ui.parentFile.parentFile, "screens/DeskReportParts.kt").readText().substringAfter("fun DeskReportGrid(")
+    assertTrue(grid.contains("e.matches(KeyMap.REPORTS_DRILL)"))
+    assertTrue(grid.contains("click(row); true"))
     val desk = File(ui, "ReportsDesk.kt").readText()
     assertTrue(desk.contains("ReportDrillSheet.of(rep.key, d, from, to, i, lineSeller, today)"))
     //  همهٔ زبانه‌های جدول‌دارِ `DeskRep` (جز «پرسشِ ساده» که جدول ندارد) در یکی از دو دسته‌اند
