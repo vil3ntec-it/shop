@@ -121,7 +121,7 @@ fun DeskDashboard(d: ShopData, onOpen: (String) -> Unit) {
   val pressing = HomeAlerts.pressing(view.alerts)
 
   BoxWithConstraints(Modifier.fillMaxSize().background(c.app), contentAlignment = Alignment.TopCenter) {
-    val wide = maxWidth >= 930.dp
+    val wide = maxWidth >= 770.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
     Column(
       Modifier
         .widthIn(max = DeskSize.contentMax)
@@ -149,29 +149,49 @@ fun DeskDashboard(d: ShopData, onOpen: (String) -> Unit) {
         ShellTargets.heroMoney(safe = false),
         ShellTargets.MOST_DEBT,
       )
-      if (wide) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
-        kpis.forEachIndexed { i, k -> DeskMetricCard(k, Modifier.weight(1f).fillMaxHeight(), featured = i == 0, onClick = { onOpen(targets[i]) }) }
-      } else Column(verticalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
-        kpis.chunked(2).forEachIndexed { r, pair ->
-          Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
-            pair.forEachIndexed { j, k -> DeskMetricCard(k, Modifier.weight(1f).fillMaxHeight(), featured = r * 2 + j == 0, onClick = { onOpen(targets[r * 2 + j]) }) }
+      // A single register summary beside the trend leaves room for today's activity.
+      if (wide) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
+          RegisterSummary(kpis, Modifier.weight(1f)) { onOpen(targets[it]) }
+          SalesChartCard(d, today, onOpen, view.canSeeMoney, Modifier.weight(1.6f).height(340.dp))
+        }
+      } else {
+        RegisterSummary(kpis, Modifier.fillMaxWidth()) { onOpen(targets[it]) }
+        SalesChartCard(d, today, onOpen, view.canSeeMoney, Modifier.fillMaxWidth().height(298.dp))
+      }
+      TopProductsCard(d, today, Modifier.fillMaxWidth())
+      TodayTable(d, today, view.canSeeMoney, onOpen, Modifier.fillMaxWidth())
+      DeskProgrammeGoal()
+    }
+  }
+}
+
+@Composable
+private fun RegisterSummary(metrics: List<DeskKpi>, modifier: Modifier, open: (Int) -> Unit) {
+  val c = Desk.colors
+  Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    DeskMetricCard(metrics.first(), Modifier.fillMaxWidth(), featured = true, onClick = { open(0) })
+    Column(Modifier.fillMaxWidth().deskCard(c)) {
+      metrics.forEachIndexed { i, k ->
+        if (i == 0) return@forEachIndexed
+        if (i > 1) DeskDivider()
+        Row(
+          Modifier.fillMaxWidth().heightIn(min = 70.dp)
+            .deskClickable(label = k.label, onClick = { open(i) }).padding(horizontal = 12.dp, vertical = 8.dp),
+          horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+          DeskIconTile(k.icon, k.tone)
+          Column(Modifier.weight(1f)) {
+            Text(k.label, style = DeskType.bodyStrong, color = c.ink)
+            k.fallback?.let { Text(it, style = DeskType.secondary, color = c.inkSecondary) }
+          }
+          Row(Modifier.widthIn(max = 174.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(k.value, Modifier.weight(1f, fill = false), style = DeskType.kpiSmall, color = k.tone.ink)
+            if (k.unit != null) Text(k.unit, style = DeskType.label, color = k.tone.ink)
           }
         }
       }
-
-      //  ── ۲: نمودار و پرفروش‌ها ──
-      // Keep the register and current transactions in sight. The programme goal never replaces a financial metric.
-      if (wide) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
-          SalesChartCard(d, today, onOpen, view.canSeeMoney, Modifier.weight(1.65f).height(306.dp))
-          TopProductsCard(d, today, Modifier.weight(1f).height(306.dp))
-        }
-      } else {
-        SalesChartCard(d, today, onOpen, view.canSeeMoney, Modifier.fillMaxWidth().height(304.dp))
-      }
-      TodayTable(d, today, view.canSeeMoney, onOpen, Modifier.fillMaxWidth())
-      if (!wide) TopProductsCard(d, today, Modifier.fillMaxWidth().height(326.dp))
-      DeskProgrammeGoal()
     }
   }
 }
@@ -399,24 +419,30 @@ private fun TopProductsCard(d: ShopData, today: String, modifier: Modifier) {
     action = { DeskSegmented(listOf(false to Str.today, true to StrDesk.thisWeek), week, { week = it }) },
   ) {
     if (rows.isEmpty()) {
-      Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-        V3EmptyState(icon = Icons.Outlined.ShoppingBasket, title = if (week) StrDesk.noTopWeek else StrDesk.noTopToday)
-      }
-      return@DeskCard
-    }
-    //  ردیفِ آرام (قاعدهٔ فهرست‌ها): نام یک خط، زیرش «N فروخته» کم‌رنگ، مبلغ کم‌رنگ در پایان — بی نشانِ رنگی و بی نوارِ رنگی
-    Column {
-      rows.forEachIndexed { i, r ->
-        if (i > 0) DeskDivider()
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-          Text(plain(i + 1), Modifier.width(20.dp), style = DeskType.secondary.tabular(), color = c.inkSecondary, maxLines = 1)
-          Spacer(Modifier.width(DeskSpace.x2))
-          Column(Modifier.weight(1f)) {
-            Text(r.name, style = DeskType.body, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(StrDesk.soldQty(qty(r.qty) + (if (r.unit.isNotBlank()) " " + r.unit else "")), style = DeskType.secondary, color = c.inkSecondary, maxLines = 1)
+      Text(if (week) StrDesk.noTopWeek else StrDesk.noTopToday, style = DeskType.body, color = c.inkSecondary)
+    } else BoxWithConstraints(Modifier.fillMaxWidth()) {
+      val capacity = (maxWidth / (182.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f))).toInt().coerceIn(1, rows.size)
+      val columns = if (capacity == 4 && rows.size == 5) 3 else capacity
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        rows.chunked(columns).forEachIndexed { group, products ->
+          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            products.forEachIndexed { i, r ->
+              Row(
+                Modifier.weight(1f).background(c.alternate, DeskRadius.controlShape).padding(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Box(Modifier.size(28.dp).background(c.selected, DeskRadius.controlShape), contentAlignment = Alignment.Center) {
+                  Text(plain(group * columns + i + 1), style = DeskType.number, color = c.brandInk)
+                }
+                Column(Modifier.weight(1f)) {
+                  Text(r.name, style = DeskType.bodyStrong, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                  Text(StrDesk.soldQty(qty(r.qty) + (if (r.unit.isNotBlank()) " " + r.unit else "")),
+                    style = DeskType.secondary, color = c.inkSecondary)
+                  Text("${money(r.total)} ؋", style = DeskType.number, color = c.positive)
+                }
+              }
+            }
           }
-          Spacer(Modifier.width(DeskSpace.x2))
-          Text("${money(r.total)} ؋", style = DeskType.table, color = c.inkSecondary, maxLines = 1)
         }
       }
     }

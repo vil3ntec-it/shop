@@ -218,32 +218,32 @@ internal fun DeskStockScreen(
     }
 
     /* ─────────── ۲. کارت‌های عدد — هر کدام همان فیلتر ─────────── */
-    Row(horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
+    ir.vil3ntec.tohid.ui.desk.DeskKpiRow {
       val counts = ready?.counts.orEmpty()
       val s = ready?.summary
       DeskStatTile(
-        StrDeskWork.stockValue, if (s == null) "…" else "${money(s.value)} ؋", Icons.Outlined.Inventory2, dc.deskTone(DeskTone.NEUTRAL), Modifier.weight(1.3f),
+        StrDeskWork.stockValue, if (s == null) "…" else "${money(s.value)} ؋", Icons.Outlined.Inventory2, dc.deskTone(DeskTone.NEUTRAL), Modifier.weight(1.3f).fillMaxHeight(),
         note = s?.let { StrDeskWork.stockValueNote(money(it.products.toDouble()), qty(it.units)) },
         selected = filter == StockFilter.ALL, onClick = { filterKey = StockFilter.ALL.key },
       )
       DeskStatTile(
-        StrDeskWork.lowStock, money((counts[StockFilter.LOW] ?: 0).toDouble()), Icons.AutoMirrored.Outlined.TrendingDown, dc.deskTone(DeskTone.WARNING), Modifier.weight(1f),
-        note = if ((counts[StockFilter.LOW] ?: 0) > 0) StrDeskWork.needsAction else StrDeskWork.allClear,
+        StrDeskWork.lowStock, money((counts[StockFilter.LOW] ?: 0).toDouble()), Icons.AutoMirrored.Outlined.TrendingDown, dc.deskTone(DeskTone.WARNING), Modifier.weight(1f).fillMaxHeight(),
+
         selected = filter == StockFilter.LOW, onClick = { filterKey = StockFilter.LOW.key },
       )
       DeskStatTile(
-        StrDeskWork.outStock, money((counts[StockFilter.OUT] ?: 0).toDouble()), Icons.Outlined.RemoveShoppingCart, dc.deskNegativeTone(), Modifier.weight(1f),
-        note = if ((counts[StockFilter.OUT] ?: 0) > 0) StrDeskWork.needsAction else StrDeskWork.allClear,
+        StrDeskWork.outStock, money((counts[StockFilter.OUT] ?: 0).toDouble()), Icons.Outlined.RemoveShoppingCart, dc.deskNegativeTone(), Modifier.weight(1f).fillMaxHeight(),
+
         selected = filter == StockFilter.OUT, onClick = { filterKey = StockFilter.OUT.key },
       )
       if (profile.datedStock) DeskStatTile(
-        StrDeskWork.expiring, money((counts[StockFilter.EXPIRING] ?: 0).toDouble()), Icons.Outlined.HourglassBottom, dc.deskTone(DeskTone.INFO), Modifier.weight(1f),
-        note = if ((counts[StockFilter.EXPIRING] ?: 0) > 0) StrDeskWork.needsAction else StrDeskWork.allClear,
+        StrDeskWork.expiring, money((counts[StockFilter.EXPIRING] ?: 0).toDouble()), Icons.Outlined.HourglassBottom, dc.deskTone(DeskTone.INFO), Modifier.weight(1f).fillMaxHeight(),
+
         selected = filter == StockFilter.EXPIRING, onClick = { filterKey = StockFilter.EXPIRING.key },
       )
       if (profile.datedStock) DeskStatTile(
-        StrDeskWork.expiredLots, money((counts[StockFilter.EXPIRED] ?: 0).toDouble()), Icons.Outlined.EventBusy, dc.deskNegativeTone(), Modifier.weight(1f),
-        note = if ((counts[StockFilter.EXPIRED] ?: 0) > 0) StrDeskWork.needsAction else StrDeskWork.allClear,
+        StrDeskWork.expiredLots, money((counts[StockFilter.EXPIRED] ?: 0).toDouble()), Icons.Outlined.EventBusy, dc.deskNegativeTone(), Modifier.weight(1f).fillMaxHeight(),
+
         selected = filter == StockFilter.EXPIRED, onClick = { filterKey = StockFilter.EXPIRED.key },
       )
     }
@@ -253,7 +253,11 @@ internal fun DeskStockScreen(
     val counts = ready?.counts.orEmpty()
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3)) {
       DeskChipRow(Modifier.weight(1f)) {
-        StockListModel.shownFilters(counts, filter).forEach { f ->
+        StockListModel.shownFilters(counts, filter).filterNot { item ->
+          // These filters are already actions in the summary above.
+          item == StockFilter.LOW || item == StockFilter.OUT ||
+            (profile.datedStock && (item == StockFilter.EXPIRING || item == StockFilter.EXPIRED))
+        }.forEach { f ->
           DeskChip(filterLabel(f), selected = f == filter, onClick = { filterKey = f.key }, tone = tone, count = counts[f]?.takeIf { f != StockFilter.ALL && it > 0 })
         }
       }
@@ -267,7 +271,7 @@ internal fun DeskStockScreen(
 
     /* ─────────── ۴. جدول | پنلِ کالا ─────────── */
     Row(Modifier.weight(1f).fillMaxWidth()) {
-      Box(Modifier.weight(1f).fillMaxHeight().deskCard(dc).padding(DeskSpace.x2)) {
+      Box(Modifier.weight(1f).fillMaxHeight()) {
         if (ready == null) {
           Text("…", Modifier.align(Alignment.Center), style = DeskType.secondary, color = dc.inkSecondary)
         } else {
@@ -279,8 +283,9 @@ internal fun DeskStockScreen(
           })
           else Column(Modifier.fillMaxSize()) {
             StockListTools(rows, today, filter, category, place, list, { list = !list })
-            if (list) StockTable(rows, selected, sort, asc, profile, onSort = { s -> if (sort == s) asc = !asc else { sort = s; asc = true } }, actions = actions)
-            else StockGrid(rows, selected, actions, PaddingValues(DeskSpace.x2), desktop = true)
+            if (list) Box(Modifier.fillMaxWidth().deskCard(dc).padding(DeskSpace.x2)) {
+              StockTable(rows, selected, sort, asc, profile, onSort = { s -> if (sort == s) asc = !asc else { sort = s; asc = true } }, actions = actions)
+            } else StockGrid(rows, selected, actions, PaddingValues(vertical = DeskSpace.x2), desktop = true)
           }
         }
       }

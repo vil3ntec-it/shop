@@ -39,7 +39,7 @@ data class DeskColumn(val title: String, val weight: Float = 1f, val width: Dp? 
 fun DeskTableHead(columns: List<DeskColumn>, modifier: Modifier = Modifier) {
   val c = Desk.colors
   Row(
-    modifier.fillMaxWidth().heightIn(min = DeskSize.tableHead).clip(DeskRadius.controlShape).background(lerp(c.surfaceAlt, c.selected, .48f)).padding(horizontal = DeskSpace.x3),
+    modifier.fillMaxWidth().heightIn(min = DeskSize.tableHead).clip(DeskRadius.controlShape).background(c.tableBand).padding(horizontal = DeskSpace.x3),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3),
   ) {
@@ -82,7 +82,7 @@ internal fun RowScope.cellOf(col: DeskColumn, index: Int): Modifier {
   return cell.drawBehind {
     val gap = DeskSpace.x3.toPx() / 2
     val x = if (layoutDirection == LayoutDirection.Rtl) size.width + gap else -gap
-    val half = 9.dp.toPx()
+    val half = 12.dp.toPx()
     drawLine(rule, Offset(x, center.y - half), Offset(x, center.y + half), strokeWidth = 1.dp.toPx())
   }
 }

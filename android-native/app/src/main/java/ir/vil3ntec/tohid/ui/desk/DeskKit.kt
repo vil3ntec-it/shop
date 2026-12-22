@@ -219,7 +219,7 @@ fun DeskButton(
   Row(
     modifier
       .heightIn(min = DeskSize.control)
-      .then(if (kind == DeskButtonKind.SECONDARY) Modifier.border(DeskSize.hairline, c.hairline, DeskRadius.controlShape) else Modifier)
+      .then(if (kind == DeskButtonKind.SECONDARY) Modifier.border(DeskSize.hairline, c.outline, DeskRadius.controlShape) else Modifier)
       .deskClickable(label = text, enabled = enabled, rest = rest, hover = hover, onClick = onClick)
       .padding(horizontal = DeskSpace.x3 + 2.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -375,16 +375,16 @@ fun DeskDivider(modifier: Modifier = Modifier, color: Color = Desk.colors.divide
 @Composable
 fun <T> DeskSegmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
   val c = Desk.colors
-  Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+  Row(modifier.clip(DeskRadius.controlShape).background(c.surface).border(1.dp, c.outline, DeskRadius.controlShape).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
     options.forEach { (value, label) ->
       val on = value == selected
       Text(
         label,
         Modifier
-          .deskClickable(label = label, role = Role.Tab, shape = DeskRadius.pillShape, selected = on, selectedFill = c.selected) { onSelect(value) }
-          .padding(horizontal = DeskSpace.x3, vertical = DeskSpace.x2),
+          .deskClickable(label = label, role = Role.Tab, shape = DeskRadius.controlShape, selected = on, selectedFill = c.primary) { onSelect(value) }
+          .padding(horizontal = 10.dp, vertical = 5.dp),
         style = DeskType.label,
-        color = if (on) c.brandInk else c.inkSecondary,
+        color = if (on) c.onPrimary else c.ink,
         maxLines = 1,
       )
     }

@@ -73,7 +73,7 @@ internal fun ManagementProducts(
       ProductListTools(title, rows.size, list, { list = !list }) { managementSheet(rows, today) }
       val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
       LazyVerticalGrid(
-        columns = if (list) GridCells.Fixed(1) else GridCells.Adaptive((if (desktop) 218.dp else 138.dp) * scale),
+        columns = if (list) GridCells.Fixed(1) else GridCells.Adaptive((if (desktop) 246.dp else 138.dp) * scale),
         modifier = Modifier.fillMaxWidth().weight(1f),
         horizontalArrangement = Arrangement.spacedBy(9.dp),
         verticalArrangement = Arrangement.spacedBy(if (list) 5.dp else 9.dp),
@@ -148,16 +148,14 @@ internal fun ProductTile(
       Column(Modifier.fillMaxWidth().deskClickable(label = row.product.name, shape = DeskRadius.cardShape, onClick = open)
         .padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         leading?.invoke()
-        Text(row.product.name, style = DeskType.bodyStrong, color = c.ink, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.size(8.dp).background(tint, RoundedCornerShape(4.dp)))
-            Text(row.metric, style = DeskType.secondary, color = c.inkSecondary)
-          }
-          Text(row.value, Modifier.widthIn(max = 120.dp), style = DeskType.number, color = c.ink)
+        Text(row.product.name, style = DeskType.sectionTitle, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.fillMaxWidth().background(c.alternate, DeskRadius.controlShape).padding(9.dp),
+          verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          Box(Modifier.size(9.dp).background(tint, RoundedCornerShape(5.dp)))
+          Text(row.metric, Modifier.weight(1f), style = DeskType.label, color = c.inkSecondary)
+          Text(row.value, Modifier.widthIn(max = 124.dp), style = DeskType.bodyStrong, color = c.ink)
         }
-        HorizontalDivider(color = c.hairline)
-        Text(row.detail, style = DeskType.secondary, color = c.inkSecondary, minLines = 2)
+        if (row.detail.isNotBlank()) Text(row.detail, style = DeskType.body, color = c.inkSecondary)
         action?.invoke()
         if (row.extra.isNotEmpty()) ir.vil3ntec.tohid.ui.desk.DeskButton(StrMoney.details, { details = true })
       }

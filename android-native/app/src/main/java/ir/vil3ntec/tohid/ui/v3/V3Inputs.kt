@@ -76,7 +76,7 @@ fun V3SearchField(
   val c = PhoneV3.colors
   val source = remember { MutableInteractionSource() }
   val focused by source.collectIsFocusedAsState()
-  val ring by animateColorAsState(if (focused) PhoneV3Roles.focus(c) else c.hairline, MotionSpec.tweenOf(MotionTokens.SHORT), label = "searchRing")
+  val ring by animateColorAsState(if (focused) PhoneV3Roles.focus(c) else if (inDesktopWorkspace) ir.vil3ntec.tohid.ui.desk.Desk.colors.outline else c.hairline, MotionSpec.tweenOf(MotionTokens.SHORT), label = "searchRing")
   val shape = RoundedCornerShape(14.dp)
   BasicTextField(
     value = value,

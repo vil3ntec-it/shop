@@ -302,6 +302,9 @@ class DeskSaleD3aUiTest {
     rule.waitForIdle()
     scanBox()
     //  نمای جدول/کارت، دسته‌ها و نوارِ کلیدها
+    val shortcuts = clickLabel(ir.vil3ntec.tohid.core.i18n.StrShell.keyboardShortcuts)
+    assertTrue(!shown(StrDeskWork.keyFreeItem))
+    tap(shortcuts)
     for (label in listOf(Str.tableView, Str.cardView, Str.all, StrDeskWork.keyCustomer, StrDeskWork.keyFreeItem, StrDeskWork.keyEditRow, StrDeskWork.keyAll)) {
       assertTrue("«$label» نیست", shown(label))
     }

@@ -250,7 +250,7 @@ internal fun DeskCatalogGrid(
   }
   val c = Desk.colors
   LazyVerticalGrid(
-    columns = GridCells.Adaptive(minSize = minCell),
+    columns = GridCells.Adaptive(minSize = maxOf(minCell, 204.dp)),
     state = state,
     modifier = modifier,
     contentPadding = PaddingValues(DeskSpace.x1),
@@ -286,12 +286,12 @@ internal fun DeskCatalogGrid(
             ProductThumb(p.id, p.name, 36.dp, true, tintKey = p.category)
             Spacer(Modifier.width(DeskSpace.x2))
           }
-          Text(p.name, Modifier.weight(1f), style = DeskType.bodyStrong, color = c.ink, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+          Text(p.name, Modifier.weight(1f), style = DeskType.bodyStrong, color = c.ink, minLines = 2, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(DeskSpace.x1))
-        Text(deskStockText(p, stock), style = DeskType.caption.copy(fontWeight = DeskType.secondary.fontWeight), color = if (stock <= 0 && p.stockless != true) c.inkMuted else c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(deskStockText(p, stock), style = DeskType.secondary, color = if (stock <= 0 && p.stockless != true) c.negative else c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(DeskSpace.x2))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(if (inCart > 0) c.surface else c.alternate, DeskRadius.controlShape).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
           Text("${money(price)} ؋", Modifier.weight(1f), style = DeskType.number.copy(fontSize = DeskType.sectionTitle.fontSize), color = c.brandInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
           if (inCart > 0) DeskCatalogQuantity(p, inCart, cb)
         }
@@ -333,7 +333,7 @@ internal class DeskCartLine(
 }
 
 /** ستون‌های جدولِ سبد — پهنای ثابتِ عددها، باقی مالِ نام */
-private val CART_QTY = 108.dp
+private val CART_QTY = 146.dp
 private val CART_PRICE = 78.dp
 private val CART_OFF = 64.dp
 private val CART_TOTAL = 88.dp
@@ -379,13 +379,14 @@ internal fun DeskCartTable(
       return@Column
     }
     LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth(), state = state) {
-      itemsIndexed(lines, key = { _, l -> l.id }) { _, line ->
+      itemsIndexed(lines, key = { _, l -> l.id }) { index, line ->
         val on = line.id == selected
         Column {
           Row(
             Modifier
               .fillMaxWidth()
-              .heightIn(min = DeskSize.tableRow + 4.dp)
+              .heightIn(min = 62.dp)
+              .background(if (index % 2 == 0) c.surface else c.alternate)
               .deskClickable(label = StrSale.selectRow, selected = on, onClick = { onSelect(line.id) })
               .semantics { this.selected = on }
               .padding(horizontal = DeskSpace.x3),
@@ -398,7 +399,7 @@ internal fun DeskCartTable(
                 Spacer(Modifier.width(DeskSpace.x2))
               }
               Column(Modifier.weight(1f)) {
-                Text(line.name, style = DeskType.bodyStrong, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(line.name, style = DeskType.bodyStrong, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 //  خطِ کم‌رنگ: دسته (قیمت ستونِ خودش را دارد)؛ قیمتِ دستی ⇒ «قیمتِ فهرست ۶۰ ؋»
                 val meta = if (line.customPrice && line.listPrice > 0 && line.listPrice != line.price) StrDeskWork.listPrice(money(line.listPrice)) else line.category
                 if (meta.isNotBlank()) Text(meta, style = DeskType.caption.copy(fontWeight = DeskType.secondary.fontWeight), color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -409,6 +410,7 @@ internal fun DeskCartTable(
             }
             Box(Modifier.width(CART_QTY), contentAlignment = Alignment.Center) {
               DeskStepper(
+                modifier = Modifier.fillMaxWidth(),
                 text = if (line.unit.isNotBlank()) "${qty(line.quantity)} ${line.unit}" else qty(line.quantity),
                 minusLabel = StrSale.oneLess(line.name), plusLabel = StrSale.oneMore(line.name),
                 onMinus = { onMinus(line.id) }, onPlus = { onPlus(line.id) },
@@ -424,7 +426,7 @@ internal fun DeskCartTable(
               )
             }
             Text(if (line.discount > 0) money(line.discount) else "—", Modifier.width(CART_OFF), style = DeskType.table, color = c.inkSecondary, textAlign = TextAlign.Center, maxLines = 1)
-            Text(money(line.total), Modifier.width(CART_TOTAL), style = DeskType.number, color = c.ink, textAlign = TextAlign.Center, maxLines = 1)
+            Text(money(line.total), Modifier.width(CART_TOTAL), style = DeskType.bodyStrong, color = c.brandInk, textAlign = TextAlign.Center, maxLines = 1)
           }
           DeskDivider(Modifier.padding(horizontal = DeskSpace.x3))
         }
@@ -520,17 +522,27 @@ internal fun DeskCartPanel(
       Column(
         Modifier.align(Alignment.CenterHorizontally).padding(top = DeskSpace.x2)
           .widthIn(max = 1000.dp).fillMaxWidth()
-          .heightIn(max = this@BoxWithConstraints.maxHeight * .54f).verticalScroll(rememberScrollState())
+          .heightIn(max = this@BoxWithConstraints.maxHeight * .6f).verticalScroll(rememberScrollState())
           .background(c.surfaceAlt, DeskRadius.controlShape)
           .border(DeskSize.hairline, c.hairline, DeskRadius.controlShape)
           .padding(horizontal = DeskSpace.x3, vertical = DeskSpace.x2),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(DeskSpace.x2),
       ) {
-        summary()
-        DeskToolbar {
-          Column(Modifier.widthIn(max = 336.dp).fillMaxWidth()) { methods() }
-          Column(Modifier.widthIn(max = 540.dp).fillMaxWidth()) { actions() }
+        // On a short register keep the payable amount and primary payment action in view together.
+        if (this@BoxWithConstraints.maxWidth >= 676.dp && LocalDensity.current.fontScale <= 1.2f) {
+          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { summary() }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              methods()
+              actions()
+            }
+          }
+        } else {
+          summary()
+          actions()
+          methods()
         }
       }
     }
@@ -541,19 +553,18 @@ internal fun DeskCartPanel(
 @Composable
 internal fun DeskTotals(rows: List<PosSummaryRow>, payable: Double, extra: @Composable ColumnScope.() -> Unit = {}) {
   val c = Desk.colors
-  DeskToolbar {
+  Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
     rows.forEach { r ->
-      Row(Modifier.padding(horizontal = DeskSpace.x2), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
-        Text(r.label, style = DeskType.secondary, color = c.inkSecondary)
+      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(r.label, Modifier.weight(1f), style = DeskType.body, color = c.inkSecondary)
         Text("${if (r.negative) "−" else ""}${money(r.amount)} ؋", style = DeskType.number, color = if (r.negative) c.negative else c.ink)
       }
     }
-    Column(Modifier.widthIn(max = 444.dp)) { extra() }
-    Row(Modifier.padding(horizontal = DeskSpace.x2), verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
-      Text(StrSale.payable, style = DeskType.bodyStrong, color = c.ink)
-      Text("${money(payable)} ؋", style = DeskType.kpiSmall, color = c.brandInk)
+    extra()
+    Row(Modifier.fillMaxWidth().background(c.selected, DeskRadius.controlShape).padding(12.dp),
+      verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      Text(StrSale.payable, Modifier.weight(1f), style = DeskType.bodyStrong, color = c.ink)
+      Text("${money(payable)} ؋", style = DeskType.kpi, color = c.brandInk)
     }
   }
 }
@@ -632,7 +643,7 @@ internal fun DeskPayTiles(tiles: List<ir.vil3ntec.tohid.core.pay.TillMethods.Til
               .height(52.dp)
               .clip(DeskRadius.controlShape)
               .background(c.surface)
-              .border(DeskSize.hairline, c.hairline, DeskRadius.controlShape)
+              .border(DeskSize.hairline, c.outline, DeskRadius.controlShape)
               .clickable(enabled = on, role = Role.Button) { onPick(t) }
               .alpha(if (t.enabled) 1f else 0.5f),
             verticalAlignment = Alignment.CenterVertically,
@@ -735,14 +746,14 @@ internal fun DeskInlineNumber(
   lead: (@Composable RowScope.() -> Unit)? = null,
 ) {
   val c = Desk.colors
-  Row(verticalAlignment = Alignment.CenterVertically) {
-    Text(label, Modifier.weight(1f, fill = false).padding(end = DeskSpace.x2), style = DeskType.secondary, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Text(label, Modifier.weight(1f).padding(end = DeskSpace.x2), style = DeskType.secondary, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     if (lead != null) {
       lead()
       Spacer(Modifier.width(DeskSpace.x2))
     }
     ir.vil3ntec.tohid.ui.desk.DeskTextField(
-      value = value, onValueChange = onValue, modifier = Modifier.width(132.dp), height = DeskSize.controlSmall,
+      value = value, onValueChange = onValue, modifier = Modifier.width(142.dp), height = DeskSize.field,
       focusRequester = focus, isError = isError, textStyle = DeskType.table, textAlign = TextAlign.End, description = label, suffix = suffix,
     )
   }

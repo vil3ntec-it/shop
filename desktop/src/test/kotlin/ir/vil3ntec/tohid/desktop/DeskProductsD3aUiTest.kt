@@ -123,7 +123,8 @@ class DeskProductsD3aUiTest {
     tap(clickPrefix(Str.lowStock + ": "))
     assertEquals(low.size, nodes(clickPrefix(rowPrefix)).size)
     //  زبانهٔ «همه» با شمار
-    tap(clickPrefix(Str.all + " "))
+    tap(clickPrefix(ir.vil3ntec.tohid.core.i18n.StrDeskData.show + ": "))
+    tap(clickPrefix(Str.all + " · "))
     assertTrue(nodes(clickPrefix(rowPrefix)).size > low.size)
     //  سرستونِ «فروش ؋» ⇐ مرتب‌سازی (پیکانِ ▲ روی همان سرستون)
     tap(clickLabel(StrDeskWork.sortBy(StrDeskWork.colPrice)))

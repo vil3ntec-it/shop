@@ -265,9 +265,9 @@ internal fun DeskHistoryPage(
       end = {
         if (reviews > 0) actions.payReview?.let { DeskButton(StrPayStatus.reviewCount(ir.vil3ntec.tohid.plain(reviews)), it, icon = Icons.Outlined.CreditScore) }
         DeskButton(if (drawer?.open == true) StrDeskData.drawerOpen else StrSale.drawerWord, actions.drawer, icon = Icons.Outlined.PointOfSale)
-        DeskButton(StrReports.excel, ::excel, icon = Icons.Outlined.TableChart, shortcut = "Ctrl+E")
         DeskOverflow(
           buildList {
+            add(DeskMenuItem(StrReports.excel, Icons.Outlined.TableChart, onClick = ::excel))
             add(DeskMenuItem(StrDeskData.printList, Icons.Outlined.Print) { printList() })
             val p = period
             val print = actions.print
@@ -279,7 +279,7 @@ internal fun DeskHistoryPage(
         )
       },
     ) {
-      DeskSearchField(query.search, { query.search = it }, StrInvoices.deskSearchHint, Modifier.width(320.dp), searchFocus)
+      DeskSearchField(query.search, { query.search = it }, StrInvoices.deskSearchHint, Modifier.weight(1f).widthIn(min = 240.dp, max = 510.dp), searchFocus)
       if (book != null) Box {
         var summary by remember { mutableStateOf(false) }
         val count = ir.vil3ntec.tohid.plain(list.size)

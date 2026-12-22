@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.v3.stock
 
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
@@ -55,8 +56,8 @@ internal fun StockGrid(
 ) {
   val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
   LazyVerticalGrid(
-    columns = GridCells.Adaptive((if (desktop) 182.dp else 138.dp) * scale),
-    modifier = Modifier.fillMaxSize().testTag(StockListSpec.LIST_TAG),
+    columns = GridCells.Adaptive((if (desktop) 246.dp else 138.dp) * scale),
+    modifier = (if (desktop) Modifier.widthIn(max = 340.dp * rows.size.coerceIn(1, 8)) else Modifier).fillMaxSize().testTag(StockListSpec.LIST_TAG),
     contentPadding = padding, verticalArrangement = Arrangement.spacedBy(9.dp),
     horizontalArrangement = Arrangement.spacedBy(9.dp),
   ) {
@@ -68,7 +69,7 @@ internal fun StockGrid(
         V3RowTone.ATTENTION -> ManagementPalette.amber
         else -> ManagementPalette.teal
       }
-      val shape = RoundedCornerShape(16.dp)
+      val shape = if (desktop) ir.vil3ntec.tohid.ui.desk.DeskRadius.cardShape else RoundedCornerShape(16.dp)
       val tile = Modifier.testTag(StockListSpec.TILE_TAG)
       val open = { actions.open(id) }
       val entry = { actions.entry(id) }
@@ -76,7 +77,7 @@ internal fun StockGrid(
         val on = id == selectedId
         val highlight = if (on) Modifier.border(2.dp, ManagementPalette.blue, shape) else Modifier
         ProductTile(stockCard(row), tint, open, tile.then(highlight).semantics { selected = on },
-          action = { DeskButton(StrStock.swipeEntry, entry, kind = DeskButtonKind.GHOST) })
+          action = { DeskButton(StrStock.swipeEntry, entry, modifier = Modifier.fillMaxWidth(), kind = DeskButtonKind.SECONDARY) })
       } else {
         V3Swipeable(
           listOf(V3SwipeAction(Icons.Outlined.MoveToInbox, StrStock.swipeEntry, V3ButtonKind.PRIMARY, entry)),

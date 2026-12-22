@@ -109,6 +109,7 @@ fun V3TextField(
   val ring = when {
     error != null -> PhoneV3Roles.errorText(c)
     focused -> PhoneV3Roles.focus(c)
+    inDesktopWorkspace -> ir.vil3ntec.tohid.ui.desk.Desk.colors.outline
     else -> PhoneV3Roles.inputBorder(c)
   }
   val ringColor by animateColorAsState(ring, MotionSpec.tweenOf(MotionTokens.SHORT), label = "ring")
@@ -121,8 +122,8 @@ fun V3TextField(
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 2.dp, bottom = 6.dp)) {
       Text(
         label,
-        style = v3Text(13, FontWeight.SemiBold, 18),
-        color = if (focused) PhoneV3Roles.brandText(c) else c.inkMuted,
+        style = if (inDesktopWorkspace) ir.vil3ntec.tohid.ui.desk.DeskType.label else v3Text(13, FontWeight.SemiBold, 18),
+        color = if (focused) PhoneV3Roles.brandText(c) else if (inDesktopWorkspace) c.ink else c.inkMuted,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
@@ -167,7 +168,7 @@ fun V3TextField(
           Box(Modifier.weight(1f).padding(vertical = 12.dp)) {
             if (value.isEmpty() && placeholder != null) {
               Text(placeholder, modifier = if (alignContact) Modifier.fillMaxWidth() else Modifier,
-                textAlign = if (alignContact) contactAlign else null, style = v3Text(16, FontWeight.Normal, 22), color = c.inkMuted.copy(alpha = 0.75f), maxLines = 1)
+                textAlign = if (alignContact) contactAlign else null, style = v3Text(16, FontWeight.Normal, 22), color = if (inDesktopWorkspace) ir.vil3ntec.tohid.ui.desk.Desk.colors.inkMuted else c.inkMuted.copy(alpha = 0.75f), maxLines = 1)
             }
             inner()
           }

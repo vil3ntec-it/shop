@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.heightIn
@@ -280,7 +281,7 @@ private fun CustomerCards(
       DeskDisclosure(filterLabel, filtersOpen) { filtersOpen = it }
       if (!adding) DeskButton(ir.vil3ntec.tohid.core.i18n.StrMoney.newDebtor, add, kind = DeskButtonKind.PRIMARY)
       if (view.toggleVisible) DeskSegmented(listOf(ViewMode.TABLE to ir.vil3ntec.tohid.core.i18n.Str.tableView, ViewMode.CARD to ir.vil3ntec.tohid.core.i18n.Str.cardView), view.mode, { view.set(it) })
-      DeskIconButton(Icons.Outlined.TableChart, ir.vil3ntec.tohid.core.i18n.StrInvoices.excelKey, ::excel)
+      DeskIconButton(Icons.Outlined.TableChart, ir.vil3ntec.tohid.core.i18n.StrInvoices.excelKey, ::excel, bordered = true)
     }
     if (filtersOpen) {
       DeskToolbar {
@@ -326,10 +327,10 @@ private fun CustomerCards(
         }
       }
       else -> LazyVerticalGrid(
-        columns = GridCells.Adaptive(208.dp),
+        columns = GridCells.Adaptive(262.dp),
         horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3),
         verticalArrangement = Arrangement.spacedBy(DeskSpace.x3),
-        modifier = Modifier.fillMaxWidth().weight(1f),
+        modifier = Modifier.widthIn(max = 360.dp * list.size.coerceIn(1, 8)).fillMaxWidth().weight(1f),
       ) {
         items(list, key = { it.id }) { s -> CustomerCard(s, s.id == selectedId) { onOpen(s.id) } }
       }
@@ -353,20 +354,27 @@ private fun CustomerCard(s: CustomerEngine.Summary, selected: Boolean, onClick: 
       .deskClickable(label = s.name, shape = shape, selected = false, onClick = onClick)
       .padding(DeskSpace.x4),
   ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      Icon(ir.vil3ntec.tohid.ui.desk.deskIcon("debtors"), null, tint = c.icon, modifier = Modifier.size(20.dp))
-      Spacer(Modifier.width(DeskSpace.x2))
-      Text(s.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = DeskType.bodyStrong, color = c.ink)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      DeskLetterTile(s.name, tone.ink, tone.fill)
+      Column(Modifier.weight(1f)) {
+        Text(s.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = DeskType.sectionTitle, color = c.ink)
+        Text(ir.vil3ntec.tohid.ui.components.customerPhone(s.phone, ir.vil3ntec.tohid.ui.components.rememberCanSeeContacts())
+          .ifBlank { ir.vil3ntec.tohid.core.i18n.StrCustomerPages.noPhone }, style = DeskType.secondary, color = c.inkSecondary)
+      }
     }
-    Text(ir.vil3ntec.tohid.ui.components.customerPhone(s.phone, ir.vil3ntec.tohid.ui.components.rememberCanSeeContacts()).ifBlank { ir.vil3ntec.tohid.core.i18n.StrCustomerPages.noPhone }, maxLines = 1, style = DeskType.secondary, color = c.inkSecondary)
-    Spacer(Modifier.height(DeskSpace.x2))
-    DeskDivider()
-    Spacer(Modifier.height(DeskSpace.x1))
-    Text(
-      when { s.balance > 0.5 -> ir.vil3ntec.tohid.core.i18n.StrCustomerPages.owing; s.balance < -0.5 -> ir.vil3ntec.tohid.core.i18n.StrCustomerPages.inCredit; else -> ir.vil3ntec.tohid.core.i18n.StrCustomerPages.noBalance },
-      style = DeskType.label, color = tone.ink,
-    )
-    Text("${money(kotlin.math.abs(s.balance))} ؋", style = DeskType.kpiSmall, color = tone.ink, maxLines = 1)
+    Spacer(Modifier.height(DeskSpace.x3))
+    Row(Modifier.fillMaxWidth().background(tone.fill, DeskRadius.controlShape).padding(10.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+      Text(
+        when {
+          s.balance > 0.5 -> ir.vil3ntec.tohid.core.i18n.StrCustomerPages.owing
+          s.balance < -0.5 -> ir.vil3ntec.tohid.core.i18n.StrCustomerPages.inCredit
+          else -> ir.vil3ntec.tohid.core.i18n.StrCustomerPages.noBalance
+        },
+        modifier = Modifier.weight(1f), style = DeskType.label, color = tone.ink,
+      )
+      Text("${money(kotlin.math.abs(s.balance))} ؋", Modifier.widthIn(max = 145.dp), style = DeskType.kpiSmall, color = tone.ink)
+    }
     Spacer(Modifier.height(DeskSpace.x1))
     Text(
       s.lastPurchase?.let { ir.vil3ntec.tohid.core.i18n.StrCustomerPages.lastBoughtOn(formatDate(it)) } ?: ir.vil3ntec.tohid.core.i18n.StrCustomerPages.noPurchases,

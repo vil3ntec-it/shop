@@ -258,23 +258,23 @@ fun DeskProductsScreen(
     Spacer(Modifier.height(DeskSpace.x4))
 
     /* ─────────── ۲. کارت‌های عدد — هر کدام زبانهٔ خودش را باز می‌کند ─────────── */
-    Row(horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
+    ir.vil3ntec.tohid.ui.desk.DeskKpiRow {
       DeskStatTile(
-        ir.vil3ntec.tohid.core.i18n.StrStockPages.allItems, plain(kpis.total), Icons.Filled.Inventory2, tone, Modifier.weight(1f),
+        ir.vil3ntec.tohid.core.i18n.StrStockPages.allItems, plain(kpis.total), Icons.Filled.Inventory2, tone, Modifier.weight(1f).fillMaxHeight(),
         note = (if (kpis.added > 0) ir.vil3ntec.tohid.core.i18n.StrProductPages.newItems(plain(kpis.added)) else ir.vil3ntec.tohid.core.i18n.StrProductPages.noNewItems) + " • " + ir.vil3ntec.tohid.core.i18n.StrHome.pastDays(plain(kpis.periodDays)),
         selected = tab == ProductListModel.Tab.ALL, onClick = { showTab(ProductListModel.Tab.ALL) },
       )
       DeskStatTile(
-        ir.vil3ntec.tohid.core.i18n.StrSettings.active, plain(kpis.active), Icons.Filled.CheckCircle, Desk.colors.deskTone(DeskTone.POSITIVE), Modifier.weight(1f),
-        note = ir.vil3ntec.tohid.core.i18n.StrOnline.dlNow, selected = tab == ProductListModel.Tab.ACTIVE, onClick = { showTab(ProductListModel.Tab.ACTIVE) },
+        ir.vil3ntec.tohid.core.i18n.StrSettings.active, plain(kpis.active), Icons.Filled.CheckCircle, Desk.colors.deskTone(DeskTone.POSITIVE), Modifier.weight(1f).fillMaxHeight(),
+        selected = tab == ProductListModel.Tab.ACTIVE, onClick = { showTab(ProductListModel.Tab.ACTIVE) },
       )
       DeskStatTile(
-        ir.vil3ntec.tohid.core.i18n.Str.lowStock, plain(kpis.low), Icons.Filled.WarningAmber, Desk.colors.deskTone(DeskTone.WARNING), Modifier.weight(1f),
-        note = ir.vil3ntec.tohid.core.i18n.StrProductPages.nowBelowAlert, selected = tab == ProductListModel.Tab.LOW, onClick = { showTab(ProductListModel.Tab.LOW) },
+        ir.vil3ntec.tohid.core.i18n.Str.lowStock, plain(kpis.low), Icons.Filled.WarningAmber, Desk.colors.deskTone(DeskTone.WARNING), Modifier.weight(1f).fillMaxHeight(),
+        selected = tab == ProductListModel.Tab.LOW, onClick = { showTab(ProductListModel.Tab.LOW) },
       )
       DeskStatTile(
-        ir.vil3ntec.tohid.core.i18n.Str.outOfStock, plain(kpis.out), Icons.Filled.RemoveShoppingCart, Desk.colors.deskNegativeTone(), Modifier.weight(1f),
-        note = ir.vil3ntec.tohid.core.i18n.StrProductPages.nowActiveItems, selected = tab == ProductListModel.Tab.OUT, onClick = { showTab(ProductListModel.Tab.OUT) },
+        ir.vil3ntec.tohid.core.i18n.Str.outOfStock, plain(kpis.out), Icons.Filled.RemoveShoppingCart, Desk.colors.deskNegativeTone(), Modifier.weight(1f).fillMaxHeight(),
+        selected = tab == ProductListModel.Tab.OUT, onClick = { showTab(ProductListModel.Tab.OUT) },
       )
     }
     Spacer(Modifier.height(DeskSpace.x4))
@@ -289,7 +289,12 @@ fun DeskProductsScreen(
         onSelect = { category = it },
         allLabel = ir.vil3ntec.tohid.core.i18n.StrCount.allCategories,
       )
-      DeskSegmented(ProductListModel.Tab.entries.map { it to "${it.label} ${plain(counts[it] ?: 0)}" }, tab, { tab = it })
+      ir.vil3ntec.tohid.ui.desk.DeskDropdown(
+        value = tab,
+        options = ProductListModel.Tab.entries.map { DeskOption(it, "${it.label} · ${plain(counts[it] ?: 0)}") },
+        onSelect = { tab = it },
+        label = ir.vil3ntec.tohid.core.i18n.StrDeskData.show,
+      )
       Spacer(Modifier.weight(1f))
       if (view.toggleVisible) DeskSegmented(listOf(ViewMode.TABLE to ir.vil3ntec.tohid.core.i18n.Str.tableView, ViewMode.CARD to ir.vil3ntec.tohid.core.i18n.Str.cardView), view.mode, { view.set(it) })
     }
@@ -351,7 +356,10 @@ fun DeskProductsScreen(
             )
           }
         }
-        Text(
+        var shortcutsOpen by remember { mutableStateOf(false) }
+        Spacer(Modifier.height(DeskSpace.x2))
+        ir.vil3ntec.tohid.ui.desk.DeskDisclosure(ir.vil3ntec.tohid.core.i18n.StrShell.keyboardShortcuts, shortcutsOpen) { shortcutsOpen = it }
+        if (shortcutsOpen) Text(
           ir.vil3ntec.tohid.core.i18n.StrProductPages.keysHint,
           Modifier.padding(top = DeskSpace.x2), style = DeskType.caption, color = dc.inkSecondary,
         )

@@ -82,7 +82,7 @@ fun V3Card(
       .testTag(V3Anatomy.CARD)
       .clip(shape)
       .background(c.card)
-      .border(1.dp, c.hairline, shape)
+      .border(1.dp, if (inDesktopWorkspace) ir.vil3ntec.tohid.ui.desk.Desk.colors.hairline else c.hairline, shape)
       .padding(padding),
     content = content,
   )
@@ -109,7 +109,7 @@ fun V3IconButton(
         .shadow(if (desk) 0.dp else 6.dp, shape, clip = false, ambientColor = c.ink.copy(alpha = 0.10f), spotColor = c.ink.copy(alpha = 0.10f))
         .clip(shape)
         .background(c.card)
-        .border(1.dp, c.hairline, shape),
+        .border(1.dp, if (inDesktopWorkspace) ir.vil3ntec.tohid.ui.desk.Desk.colors.hairline else c.hairline, shape),
       contentAlignment = Alignment.Center,
     ) {
       Icon(icon, contentDescription = label, tint = c.icon, modifier = Modifier.size(iconSize))

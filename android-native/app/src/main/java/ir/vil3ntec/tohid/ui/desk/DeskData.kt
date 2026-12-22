@@ -152,6 +152,7 @@ internal fun DeskDisclosure(label: String, expanded: Boolean, change: (Boolean) 
   val c = Desk.colors
   Row(
     Modifier.heightIn(min = DeskSize.control)
+      .border(DeskSize.hairline, if (expanded) c.focus else c.outline, DeskRadius.controlShape)
       .deskClickable(label = label, selected = expanded, rest = c.surfaceAlt, onClick = { change(!expanded) })
       .padding(horizontal = DeskSpace.x3, vertical = DeskSpace.x1),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x1),
@@ -171,7 +172,7 @@ fun DeskSearchField(
 ) {
   val c = Desk.colors
   var focused by remember { mutableStateOf(false) }
-  val edge = if (focused) c.focus else c.hairline
+  val edge = if (focused) c.focus else c.outline
   Row(
     modifier
       .height(DeskSize.control)
@@ -285,7 +286,7 @@ fun <T> DeskDropdown(
     Row(
       Modifier
         .height(DeskSize.control)
-        .border(DeskSize.hairline, c.hairline, DeskRadius.controlShape)
+        .border(DeskSize.hairline, c.outline, DeskRadius.controlShape)
         .deskClickable(label = listOfNotNull(label, current).joinToString(": "), role = Role.DropdownList, rest = c.surface) { open = true }
         .padding(start = DeskSpace.x3, end = DeskSpace.x2),
       verticalAlignment = Alignment.CenterVertically,
@@ -381,7 +382,7 @@ fun DeskIconButton(icon: ImageVector, label: String, onClick: () -> Unit, modifi
     Box(
       modifier
         .size(DeskSize.control)
-        .then(if (bordered) Modifier.border(DeskSize.hairline, c.hairline, DeskRadius.controlShape) else Modifier)
+        .then(if (bordered) Modifier.border(DeskSize.hairline, c.outline, DeskRadius.controlShape) else Modifier)
         .deskClickable(label = label, enabled = enabled, rest = if (bordered) c.surface else Color.Transparent, onClick = onClick)
         .semantics { contentDescription = label },
       contentAlignment = Alignment.Center,
@@ -447,7 +448,8 @@ fun DeskCell(text: String, modifier: Modifier = Modifier, muted: Boolean = false
     modifier,
     style = if (strong) DeskType.table.copy(fontWeight = DeskType.bodyStrong.fontWeight) else DeskType.table,
     color = color ?: if (muted) c.inkSecondary else c.ink,
-    maxLines = 1,
+    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+    maxLines = 2,
     overflow = TextOverflow.Ellipsis,
   )
 }

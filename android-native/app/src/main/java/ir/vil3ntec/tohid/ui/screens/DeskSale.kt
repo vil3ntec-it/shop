@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import ir.vil3ntec.tohid.ui.desk.DeskDisclosure
 import ir.vil3ntec.tohid.ui.components.pos.repriceCart
 import ir.vil3ntec.tohid.ui.components.pos.CustomerPricePrefs
 import ir.vil3ntec.tohid.data.ShopRole
@@ -717,7 +718,9 @@ fun DeskSaleScreen(
       }
       //  کلیدهای اصلیِ صندوق — یک خطِ کم‌رنگ؛ فهرستِ کامل در F1 (همان نقشهٔ `KeyMap`/`PosKeys`، کلیدِ تازه‌ای نیست)
       Spacer(Modifier.height(DeskSpace.x3))
-      DeskKeyBar(keyHints)
+      var keysOpen by remember { mutableStateOf(false) }
+      DeskDisclosure(ir.vil3ntec.tohid.core.i18n.StrShell.keyboardShortcuts, keysOpen) { keysOpen = it }
+      if (keysOpen) DeskKeyBar(keyHints, Modifier.padding(top = 6.dp))
     }
   }
 
