@@ -359,6 +359,7 @@ class DataSafetyGuardTest {
       "tohid-hub-link", "tohid-hub-secure-plain",
       //  «هیچ جزئیاتِ فنی در صفحه»: اثر، زمان و شناسهٔ آخرین گزارشِ پشتیبانیِ همگام‌سازی (`SupportDiagAndroid`) — فقط یادِ «فرستاده شد؟»
       "tohid-support-diag",
+      "counter-ecr", // Shop-specific terminal pairing and unresolved charges belong to the originating till.
       "till-qr-images", // Owner-selected QR on this till, scoped to the shop.
       "section-order", // Personal card and group order on this device.
     ).forEach { put(it, Kind.DEVICE) }

@@ -278,7 +278,10 @@ class CartStore(context: Context) : HeldCart {
     val terminal = if (training) null else TillEcr(app, cartKey)
     val guarded: (String) -> SalesEngine.Result = { key ->
       val sale = record(key)
-      if (terminal != null && sale is SalesEngine.Result.Ok && !terminal.accepts(sale.data.sales.last())) {
+      val posted = (sale as? SalesEngine.Result.Ok)?.let { ok -> ok.data.sales.lastOrNull { it.id == ok.saleId } }
+      if (terminal != null && sale is SalesEngine.Result.Ok &&
+        (if (posted == null) terminal.open() else !terminal.accepts(posted))
+      ) {
         SalesEngine.Result.Failed(reviewTerminal)
       } else sale
     }

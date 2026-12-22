@@ -93,7 +93,7 @@ internal fun EcrPicker(
           }
           if (terminals.isEmpty()) Text(StrTillPay.terminalUnavailable)
           val device = selected
-          if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+          if (busy) ir.vil3ntec.tohid.ui.v3.V3LiveSpinner(Modifier.size(24.dp))
           if (open && !busy && pending?.reference == null) {
             Text(reviewTerminal)
             if (pending != null && ecr.owner) {
