@@ -366,6 +366,7 @@ fun RouteScope.CheckoutRoute() {
     )
     PaymentContent(
       total = n.finalTotal, customerId = form.debtorId, customerName = debtor?.name,
+      ecrCart = { loyal.toString() },
       tiles = tiles, busy = busy || submitted, till = till, env = hesabEnv, saleKey = saleKey,
       needsCustomer = debtor == null && checkout.rules.customerFromMinor?.let { ir.vil3ntec.tohid.data.PayFlow.minor(n.finalTotal) >= it } == true,
       onChoose = { id -> CheckoutSession.form = form.copy(debtorId = id) },

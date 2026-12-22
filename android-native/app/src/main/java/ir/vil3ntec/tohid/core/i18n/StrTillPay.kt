@@ -8,6 +8,11 @@ package ir.vil3ntec.tohid.core.i18n
  */
 @Suppress("unused")
 object StrTillPay {
+  val reviewTerminal get() = t(
+    "نتیجهٔ کارت‌خوان را بررسی کنید. تا روشن شدن نتیجه دوباره پول نگیرید.",
+    "Check the terminal journal. Do not collect payment again until resolved.",
+    "د کارت لوستونکي پایله وګورئ. تر روښانتیا پورې بیا پیسې مه اخلئ."
+  )
   val manualReceipt: String get() = t("کارت‌خوان و ثبت دستی رسید", "Card terminal and manual receipts", "کارت لوستونکی او لاسي رسیدونه")
 
 
@@ -70,7 +75,7 @@ object StrTillPay {
     "Enter $a on your card terminal. Record the payment only after approval on the terminal.",
     "$a په کارت لوستونکي ووهئ؛ کله چې کارت لوستونکي تایید کړ، لاندې تڼۍ ووهئ",
   )
-  val cardApproved: String get() = t("کارت‌خوان تأیید کرد", "Terminal approved", "کارت لوستونکي تایید کړ")
+  val cardApproved: String get() = t("رسید کارت را دستی تأیید می‌کنم", "Confirm receipt manually", "د کارت رسید په لاس تاییدوم")
   val approvalOptional: String get() = t("شمارهٔ تأیید (اختیاری)", "Approval no. (optional)", "د تایید شمېره (اختیاري)")
   val confirmPaid: String get() = t("تأییدِ پرداخت", "Confirm payment", "ورکړه تایید کړئ")
   val toAccountButton: String get() = t("ثبت به حسابِ مشتری", "Put on customer's account", "د پیرودونکي حساب ته ثبت")

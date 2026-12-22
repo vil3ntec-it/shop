@@ -1087,6 +1087,7 @@ fun DeskSaleScreen(
       busy = posting,
       target = target,
       onDismiss = { payOpen = false; payInitial = null; refocus() },
+      ecrCart = { loyal.toString() },
       onConfirm = { st -> payInitial = null; finish(st) }, tiles = payTiles, initial = payInitial, // e-paymethods: کاشی‌ها و روشِ زده‌شده
       customerPicker = { close ->
         val rules = ir.vil3ntec.tohid.ui.components.rememberCreditLimitRules()

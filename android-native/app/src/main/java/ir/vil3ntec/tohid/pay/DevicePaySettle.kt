@@ -11,7 +11,7 @@ import ir.vil3ntec.tohid.data.PayFlow
  *
  *  ⛔ فقط [DevicePay.Verdict.Confirmed] فروش را می‌بندد، فقط برای همان فاکتور ([DeviceAttempt.saleKey] و فاکتوری که دستگاه
  *  بازگرداند)، همان کلیدِ تلاش، افغانی، و فقط وقتی مبلغِ ردیف دقیقاً همان مانده است. «نیازمندِ بررسی» و هر چیزِ دیگر ⇒ `Bad` (فروش باز می‌ماند؛ صفحه بررسی را نشان می‌دهد).
- *  ⛔ هیچ دستگاهِ واقعی‌ای تا سندِ یکپارچه‌سازی (D-08) این را صدا نمی‌زند؛ سنجه با دستگاهِ ساختگی (`DevicePaySettleTest`).
+ *  TillEcr routes only matched GP PAY approvals here. Manual receipts stay separate.
  */
 object DevicePaySettle {
 

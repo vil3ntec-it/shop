@@ -1,5 +1,7 @@
 package ir.vil3ntec.tohid.data
 
+import ir.vil3ntec.tohid.core.i18n.StrTillPay.reviewTerminal
+import ir.vil3ntec.tohid.pay.TillEcr
 import android.content.Context
 import ir.vil3ntec.tohid.core.i18n.StrLedger
 import kotlinx.coroutines.Dispatchers
@@ -273,9 +275,17 @@ class CartStore(context: Context) : HeldCart {
     if (frozen || _lines.value.isEmpty()) return SalePost.Outcome.Busy
     val cartKey = saleKey()
     val print = _print.value   //  POS-41: پیش از پاک شدنِ سبد (`wipe`)
-    val out = poster.run(cartKey, record, { store.save(base, it) }, gate, offMain = StockLedger.isOn(store.data.value)) { done -> if (key == done) wipe() }
+    val terminal = if (training) null else TillEcr(app, cartKey)
+    val guarded: (String) -> SalesEngine.Result = { key ->
+      val sale = record(key)
+      if (terminal != null && sale is SalesEngine.Result.Ok && !terminal.accepts(sale.data.sales.last())) {
+        SalesEngine.Result.Failed(reviewTerminal)
+      } else sale
+    }
+    val out = poster.run(cartKey, guarded, { store.save(base, it) }, gate, offMain = StockLedger.isOn(store.data.value)) { done -> if (key == done) wipe() }
     //  فروش ثبت شده و روی دیسک است؛ چاپ پس از آن و جدا از آن (S16: چاپگرِ خاموش فروش را نگه نمی‌دارد)
     if (out is SalePost.Outcome.Done) {
+      terminal?.posted()
       //  جشنِ «فروش ثبت شد» روی پیامِ همان ثبت، در همهٔ صندوق‌ها (`V3Celebrate`)؛ لرزشِ «ثبت شد» را خودِ صندوق می‌زند
       ir.vil3ntec.tohid.ui.v3.V3Celebrate.fire(haptic = false)
       runCatching { ir.vil3ntec.tohid.print.PrintSpooler.afterSale(app, out.ok.data, out.ok.saleId, print = print) }

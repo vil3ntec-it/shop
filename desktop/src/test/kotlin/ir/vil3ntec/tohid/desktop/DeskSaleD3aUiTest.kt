@@ -1,5 +1,8 @@
 package ir.vil3ntec.tohid.desktop
 
+import ir.vil3ntec.tohid.pay.TillEcr
+import ir.vil3ntec.tohid.pay.GpTerminal
+import ir.vil3ntec.tohid.ui.components.pos.chooseTerminal
 import androidx.compose.foundation.layout.requiredWidth
 import ir.vil3ntec.tohid.ui.desk.DeskBrief
 import androidx.compose.ui.unit.dp
@@ -216,6 +219,42 @@ class DeskSaleD3aUiTest {
   private fun openCatalogue() = tap(clickLabel(Str.products))
 
   private fun shown(text: String) = rule.onAllNodes(hasText(text, substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+  @Test fun pairedCardSelectionDoesNotChargeAndExactCashStartsAnotherSale() {
+    val old = roles.getString("owner_shop_id", null)
+    val shopId = "test-terminal-" + java.util.UUID.randomUUID()
+    try {
+      val t = open(shop())
+      roles.edit().putString("owner_shop_id", shopId).commit()
+      val terminal = GpTerminal("reader.invalid", "T001", "M001")
+      assertTrue(runBlocking { TillEcr(ctx, "setup").configure(listOf(terminal)) })
+      val box = scanBox()
+      box.performTextInput(milk.barcodes.single())
+      box.performKeyInput { pressKey(Key.Enter) }
+      rule.waitForIdle()
+      box.performKeyInput { pressKey(Key.F9) }
+      rule.waitUntil(10_000) { rule.onAllNodes(hasText(StrTillPay.tileCard) and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+      rule.onNode(hasText(StrTillPay.tileCard) and hasClickAction()).performClick()
+      rule.onNode(hasText("$chooseTerminal (Enter)") and hasClickAction()).performClick()
+      rule.waitUntil(10_000) { shown("T001") }
+      assertTrue(t.store.data.value.sales.isEmpty())
+      assertTrue(!TillEcr(ctx, t.cart.saleKey()).open())
+      rule.onNode(hasText("بازگشت") and hasClickAction()).performClick()
+      rule.onNode(hasText(StrPos.cancelEsc) and hasClickAction()).performClick()
+      rule.waitForIdle()
+      scanBox().performKeyInput { pressKey(Key.F12) }
+      rule.waitUntil(15_000) { t.store.data.value.sales.size == 1 && t.cart.lines.value.isEmpty() }
+      assertEquals("cash", t.store.data.value.sales.single().paymentMethod)
+      box.assertIsFocused()
+      box.performTextInput(tea.barcodes.single())
+      box.performKeyInput { pressKey(Key.Enter) }
+      rule.waitForIdle()
+      assertEquals(listOf(tea.id), t.cart.lines.value.map { it.productId })
+    } finally {
+      ctx.getSharedPreferences("counter-ecr", 0).edit().remove("devices:$shopId").commit()
+      roles.edit().apply { if (old == null) remove("owner_shop_id") else putString("owner_shop_id", old) }.commit()
+    }
+  }
 
   @Test fun parkFirstCustomerPaySecondAndScanAnotherItemForFirst() {
     HeldInvoicePrefs.load(ctx)

@@ -98,6 +98,7 @@ fun PayStepDialog(
   onTogglePrint: (() -> Unit)? = null,
   offMethods: Set<String> = emptySet(),
   fxRates: List<FxRate> = emptyList(),
+  ecrCart: () -> String = { "" },
 ) {
   val printToggle = onTogglePrint.takeIf { print != null }
   val state = remember { PayPanelState().also { it.stored = stored; it.cashRounding = cashRounding; it.off = offMethods; it.fxRates = fxRates; it.clock = ir.vil3ntec.tohid.data.ReportBridge::nowMs } }
@@ -112,7 +113,17 @@ fun PayStepDialog(
   var configuringQr by remember { mutableStateOf(false) }
   var manual by remember { mutableStateOf(initial?.primary == false) }
   val env = gateways?.env
-  val readerAttached = env?.readerAttached() == true
+  val ecr = rememberTillEcr(gateways?.saleKey)
+  var picker by remember(ecr) { mutableStateOf(false) }
+  var useManual by remember(ecr) { mutableStateOf(false) }
+  val card = entry.tile?.kind == TillMethods.Kind.CARD
+  val direct = ecr != null && (ecr.open() || (card && !useManual && ecr.terminals().isNotEmpty()))
+  val readerAttached = env?.readerAttached() == true || ecr?.terminals()?.isNotEmpty() == true
+  if (picker && ecr != null && gateways != null && ledger != null) {
+    EcrPicker(ecr, state.draft(total, customerId), ecrCart(), ledger,
+      validate = { if (busy || !gateways.ready()) StrSale.posting else gateways.precheck() },
+      onPaid = onConfirm, close = { picker = false }, manual = { picker = false; useManual = true })
+  }
   val till by androidx.compose.runtime.produceState<ir.vil3ntec.tohid.core.gateway.TillHesab?>(null, env) { value = env?.till() }
   val picture = if (env != null && tiles.any { it.kind == TillMethods.Kind.HESABPAY && it.enabled }) rememberShopQr(env, till?.simple) else null
   val pickCustomer: (() -> Unit)? = if (customerPicker != null) ({ picking = true }) else onPickCustomer ?: onCustomer
@@ -120,7 +131,9 @@ fun PayStepDialog(
 
   fun pick(t: TillMethods.Tile) {
     if (!t.enabled || busy) return
+    if (ecr?.open() == true) { picker = true; return }
     error = null
+    useManual = false
     when (t.kind) {
       TillMethods.Kind.HESABPAY -> if (gateways != null && PayStep.dueMinor(state, total) > 0) { entry.tile = t; hesabAsk++ }
       TillMethods.Kind.CREDIT -> { PayStep.open(entry, t, state, total); pickCustomer?.invoke() }
@@ -130,6 +143,10 @@ fun PayStepDialog(
 
   fun confirm() {
     if (busy) return
+    if (ecr?.open() == true || (entry.tile?.kind == TillMethods.Kind.CARD && direct)) {
+      picker = true
+      return
+    }
     when (val r = PayStep.confirm(entry, state, total, customerId, ledger)) {
       is PayStep.Result.Done -> { error = null; onConfirm(r.settlement) }
       PayStep.Result.More -> { error = null; cashTile?.let(::pick) }
@@ -139,6 +156,7 @@ fun PayStepDialog(
 
   /** F12: نقدِ دقیق برای باقی و تأیید */
   fun exactAndConfirm() {
+    if (ecr?.open() == true) { picker = true; return }
     val t = cashTile ?: return
     PayStep.open(entry, t, state, total)
     confirm()
@@ -207,15 +225,18 @@ fun PayStepDialog(
           if (env != null && env.localQr.canManage() && !env.localQr.configured() && till?.any != true) {
             TextButton(onClick = { configuringQr = true }, enabled = !busy) { Text(StrTillPay.hesabSetup) }
           }
-          gateways?.saleKey?.let { key ->
+          if (ecr?.open() != true) gateways?.saleKey?.let { key ->
             LocalQrTender(gateways.env, key, total, state, customerId, busy,
               validate = { if (gateways.ready()) gateways.precheck() else ir.vil3ntec.tohid.core.i18n.StrPos.expiredSaleTitle }, onPaid = onConfirm)
           }
-          if (picture != null) ShopQrThumbnail(picture) {
+          if (picture != null && ecr?.open() != true) ShopQrThumbnail(picture) {
             tiles.firstOrNull { it.kind == TillMethods.Kind.HESABPAY }?.let(::pick)
           }
           if (tiles.any { !it.primary }) TextButton(onClick = { manual = !manual }) { Text(StrTillPay.manualReceipt) }
-          DeskEntry(total, state, entry, customerName, target, cashFocus, ::armed, ::confirm)
+          if (!direct) DeskEntry(total, state, entry, customerName, target, cashFocus, ::armed, ::confirm)
+          if (!direct && card && ecr != null && ledger != null && (ecr.owner || ecr.terminals().isNotEmpty())) {
+            TextButton({ picker = true }, enabled = !busy) { Text(chooseTerminal) }
+          }
           //  حساب‌پی: همان دکمه و برگهٔ درگاه برای باقیِ همین گام (کاشی خودش برگه را باز می‌کند)
           if (gateways != null && entry.tile?.kind == TillMethods.Kind.HESABPAY) CheckoutGateways(
             hook = gateways, total = total, panel = state, ledger = ledger, customerId = customerId, enabled = true, busy = busy,
@@ -241,6 +262,7 @@ fun PayStepDialog(
           OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).height(48.dp)) { Text(StrPos.cancelEsc) }
           val t = entry.tile
           val label = when {
+            direct -> chooseTerminal
             due <= 0 -> StrTillPay.recordPaid
             t?.kind == TillMethods.Kind.CARD -> StrTillPay.cardApproved
             t?.kind == TillMethods.Kind.CREDIT -> StrTillPay.toAccountButton
@@ -249,7 +271,7 @@ fun PayStepDialog(
           }
           Button(
             onClick = { confirm() },
-            enabled = !busy && (due <= 0 || (t != null && t.kind != TillMethods.Kind.HESABPAY)),
+            enabled = !busy && (direct || due <= 0 || (t != null && t.kind != TillMethods.Kind.HESABPAY)),
             modifier = Modifier.weight(1.6f).height(48.dp),
           ) { Text(if (busy) StrSale.posting else "$label (Enter)") }
         }
