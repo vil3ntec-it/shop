@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.v3.account.support
 
+import ir.vil3ntec.tohid.ui.theme.SubscriptionPassColors as PassColors
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -45,17 +46,14 @@ import ir.vil3ntec.tohid.ui.v3.rememberV3Live
 import ir.vil3ntec.tohid.ui.v3.v3LiveFloat
 import ir.vil3ntec.tohid.ui.v3.v3Pressable
 
-private val ice = Color(0xFF95E3FF)
-private val mint = Color(0xFF85FFE1)
-
 // The same mark as the app icon, printed in a single ink on the pass.
 @Composable
 private fun Wordmark() {
   CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
       Image(painterResource(R.drawable.logo_mark), null, Modifier.size(18.dp),
-        colorFilter = ColorFilter.tint(Color.White))
-      Text("KARMOD3", color = Color.White, style = V3Type.caption.copy(
+        colorFilter = ColorFilter.tint(PassColors.primary))
+      Text("KARMOD3", color = PassColors.primary, style = V3Type.caption.copy(
         letterSpacing = .8.sp, fontWeight = FontWeight.Bold))
     }
   }
@@ -78,10 +76,10 @@ internal fun SubscriptionPass(
   val phase = if (Motion.enabled && (retry || busy)) {
     v3LiveFloat(0f, 1f, infiniteRepeatable(tween(4600, easing = LinearEasing)), "subscription-light", live)
   } else null
-  val accent = if (active) mint else ice
-  val deep = if (active) Color(0xFF053B3A) else Color(0xFF0C2963)
-  val sea = if (active) Color(0xFF21DABA) else Color(0xFF448AFF)
-  val base = remember(active) { Brush.linearGradient(listOf(deep, Color(0xFF071225), Color(0xFF050D1D))) }
+  val accent = if (active) PassColors.mint else PassColors.ice
+  val deep = if (active) PassColors.teal else PassColors.sapphire
+  val sea = if (active) PassColors.emerald else PassColors.blue
+  val base = remember(active) { Brush.linearGradient(listOf(deep, PassColors.navy, PassColors.midnight)) }
   val touch = if (retry)
     Modifier.v3Pressable(enabled = enabled && !busy, label = StrSimpleAsk.chatActivate, haptic = true, onClick = onActivate)
   else Modifier
@@ -131,30 +129,32 @@ internal fun SubscriptionPass(
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
       val title = if (code != null && code.length > 6) StrAccount.offlineCode else StrSimpleAsk.passTitle
       Text(title, modifier = Modifier.weight(1f),
-        style = V3Type.body.copy(brush = Brush.horizontalGradient(listOf(Color.White, accent)),
+        style = V3Type.body.copy(brush = Brush.horizontalGradient(listOf(PassColors.primary, accent)),
           shadow = Shadow(accent.copy(.4f), Offset.Zero, 10f), fontWeight = FontWeight.SemiBold))
       Spacer(Modifier.width(8.dp))
       Wordmark()
     }
     if (code != null && code.length == 6 && !active) {
       val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
-      Text(code, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, color = Color.White,
-        style = V3Type.largeTitle.copy(textDirection = TextDirection.Ltr, fontSize = (30f * minOf(1f, 1.25f / fontScale)).sp, letterSpacing = (5f / fontScale).sp,
-          shadow = Shadow(ice.copy(.48f), Offset.Zero, 12f)))
+      Text(code, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, color = PassColors.primary,
+        style = V3Type.figure.copy(
+          textDirection = TextDirection.Ltr, fontSize = (30f * minOf(1f, 1.25f / fontScale)).sp,
+          lineHeight = 40.sp, letterSpacing = (5f / fontScale).sp,
+          shadow = Shadow(PassColors.ice.copy(.48f), Offset.Zero, 12f)))
     }
     if (result != null && !busy) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        if (active) Icon(Icons.Filled.Check, null, tint = mint, modifier = Modifier.size(21.dp))
-        Text(result.text, style = V3Type.body, color = if (active) mint else Color.White)
+        if (active) Icon(Icons.Filled.Check, null, tint = PassColors.mint, modifier = Modifier.size(21.dp))
+        Text(result.text, style = V3Type.body, color = if (active) PassColors.mint else PassColors.primary)
       }
     }
     if (busy || retry) {
       val pill = RoundedCornerShape(12.dp)
       Row(Modifier.fillMaxWidth().clip(pill)
-        .background(Brush.horizontalGradient(listOf(Color(0xFFADDCFF), Color(0xFFEAF7FF))))
+        .background(Brush.horizontalGradient(listOf(PassColors.buttonStart, PassColors.buttonEnd)))
         .heightIn(min = 46.dp).padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        val ink = Color(0xFF062653)
+        val ink = PassColors.buttonText
         Text(if (busy) StrSimpleAsk.chatChecking else StrSimpleAsk.chatActivate,
           modifier = Modifier.weight(1f, fill = false), style = V3Type.body, fontWeight = FontWeight.Bold, color = ink)
         Spacer(Modifier.width(8.dp))
