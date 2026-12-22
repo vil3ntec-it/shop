@@ -1,6 +1,6 @@
 package ir.vil3ntec.tohid.ui.v3.account.support
 
-import ir.vil3ntec.tohid.ui.v3.V3Button
+import ir.vil3ntec.tohid.data.ChatSubscription.Reply
 import ir.vil3ntec.tohid.data.ChatSubscription
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -85,7 +85,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** آن‌چه صفحهٔ پشتیبانی نشان می‌دهد */
-internal class ChatAction(val result: String?, val busy: Boolean, val enabled: Boolean, val click: () -> Unit)
+internal class ChatAction(val result: Reply?, val busy: Boolean, val enabled: Boolean, val click: () -> Unit)
 
 internal data class SupportUi(
   val items: List<SupportModel.Item>,
@@ -175,6 +175,23 @@ private fun DaySeparator(label: String, modifier: Modifier) {
 private fun Bubble(b: SupportModel.Item.Bubble, modifier: Modifier, activation: (String) -> ChatAction?) {
   val c = PhoneV3.colors
   val warn = PhoneV3Roles.tone(c, V3Tone.WARNING)
+  val action = if (b.kind == SupportModel.Kind.THEIRS) activation(b.id) else null
+  if (action != null) {
+    val code = remember(b.body) { ChatSubscription.extract(b.body) }
+    Column(modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.Start) {
+      b.sender?.let { Text(it, style = V3Type.caption, color = PhoneV3Roles.brandText(c)) }
+      Spacer(Modifier.height(6.dp))
+      SubscriptionPass(action.result, action.busy, code = code, enabled = action.enabled, onActivate = action.click)
+      if (code != null && code.length > 6) {
+        androidx.compose.foundation.text.selection.SelectionContainer {
+          Text(b.body, style = V3Type.caption, color = c.inkMuted, modifier = Modifier.widthIn(max = 318.dp))
+        }
+      }
+      Spacer(Modifier.height(5.dp))
+      Text(b.time, style = V3Type.caption, color = c.inkMuted)
+    }
+    return
+  }
   val shape = RoundedCornerShape(18.dp)
   val (bg, edge) = when (b.kind) {
     SupportModel.Kind.MINE -> PhoneV3Palette.selected(c) to PhoneV3Palette.selected(c)
@@ -187,20 +204,7 @@ private fun Bubble(b: SupportModel.Item.Bubble, modifier: Modifier, activation: 
         Text(it, style = V3Type.caption, color = if (b.kind == SupportModel.Kind.SYSTEM) warn.fg else PhoneV3Roles.brandText(c))
         Spacer(Modifier.height(2.dp))
       }
-      val action = if (b.kind == SupportModel.Kind.THEIRS) activation(b.id) else null
-      val canTry = action != null && action.result !in setOf(StrAccount.activated, StrSimpleAsk.chatUsed, StrSimpleAsk.chatCovered)
-      val tap = if (action != null && canTry) Modifier.v3Pressable(
-        enabled = action.enabled, label = StrSimpleAsk.chatActivate, onClick = action.click,
-      ) else Modifier
-      Text(b.body, style = V3Type.body, color = c.ink, modifier = tap)
-      if (action != null && canTry) {
-        Spacer(Modifier.height(6.dp))
-        V3Button(
-          text = if (action.busy) StrSimpleAsk.chatChecking else StrSimpleAsk.chatActivate,
-          enabled = action.enabled, onClick = action.click,
-        )
-      }
-      action?.result?.let { Text(it, style = V3Type.footnote, color = c.ink) }
+      Text(b.body, style = V3Type.body, color = c.ink)
       Spacer(Modifier.height(2.dp))
       Text(b.time, style = V3Type.caption, color = c.inkMuted, modifier = Modifier.align(Alignment.End))
     }
@@ -283,7 +287,7 @@ internal fun RouteScope.SupportRoute() {
     messages.mapNotNull { m -> ChatSubscription.offer(m)?.let { m.id to it } }.toMap()
   }
   var checking by remember { mutableStateOf<String?>(null) }
-  val responses = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
+  val responses = remember { androidx.compose.runtime.mutableStateMapOf<String, Reply>() }
   val switchMode: @Composable () -> Unit = {
     if (allowed) ir.vil3ntec.tohid.ui.v3.V3Segmented(
       listOf(Str.support, StrSimpleAsk.assistant), if (assistant) 1 else 0,

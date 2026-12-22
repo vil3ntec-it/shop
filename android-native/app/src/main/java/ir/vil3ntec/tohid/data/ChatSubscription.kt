@@ -41,6 +41,22 @@ internal object ChatSubscription {
   fun offer(message: SupportMessageDto): String? =
     if (message.sender == "admin" && message.kind == "text" && message.id.isNotBlank()) extract(message.body) else null
 
+  enum class Reply {
+    ACTIVE, USED, EXPIRED, COVERED, PENDING, INVALID, SIGN_IN, BUSY, UNCONFIRMED;
+
+    val text: String get() = when (this) {
+      ACTIVE -> StrAccount.activated
+      USED -> StrSimpleAsk.chatUsed
+      EXPIRED -> StrSimpleAsk.chatExpired
+      COVERED -> StrSimpleAsk.chatCovered
+      PENDING -> StrSimpleAsk.chatPending
+      INVALID -> StrSimpleAsk.chatInvalid
+      SIGN_IN -> StrAccount.redeemSignIn
+      BUSY -> StrSimpleAsk.chatChecking
+      UNCONFIRMED -> StrSimpleAsk.chatUnconfirmed
+    }
+  }
+
   enum class Result { GRANTED, USED, EXPIRED, COVERED, UNKNOWN }
 
   fun outcome(ok: Boolean, status: String?): Result = if (!ok) Result.UNKNOWN else when (status) {
@@ -51,8 +67,8 @@ internal object ChatSubscription {
     else -> Result.UNKNOWN
   }
 
-  suspend fun redeem(context: Context, store: ShopStore, state: SyncStore, input: String): String {
-    val code = extract(input) ?: return StrSimpleAsk.chatUnconfirmed
+  suspend fun redeem(context: Context, store: ShopStore, state: SyncStore, input: String): Reply {
+    val code = extract(input) ?: return Reply.UNCONFIRMED
     val account = state.accountId
     val shop = ShopRole.shopId(context)
     fun sameSession() = account.isNotBlank() && account == state.accountId &&
@@ -60,7 +76,7 @@ internal object ChatSubscription {
       ShopRole.current(context) == ShopRole.OWNER && !TrainingMode.active.value &&
       Backend.isReady(context) && Backend.tokens(context).signedIn
 
-    if (!sameSession()) return StrAccount.redeemSignIn
+    if (!sameSession()) return Reply.SIGN_IN
     return execute(::sameSession, submit = {
       if (code.length == 6) {
         when (val response = Backend.support(context).redeemVip(code)) {
@@ -86,37 +102,38 @@ internal object ChatSubscription {
     })
   }
 
-  suspend fun execute(sameSession: () -> Boolean, submit: suspend () -> Result, refresh: suspend () -> Boolean): String {
-    if (!lock.tryLock()) return StrSimpleAsk.chatChecking
+  suspend fun execute(sameSession: () -> Boolean, submit: suspend () -> Result, refresh: suspend () -> Boolean): Reply {
+    if (!lock.tryLock()) return Reply.BUSY
     var accepted = false
     var used = false
     try {
-      if (!sameSession()) return StrSimpleAsk.chatUnconfirmed
+      if (!sameSession()) return Reply.UNCONFIRMED
       val result = submit()
-      if (!sameSession()) return StrSimpleAsk.chatUnconfirmed
+      if (!sameSession()) return Reply.UNCONFIRMED
       when (result) {
-        Result.UNKNOWN -> return StrSimpleAsk.chatUnconfirmed
-        Result.EXPIRED -> return StrSimpleAsk.chatExpired
-        Result.COVERED -> return StrSimpleAsk.chatCovered
+        Result.UNKNOWN -> return Reply.UNCONFIRMED
+        Result.EXPIRED -> return Reply.EXPIRED
+        Result.COVERED -> return Reply.COVERED
         Result.USED, Result.GRANTED -> {
           used = result == Result.USED
           accepted = result == Result.GRANTED
           val active = refresh()
-          if (!sameSession()) return StrSimpleAsk.chatUnconfirmed
-          if (!accepted) return StrSimpleAsk.chatUsed
-          return if (active) StrAccount.activated else StrSimpleAsk.chatPending
+          if (!sameSession()) return Reply.UNCONFIRMED
+          if (!accepted) return Reply.USED
+          return if (active) Reply.ACTIVE else Reply.PENDING
         }
       }
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
-      if (!sameSession()) return StrSimpleAsk.chatUnconfirmed
-      if (used) return StrSimpleAsk.chatUsed
-      if (accepted) return StrSimpleAsk.chatPending
+      if (!sameSession()) return Reply.UNCONFIRMED
+      if (used) return Reply.USED
+      if (accepted) return Reply.PENDING
       return when ((e as? ApiFailure)?.code) {
-        "code_used", "code_used_elsewhere" -> StrSimpleAsk.chatUsed
-        "code_expired" -> StrSimpleAsk.chatExpired
-        else -> if (e is ApiFailure && !e.retryable) e.userMessage else StrSimpleAsk.chatUnconfirmed
+        "code_used", "code_used_elsewhere" -> Reply.USED
+        "code_expired" -> Reply.EXPIRED
+        "bad_code", "bad_offline_code", "code_inactive", "code_revoked", "computer_mismatch", "account_mismatch" -> Reply.INVALID
+        else -> Reply.UNCONFIRMED
       }
     } finally {
       lock.unlock()

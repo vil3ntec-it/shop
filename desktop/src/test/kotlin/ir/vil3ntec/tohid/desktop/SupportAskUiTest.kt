@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.desktop
 
+import ir.vil3ntec.tohid.data.ChatSubscription.Reply
 import ir.vil3ntec.tohid.ui.v3.account.support.ChatAction
 import kotlinx.coroutines.CompletableDeferred
 import ir.vil3ntec.tohid.ui.screens.AssistantChat
@@ -93,7 +94,7 @@ class SupportAskUiTest {
     .flatMap { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
 
   @Test fun assistantOnlySendsOnSubmitAndWaitsForResponse() {
-    val response = CompletableDeferred<String>()
+    val response = CompletableDeferred<Reply>()
     val submitted = mutableListOf<String>()
     rule.setContent {
       Phone {
@@ -110,7 +111,7 @@ class SupportAskUiTest {
     assertEquals(listOf("001234"), submitted)
     assertTrue(StrSimpleAsk.chatChecking in texts())
     assertFalse(StrAccount.activated in texts())
-    response.complete(StrAccount.activated)
+    response.complete(Reply.ACTIVE)
     rule.waitUntil(5000) { StrAccount.activated in texts() }
     assertEquals(1, submitted.size)
     assertFalse(texts().any { "001234" in it || "۰۰۱۲۳۴" in it })

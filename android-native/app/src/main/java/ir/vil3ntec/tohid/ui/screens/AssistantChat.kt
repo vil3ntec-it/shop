@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import ir.vil3ntec.tohid.ui.v3.account.support.SubscriptionPass
 import ir.vil3ntec.tohid.core.report.SimpleAsk
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -30,14 +31,14 @@ import kotlinx.coroutines.launch
 internal fun AssistantChat(
   d: ShopData,
   modifier: Modifier,
-  onRedeem: suspend (String) -> String,
+  onRedeem: suspend (String) -> ChatSubscription.Reply,
   onReview: (String) -> Unit,
 ) {
   val scope = rememberCoroutineScope()
   var draft by remember { mutableStateOf("") }
   var preset by remember { mutableStateOf<SimpleAsk.Template?>(null) }
   var question by remember { mutableStateOf<String?>(null) }
-  var result by remember { mutableStateOf<String?>(null) }
+  var result by remember { mutableStateOf<ChatSubscription.Reply?>(null) }
   var tips by remember { mutableStateOf(false) }
   var busy by remember { mutableStateOf(false) }
   var turn by remember { mutableIntStateOf(0) }
@@ -74,8 +75,7 @@ internal fun AssistantChat(
         if (!tips) preset?.let { template ->
           SimpleAskPanel(d, true, Modifier.fillMaxWidth(), preset = template, onReview = onReview)
         }
-        if (busy) Text(StrSimpleAsk.chatChecking, color = Shop.colors.muted)
-        if (!tips) result?.let { Text(it, color = Shop.colors.text) }
+        if (!tips && (busy || result != null)) SubscriptionPass(result, busy)
         if (tips) {
           OwnerInsights.shortcuts.forEach { label ->
             TextButton(onClick = { draft = label; tips = false }) { Text(label) }

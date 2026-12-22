@@ -1,7 +1,6 @@
 package ir.vil3ntec.tohid.desktop
 
-import ir.vil3ntec.tohid.core.i18n.StrAccount
-import ir.vil3ntec.tohid.core.i18n.StrSimpleAsk
+import ir.vil3ntec.tohid.data.ChatSubscription.Reply
 import ir.vil3ntec.tohid.core.model.SupportMessageDto
 import ir.vil3ntec.tohid.core.report.SimpleAsk
 import ir.vil3ntec.tohid.core.report.SimpleAsk.Template
@@ -37,23 +36,23 @@ class ChatSubscriptionTest {
     assertEquals(Result.GRANTED, chat.outcome(true, "granted"))
     for (r in Result.entries) {
       val reply = chat.execute({ true }, { r }, { true })
-      assertEquals(r == Result.GRANTED, reply == StrAccount.activated)
+      assertEquals(r == Result.GRANTED, reply == Reply.ACTIVE)
     }
-    assertEquals(StrSimpleAsk.chatUsed, chat.execute({ true }, { Result.USED }, { error("offline") }))
-    assertEquals(StrSimpleAsk.chatUnconfirmed, chat.execute({ true }, { error("offline") }, { true }))
-    assertEquals(StrSimpleAsk.chatPending, chat.execute({ true }, { Result.GRANTED }, { false }))
+    assertEquals(Reply.USED, chat.execute({ true }, { Result.USED }, { error("offline") }))
+    assertEquals(Reply.UNCONFIRMED, chat.execute({ true }, { error("offline") }, { true }))
+    assertEquals(Reply.PENDING, chat.execute({ true }, { Result.GRANTED }, { false }))
     var valid = true
-    assertEquals(StrSimpleAsk.chatUnconfirmed, chat.execute({ valid }, { valid = false; Result.GRANTED }, { true }))
+    assertEquals(Reply.UNCONFIRMED, chat.execute({ valid }, { valid = false; Result.GRANTED }, { true }))
   }
   @Test fun noSuccessBeforeServerAndNoDoubleSubmit() = runBlocking {
     val wait = CompletableDeferred<Result>()
     var sends = 0
     val first = async(start = CoroutineStart.UNDISPATCHED) { chat.execute({ true }, { sends++; wait.await() }, { true }) }
     assertFalse(first.isCompleted)
-    assertEquals(StrSimpleAsk.chatChecking, chat.execute({ true }, { sends++; Result.GRANTED }, { true }))
+    assertEquals(Reply.BUSY, chat.execute({ true }, { sends++; Result.GRANTED }, { true }))
     assertEquals(1, sends)
     wait.complete(Result.GRANTED)
-    assertEquals(StrAccount.activated, first.await())
+    assertEquals(Reply.ACTIVE, first.await())
   }
   @Test fun naturalReadOnlyQueries() {
     fun match(text: String) = SimpleAsk.chat(text, SimpleAsk.Catalog(), 1405, 3, null).parsed.query
