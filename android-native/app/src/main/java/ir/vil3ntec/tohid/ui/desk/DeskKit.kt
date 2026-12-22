@@ -1,5 +1,7 @@
 package ir.vil3ntec.tohid.ui.desk
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Brush
 import ir.vil3ntec.tohid.ui.theme.TerminalRail
@@ -73,7 +75,13 @@ import ir.vil3ntec.tohid.plain
  *  بی انیمیشنِ پیوسته، بی تاری؛ سایه فقط روی کارت ([deskCard])، نه روی ردیف.
  */
 
-/** کارت: سطحِ ۱، خطِ مویی و سایهٔ خیلی نرم */
+/** Status rail follows the reading direction. */
+internal fun Modifier.deskAccent(ink: Color, bottom: Boolean = false): Modifier = drawBehind {
+  val line = 3.dp.toPx()
+  if (bottom) drawRect(ink, Offset(0f, size.height - line), Size(size.width, line))
+  else drawRect(ink, Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - line else 0f, 0f), Size(line, size.height))
+}
+
 fun Modifier.deskCard(c: DeskColors, shape: Shape = DeskRadius.cardShape, fill: Color = c.surface): Modifier {
   return this
     .clip(shape)

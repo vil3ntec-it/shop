@@ -39,13 +39,13 @@ data class DeskColumn(val title: String, val weight: Float = 1f, val width: Dp? 
 fun DeskTableHead(columns: List<DeskColumn>, modifier: Modifier = Modifier) {
   val c = Desk.colors
   Row(
-    modifier.fillMaxWidth().heightIn(min = DeskSize.tableHead).clip(DeskRadius.controlShape).background(c.tableBand).padding(horizontal = DeskSpace.x3),
+    modifier.fillMaxWidth().heightIn(min = DeskSize.tableHead).clip(DeskRadius.cardShape).background(c.tableBand).padding(horizontal = DeskSpace.x3),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3),
   ) {
     columns.forEachIndexed { index, col ->
       Box(cellOf(col, index).padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
-        Text(col.title, style = DeskType.tableHead, color = if (col.end) c.brandInk else c.ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(col.title, style = DeskType.tableHead, color = if (col.end) c.tableAccent else c.tableInk, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
       }
     }
   }

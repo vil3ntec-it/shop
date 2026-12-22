@@ -153,11 +153,11 @@ fun DeskDashboard(d: ShopData, onOpen: (String) -> Unit) {
       if (wide) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
           RegisterSummary(kpis, Modifier.weight(1f)) { onOpen(targets[it]) }
-          SalesChartCard(d, today, onOpen, view.canSeeMoney, Modifier.weight(1.6f).height(340.dp))
+          SalesChartCard(d, today, onOpen, view.canSeeMoney, Modifier.weight(1.6f).height(304.dp))
         }
       } else {
         RegisterSummary(kpis, Modifier.fillMaxWidth()) { onOpen(targets[it]) }
-        SalesChartCard(d, today, onOpen, view.canSeeMoney, Modifier.fillMaxWidth().height(298.dp))
+        SalesChartCard(d, today, onOpen, view.canSeeMoney, Modifier.fillMaxWidth().height(258.dp))
       }
       TopProductsCard(d, today, Modifier.fillMaxWidth())
       TodayTable(d, today, view.canSeeMoney, onOpen, Modifier.fillMaxWidth())
@@ -176,11 +176,11 @@ private fun RegisterSummary(metrics: List<DeskKpi>, modifier: Modifier, open: (I
         if (i == 0) return@forEachIndexed
         if (i > 1) DeskDivider()
         Row(
-          Modifier.fillMaxWidth().heightIn(min = 70.dp)
+          Modifier.fillMaxWidth().heightIn(min = 54.dp)
             .deskClickable(label = k.label, onClick = { open(i) }).padding(horizontal = 12.dp, vertical = 8.dp),
           horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
-          DeskIconTile(k.icon, k.tone)
+          DeskIconTile(k.icon, k.tone, size = 28.dp, iconSize = 17.dp)
           Column(Modifier.weight(1f)) {
             Text(k.label, style = DeskType.bodyStrong, color = c.ink)
             k.fallback?.let { Text(it, style = DeskType.secondary, color = c.inkSecondary) }
@@ -428,10 +428,10 @@ private fun TopProductsCard(d: ShopData, today: String, modifier: Modifier) {
           Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             products.forEachIndexed { i, r ->
               Row(
-                Modifier.weight(1f).background(c.alternate, DeskRadius.controlShape).padding(10.dp),
+                Modifier.weight(1f).deskAccent(c.divider).padding(start = 10.dp, end = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
               ) {
-                Box(Modifier.size(28.dp).background(c.selected, DeskRadius.controlShape), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(24.dp).background(c.selected, DeskRadius.cardShape), contentAlignment = Alignment.Center) {
                   Text(plain(group * columns + i + 1), style = DeskType.number, color = c.brandInk)
                 }
                 Column(Modifier.weight(1f)) {

@@ -68,7 +68,7 @@ import ir.vil3ntec.tohid.ui.desk.DeskSearchField
 import ir.vil3ntec.tohid.ui.desk.DeskSegmented
 import ir.vil3ntec.tohid.ui.desk.DeskSidePanel
 import ir.vil3ntec.tohid.ui.desk.DeskSpace
-import ir.vil3ntec.tohid.ui.desk.DeskStatTile
+import ir.vil3ntec.tohid.ui.desk.DeskFilterTile
 import ir.vil3ntec.tohid.ui.desk.DeskTextField
 import ir.vil3ntec.tohid.ui.desk.DeskToggleRow
 import ir.vil3ntec.tohid.ui.desk.DeskType
@@ -255,29 +255,29 @@ fun DeskProductsScreen(
       }
       DeskButton(ir.vil3ntec.tohid.core.i18n.StrProductPages.addItem, addProduct, icon = Icons.Filled.Add, kind = DeskButtonKind.PRIMARY, shortcut = "Ctrl+N")
     }
-    Spacer(Modifier.height(DeskSpace.x4))
+    Spacer(Modifier.height(DeskSpace.x2))
 
     /* ─────────── ۲. کارت‌های عدد — هر کدام زبانهٔ خودش را باز می‌کند ─────────── */
-    ir.vil3ntec.tohid.ui.desk.DeskKpiRow {
-      DeskStatTile(
+    ir.vil3ntec.tohid.ui.desk.DeskFilterStrip {
+      DeskFilterTile(
         ir.vil3ntec.tohid.core.i18n.StrStockPages.allItems, plain(kpis.total), Icons.Filled.Inventory2, tone, Modifier.weight(1f).fillMaxHeight(),
         note = (if (kpis.added > 0) ir.vil3ntec.tohid.core.i18n.StrProductPages.newItems(plain(kpis.added)) else ir.vil3ntec.tohid.core.i18n.StrProductPages.noNewItems) + " • " + ir.vil3ntec.tohid.core.i18n.StrHome.pastDays(plain(kpis.periodDays)),
         selected = tab == ProductListModel.Tab.ALL, onClick = { showTab(ProductListModel.Tab.ALL) },
       )
-      DeskStatTile(
+      DeskFilterTile(
         ir.vil3ntec.tohid.core.i18n.StrSettings.active, plain(kpis.active), Icons.Filled.CheckCircle, Desk.colors.deskTone(DeskTone.POSITIVE), Modifier.weight(1f).fillMaxHeight(),
         selected = tab == ProductListModel.Tab.ACTIVE, onClick = { showTab(ProductListModel.Tab.ACTIVE) },
       )
-      DeskStatTile(
+      DeskFilterTile(
         ir.vil3ntec.tohid.core.i18n.Str.lowStock, plain(kpis.low), Icons.Filled.WarningAmber, Desk.colors.deskTone(DeskTone.WARNING), Modifier.weight(1f).fillMaxHeight(),
         selected = tab == ProductListModel.Tab.LOW, onClick = { showTab(ProductListModel.Tab.LOW) },
       )
-      DeskStatTile(
+      DeskFilterTile(
         ir.vil3ntec.tohid.core.i18n.Str.outOfStock, plain(kpis.out), Icons.Filled.RemoveShoppingCart, Desk.colors.deskNegativeTone(), Modifier.weight(1f).fillMaxHeight(),
         selected = tab == ProductListModel.Tab.OUT, onClick = { showTab(ProductListModel.Tab.OUT) },
       )
     }
-    Spacer(Modifier.height(DeskSpace.x4))
+    Spacer(Modifier.height(DeskSpace.x2))
 
     /* ─────────── ۳. نوارِ ابزار: جست‌وجو (Ctrl+F)، دسته (کشویی)، زبانه‌های وضعیت با شمار، نمای جدول/کارت ─────────── */
     FlowRow(Modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically,
@@ -298,12 +298,12 @@ fun DeskProductsScreen(
       Spacer(Modifier.weight(1f))
       if (view.toggleVisible) DeskSegmented(listOf(ViewMode.TABLE to ir.vil3ntec.tohid.core.i18n.Str.tableView, ViewMode.CARD to ir.vil3ntec.tohid.core.i18n.Str.cardView), view.mode, { view.set(it) })
     }
-    Spacer(Modifier.height(DeskSpace.x3))
+    Spacer(Modifier.height(DeskSpace.x2))
 
     Row(Modifier.weight(1f)) {
       Column(Modifier.weight(1f).fillMaxHeight()) {
         VisualSearchEntry(rememberVisualSearchApi(), d.products, ir.vil3ntec.tohid.core.product.VisualSearch.Place.LIST, Modifier.padding(top = 8.dp)) { t -> if (t is ir.vil3ntec.tohid.core.product.VisualSearch.Tap.Open) openId = t.productId } // AI-11: «مشابه» همان بازکردنِ کالا
-        Spacer(Modifier.height(DeskSpace.x3))
+        Spacer(Modifier.height(DeskSpace.x2))
 
         /* ─────────── ۴. جدول یا کارت‌ها + نوارِ کارِ گروهی ─────────── */
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -662,7 +662,7 @@ private fun EditPanel(
         Spacer(Modifier.height(8.dp))
         ir.vil3ntec.tohid.ui.components.product.ProductInfoFields(info, d, p.id) { info = it }
       }
-      Spacer(Modifier.height(DeskSpace.x3))
+      Spacer(Modifier.height(DeskSpace.x2))
       DeskButton(ir.vil3ntec.tohid.core.i18n.StrProductPages.saveKeys, { save(); focus.clearFocus() }, Modifier.fillMaxWidth(), kind = DeskButtonKind.PRIMARY)
       Spacer(Modifier.height(DeskSpace.x2))
       Row(horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {

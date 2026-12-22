@@ -1,6 +1,5 @@
 package ir.vil3ntec.tohid.ui.desk
 
-import ir.vil3ntec.tohid.ui.v3.inDesktopWorkspace
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -58,7 +57,7 @@ object DeskSpace {
 
 /** گِردیِ کارت، دکمه و کاشی در میز کار */
 object DeskRadius {
-  val card = 12.dp
+  val card = 8.dp
   val control = 10.dp
   val tile = 14.dp
 
@@ -85,15 +84,15 @@ object DeskSize {
   val navIcon = 21.dp
   /** دکمه و کادرِ معمولی */
   val control = 36.dp
-  val field = 40.dp
+  val field = control
   val controlSmall = 30.dp
   /** کاشیِ آیکنِ کارت (KPI، کارتِ بخش) */
   val tile = 36.dp
   val tileLarge = 40.dp
   val tileIcon = 20.dp
   /** ردیفِ جدول و سرِ جدول */
-  val tableRow = 46.dp
-  val tableHead = 40.dp
+  val tableRow = 40.dp
+  val tableHead = 36.dp
   /** کادرِ جست‌وجوی سربرگ */
   val searchMax = 520.dp
   /** پهنای بیشترِ محتوای داشبورد روی مانیتورِ خیلی پهن */
@@ -119,22 +118,22 @@ object DeskType {
   /** عنوانِ صفحه (سربرگ) */
   val pageTitle: TextStyle @Composable get() = base.at(20, FontWeight.Bold, 27)
   /** عنوانِ کارت/بخش */
-  val sectionTitle: TextStyle @Composable get() = base.at(18, FontWeight.Bold, 26)
-  val body: TextStyle @Composable get() = base.at(16, FontWeight.Medium, 24)
-  val bodyStrong: TextStyle @Composable get() = if (inDesktopWorkspace) base.at(16, FontWeight.SemiBold, 24) else base.at(14, FontWeight.SemiBold, 22)
+  val sectionTitle: TextStyle @Composable get() = base.at(16, FontWeight.SemiBold, 24)
+  val body: TextStyle @Composable get() = base.at(14, FontWeight.Medium, 22)
+  val bodyStrong: TextStyle @Composable get() = base.at(14, FontWeight.SemiBold, 22)
   /** متنِ دوم: زیرعنوان، توضیحِ یک‌خطی، نوارِ وضعیت */
-  val secondary: TextStyle @Composable get() = if (inDesktopWorkspace) base.at(14, FontWeight.Medium, 21) else base.at(13, FontWeight.Medium, 20)
+  val secondary: TextStyle @Composable get() = base.at(13, FontWeight.Medium, 20)
   /** برچسبِ کوچک: عنوانِ گروهِ منو، محورِ نمودار */
-  val caption: TextStyle @Composable get() = if (inDesktopWorkspace) base.at(14, FontWeight.Medium, 20) else base.at(12, FontWeight.SemiBold, 16)
+  val caption: TextStyle @Composable get() = base.at(12, FontWeight.SemiBold, 16)
   /** برچسبِ کنترل و ستون */
-  val label: TextStyle @Composable get() = base.at(15, FontWeight.SemiBold, 22)
+  val label: TextStyle @Composable get() = base.at(13, FontWeight.SemiBold, 18)
   /** ردیفِ منو */
   val navItem: TextStyle @Composable get() = base.at(14, FontWeight.Medium, 20)
   /** خانهٔ جدول (رقمِ هم‌پهنا) */
-  val table: TextStyle @Composable get() = base.at(16, FontWeight.Medium, 24).tabular()
-  val tableHead: TextStyle @Composable get() = base.at(15, FontWeight.SemiBold, 22)
+  val table: TextStyle @Composable get() = base.at(14, FontWeight.Medium, 20).tabular()
+  val tableHead: TextStyle @Composable get() = base.at(13, FontWeight.SemiBold, 18)
   /** عددِ معمولی در متن (رقمِ هم‌پهنا) */
-  val number: TextStyle @Composable get() = base.at(16, FontWeight.SemiBold, 24).tabular()
+  val number: TextStyle @Composable get() = base.at(14, FontWeight.SemiBold, 20).tabular()
   /** عددِ درشتِ کارتِ KPI */
   val kpi: TextStyle @Composable get() = base.at(25, FontWeight.Bold, 32).tabular()
   /** عددِ درشتِ دوم (کارتِ باریک، جمعِ جدول) */
@@ -207,7 +206,9 @@ data class DeskColors(
 ) {
   // The outline of an editable or actionable control remains visible without focus.
   val outline = lerp(surface, ink, .59f)
-  val tableBand = lerp(surfaceAlt, brand, if (isDark) .14f else .09f)
+  val tableBand = TerminalRail.hover
+  val tableInk = TerminalRail.text
+  val tableAccent = TerminalRail.marker
   val alternate = lerp(surface, surfaceAlt, .5f)
 
   companion object {

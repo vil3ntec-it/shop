@@ -119,6 +119,13 @@ fun DeskPage(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
 
 /** ردیفِ کارت‌های KPI — هم‌بلند، هم‌پهن */
 @Composable
+fun DeskFilterStrip(content: @Composable RowScope.() -> Unit) {
+  val c = Desk.colors
+  Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).deskCard(c, fill = c.divider).padding(1.dp),
+    horizontalArrangement = Arrangement.spacedBy(1.dp), content = content)
+}
+
+@Composable
 fun DeskKpiRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
   Row(modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap), content = content)
 }
@@ -710,25 +717,17 @@ fun DeskInfoRow(label: String, value: String, modifier: Modifier = Modifier, str
 fun DeskStatBox(label: String, value: String, ink: Color, fill: Color, modifier: Modifier = Modifier, caption: String? = null, icon: ImageVector? = null) {
   val c = Desk.colors
   Column(
-    modifier
-      .fillMaxHeight()
-      .clip(DeskRadius.cardShape)
-      .background(androidx.compose.ui.graphics.lerp(c.surface, fill, 0.65f))
-      .border(DeskSize.hairline, c.hairline, DeskRadius.cardShape)
+    modifier.fillMaxHeight().deskCard(c).deskAccent(ink)
       .semantics(mergeDescendants = true) {}
-      .padding(horizontal = DeskSpace.x3, vertical = DeskSpace.x2),
-    horizontalAlignment = Alignment.CenterHorizontally,
+      .padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+    verticalArrangement = Arrangement.Center,
   ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      if (icon != null) {
-        Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(DeskSpace.x2))
-      }
-      Text(label, style = DeskType.label, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      if (icon != null) Icon(icon, null, tint = ink, modifier = Modifier.background(fill, DeskRadius.cardShape).padding(4.dp).size(16.dp))
+      Text(label, Modifier.weight(1f), style = DeskType.label, color = c.ink)
+      Text(value, Modifier.weight(1f, fill = false), style = DeskType.sectionTitle, color = ink)
     }
-    Spacer(Modifier.height(DeskSpace.x2))
-    Text(value, style = DeskType.kpiSmall, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    if (caption != null) Text(caption, style = DeskType.secondary, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (caption != null) Text(caption, Modifier.padding(top = 3.dp), style = DeskType.caption, color = c.inkSecondary)
   }
 }
 

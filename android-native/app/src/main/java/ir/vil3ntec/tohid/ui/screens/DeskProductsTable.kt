@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import ir.vil3ntec.tohid.ui.desk.deskAccent
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -143,7 +144,7 @@ internal fun DeskProductsTable(
       add(DeskSortColumn(col(StrDeskWork.colPrice, W_MONEY, 0.9f, end = true), ProductListModel.Sort.SELL))
       add(DeskSortColumn(col(StrDeskWork.colStock, W_STOCK, 1f, end = true), ProductListModel.Sort.STOCK))
       if (mode != DeskProductCols.NARROW) add(DeskSortColumn<ProductListModel.Sort>(col(StrDeskWork.colExpiry, W_EXP, 0.8f)))
-      add(DeskSortColumn(col(StrDeskWork.colStatus, W_STATUS, 0.9f), ProductListModel.Sort.STATUS))
+      add(DeskSortColumn(col(StrDeskWork.colStatus, W_STATUS, 0.9f, end = true), ProductListModel.Sort.STATUS))
     }
     fun RowScope.cell(w: Dp, weight: Float): Modifier = if (xw) Modifier.weight(weight) else Modifier.width(w)
     Column(Modifier.fillMaxWidth()) {
@@ -173,7 +174,7 @@ internal fun DeskProductsTable(
             Row(
               Modifier
                 .fillMaxWidth()
-                .heightIn(min = 58.dp)
+                .heightIn(min = 44.dp)
                 .background(if (index % 2 == 1) c.alternate else c.surface)
                 .deskClickable(label = StrProductPages.editItem + ": " + p.name, selected = open || checked, selectedFill = if (open) c.selected else c.surfaceAlt) { onOpen(p.id) }
                 .semantics { this.selected = open }
@@ -218,7 +219,7 @@ internal fun DeskProductsTable(
                 ProductListModel.Status.OUT -> c.negative
                 else -> if (p.active) c.positive else c.inkSecondary
               }
-              Text(deskStatusLabel(status), cell(W_STATUS, 0.9f), style = DeskType.label, color = statusInk, maxLines = 1)
+              Text(deskStatusLabel(status), cell(W_STATUS, 0.9f), textAlign = TextAlign.End, style = DeskType.label, color = statusInk, maxLines = 1)
             }
             DeskDivider(Modifier.padding(horizontal = DeskSpace.x3))
           }
@@ -242,7 +243,7 @@ internal fun DeskProductsGrid(
 ) {
   val c = Desk.colors
   LazyVerticalGrid(
-    columns = GridCells.Adaptive(minSize = 250.dp),
+    columns = GridCells.Adaptive(minSize = 226.dp),
     modifier = Modifier.fillMaxSize(),
     contentPadding = PaddingValues(start = DeskSpace.x1, end = DeskSpace.x1, top = DeskSpace.x1, bottom = bottomSpace + DeskSpace.x2),
     horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3),
@@ -252,33 +253,38 @@ internal fun DeskProductsGrid(
       val stock = stockOf(p.id)
       val checked = p.id in selected
       val open = p.id == openId
+      val status = ProductListModel.status(p, stock)
+      val accent = when (status) {
+        ProductListModel.Status.LOW -> c.warning
+        ProductListModel.Status.OUT -> c.negative
+        else -> if (p.active) c.positive else c.inkSecondary
+      }
       Column(
         Modifier
           .deskCard(c, fill = if (open) c.selected else c.surface)
           .then(if (checked || open) Modifier.border(DeskSize.focusRing, c.focus, DeskRadius.cardShape) else Modifier)
           .deskClickable(label = StrProductPages.editItem + ": " + p.name, shape = DeskRadius.cardShape) { onOpen(p.id) }
-          .padding(DeskSpace.x3),
+          .deskAccent(accent).padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
       ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-          DeskCheckbox(if (checked) ToggleableState.On else ToggleableState.Off, StrProductPages.selectName(p.name), { onToggle(p.id) })
-          Spacer(Modifier.weight(1f))
-          Text(deskStatusLabel(ProductListModel.status(p, stock)), style = DeskType.caption, color = c.inkSecondary, maxLines = 1)
-        }
-        Spacer(Modifier.height(DeskSpace.x1))
-        Row(verticalAlignment = Alignment.Top) {
-          ProductThumb(p.id, p.name, 40.dp, photos, tintKey = p.category)
-          Spacer(Modifier.width(DeskSpace.x3))
+          ProductThumb(p.id, p.name, 28.dp, photos, tintKey = p.category)
+          Spacer(Modifier.width(DeskSpace.x2))
           Column(Modifier.weight(1f)) {
             Text(p.name, style = DeskType.bodyStrong, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(p.category.ifBlank { StrSale.uncategorized }, style = DeskType.caption, color = c.inkSecondary, maxLines = 1)
           }
+          DeskCheckbox(if (checked) ToggleableState.On else ToggleableState.Off, StrProductPages.selectName(p.name), { onToggle(p.id) })
         }
-        Spacer(Modifier.height(DeskSpace.x2))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.height(6.dp))
+        DeskDivider()
+        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
           Text("${money(p.salePrice)} ؋", Modifier.weight(1f), style = DeskType.number.copy(fontSize = DeskType.sectionTitle.fontSize), color = c.ink, maxLines = 1)
           Text("${qty(stock)} ${p.unit}", style = DeskType.secondary, color = c.inkSecondary, maxLines = 1)
         }
-        Text(StrProductPages.buyPrice(money(p.purchasePrice)), style = DeskType.caption, color = c.inkSecondary, maxLines = 1)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text(StrProductPages.buyPrice(money(p.purchasePrice)), Modifier.weight(1f), style = DeskType.caption, color = c.inkSecondary)
+          Text(deskStatusLabel(status), style = DeskType.caption, color = accent)
+        }
       }
     }
   }

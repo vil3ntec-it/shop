@@ -1,5 +1,7 @@
 package ir.vil3ntec.tohid.ui.v3.analytics
 
+import ir.vil3ntec.tohid.ui.desk.DeskDivider
+import ir.vil3ntec.tohid.ui.desk.deskAccent
 import androidx.compose.foundation.background
 import ir.vil3ntec.tohid.ui.desk.deskClickable
 import ir.vil3ntec.tohid.ui.desk.DeskRadius
@@ -146,17 +148,19 @@ internal fun ProductTile(
     Surface(modifier, shape = DeskRadius.cardShape, color = c.surface,
       border = androidx.compose.foundation.BorderStroke(1.dp, c.hairline)) {
       Column(Modifier.fillMaxWidth().deskClickable(label = row.product.name, shape = DeskRadius.cardShape, onClick = open)
-        .padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        .deskAccent(tint).padding(start = 13.dp, end = 10.dp, top = 9.dp, bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)) {
         leading?.invoke()
-        Text(row.product.name, style = DeskType.sectionTitle, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Row(Modifier.fillMaxWidth().background(c.alternate, DeskRadius.controlShape).padding(9.dp),
-          verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          Box(Modifier.size(9.dp).background(tint, RoundedCornerShape(5.dp)))
-          Text(row.metric, Modifier.weight(1f), style = DeskType.label, color = c.inkSecondary)
-          Text(row.value, Modifier.widthIn(max = 124.dp), style = DeskType.bodyStrong, color = c.ink)
+        Text(row.product.name, style = DeskType.bodyStrong, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (row.detail.isNotBlank()) Text(row.detail, style = DeskType.caption, color = c.inkSecondary)
+        DeskDivider()
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          Column(Modifier.weight(1f)) {
+            if (row.metric.isNotBlank()) Text(row.metric, style = DeskType.caption, color = c.inkSecondary)
+            Text(row.value, style = DeskType.number, color = c.ink)
+          }
+          action?.invoke()
         }
-        if (row.detail.isNotBlank()) Text(row.detail, style = DeskType.body, color = c.inkSecondary)
-        action?.invoke()
         if (row.extra.isNotEmpty()) ir.vil3ntec.tohid.ui.desk.DeskButton(StrMoney.details, { details = true })
       }
     }

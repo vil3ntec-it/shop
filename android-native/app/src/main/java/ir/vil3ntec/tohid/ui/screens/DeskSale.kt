@@ -902,7 +902,7 @@ fun DeskSaleScreen(
           else -> false
         }
       }
-      .padding(start = DeskSpace.x4, end = DeskSpace.x4, top = DeskSpace.x3, bottom = DeskSpace.x3),
+      .padding(horizontal = DeskSpace.x3, vertical = DeskSpace.x2),
   ) {
     // Keep pricing and dialog state alive even when the tools menu is closed.
     CompositionLocalProvider(ir.vil3ntec.tohid.ui.components.pos.LocalTillMenu provides commands) {
@@ -913,7 +913,7 @@ fun DeskSaleScreen(
       ir.vil3ntec.tohid.ui.components.pos.PriceListAtPos(cartStore, d, cart, cartDebtorId, toggles = priceListToggles)
     }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-      val horizontal = maxWidth >= 1060.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.15f
+      val horizontal = maxWidth >= 920.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.15f
       val tools: @Composable () -> Unit = {
         DeskTillToolbar(cartPage, { cartPage = it }, cart.size, totals.finalTotal + rounding, commands, cartToolsOpen,
           onCalculator = calculator?.let { { calculation = TillCalculation() } }) { cartToolsOpen = it }

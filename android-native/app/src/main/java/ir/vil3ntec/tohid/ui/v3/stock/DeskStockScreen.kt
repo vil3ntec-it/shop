@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.v3.stock
 
+import androidx.compose.foundation.layout.width
 import ir.vil3ntec.tohid.data.BusinessProfile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -84,7 +84,7 @@ import ir.vil3ntec.tohid.ui.desk.DeskSize
 import ir.vil3ntec.tohid.ui.desk.DeskSortColumn
 import ir.vil3ntec.tohid.ui.desk.DeskSortHead
 import ir.vil3ntec.tohid.ui.desk.DeskSpace
-import ir.vil3ntec.tohid.ui.desk.DeskStatTile
+import ir.vil3ntec.tohid.ui.desk.DeskFilterTile
 import ir.vil3ntec.tohid.ui.desk.DeskType
 import ir.vil3ntec.tohid.ui.desk.deskCard
 import ir.vil3ntec.tohid.ui.desk.deskClickable
@@ -209,7 +209,7 @@ internal fun DeskStockScreen(
       if (actions.extras.isNotEmpty()) MoreMenu(actions)
       DeskButton(StrStock.entryAction, { actions.entry(null) }, icon = Icons.Outlined.MoveToInbox, kind = DeskButtonKind.PRIMARY, shortcut = "Ctrl+N")
     }
-    Spacer(Modifier.height(DeskSpace.x4))
+    Spacer(Modifier.height(DeskSpace.x2))
 
     val ready = overview
     if (data.products.isEmpty()) {
@@ -218,56 +218,58 @@ internal fun DeskStockScreen(
     }
 
     /* ─────────── ۲. کارت‌های عدد — هر کدام همان فیلتر ─────────── */
-    ir.vil3ntec.tohid.ui.desk.DeskKpiRow {
+    ir.vil3ntec.tohid.ui.desk.DeskFilterStrip {
       val counts = ready?.counts.orEmpty()
       val s = ready?.summary
-      DeskStatTile(
+      DeskFilterTile(
         StrDeskWork.stockValue, if (s == null) "…" else "${money(s.value)} ؋", Icons.Outlined.Inventory2, dc.deskTone(DeskTone.NEUTRAL), Modifier.weight(1.3f).fillMaxHeight(),
         note = s?.let { StrDeskWork.stockValueNote(money(it.products.toDouble()), qty(it.units)) },
         selected = filter == StockFilter.ALL, onClick = { filterKey = StockFilter.ALL.key },
       )
-      DeskStatTile(
+      DeskFilterTile(
         StrDeskWork.lowStock, money((counts[StockFilter.LOW] ?: 0).toDouble()), Icons.AutoMirrored.Outlined.TrendingDown, dc.deskTone(DeskTone.WARNING), Modifier.weight(1f).fillMaxHeight(),
 
         selected = filter == StockFilter.LOW, onClick = { filterKey = StockFilter.LOW.key },
       )
-      DeskStatTile(
+      DeskFilterTile(
         StrDeskWork.outStock, money((counts[StockFilter.OUT] ?: 0).toDouble()), Icons.Outlined.RemoveShoppingCart, dc.deskNegativeTone(), Modifier.weight(1f).fillMaxHeight(),
 
         selected = filter == StockFilter.OUT, onClick = { filterKey = StockFilter.OUT.key },
       )
-      if (profile.datedStock) DeskStatTile(
+      if (profile.datedStock) DeskFilterTile(
         StrDeskWork.expiring, money((counts[StockFilter.EXPIRING] ?: 0).toDouble()), Icons.Outlined.HourglassBottom, dc.deskTone(DeskTone.INFO), Modifier.weight(1f).fillMaxHeight(),
 
         selected = filter == StockFilter.EXPIRING, onClick = { filterKey = StockFilter.EXPIRING.key },
       )
-      if (profile.datedStock) DeskStatTile(
+      if (profile.datedStock) DeskFilterTile(
         StrDeskWork.expiredLots, money((counts[StockFilter.EXPIRED] ?: 0).toDouble()), Icons.Outlined.EventBusy, dc.deskNegativeTone(), Modifier.weight(1f).fillMaxHeight(),
 
         selected = filter == StockFilter.EXPIRED, onClick = { filterKey = StockFilter.EXPIRED.key },
       )
     }
-    Spacer(Modifier.height(DeskSpace.x3))
+    Spacer(Modifier.height(DeskSpace.x2))
 
     /* ─────────── ۳. تراشه‌های فیلتر (با شمار) و نوارِ «دفترِ موجودی» ─────────── */
     val counts = ready?.counts.orEmpty()
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3)) {
-      DeskChipRow(Modifier.weight(1f)) {
-        StockListModel.shownFilters(counts, filter).filterNot { item ->
-          // These filters are already actions in the summary above.
-          item == StockFilter.LOW || item == StockFilter.OUT ||
-            (profile.datedStock && (item == StockFilter.EXPIRING || item == StockFilter.EXPIRED))
-        }.forEach { f ->
-          DeskChip(filterLabel(f), selected = f == filter, onClick = { filterKey = f.key }, tone = tone, count = counts[f]?.takeIf { f != StockFilter.ALL && it > 0 })
-        }
-      }
+    val extraFilters = StockListModel.shownFilters(counts, filter).filterNot { item ->
+      (item == StockFilter.ALL && filter == StockFilter.ALL) || item == StockFilter.LOW || item == StockFilter.OUT ||
+        (profile.datedStock && (item == StockFilter.EXPIRING || item == StockFilter.EXPIRED))
+    }
+    val placeList = ready?.let(StockListModel::placeChips).orEmpty()
+    val categoriesMenu: @Composable () -> Unit = {
       if (categories.isNotEmpty()) DeskDropdown(StrGrid.category, categories.map { DeskOption(it, it) }, category, { category = it }, StrStock.filterAll)
-      //  INV-01: موجودیِ هر محل (فقط وقتی جز محلِ اصلی محلی هست)
-      val placeList = ready?.let(StockListModel::placeChips).orEmpty()
       if (placeList.isNotEmpty()) DeskDropdown(StrDeskWork.place, placeList.map { DeskOption(it, StockActions.locationLabel(it)) }, place, { place = it }, StrStock.filterAll)
     }
+    val separateFilters = extraFilters.isNotEmpty() || placeList.isNotEmpty()
+    if (separateFilters) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
+      DeskChipRow(Modifier.weight(1f)) {
+        extraFilters.forEach { f ->
+          DeskChip(filterLabel(f), selected = f == filter, onClick = { filterKey = f.key }, tone = tone, count = counts[f]?.takeIf { it > 0 })
+        }
+      }
+      categoriesMenu()
+    }
     actions.header()
-    Spacer(Modifier.height(DeskSpace.x3))
 
     /* ─────────── ۴. جدول | پنلِ کالا ─────────── */
     Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -278,11 +280,16 @@ internal fun DeskStockScreen(
           val rows = remember(ready, filter, query, category, place, sort, asc, profile) {
             deskStockSorted(StockListModel.visible(StockListModel.atPlace(ready, place), filter, query, category, profile != BusinessProfile.RETAIL), sort, asc)
           }
-          if (rows.isEmpty()) DeskEmpty(Icons.Outlined.SearchOff, StrKit.nothingFound, StrStock.noMatchBody, tone, action = StrStock.clearFilters, onAction = {
-            query = ""; filterKey = StockFilter.ALL.key; category = null; place = null
-          })
-          else Column(Modifier.fillMaxSize()) {
-            StockListTools(rows, today, filter, category, place, list, { list = !list })
+          if (rows.isEmpty()) {
+            if (!separateFilters) categoriesMenu()
+            DeskEmpty(Icons.Outlined.SearchOff, StrKit.nothingFound, StrStock.noMatchBody, tone, action = StrStock.clearFilters, onAction = {
+              query = ""; filterKey = StockFilter.ALL.key; category = null; place = null
+            })
+          } else Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+              if (!separateFilters) Box(Modifier.widthIn(max = 240.dp)) { categoriesMenu() }
+              Box(Modifier.weight(1f)) { StockListTools(rows, today, filter, category, place, list, { list = !list }) }
+            }
             if (list) Box(Modifier.fillMaxWidth().deskCard(dc).padding(DeskSpace.x2)) {
               StockTable(rows, selected, sort, asc, profile, onSort = { s -> if (sort == s) asc = !asc else { sort = s; asc = true } }, actions = actions)
             } else StockGrid(rows, selected, actions, PaddingValues(vertical = DeskSpace.x2), desktop = true)

@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import ir.vil3ntec.tohid.ui.desk.deskAccent
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Icon
@@ -327,7 +328,7 @@ private fun CustomerCards(
         }
       }
       else -> LazyVerticalGrid(
-        columns = GridCells.Adaptive(262.dp),
+        columns = GridCells.Adaptive(242.dp),
         horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3),
         verticalArrangement = Arrangement.spacedBy(DeskSpace.x3),
         modifier = Modifier.widthIn(max = 360.dp * list.size.coerceIn(1, 8)).fillMaxWidth().weight(1f),
@@ -347,23 +348,24 @@ private fun CustomerCard(s: CustomerEngine.Summary, selected: Boolean, onClick: 
   val shape = DeskRadius.cardShape
   Column(
     Modifier
-      .heightIn(min = 140.dp)
+      .heightIn(min = 108.dp)
       .clip(shape)
       .background(c.surface)
       .border(if (selected) DeskSize.focusRing else DeskSize.hairline, if (selected) c.brand else c.hairline, shape)
       .deskClickable(label = s.name, shape = shape, selected = false, onClick = onClick)
-      .padding(DeskSpace.x4),
+      .deskAccent(tone.ink).padding(start = 14.dp, end = 10.dp, top = 9.dp, bottom = 9.dp),
   ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      DeskLetterTile(s.name, tone.ink, tone.fill)
+      DeskLetterTile(s.name, tone.ink, tone.fill, size = 30.dp)
       Column(Modifier.weight(1f)) {
-        Text(s.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = DeskType.sectionTitle, color = c.ink)
+        Text(s.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = DeskType.bodyStrong, color = c.ink)
         Text(ir.vil3ntec.tohid.ui.components.customerPhone(s.phone, ir.vil3ntec.tohid.ui.components.rememberCanSeeContacts())
           .ifBlank { ir.vil3ntec.tohid.core.i18n.StrCustomerPages.noPhone }, style = DeskType.secondary, color = c.inkSecondary)
       }
     }
-    Spacer(Modifier.height(DeskSpace.x3))
-    Row(Modifier.fillMaxWidth().background(tone.fill, DeskRadius.controlShape).padding(10.dp),
+    Spacer(Modifier.height(6.dp))
+    ir.vil3ntec.tohid.ui.desk.DeskDivider()
+    Row(Modifier.fillMaxWidth().padding(top = 5.dp),
       horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
       Text(
         when {
@@ -373,7 +375,7 @@ private fun CustomerCard(s: CustomerEngine.Summary, selected: Boolean, onClick: 
         },
         modifier = Modifier.weight(1f), style = DeskType.label, color = tone.ink,
       )
-      Text("${money(kotlin.math.abs(s.balance))} ؋", Modifier.widthIn(max = 145.dp), style = DeskType.kpiSmall, color = tone.ink)
+      Text("${money(kotlin.math.abs(s.balance))} ؋", Modifier.widthIn(max = 145.dp), style = DeskType.sectionTitle, color = tone.ink)
     }
     Spacer(Modifier.height(DeskSpace.x1))
     Text(
@@ -776,15 +778,7 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
 /** عددِ آرامِ پرونده: برچسب و مقدار روی سطحِ دوم */
 @Composable
 private fun MiniStat(label: String, value: String, modifier: Modifier, ink: Color, fill: Color, icon: ImageVector) {
-  Row(modifier.fillMaxHeight().clip(DeskRadius.cardShape).background(fill).padding(horizontal = 10.dp, vertical = 8.dp),
-    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-    Icon(icon, null, Modifier.size(20.dp), tint = ink)
-    Spacer(Modifier.width(8.dp))
-    Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
-      Text(label, style = DeskType.label, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      Text(value, style = DeskType.kpiSmall, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-  }
+  DeskStatBox(label, value, ink, fill, modifier, icon = icon)
 }
 
 private fun qty(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else v.toString()
