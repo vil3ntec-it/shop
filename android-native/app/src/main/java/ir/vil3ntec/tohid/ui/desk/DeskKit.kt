@@ -78,7 +78,7 @@ fun Modifier.deskCard(c: DeskColors, shape: Shape = DeskRadius.cardShape, fill: 
   return this
     .clip(shape)
     .background(fill, shape)
-    .border(DeskSize.hairline, c.hairline.copy(alpha = .65f), shape)
+    .border(DeskSize.hairline, c.hairline, shape)
 }
 
 /**
@@ -417,27 +417,27 @@ internal fun DeskMetricCard(kpi: DeskKpi, modifier: Modifier, featured: Boolean,
   val foreground = if (featured) TerminalRail.text else kpi.tone.ink
   val secondary = if (featured) TerminalRail.text else c.ink
   val panel = if (featured) Brush.linearGradient(listOf(TerminalRail.active, TerminalRail.indigo))
-    else Brush.linearGradient(listOf(c.surface, lerp(c.surface, kpi.tone.tile, 0.64f)))
+    else Brush.linearGradient(listOf(c.surface, lerp(c.surface, kpi.tone.tile, 0.18f)))
   Column(
     modifier
       .clip(DeskRadius.cardShape).background(panel)
       .then(if (onClick != null) Modifier.deskClickable(label = kpi.label, shape = DeskRadius.cardShape, hover = if (featured) TerminalRail.hover else c.hover, onClick = onClick) else Modifier)
-      .border(DeskSize.hairline, if (featured) TerminalRail.active else lerp(c.hairline, kpi.tone.tile, 0.5f), DeskRadius.cardShape)
+      .border(DeskSize.hairline, if (featured) TerminalRail.active else lerp(c.hairline, kpi.tone.solid, 0.24f), DeskRadius.cardShape)
       .padding(horizontal = DeskSpace.x3, vertical = DeskSpace.x2),
-    horizontalAlignment = Alignment.CenterHorizontally,
+    horizontalAlignment = Alignment.Start,
   ) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+      Text(kpi.label, Modifier.weight(1f), style = DeskType.label, color = secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      Spacer(Modifier.width(DeskSpace.x1))
       Box(
-        Modifier.size(30.dp).clip(DeskRadius.pillShape)
+        Modifier.size(30.dp).clip(DeskRadius.controlShape)
           .background(if (featured) TerminalRail.text.copy(alpha = .18f) else kpi.tone.tile),
         contentAlignment = Alignment.Center,
       ) { Icon(kpi.icon, null, tint = if (featured) foreground else kpi.tone.ink, modifier = Modifier.size(19.dp)) }
-      Spacer(Modifier.width(DeskSpace.x3))
-      Text(kpi.label, Modifier.weight(1f, fill = false), style = DeskType.label, color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     Spacer(Modifier.height(DeskSpace.x1))
     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.Center) {
-      Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.Bottom) {
+      Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
         Text(kpi.value, style = DeskType.kpi, color = foreground, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).alignByBaseline())
         if (kpi.unit != null) {
           Spacer(Modifier.width(DeskSpace.x1))

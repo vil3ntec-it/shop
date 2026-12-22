@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.desktop
 
+import androidx.compose.foundation.layout.size
 import ir.vil3ntec.tohid.ui.v3.account.profile.DesktopProfile
 import ir.vil3ntec.tohid.ui.v3.account.profile.ProfileUi
 import ir.vil3ntec.tohid.ui.v3.account.profile.ProfileHomeModel
@@ -217,6 +218,24 @@ class DeskShellUiTest {
     assertEquals("Tab ⇒ نخستین ردیف (خانه)، Enter ⇒ همان", listOf("dashboard"), picks)
   }
 
+  @Test fun narrowRegisterKeepsAReachableCanvasAndUsesTheRealViewportAfterResizing() =
+    runDesktopComposeUiTest(1280, 800, testTimeout = 2.minutes) {
+      var narrow by androidx.compose.runtime.mutableStateOf(true)
+      show(1280, 800) {
+        androidx.compose.foundation.layout.Box(if (narrow) Modifier.size(480.dp, 360.dp) else Modifier.fillMaxSize()) {
+          DesktopWorkArea("sale") {
+            val viewport = LocalConfiguration.current
+            androidx.compose.material3.Text(viewport.screenWidthDp.toString() + "x" + viewport.screenHeightDp)
+          }
+        }
+      }
+      waitForIdle()
+      assertEquals(1, count("740x468"))
+      narrow = false
+      waitForIdle()
+      assertEquals(1, count("1280x800"))
+    }
+
   @Test fun headerHasNoHamburgerWhileTheMenuIsVisible() = runDesktopComposeUiTest(1366, 120, testTimeout = 2.minutes) {
     var hidden by androidx.compose.runtime.mutableStateOf(false)
     var menus = 0
@@ -272,7 +291,6 @@ class DeskShellUiTest {
     touched.performTouchInput { moveBy(distance); up() }
     waitUntil(timeoutMillis = 5_000) { top(second) < top(first) }
     click(ir.vil3ntec.tohid.core.i18n.StrKit.done)
-    onAllNodes(hasContentDescription(ir.vil3ntec.tohid.core.i18n.StrKit.more) and hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick)
     click(reorder.editOrder)
     click(second)
     click(reorder.moveDown)

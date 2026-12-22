@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.v3
 
+import ir.vil3ntec.tohid.ui.desk.DeskType
 import ir.vil3ntec.tohid.core.i18n.StrA11y
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -270,13 +271,14 @@ fun V3ListRow(
   val tiled = icon != null && (tile || nav || data)
   val tileHue = if (nav) null else hue
   val minH = when {
-    desk && minHeight == PhoneV3.rowHeight -> if (subtitle == null) 42.dp else 56.dp
+    desk && (nav || minHeight == PhoneV3.rowHeight) -> if (subtitle == null) 44.dp else 58.dp
     nav -> maxOf(minHeight, V3NavRowSpec.MIN_HEIGHT)
     data -> maxOf(minHeight, if (dense) V3DataRowSpec.DENSE_MIN_HEIGHT else V3DataRowSpec.MIN_HEIGHT)
     else -> minHeight
   }
   val padV = if (desk) 5.dp else if (data) (if (dense) V3DataRowSpec.DENSE_PAD_V else V3DataRowSpec.PAD_V) else V3NavRowSpec.PAD_V
   val startPad = when {
+    desk -> 12.dp
     tile && !nav || leading != null || selected != null || tiled -> V3NavRowSpec.PAD_START
     nav -> V3NavRowSpec.PAD_START_PLAIN
     else -> 22.dp
@@ -311,26 +313,30 @@ fun V3ListRow(
         }
       }
       Column(Modifier.weight(1f)) {
+        val style = if (nav || data) V3Type.rowTitle else V3Type.body
+        val titleStyle = if (desk) DeskType.bodyStrong else style
+        val titleLines = if (desk) 2 else 1
         if (titleEnd == null) {
-          Text(title, style = if (nav || data) V3Type.rowTitle else V3Type.body, color = if (danger) c.negative else c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          Text(title, style = titleStyle, color = if (danger) c.negative else c.ink, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
         } else {
           //  صاحب‌کار (p0r3، «مثلِ برنامه‌های مالیِ حرفه‌ای»): مبلغ هم‌خطِ عنوان و در سوی پایان؛ عنوان جای مانده را می‌گیرد و بریده می‌شود
           Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-              title, style = if (nav || data) V3Type.rowTitle else V3Type.body, color = if (danger) c.negative else c.ink,
-              maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+              title, style = titleStyle, color = if (danger) c.negative else c.ink,
+              maxLines = titleLines, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(8.dp))
             titleEnd()
           }
         }
         if (subtitle != null) {
-          //  ناوبری و داده: راهنما/خطِ دوم همیشه یک خط (۶۵r، ۶۸c — «هرگز دو و سه خط»)
+          // Phone navigation stays single-line. A desktop column can wrap long hints.
+          val maxLines = if (nav || data) 1 else subtitleLines
           Text(
             subtitle,
-            style = if (nav || data) V3Type.rowHelp else V3Type.footnote,
+            style = if (desk) DeskType.secondary else if (nav || data) V3Type.rowHelp else V3Type.footnote,
             color = c.inkMuted,
-            maxLines = if (nav || data) 1 else subtitleLines,
+            maxLines = if (desk) maxOf(2, subtitleLines) else maxLines,
             overflow = TextOverflow.Ellipsis,
           )
         }

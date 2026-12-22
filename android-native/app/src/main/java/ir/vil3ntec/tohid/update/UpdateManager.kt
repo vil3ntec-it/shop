@@ -109,7 +109,7 @@ object UpdateManager {
     scope.launch {
       kotlinx.coroutines.delay(8_000)
       while (true) {
-        if (!busy && ready == null) {
+        if (!busy && (ready == null || ir.vil3ntec.tohid.ui.Platform.DESKTOP)) {
           check(app, repo, currentVersion, quiet = true)
           job?.join()
           if (release != null && ready == null && ir.vil3ntec.tohid.ui.Platform.DESKTOP) {
@@ -118,7 +118,11 @@ object UpdateManager {
         }
         //  پیش‌نمایش هر ۲۰ دقیقه (برای دیدنِ لحظه‌به‌لحظهٔ کار)؛ بقیه مثلِ پیش هر ۶ ساعت
         kotlinx.coroutines.delay(
-          if (ir.vil3ntec.tohid.BuildConfig.PREVIEW) 20 * 60 * 1000L else 6 * 60 * 60 * 1000L
+          when {
+            ir.vil3ntec.tohid.ui.Platform.DESKTOP -> 15 * 60 * 1000L
+            ir.vil3ntec.tohid.BuildConfig.PREVIEW -> 20 * 60 * 1000L
+            else -> 6 * 60 * 60 * 1000L
+          }
         )
       }
     }
@@ -136,6 +140,10 @@ object UpdateManager {
       val device = runCatching { ir.vil3ntec.tohid.sync.SyncStore(app).deviceUid }.getOrDefault("")
       Updater.check(repo, currentVersion, ir.vil3ntec.tohid.core.config.AppConfig.baseUrl(app), shop, device)
         .onSuccess { found ->
+          // A background check can temporarily see an older channel or no release.
+          val waiting = release
+          if (quiet && ir.vil3ntec.tohid.ui.Platform.DESKTOP && ready != null && waiting != null &&
+            (found == null || !ReleaseVersion.isNewer(found.version, waiting.version))) return@onSuccess
           release = found
           checked = true
           //  AppMove: برنامهٔ تازه ⇒ برگهٔ راهنما یک بار خودش باز می‌شود (برای هر شناسهٔ تازه)

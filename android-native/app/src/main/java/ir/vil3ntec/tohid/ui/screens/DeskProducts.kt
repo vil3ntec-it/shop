@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.screens
 
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -214,16 +215,35 @@ fun DeskProductsScreen(
     /* ─────────── ۱. توضیح و کارها: سه کارِ دوم (خطِ دور) و «+ افزودن کالا» ِ اصلی با Ctrl+N ─────────── */
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
       //  نسخهٔ ۲: عنوانِ «محصولات» فقط در سربرگ است (نقدِ «همه‌چیز دو جا»)؛ این‌جا یک جملهٔ توضیح
-      Text(ir.vil3ntec.tohid.core.i18n.StrProductPages.subtitle, Modifier.weight(1f), style = DeskType.secondary, color = dc.inkSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-      DeskButton(ir.vil3ntec.tohid.core.i18n.StrProductPages.stockIn, { onOpenWarehouse(null) }, icon = Icons.Filled.MoveToInbox)
-      DeskButton(ir.vil3ntec.tohid.core.i18n.StrHistory.print, {
+      val roomy = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 1140
+      fun printProducts() {
         val sheet = ir.vil3ntec.tohid.data.ReportCsv.of("products", d, "", "", ir.vil3ntec.tohid.todayIso())
         ir.vil3ntec.tohid.print.ReportPrint.print(context, sheet, sheet.name)
-      }, icon = Icons.Filled.Print)
-      DeskButton(ir.vil3ntec.tohid.core.i18n.StrProductPages.excelExport, ::exportAll, icon = Icons.Filled.FileDownload)
-      if (catalogActions.isNotEmpty()) Box {
+      }
+      DeskSearchField(
+        search, { search = it }, ir.vil3ntec.tohid.core.i18n.StrProductPages.searchHint,
+        Modifier.weight(1f), focusRequester = searchFocus, clearLabel = ir.vil3ntec.tohid.core.i18n.StrSale.clearIt,
+      )
+      DeskButton(ir.vil3ntec.tohid.core.i18n.StrProductPages.stockIn, { onOpenWarehouse(null) }, icon = Icons.Filled.MoveToInbox)
+      if (roomy) {
+        DeskButton(ir.vil3ntec.tohid.core.i18n.StrHistory.print, ::printProducts, icon = Icons.Filled.Print)
+        DeskButton(ir.vil3ntec.tohid.core.i18n.StrProductPages.excelExport, ::exportAll, icon = Icons.Filled.FileDownload)
+      }
+      if (!roomy || catalogActions.isNotEmpty()) Box {
         DeskButton(ir.vil3ntec.tohid.core.i18n.StrDeskWork.moreActions, { catalogMenuOpen = true }, icon = Icons.Filled.MoreHoriz, kind = DeskButtonKind.GHOST)
         DropdownMenu(expanded = catalogMenuOpen, onDismissRequest = { catalogMenuOpen = false }) {
+          if (!roomy) {
+            DropdownMenuItem(
+              text = { Text(ir.vil3ntec.tohid.core.i18n.StrHistory.print) },
+              leadingIcon = { Icon(Icons.Filled.Print, null) },
+              onClick = { catalogMenuOpen = false; printProducts() },
+            )
+            DropdownMenuItem(
+              text = { Text(ir.vil3ntec.tohid.core.i18n.StrProductPages.excelExport) },
+              leadingIcon = { Icon(Icons.Filled.FileDownload, null) },
+              onClick = { catalogMenuOpen = false; exportAll() },
+            )
+          }
           catalogActions.forEach { action ->
             DropdownMenuItem(
               text = { Text(action.label) },
@@ -260,11 +280,8 @@ fun DeskProductsScreen(
     Spacer(Modifier.height(DeskSpace.x4))
 
     /* ─────────── ۳. نوارِ ابزار: جست‌وجو (Ctrl+F)، دسته (کشویی)، زبانه‌های وضعیت با شمار، نمای جدول/کارت ─────────── */
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3)) {
-      DeskSearchField(
-        search, { search = it }, ir.vil3ntec.tohid.core.i18n.StrProductPages.searchHint,
-        Modifier.weight(1f).widthIn(max = 460.dp), focusRequester = searchFocus, clearLabel = ir.vil3ntec.tohid.core.i18n.StrSale.clearIt,
-      )
+    FlowRow(Modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       DeskDropdown(
         label = ir.vil3ntec.tohid.core.i18n.StrGrid.category,
         options = categories.map { DeskOption(it, it.ifEmpty { ir.vil3ntec.tohid.core.i18n.StrSale.uncategorized }) },
@@ -273,6 +290,7 @@ fun DeskProductsScreen(
         allLabel = ir.vil3ntec.tohid.core.i18n.StrCount.allCategories,
       )
       DeskSegmented(ProductListModel.Tab.entries.map { it to "${it.label} ${plain(counts[it] ?: 0)}" }, tab, { tab = it })
+      Spacer(Modifier.weight(1f))
       if (view.toggleVisible) DeskSegmented(listOf(ViewMode.TABLE to ir.vil3ntec.tohid.core.i18n.Str.tableView, ViewMode.CARD to ir.vil3ntec.tohid.core.i18n.Str.cardView), view.mode, { view.set(it) })
     }
     Spacer(Modifier.height(DeskSpace.x3))

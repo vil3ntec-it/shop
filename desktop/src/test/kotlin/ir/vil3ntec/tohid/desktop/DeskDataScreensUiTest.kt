@@ -310,6 +310,7 @@ class DeskDataScreensUiTest {
     await(StrPurchasePages.newPurchaseKey)
     tap(StrPurchasePages.newPurchaseKey)
     tap(StrPurchasePages.suppliers)
+    await("شرکت پخش البرز") // Supplier rows load off the UI thread.
     tap("شرکت پخش البرز")
     val statement = ir.vil3ntec.tohid.core.i18n.StrPurchaseWorkflow.statement
     await(statement)

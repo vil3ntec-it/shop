@@ -1,5 +1,8 @@
 package ir.vil3ntec.tohid.ui
 
+import androidx.compose.ui.zIndex
+import ir.vil3ntec.tohid.ui.desk.DeskSize
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -98,6 +101,14 @@ import ir.vil3ntec.tohid.core.i18n.Str
  *  سربرگِ آبیِ قدیم (`TohidTopBar`) روی گوشی دیگر نیست: هر صفحه `V3Scaffold`
  *  خودش را دارد و نوارهای اشتراک/به‌روزرسانی در جای `notice` ِ همان سربرگ‌اند.
  */
+// Desktop supplies native scrollbars and the usable page size after the rail and header.
+internal val LocalDeskFrame = androidx.compose.runtime.staticCompositionLocalOf<@Composable (String, @Composable () -> Unit) -> Unit> {
+  { _, page -> page() }
+}
+internal val LocalDeskScrollBar = androidx.compose.runtime.staticCompositionLocalOf<@Composable (androidx.compose.foundation.ScrollState, Modifier) -> Unit> {
+  { _, _ -> }
+}
+
 internal val LocalDesktopBack = androidx.compose.runtime.staticCompositionLocalOf<(() -> Boolean)?> { null }
 
 @Composable
@@ -389,14 +400,18 @@ private fun AppRootActive(
   val wide = Platform.DESKTOP || screenSize() == Screen.WIDE
   val uiPrefs = remember { context.getSharedPreferences("tohid-ui", 0) }
   var railMode by remember { mutableStateOf(uiPrefs.getString("desk_rail", RailMode.FULL) ?: RailMode.FULL) }
+  val smallerDesk = Platform.DESKTOP && LocalConfiguration.current.screenWidthDp.dp < DeskSize.sidebarAutoCompactBelow
+  var expandHere by remember(smallerDesk) { mutableStateOf(false) }
   fun setRail(m: String) {
+    expandHere = smallerDesk && m == RailMode.FULL
     railMode = m
     uiPrefs.edit().putString("desk_rail", m).apply()
   }
   val railRequest = AppNav.rail.value
   LaunchedEffect(railRequest) { if (railRequest != null) { setRail(railRequest); AppNav.rail.value = null } }
   // One explicit preference across every desktop workspace, including checkout.
-  val shownRail = railMode
+  val shownRail = if (smallerDesk && !expandHere && railMode == RailMode.FULL) RailMode.COMPACT else railMode
+  val overlayRail = Platform.DESKTOP && LocalConfiguration.current.screenWidthDp < 760 && shownRail == RailMode.FULL
   fun onMenuPress() = setRail(if (shownRail == RailMode.FULL) RailMode.COMPACT else RailMode.FULL)
 
   //  نوارِ پایینِ گوشی قابلِ تنظیم است (`NavLayouts`): هر چه در نوار نشسته «تب» است
@@ -605,16 +620,18 @@ private fun AppRootActive(
       if (wide && shownRail != RailMode.HIDDEN) {
         //  PERF-DESK: همان هشدارهای سربرگ، یک بار و بیرون از رشتهٔ صفحه (`DeskAlerts`)
         val railBoard = ir.vil3ntec.tohid.ui.screens.rememberDeskAlerts(data)
-        DeskRail(
-          current = V3Modules.railId(current), onPick = { nav.openFromRail(it) }, compact = shownRail == RailMode.COMPACT, mode = shownRail, onMode = ::setRail,
-          path = current,
-          badges = mapOf(
-            "products" to railBoard.outOfStock.size + railBoard.lowStock.size,
-            "warehouse" to railBoard.expiring.size,
-            "debtors" to railBoard.debtOverdue.size,
-            "orders" to OrdersLive.newCount,
-          ),
-        )
+        Box(if (overlayRail) Modifier.zIndex(1f) else Modifier) {
+          DeskRail(
+            current = V3Modules.railId(current), onPick = { nav.openFromRail(it) }, compact = shownRail == RailMode.COMPACT, mode = shownRail, onMode = ::setRail,
+            path = current,
+            badges = mapOf(
+              "products" to railBoard.outOfStock.size + railBoard.lowStock.size,
+              "warehouse" to railBoard.expiring.size,
+              "debtors" to railBoard.debtOverdue.size,
+              "orders" to OrdersLive.newCount,
+            ),
+          )
+        }
       }
       //  دوربینِ گوشی برای کامپیوتر — درخواست، فرستادن و استودیو
       PhoneLinkHost(store, data, snackbar)
@@ -633,6 +650,7 @@ private fun AppRootActive(
       }
       val railPad = when {
         !wide -> 0.dp
+        overlayRail -> DeskSize.sidebarCompact
         shownRail == RailMode.FULL -> if (Platform.DESKTOP) ir.vil3ntec.tohid.ui.desk.DeskSize.sidebar else DESK_RAIL_WIDTH
         shownRail == RailMode.COMPACT -> if (Platform.DESKTOP) ir.vil3ntec.tohid.ui.desk.DeskSize.sidebarCompact else DESK_RAIL_COMPACT
         else -> 0.dp
@@ -667,9 +685,11 @@ private fun AppRootActive(
             },
           )
           CompositionLocalProvider(ir.vil3ntec.tohid.ui.v3.nav.LocalV3Nav provides nav) { PreviewBanner(); ir.vil3ntec.tohid.ui.v3.shell.ShellNotice() }
-          PageWidth(Modifier.weight(1f).padding(bottom = pageBottom)) {
-            CompositionLocalProvider(ir.vil3ntec.tohid.ui.v3.LocalDeskPageTitle provides title) {
-              V3RouteHost(nav, shell, Modifier.fillMaxSize())
+          Box(Modifier.weight(1f).padding(bottom = pageBottom)) {
+            LocalDeskFrame.current(V3Modules.legacyId(current)) {
+              CompositionLocalProvider(ir.vil3ntec.tohid.ui.v3.LocalDeskPageTitle provides title) {
+                V3RouteHost(nav, shell, Modifier.fillMaxSize())
+              }
             }
           }
         } else {

@@ -48,8 +48,10 @@ internal object D3bDemo {
     var no = 1300
     val now = System.currentTimeMillis()
     for (day in 44L downTo 0L) {
-      val start = midnight(day) + 8 * 3_600_000L
-      val end = if (day == 0L) now - 60_000L else midnight(day) + 21 * 3_600_000L
+      // A new month still needs today's demo receipts when CI runs before 08:00.
+      val dayStart = midnight(day)
+      val end = if (day == 0L) maxOf(now - 60_000L, dayStart + 1000L) else dayStart + 21 * 3_600_000L
+      val start = minOf(dayStart + 8 * 3_600_000L, maxOf(dayStart, end - 3_600_000L))
       val count = if (day == 0L) 9 else 5 + rnd.nextInt(9)
       repeat(count) { k ->
         val at = start + ((end - start) * (k + 1.0) / (count + 1)).toLong()

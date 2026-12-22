@@ -491,8 +491,10 @@ fun DeskGrid(
     val minimum = columns.fold(DeskSpace.x2 * 2 + DeskSpace.x3) { width, col ->
       width + (col.width ?: 112.dp) + DeskSpace.x3
     }
-    val viewport = if (count > 0 && minimum > maxWidth)
-      Modifier.horizontalScroll(rememberScrollState()).width(minimum) else Modifier.fillMaxWidth()
+    val scroll = rememberScrollState()
+    val overflow = minimum > maxWidth && count > 0
+    val viewport = if (overflow)
+      Modifier.padding(bottom = 12.dp).horizontalScroll(scroll).width(minimum) else Modifier.fillMaxWidth()
     Column(
       viewport
         .deskCard(c)
@@ -550,6 +552,7 @@ fun DeskGrid(
         }
       }
     }
+    if (overflow) ir.vil3ntec.tohid.ui.LocalDeskScrollBar.current(scroll, Modifier.align(Alignment.BottomCenter))
   }
 }
 

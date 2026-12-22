@@ -44,8 +44,8 @@ internal fun DeskTillToolbar(cartPage: Boolean, switch: (Boolean) -> Unit, count
   val secondary = DeskButtonKind.SECONDARY
   @OptIn(ExperimentalLayoutApi::class)
   FlowRow(
-    Modifier.fillMaxWidth().padding(bottom = DeskSpace.x2),
-    itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2, Alignment.CenterHorizontally),
+    Modifier,
+    itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2, Alignment.End),
     verticalArrangement = Arrangement.spacedBy(DeskSpace.x1),
   ) {
     DeskButton(Str.products, { switch(false) }, icon = deskIcon("products"), kind = if (cartPage) secondary else primary)

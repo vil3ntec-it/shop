@@ -1,5 +1,7 @@
 package ir.vil3ntec.tohid.desktop
 
+import ir.vil3ntec.tohid.ui.LocalDeskScrollBar
+import ir.vil3ntec.tohid.ui.LocalDeskFrame
 import android.app.DesktopNotify
 import androidx.activity.compose.BackDispatcher
 import androidx.activity.result.contract.DesktopFiles
@@ -334,6 +336,8 @@ fun main() {
         androidx.compose.ui.platform.LocalView provides remember { android.view.View(context) },
         LocalDensity provides density,
         LocalConfiguration provides Configuration(w, h),
+        LocalDeskFrame provides { page, body -> DesktopWorkArea(page, body) },
+        LocalDeskScrollBar provides { scroll, modifier -> DeskHorizontalBar(scroll, modifier) },
       ) {
         var theme by remember {
           mutableStateOf(

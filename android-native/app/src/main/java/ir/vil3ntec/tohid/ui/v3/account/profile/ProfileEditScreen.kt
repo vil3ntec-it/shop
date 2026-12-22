@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.v3.account.profile
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Storefront
 import ir.vil3ntec.tohid.ui.desk.DeskToolbar
@@ -130,7 +131,7 @@ internal fun ProfileEditContent(
   androidx.compose.runtime.LaunchedEffect(ui.nameError, ui.phoneError, ui.emailError, ui.codeError, ui.codeShown) {
     if (desktop && (ui.nameError != null || ui.phoneError != null || ui.emailError != null || ui.codeError != null || ui.codeShown)) section = 0
   }
-  val width = if (desktop) 680.dp else ir.vil3ntec.tohid.ui.v3.LocalFormWidth.current
+  val width = if (desktop) 1040.dp else ir.vil3ntec.tohid.ui.v3.LocalFormWidth.current
   androidx.compose.runtime.CompositionLocalProvider(
     ir.vil3ntec.tohid.ui.v3.LocalFormWidth provides width,
     ir.vil3ntec.tohid.ui.v3.LocalFormUsesShellBack provides desktop,
@@ -241,20 +242,37 @@ internal fun ProfileEditContent(
         Spacer(Modifier.height(24.dp))
       }
       if (desktop) {
-        DeskToolbar(Modifier.padding(vertical = 12.dp)) {
-          listOf(
-            StrAccount.groupAccount to Icons.Outlined.Person,
-            StrAccount.groupShop to Icons.Outlined.Storefront,
-            StrAccount.privacyPolicy to Icons.Outlined.PrivacyTip,
-          ).forEachIndexed { index, (label, icon) ->
-            DeskButton(label, { section = index }, icon = icon,
-              kind = if (section == index) DeskButtonKind.PRIMARY else DeskButtonKind.SECONDARY)
+        val pages = listOf(
+          StrAccount.groupAccount to Icons.Outlined.Person,
+          StrAccount.groupShop to Icons.Outlined.Storefront,
+          StrAccount.privacyPolicy to Icons.Outlined.PrivacyTip,
+        )
+        @Composable fun Page() {
+          when (section) {
+            1 -> shop()
+            2 -> details()
+            else -> contact()
           }
         }
-        when (section) {
-          1 -> shop()
-          2 -> details()
-          else -> contact()
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
+          if (maxWidth >= 786.dp) {
+            Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)) {
+              ir.vil3ntec.tohid.ui.desk.DeskCard(Modifier.width(224.dp), padding = PaddingValues(8.dp)) {
+                pages.forEachIndexed { index, (label, icon) ->
+                  ir.vil3ntec.tohid.ui.desk.DeskMenuRow(label, selected = section == index, icon = icon) { section = index }
+                }
+              }
+              Column(Modifier.weight(1f)) { Page() }
+            }
+          } else Column {
+            DeskToolbar(Modifier.padding(bottom = 12.dp)) {
+              pages.forEachIndexed { index, (label, icon) ->
+                DeskButton(label, { section = index }, icon = icon,
+                  kind = if (section == index) DeskButtonKind.PRIMARY else DeskButtonKind.SECONDARY)
+              }
+            }
+            Page()
+          }
         }
       } else { contact(); shop(); details() }
     }

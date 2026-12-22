@@ -98,6 +98,16 @@ class DeskProductsD3aUiTest {
     return walk(row)
   }
 
+  @Test fun narrowCatalogueKeepsSearchAndPutsExportsInTheMenu() {
+    open(StockDemo.full(), width = 740)
+    assertTrue(shown(StrProductPages.searchHint))
+    assertTrue(nodes(clickLabel(StrProductPages.addItem)).isNotEmpty())
+    assertTrue(!shown(StrProductPages.excelExport))
+    tap(clickLabel(StrDeskWork.moreActions))
+    assertTrue(shown(StrHistory.print))
+    assertTrue(shown(StrProductPages.excelExport))
+  }
+
   @Test fun `هر کارِ پیشینِ کالاها دیده و زده می‌شود`() {
     val d = StockDemo.full()
     open(d)

@@ -1,5 +1,7 @@
 package ir.vil3ntec.tohid.ui.desk
 
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Brush
@@ -119,7 +121,7 @@ fun DeskDashboard(d: ShopData, onOpen: (String) -> Unit) {
   val pressing = HomeAlerts.pressing(view.alerts)
 
   BoxWithConstraints(Modifier.fillMaxSize().background(c.app), contentAlignment = Alignment.TopCenter) {
-    val wide = maxWidth >= 1040.dp
+    val wide = maxWidth >= 930.dp
     Column(
       Modifier
         .widthIn(max = DeskSize.contentMax)
@@ -129,7 +131,17 @@ fun DeskDashboard(d: ShopData, onOpen: (String) -> Unit) {
       verticalArrangement = Arrangement.spacedBy(DeskSpace.gap),
     ) {
       //  ── ۱: عددهای کلیدی ──
-      QuickActions(onOpen)
+      var alertsOpen by remember { mutableStateOf(false) }
+      FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        Text(Str.today + "  ·  " + ir.vil3ntec.tohid.formatDate(today), style = DeskType.bodyStrong, color = c.inkSecondary)
+        if (pressing.isNotEmpty()) {
+          DeskDisclosure(StrHome.urgentNow + "  ·  " + plain(pressing.size), alertsOpen, { alertsOpen = it })
+        }
+        Spacer(Modifier.weight(1f))
+        QuickActions(onOpen)
+      }
+      if (alertsOpen && pressing.isNotEmpty()) UrgentCard(pressing, onOpen)
       val kpis = kpiCards(view, nums, trend, profitSeries)
       val targets = listOf(
         if (view.canSeeMoney) AnalyticsPaths.REPORTS else ShellTargets.HISTORY,
@@ -151,23 +163,15 @@ fun DeskDashboard(d: ShopData, onOpen: (String) -> Unit) {
       // Keep the register and current transactions in sight. The programme goal never replaces a financial metric.
       if (wide) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
-          Column(Modifier.weight(1.85f), verticalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
-            SalesChartCard(d, today, onOpen, view.canSeeMoney, Modifier.fillMaxWidth().height(326.dp))
-            TodayTable(d, today, view.canSeeMoney, onOpen, Modifier.fillMaxWidth())
-          }
-          Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
-            TopProductsCard(d, today, Modifier.fillMaxWidth().height(326.dp))
-            if (pressing.isNotEmpty()) UrgentCard(pressing, onOpen)
-            DeskProgrammeGoal()
-          }
+          SalesChartCard(d, today, onOpen, view.canSeeMoney, Modifier.weight(1.65f).height(306.dp))
+          TopProductsCard(d, today, Modifier.weight(1f).height(306.dp))
         }
       } else {
-        if (pressing.isNotEmpty()) UrgentCard(pressing, onOpen)
-        TodayTable(d, today, view.canSeeMoney, onOpen, Modifier.fillMaxWidth())
         SalesChartCard(d, today, onOpen, view.canSeeMoney, Modifier.fillMaxWidth().height(304.dp))
-        TopProductsCard(d, today, Modifier.fillMaxWidth().height(326.dp))
-        DeskProgrammeGoal()
       }
+      TodayTable(d, today, view.canSeeMoney, onOpen, Modifier.fillMaxWidth())
+      if (!wide) TopProductsCard(d, today, Modifier.fillMaxWidth().height(326.dp))
+      DeskProgrammeGoal()
     }
   }
 }
@@ -432,9 +436,9 @@ private fun TodayTable(d: ShopData, today: String, canSeeMoney: Boolean, onOpen:
       DeskColumn(StrDesk.colInvoice, width = 74.dp),
       DeskColumn(StrDesk.colCustomer, weight = 1.6f),
       DeskColumn(StrDesk.colItems, width = 48.dp, end = true),
-      DeskColumn(StrDesk.colAmount, width = 98.dp, end = true),
+      DeskColumn(StrDesk.colAmount, width = 118.dp, end = true),
       DeskColumn(StrDesk.colPayment, width = 72.dp),
-      DeskColumn(StrDesk.colStatus, width = 80.dp),
+      DeskColumn(StrDesk.colStatus, width = 110.dp),
     )
   }
   DeskCard(
@@ -454,34 +458,49 @@ private fun TodayTable(d: ShopData, today: String, canSeeMoney: Boolean, onOpen:
       )
       return@DeskCard
     }
-    DeskTableHead(cols, Modifier.padding(horizontal = DeskSpace.x2))
-    rows.forEach { r ->
-      DeskTableRow(cols, label = r.tx.who, onClick = { open = r.tx }, modifier = Modifier.padding(horizontal = DeskSpace.x2)) { i ->
-        //  قاعدهٔ فهرست‌های آرام: فقط نامِ طرف پررنگ؛ ساعت، شماره، مبلغ، پرداخت و وضعیت نوشتهٔ کم‌رنگ؛ تنها نشانِ رنگی نقطهٔ
-        //  کوچکِ «نسیه» (کاری مانده: گرفتنِ پول)؛ لغوشده مبلغِ خط‌خورده — بی قرص و بی خطِ رنگارنگ
-        when (i) {
-          0 -> Text(r.time, style = DeskType.table, color = c.inkSecondary, maxLines = 1)
-          1 -> Text(r.tx.invoice?.let { "#$it" } ?: "—", style = DeskType.table, color = c.inkSecondary, maxLines = 1)
-          2 -> Text(r.tx.who, style = DeskType.body, color = if (r.tx.cancelled) c.inkSecondary else c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-          3 -> Text(plain(r.tx.itemCount), style = DeskType.table, color = c.inkSecondary, maxLines = 1)
-          4 -> Text(
-            (if (r.tx.incoming) "" else "−") + "${money(r.tx.amount)} ؋",
-            style = DeskType.table,
-            color = c.inkSecondary,
-            textDecoration = if (r.tx.cancelled) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
-            maxLines = 1,
-          )
-          5 -> Row(verticalAlignment = Alignment.CenterVertically) {
-            if (r.credit && !r.tx.cancelled) {
-              Box(Modifier.size(6.dp).clip(DeskRadius.pillShape).background(c.attention))
-              Spacer(Modifier.width(6.dp))
+    val scroll = rememberScrollState()
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+      Column(if (maxWidth < 768.dp) Modifier.horizontalScroll(scroll).width(768.dp) else Modifier.fillMaxWidth()) {
+        DeskTableHead(cols, Modifier.padding(horizontal = DeskSpace.x2))
+        rows.forEach { r ->
+          DeskTableRow(cols, label = r.tx.who, onClick = { open = r.tx }, modifier = Modifier.padding(horizontal = DeskSpace.x2)) { i ->
+            //  قاعدهٔ فهرست‌های آرام: فقط نامِ طرف پررنگ؛ ساعت، شماره، مبلغ، پرداخت و وضعیت نوشتهٔ کم‌رنگ؛ تنها نشانِ رنگی نقطهٔ
+            //  کوچکِ «نسیه» (کاری مانده: گرفتنِ پول)؛ لغوشده مبلغِ خط‌خورده — بی قرص و بی خطِ رنگارنگ
+            when (i) {
+              0 -> Text(r.time, style = DeskType.table, color = c.inkSecondary, maxLines = 1)
+              1 -> Text(r.tx.invoice?.let { "#$it" } ?: "—", style = DeskType.table, color = c.inkSecondary, maxLines = 1)
+              2 -> Text(r.tx.who, style = DeskType.body, color = if (r.tx.cancelled) c.inkSecondary else c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+              3 -> Text(plain(r.tx.itemCount), style = DeskType.table, color = c.inkSecondary, maxLines = 1)
+              4 -> Text(
+                (if (r.tx.incoming) "" else "−") + "${money(r.tx.amount)} ؋",
+                style = DeskType.table,
+                color = if (r.tx.cancelled) c.inkSecondary else if (r.tx.incoming) c.positive else c.negative,
+                textDecoration = if (r.tx.cancelled) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
+                maxLines = 1,
+              )
+              5 -> Row(verticalAlignment = Alignment.CenterVertically) {
+                if (r.credit && !r.tx.cancelled) {
+                  Box(Modifier.size(6.dp).clip(DeskRadius.pillShape).background(c.attention))
+                  Spacer(Modifier.width(6.dp))
+                }
+                Text(r.payment, style = DeskType.body, color = c.inkSecondary, maxLines = 1)
+              }
+              else -> {
+                val ink = when (r.status) {
+                  DeskDashModel.Status.CANCELLED -> c.negative
+                  DeskDashModel.Status.DONE -> c.positive
+                  DeskDashModel.Status.ONLINE -> c.brandInk
+                  DeskDashModel.Status.PURCHASE -> c.attention
+                }
+                Text(statusText(r.status), Modifier.background(ink.copy(alpha = .1f), DeskRadius.controlShape)
+                  .padding(horizontal = 7.dp, vertical = 2.dp), style = DeskType.label, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+              }
             }
-            Text(r.payment, style = DeskType.body, color = c.inkSecondary, maxLines = 1)
           }
-          else -> Text(statusText(r.status), style = DeskType.body, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
       }
     }
+    if (scroll.maxValue > 0) ir.vil3ntec.tohid.ui.LocalDeskScrollBar.current(scroll, Modifier.fillMaxWidth())
   }
   open?.let { tx -> TxSheet(d, tx, onDismiss = { open = null }, onOpen = onOpen) }
 }
@@ -489,7 +508,7 @@ private fun TodayTable(d: ShopData, today: String, canSeeMoney: Boolean, onOpen:
 /** وضعیتِ ردیف به نوشتهٔ کم‌رنگ (بی قرصِ رنگی) */
 private fun statusText(s: DeskDashModel.Status): String = when (s) {
   //  حالتِ عادی هیچ (قاعدهٔ «وضعیت به متنِ آرام»)
-  DeskDashModel.Status.DONE -> ""
+  DeskDashModel.Status.DONE -> Str.success
   DeskDashModel.Status.CANCELLED -> StrMoney.cancelled
   DeskDashModel.Status.ONLINE -> StrHome.txOnline
   DeskDashModel.Status.PURCHASE -> StrDesk.purchase
@@ -503,7 +522,7 @@ private fun QuickActions(onOpen: (String) -> Unit) {
   val support = ir.vil3ntec.tohid.ui.v3.account.AccountPaths.SUPPORT
   val orders = ir.vil3ntec.tohid.ui.OrdersLive.enabled
   val newOrders = ir.vil3ntec.tohid.ui.OrdersLive.newCount
-  DeskToolbar() {
+  FlowRow(horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     if (availability.visible(ShellTargets.NEW_SALE)) {
       DeskButton(StrHome.newSale, { onOpen(ShellTargets.NEW_SALE) }, icon = deskIcon("sale"), kind = DeskButtonKind.PRIMARY, shortcut = "Ctrl+2")
     }

@@ -75,7 +75,7 @@ fun V3Card(
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val c = PhoneV3.colors
-  val shape = RoundedCornerShape(if (inDesktopWorkspace) minOf(radius, 7.dp) else radius)
+  val shape = RoundedCornerShape(if (inDesktopWorkspace) minOf(radius, 12.dp) else radius)
   Column(
     modifier
       .fillMaxWidth()

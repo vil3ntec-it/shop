@@ -1,5 +1,10 @@
 package ir.vil3ntec.tohid.ui.v3
 
+import androidx.compose.foundation.layout.FlowRow
+import ir.vil3ntec.tohid.ui.desk.Desk
+import ir.vil3ntec.tohid.ui.desk.DeskType
+import ir.vil3ntec.tohid.ui.desk.DeskButtonKind
+import ir.vil3ntec.tohid.ui.desk.DeskButton
 import ir.vil3ntec.tohid.core.i18n.StrKit
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -131,6 +136,20 @@ fun V3FormBar(
   summary: String? = null,
 ) {
   val c = PhoneV3.colors
+  if (inDesktopWorkspace) {
+    Column(Modifier.fillMaxWidth().background(Desk.colors.chrome), horizontalAlignment = Alignment.CenterHorizontally) {
+      ir.vil3ntec.tohid.ui.desk.DeskDivider()
+      FlowRow(Modifier.widthIn(max = LocalFormWidth.current).fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(6.dp),
+        itemVerticalAlignment = Alignment.CenterVertically) {
+        if (summary != null) Text(summary, Modifier.weight(1f), style = DeskType.bodyStrong, color = Desk.colors.ink)
+        if (secondary != null && onSecondary != null) DeskButton(secondary, onSecondary)
+        DeskButton(primary, onPrimary, Modifier.widthIn(min = 168.dp).testTag(V3_FORM_PRIMARY_TAG),
+          kind = DeskButtonKind.PRIMARY, enabled = primaryEnabled && !loading)
+      }
+    }
+    return
+  }
   Column(
     Modifier
       .fillMaxWidth()
@@ -138,8 +157,7 @@ fun V3FormBar(
       .windowInsetsPadding(if (LocalV3SystemBottom.current != null) WindowInsets.ime.exclude(WindowInsets.navigationBars) else WindowInsets.ime.union(WindowInsets.navigationBars)),
   ) {
     Box(Modifier.fillMaxWidth().height(1.dp).background(c.hairline))
-    val bar = if (inDesktopWorkspace) Modifier.align(Alignment.CenterHorizontally).widthIn(max = 600.dp) else Modifier
-    Column(bar.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 12.dp)) {
       if (summary != null) {
         Text(
           summary,
