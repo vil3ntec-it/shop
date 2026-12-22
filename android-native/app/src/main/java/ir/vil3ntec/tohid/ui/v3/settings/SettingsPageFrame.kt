@@ -80,7 +80,7 @@ internal fun SettingsPageFrame(
     V3Scaffold(title = title, subtitle = subtitle.takeIf { largeTitle }, onBack = onBack, actions = actions, largeTitle = largeTitle, bottomBar = bottomBar, search = search) { pad ->
       Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
-          Modifier.widthIn(max = 720.dp).fillMaxSize(),
+          Modifier.widthIn(max = if (ir.vil3ntec.tohid.ui.v3.LocalDeskPreferences.current) 1000.dp else 720.dp).fillMaxSize(),
           state = state,
           contentPadding = PaddingValues(start = V3NavRowSpec.GUTTER, end = V3NavRowSpec.GUTTER, top = 4.dp, bottom = pad.calculateBottomPadding()),
         ) {

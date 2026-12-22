@@ -571,6 +571,7 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
             DeskGrid(
               cols, ledger.size, Modifier.fillMaxWidth().weight(1f),
               key = { ledger[it].tx.id },
+              wash = { i -> if (ledger[i].give > 0) debt.oweTint else debt.settledTint },
               selected = sel,
               opensWorkspace = false, onPick = { pickedTx = ledger[it].tx.id },
               rowLabel = { i -> ledger[i].let { l -> (if (l.give > 0) ir.vil3ntec.tohid.core.i18n.StrMoney.giveTag else ir.vil3ntec.tohid.core.i18n.StrMoney.receiveTag) + " " + money(if (l.give > 0) l.give else l.receive) } },
@@ -592,8 +593,7 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
                 ir.vil3ntec.tohid.core.i18n.StrCustomerPages.colRow -> DeskCell(plain(l.row), muted = true)
                 ir.vil3ntec.tohid.core.i18n.StrInvoices.colDate -> DeskCell(formatDate(l.tx.date))
                 ir.vil3ntec.tohid.core.i18n.StrInvoices.colKind -> Row(
-                  Modifier.background(if (give) debt.oweTint else debt.settledTint, ir.vil3ntec.tohid.ui.desk.DeskRadius.pillShape)
-                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                  Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                   verticalAlignment = Alignment.CenterVertically,
                 ) {
                   Icon(if (give) Icons.Outlined.NorthEast else Icons.Outlined.SouthWest, contentDescription = null, tint = ink, modifier = Modifier.size(DeskSize.glyph))

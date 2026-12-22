@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.desk
 
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.Canvas
@@ -414,7 +415,7 @@ fun DeskDataRow(
   cell: @Composable (Int) -> Unit,
 ) {
   val c = Desk.colors
-  val rest = wash?.let { androidx.compose.ui.graphics.lerp(c.surface, it, 0.35f) } ?: c.mist
+  val rest = wash ?: c.mist
   val bar = c.brand
   Column(modifier) {
     Row(
@@ -423,7 +424,11 @@ fun DeskDataRow(
         .heightIn(min = DeskSize.tableRow)
         .clip(DeskRadius.controlShape)
         .then(
-          if (onClick != null) Modifier.deskClickable(label = label, selected = selected, rest = rest, shape = androidx.compose.ui.graphics.RectangleShape, onClick = onClick)
+          if (onClick != null) Modifier.deskClickable(
+            label = label, selected = selected, rest = rest,
+            hover = wash?.let { lerp(it, c.ink, .045f) }, selectedFill = wash,
+            shape = androidx.compose.ui.graphics.RectangleShape, onClick = onClick,
+          )
           else Modifier.background(if (selected) c.selected else rest),
         )
         .semantics { this.selected = selected }

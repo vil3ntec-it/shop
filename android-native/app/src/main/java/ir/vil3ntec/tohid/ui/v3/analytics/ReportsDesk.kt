@@ -1,5 +1,9 @@
 package ir.vil3ntec.tohid.ui.v3.analytics
 
+import ir.vil3ntec.tohid.core.i18n.StrDeskData
+import ir.vil3ntec.tohid.ui.screens.DeskReportMetric
+import ir.vil3ntec.tohid.ui.screens.DeskReportExport
+import ir.vil3ntec.tohid.ui.desk.DeskDisclosure
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -194,6 +198,7 @@ fun ReportsDesk(d: ShopData, snackbar: SnackbarHostState, onOpen: (String) -> Un
   }
   val reps = DeskRep.entries.filter { it.base || it in enabled }
   var rep by remember { mutableStateOf(DeskRep.SALES) }
+  var tools by remember(rep) { mutableStateOf(false) }
   var span by remember { mutableStateOf(DeskSpan.MONTH) }
   //  RPT-13: − / + دوره و Ctrl+Shift+C مقایسه — با `ReportKeysPref` (کلاسِ A، پیش‌فرض روشن)
   val keys = remember { ReportKeysPref.on(context) }
@@ -265,14 +270,21 @@ fun ReportsDesk(d: ShopData, snackbar: SnackbarHostState, onOpen: (String) -> Un
     }.padding(horizontal = DeskSpace.page, vertical = DeskSpace.x4),
     horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap),
   ) {
-    //  زیرنوارِ نوعِ گزارش (سمتِ آغاز) — کارتِ کامپیوتر با ردیفِ ۳۶dp
-    Column(Modifier.width(220.dp).fillMaxHeight().deskCard(Desk.colors).padding(DeskSpace.x2)) {
-      Text(StrReports.reportType, style = DeskType.caption, color = Desk.colors.inkSecondary, modifier = Modifier.padding(start = 10.dp, top = 6.dp, bottom = 6.dp))
-      reps.forEach { r -> RailItem(r.label(), r == rep) { rep = r } }
-    }
     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(DeskSpace.x3)) {
-      DeskToolbar(
-        end = {
+      DeskToolbar {
+        DeskDropdown(rep, reps.map { DeskOption(it, it.label()) }, { rep = it }, label = StrReports.reportType)
+        if (rep.ranged && rep != DeskRep.ASK) {
+          DeskDropdown(span, DeskSpan.entries.map { DeskOption(it, it.label()) }, { span = it }, label = ir.vil3ntec.tohid.core.i18n.StrLook.period)
+          if (span == DeskSpan.CUSTOM) {
+            DeskTextField(fromText, { fromText = it }, StrReports.from, Modifier.width(150.dp))
+            DeskTextField(toText, { toText = it }, StrReports.to, Modifier.width(150.dp))
+          }
+        }
+        DeskDisclosure(StrDeskData.reportTools, tools) { tools = it }
+        if (rep != DeskRep.ASK) DeskReportExport(::print, ::excel)
+      }
+      if (tools) {
+        DeskToolbar {
           Text(StrReports.freshReport, style = DeskType.secondary, color = Desk.colors.inkSecondary)
           V3Toggle(ReportFresh.on.value, StrReports.freshReport) { ReportFresh.set(context, it) }
           if (online) {
@@ -281,21 +293,13 @@ fun ReportsDesk(d: ShopData, snackbar: SnackbarHostState, onOpen: (String) -> Un
           if (branches) {
             DeskButton(StrBranches.title, { onOpen(AnalyticsPaths.BRANCHES_REPORT) }, icon = Icons.Outlined.Storefront)
           }
-          DeskButton(StrReports.printShort, ::print, icon = Icons.Outlined.Print, shortcut = KeyMap.GLOBAL_PRINT.hint)
-          DeskButton(StrReports.excel, ::excel, kind = DeskButtonKind.PRIMARY, icon = Icons.Outlined.TableChart, shortcut = KeyMap.GLOBAL_EXPORT.hint)
-        },
-      ) {
-        if (rep.ranged && rep != DeskRep.ASK) {
-          DeskDropdown(span, DeskSpan.entries.map { DeskOption(it, it.label()) }, { span = it }, label = ir.vil3ntec.tohid.core.i18n.StrLook.period)
-          if (span == DeskSpan.CUSTOM) {
-            DeskTextField(fromText, { fromText = it }, StrReports.from, Modifier.width(150.dp))
-            DeskTextField(toText, { toText = it }, StrReports.to, Modifier.width(150.dp))
+          if (rep.ranged && rep != DeskRep.ASK) {
+            if (shifting) {
+              DeskButton(StrReach.prevPeriod, { step(-1) }, kind = DeskButtonKind.GHOST, shortcut = KeyMap.REPORTS_PREV_PERIOD.hint)
+              DeskButton(StrReach.nextPeriod, { step(1) }, kind = DeskButtonKind.GHOST, shortcut = KeyMap.REPORTS_NEXT_PERIOD.hint)
+            }
+            if (keys) DeskButton(StrReach.compare, { compare = !compare }, kind = if (compare) DeskButtonKind.PRIMARY else DeskButtonKind.SECONDARY, shortcut = KeyMap.REPORTS_COMPARE.hint)
           }
-          if (shifting) {
-            DeskButton(StrReach.prevPeriod, { step(-1) }, kind = DeskButtonKind.GHOST, shortcut = KeyMap.REPORTS_PREV_PERIOD.hint)
-            DeskButton(StrReach.nextPeriod, { step(1) }, kind = DeskButtonKind.GHOST, shortcut = KeyMap.REPORTS_NEXT_PERIOD.hint)
-          }
-          if (keys) DeskButton(StrReach.compare, { compare = !compare }, kind = if (compare) DeskButtonKind.PRIMARY else DeskButtonKind.SECONDARY, shortcut = KeyMap.REPORTS_COMPARE.hint)
         }
       }
       if (rep == DeskRep.ASK) {
@@ -307,7 +311,7 @@ fun ReportsDesk(d: ShopData, snackbar: SnackbarHostState, onOpen: (String) -> Un
       DeskKpis(d, rep, from, to)
       val s = sheet
       if (s == null) DeskSkeleton(Modifier.weight(1f).fillMaxWidth())
-      else SheetTable(s, Modifier.weight(1f).fillMaxWidth(), onRow)
+      else SheetTable(s, Modifier.weight(1f, fill = false).fillMaxWidth(), onRow)
     }
   }
   rowDrill?.let { s ->
@@ -317,22 +321,10 @@ fun ReportsDesk(d: ShopData, snackbar: SnackbarHostState, onOpen: (String) -> Un
   }
 }
 
-/** یک موردِ زیرنوار: انتخاب‌شده با سطحِ انتخاب و نوارِ برند (همان ردیفِ منوی کامپیوتر)، بی انیمیشن */
-@Composable
-private fun RailItem(label: String, on: Boolean, onClick: () -> Unit) {
-  val c = Desk.colors
-  Box(
-    Modifier.fillMaxWidth().height(DeskSize.navItem)
-      .deskClickable(label = label, role = Role.Tab, selected = on, onClick = onClick).padding(horizontal = DeskSpace.x3),
-    contentAlignment = Alignment.CenterStart,
-  ) { Text(label, style = if (on) DeskType.bodyStrong else DeskType.navItem, color = if (on) c.brandInk else c.ink, maxLines = 1) }
-}
-
-/** عددهای کلِ بازه — همان عددهای امروزِ صفحهٔ کامپیوتر */
 @Composable
 private fun DeskKpis(d: ShopData, rep: DeskRep, from: String, to: String) {
   val count: (Double) -> String = { it.toLong().toString() }
-  Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
+  Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     val m = Modifier.weight(1f)
     when (rep) {
       DeskRep.SALES, DeskRep.PROFIT, DeskRep.SELLERS -> {
@@ -412,10 +404,7 @@ private fun KpiStat(
   valueColor: androidx.compose.ui.graphics.Color? = null,
   caption: String? = null,
 ) {
-  val icon = when (hue) {
-    V3Hue.PURPLE, V3Hue.VIOLET -> Icons.Outlined.Payments
-    V3Hue.ORANGE, V3Hue.AMBER -> Icons.Outlined.WarningAmber
-    else -> Icons.Outlined.InsertChart
+  DeskReportMetric(label, format(value), valueColor ?: DeskHues.tone(hue).ink, modifier) {
+    if (caption != null) DeskNote(caption)
   }
-  DeskKpiCard(DeskKpi(label, format(value), icon, DeskHues.tone(if (valueColor != null) V3Hue.AMBER else hue), fallback = caption), modifier)
 }

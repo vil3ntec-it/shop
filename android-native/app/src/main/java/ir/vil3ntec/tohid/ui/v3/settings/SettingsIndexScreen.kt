@@ -95,7 +95,12 @@ internal fun RouteScope.CategoryBody(
     }
     if (canExpand) {
       item(key = "advanced-settings") {
-        V3TextButton(if (expanded) StrSettingsHome.hideAdvanced else StrSettingsHome.showAdvanced(extraCount), { expanded = !expanded })
+        val label = if (expanded) StrSettingsHome.hideAdvanced else StrSettingsHome.showAdvanced(extraCount)
+        if (ir.vil3ntec.tohid.ui.v3.LocalDeskPreferences.current) {
+          Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+            ir.vil3ntec.tohid.ui.desk.DeskDisclosure(label, expanded) { expanded = it }
+          }
+        } else V3TextButton(label, { expanded = !expanded })
       }
     }
   }

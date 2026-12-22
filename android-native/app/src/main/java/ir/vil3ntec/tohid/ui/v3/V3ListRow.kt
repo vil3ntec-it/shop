@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.ui.v3
 
+import ir.vil3ntec.tohid.ui.desk.deskClickable
 import ir.vil3ntec.tohid.ui.desk.DeskRadius
 import ir.vil3ntec.tohid.ui.desk.DeskBrief
 import ir.vil3ntec.tohid.ui.desk.DeskSize
@@ -267,6 +268,7 @@ fun V3ListRow(
   val c = PhoneV3.colors
   val haptic = LocalHapticFeedback.current
   val desk = inDesktopWorkspace
+  val preferences = desk && LocalDeskPreferences.current
   val shownLook = look ?: LocalV3RowLook.current
   val nav = shownLook == V3RowLook.NAV
   //  ردیفِ داده (۶۸c): همان اندازه‌های «بیشتر» با سه خطِ کالبد — `V3DataRow`
@@ -295,11 +297,13 @@ fun V3ListRow(
         .heightIn(min = minH)
         .background(when {
           selected == true -> PhoneV3Palette.selected(c)
+          preferences -> Desk.colors.surface
           desk -> Desk.colors.mist
           else -> c.card
         })
         .then(
-          if (onClick != null || onLongClick != null) Modifier.rowClick(c.pressed, title, role, onClick ?: {}, onLongClick?.let { l -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); l() } })
+          if (preferences && onClick != null && onLongClick == null) Modifier.deskClickable(label = title, role = role, onClick = onClick)
+          else if (onClick != null || onLongClick != null) Modifier.rowClick(c.pressed, title, role, onClick ?: {}, onLongClick?.let { l -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); l() } })
           else Modifier,
         )
         .semantics { if (selected != null) this.selected = selected }
@@ -312,7 +316,7 @@ fun V3ListRow(
       }
       when {
         leading != null -> { leading(); Spacer(Modifier.width(12.dp)) }
-        icon != null && tiled -> {
+        icon != null && tiled && !preferences -> {
           V3IconTile(icon, tileHue, danger, if (desk) 30.dp else V3NavRowSpec.TILE, if (nav) Modifier.testTag(V3NavRowSpec.TILE_TAG) else Modifier)
           Spacer(Modifier.width(V3NavRowSpec.GAP))
         }
@@ -358,7 +362,11 @@ fun V3ListRow(
       }
       if (value != null) {
         Spacer(Modifier.width(8.dp))
-        if (nav) NavValue(value, valueColor ?: c.inkMuted, valueDot)
+        if (preferences) {
+          Box(Modifier.clip(DeskRadius.pillShape).background(Desk.colors.mist).padding(horizontal = 10.dp, vertical = 3.dp)) {
+            NavValue(value, valueColor ?: Desk.colors.inkSecondary, valueDot)
+          }
+        } else if (nav) NavValue(value, valueColor ?: c.inkMuted, valueDot)
         else Text(value, style = V3Type.subhead, color = valueColor ?: c.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = V3NavRowSpec.VALUE_MAX))
       }
       if (trailing != null) { Spacer(Modifier.width(8.dp)); trailing() }

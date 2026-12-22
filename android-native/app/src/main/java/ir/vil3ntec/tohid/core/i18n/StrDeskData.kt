@@ -7,6 +7,9 @@ package ir.vil3ntec.tohid.core.i18n
  */
 @Suppress("unused")
 object StrDeskData {
+  val reportCharts: String get() = t("نمودارها", "Charts", "چارټونه")
+  val reportTools: String get() = t("ابزار گزارش", "Report tools", "د راپور وسیلې")
+  val printExport: String get() = t("چاپ و خروجی", "Print & export", "چاپ او صادرول")
   //  ── مشترک ──
   val colWhen: String get() = t("زمان", "When", "وخت")
   val versusPrev: String get() = t("نسبت به دورهٔ پیش", "vs. previous period", "د تېرې مودې په پرتله")
