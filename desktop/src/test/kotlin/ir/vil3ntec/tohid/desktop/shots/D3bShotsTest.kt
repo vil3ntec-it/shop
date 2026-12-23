@@ -107,6 +107,14 @@ class D3bShotsTest {
         onAllNodes(hasText(details) and hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick)
         waitForIdle()
       }
+      if (name == "customers-payment" || name == "customers-credit") {
+        onAllNodes(hasText(ir.vil3ntec.tohid.core.i18n.StrDebtor.newTx) and hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick)
+        waitForIdle()
+        if (name == "customers-credit") {
+          onAllNodes(hasText(ir.vil3ntec.tohid.core.i18n.StrCustomerPages.manualCredit) and hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick)
+          waitForIdle()
+        }
+      }
       val img = captureToImage().toAwtImage()
       val dir = out!!.apply { mkdirs() }
       ImageIO.write(img, "png", File(dir, "$name-$w-$tag-${if (dark) "dark" else "light"}.png"))
@@ -177,6 +185,8 @@ class D3bShotsTest {
     route("customers", "debtors", d, body = customers)
     route("customers-file", "debtors", d, prepare = { DeskCustomersShot.open.value = "first" }, cleanup = { DeskCustomersShot.open.value = null }, body = customers)
     route("customers-tools", "debtors", d, prepare = { DeskCustomersShot.open.value = "first" }, cleanup = { DeskCustomersShot.open.value = null }, body = customers)
+    route("customers-payment", "debtors", d, prepare = { DeskCustomersShot.open.value = "first" }, cleanup = { DeskCustomersShot.open.value = null }, body = customers)
+    route("customers-credit", "debtors", d, prepare = { DeskCustomersShot.open.value = "first" }, cleanup = { DeskCustomersShot.open.value = null }, body = customers)
     route("purchasing", "purchasing", d)
     route("suppliers", "purchasing?tab=suppliers", d, prepare = { DeskDataShot.tab.value = "suppliers"; DeskDataShot.pick.value = "first" }, cleanup = { DeskDataShot.tab.value = null; DeskDataShot.pick.value = null })
     route("expenses", "expenses", d)

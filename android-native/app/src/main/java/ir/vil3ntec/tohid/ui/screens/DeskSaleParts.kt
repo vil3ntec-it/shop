@@ -359,9 +359,27 @@ internal fun DeskCatalogGrid(
 
 @Composable
 private fun DeskCatalogQuantity(product: Product, quantity: Double, cb: PosProductCallbacks) {
-  Row(verticalAlignment = Alignment.CenterVertically) {
-    DeskIconButton(Icons.Outlined.Remove, StrSale.oneLess(product.name), onClick = { cb.onMinus(product.id) }, bordered = true)
-    Text("×${qty(quantity)}", style = DeskType.number, color = Desk.colors.brandInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
+  val c = Desk.colors
+  val shape = DeskRadius.pillShape
+  Row(
+    Modifier.widthIn(max = 98.dp).background(c.surface, shape)
+      .border(DeskSize.hairline, c.panelEdge, shape).padding(2.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    DeskIconButton(
+      Icons.Outlined.Remove, StrSale.oneLess(product.name),
+      modifier = Modifier.clip(shape).background(c.negativeSoft),
+      size = 26.dp, iconSize = DeskSize.glyph, tint = c.negative,
+      onClick = { cb.onMinus(product.id) },
+    )
+    DeskBrief(qty(quantity), Modifier.weight(1f, fill = false).widthIn(min = 26.dp),
+      style = DeskType.number, color = c.ink, textAlign = TextAlign.Center)
+    DeskIconButton(
+      Icons.Rounded.Add, StrSale.oneMore(product.name),
+      modifier = Modifier.clip(shape).background(c.selected),
+      size = 26.dp, iconSize = DeskSize.glyph, tint = c.brandInk,
+      onClick = { cb.onAdd(product) },
+    )
   }
 }
 

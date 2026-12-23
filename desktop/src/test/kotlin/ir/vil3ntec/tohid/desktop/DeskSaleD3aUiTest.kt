@@ -305,6 +305,20 @@ class DeskSaleD3aUiTest {
     assertEquals(listOf(rice.id to 3.0, milk.id to 1.0), t.cart.lines.value.map { it.productId to it.quantity })
   }
 
+  @Test fun catalogQuantityButtonsChangeJustTheSelectedLineByOne() {
+    val t = open(shop().let { it.copy(products = listOf(milk)) })
+    tap(clickLabel(StrSale.addToCart))
+    tap(clickLabel(StrSale.oneMore(milk.name)))
+    tap(clickLabel(StrSale.oneMore(milk.name)))
+    assertEquals(3.0, t.cart.lines.value.single().quantity, 0.0)
+    tap(clickLabel(StrSale.oneLess(milk.name)))
+    assertEquals(2.0, t.cart.lines.value.single().quantity, 0.0)
+    tap(clickLabel(StrSale.oneLess(milk.name)))
+    assertEquals(1.0, t.cart.lines.value.single().quantity, 0.0)
+    tap(clickLabel(StrSale.oneLess(milk.name)))
+    assertTrue(t.cart.lines.value.isEmpty())
+  }
+
   @Test fun measuredSaleWithoutBarcodeUsesStockAndRequiresExplicitConfirmation() {
     val t = open(shop().let { it.copy(products = listOf(rice.copy(barcodes = emptyList()))) })
     tap(clickLabel(StrSale.addToCart))

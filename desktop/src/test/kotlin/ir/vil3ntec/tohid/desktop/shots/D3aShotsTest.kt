@@ -20,6 +20,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
@@ -96,6 +100,11 @@ class D3aShotsTest {
     repeat(16) {
       mainClock.advanceTimeBy(250)
       Thread.sleep(50)
+    }
+    if (name == "catalogue-quantity") {
+      onAllNodes(hasText(ir.vil3ntec.tohid.core.i18n.Str.products) and hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick)
+      mainClock.advanceTimeBy(500)
+      waitForIdle()
     }
     val img = captureToImage().toAwtImage()
     val dir = out!!.apply { mkdirs() }
@@ -178,6 +187,7 @@ class D3aShotsTest {
     //  صندوق: نمای پیش‌فرضِ کارتی (همان پیشِ تغییر) و نمای جدولی — `PosShot` همان قلابِ عکسِ `DevShot`
     val pos = ir.vil3ntec.tohid.ui.components.pos.PosShot.view
     screen("sale", "sale", ir.vil3ntec.tohid.core.i18n.Str.sale, "sale", withCart = true) { pos.value = ir.vil3ntec.tohid.ui.components.common.ViewMode.CARD }
+    screen("catalogue-quantity", "sale", ir.vil3ntec.tohid.core.i18n.Str.sale, "sale", withCart = true) { pos.value = ir.vil3ntec.tohid.ui.components.common.ViewMode.CARD }
     screen("catalogue", "sale", ir.vil3ntec.tohid.core.i18n.Str.sale, "sale", withCart = false) { pos.value = ir.vil3ntec.tohid.ui.components.common.ViewMode.CARD }
     screen("sale-table", "sale", ir.vil3ntec.tohid.core.i18n.Str.sale, "sale", withCart = false) { pos.value = ir.vil3ntec.tohid.ui.components.common.ViewMode.TABLE }
     screen("products", "products", ir.vil3ntec.tohid.core.i18n.StrProducts.listTitle, "products") { ir.vil3ntec.tohid.ui.screens.DeskProductsShot.view.value = "table" }
