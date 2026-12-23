@@ -111,7 +111,6 @@ fun PayStepDialog(
   fun armed() = CashKeys.enterArmed(opened.elapsedNow().inWholeMilliseconds)
   var picking by remember { mutableStateOf(false) }
   var configuringQr by remember { mutableStateOf(false) }
-  var manual by remember { mutableStateOf(initial?.primary == false) }
   val env = gateways?.env
   val ecr = rememberTillEcr(gateways?.saleKey)
   var picker by remember(ecr) { mutableStateOf(false) }
@@ -221,18 +220,21 @@ fun PayStepDialog(
         }
         if (due > 0) {
           Spacer(Modifier.height(10.dp))
-          PanelTiles(tiles.filter { manual || it.primary || (readerAttached && it.kind == TillMethods.Kind.CARD) }, entry.tile?.kind, busy, target, if (paid.isEmpty()) StrTillPay.methodsTitle else StrTillPay.otherForRest, ::pick)
-          if (env != null && env.localQr.canManage() && !env.localQr.configured() && till?.any != true) {
+          PanelTiles(tiles.filter { it.primary }, entry.tile?.group, busy || ecr?.open() == true, target, if (paid.isEmpty()) StrTillPay.methodsTitle else StrTillPay.otherForRest, ::pick)
+          val cashGroup = entry.tile?.kind != TillMethods.Kind.CREDIT && ecr?.open() != true
+          if (cashGroup) ir.vil3ntec.tohid.ui.v3.sales.checkout.CashReceipts(
+            tiles, entry.tile?.kind, readerAttached, busy, false, ::pick,
+          )
+          if (cashGroup && env != null && env.localQr.canManage() && !env.localQr.configured() && till?.any != true) {
             TextButton(onClick = { configuringQr = true }, enabled = !busy) { Text(StrTillPay.hesabSetup) }
           }
-          if (ecr?.open() != true) gateways?.saleKey?.let { key ->
+          if (cashGroup) gateways?.saleKey?.let { key ->
             LocalQrTender(gateways.env, key, total, state, customerId, busy,
               validate = { if (gateways.ready()) gateways.precheck() else ir.vil3ntec.tohid.core.i18n.StrPos.expiredSaleTitle }, onPaid = onConfirm)
           }
-          if (picture != null && ecr?.open() != true) ShopQrThumbnail(picture) {
+          if (picture != null && cashGroup) ShopQrThumbnail(picture) {
             tiles.firstOrNull { it.kind == TillMethods.Kind.HESABPAY }?.let(::pick)
           }
-          if (tiles.any { !it.primary }) TextButton(onClick = { manual = !manual }) { Text(StrTillPay.manualReceipt) }
           if (!direct) DeskEntry(total, state, entry, customerName, target, cashFocus, ::armed, ::confirm)
           if (!direct && card && ecr != null && ledger != null && (ecr.owner || ecr.terminals().isNotEmpty())) {
             TextButton({ picker = true }, enabled = !busy) { Text(chooseTerminal) }
@@ -284,7 +286,7 @@ fun PayStepDialog(
 @Composable
 private fun PanelTiles(tiles: List<TillMethods.Tile>, open: TillMethods.Kind?, busy: Boolean, target: Dp, title: String, onPick: (TillMethods.Tile) -> Unit) {
   Text(title, style = MaterialTheme.typography.labelMedium, color = Shop.colors.muted)
-  tiles.chunked(3).forEach { line ->
+  tiles.chunked(2).forEach { line ->
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
       line.forEach { t ->
         androidx.compose.material3.FilterChip(
@@ -296,7 +298,7 @@ private fun PanelTiles(tiles: List<TillMethods.Tile>, open: TillMethods.Kind?, b
           modifier = Modifier.weight(1f).heightIn(min = maxOf(target, 40.dp)),
         )
       }
-      repeat(3 - line.size) { Spacer(Modifier.weight(1f)) }
+      repeat(2 - line.size) { Spacer(Modifier.weight(1f)) }
     }
   }
   tiles.firstOrNull { it.until != null }?.until?.let { until ->

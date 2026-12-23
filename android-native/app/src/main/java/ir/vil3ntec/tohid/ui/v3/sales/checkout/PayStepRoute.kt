@@ -123,6 +123,7 @@ internal fun RouteScope.PaymentContent(
 
   PayStepSheet(
     total = total,
+    nfcReady = env.nfc() == ir.vil3ntec.tohid.pay.platform.PayDevice.Nfc.READY,
     readerAttached = env.readerAttached() || ecr?.terminals()?.isNotEmpty() == true,
     direct = direct,
     ecrPending = ecr?.open() == true,
@@ -180,6 +181,7 @@ internal fun PayStepSheet(
   picker: (@Composable () -> Unit)? = null,
   closePicker: () -> Unit = {},
   readerAttached: Boolean = false,
+  nfcReady: Boolean = false,
   direct: Boolean = false,
   ecrPending: Boolean = false,
   chooseReader: (() -> Unit)? = null,
@@ -192,7 +194,6 @@ internal fun PayStepSheet(
   val c = PhoneV3.colors
   val due = PayStep.dueMinor(pay, total)
   val paid = PayStep.paid(pay)
-  var manual by remember { mutableStateOf(entry.tile?.primary == false) }
   V3Sheet(onDismiss = onBack, title = if (picker != null) StrSale.pickCustomer else StrTillPay.payTitle, dismissible = !busy, scroll = false, detents = false) {
     ir.vil3ntec.tohid.ui.v3.V3SearchBack(enabled = picker != null, onBack = closePicker)
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -242,12 +243,12 @@ internal fun PayStepSheet(
           if (due > 0 && !recorded) {
             Spacer(Modifier.height(16.dp))
             CheckoutMethods(
-              tiles.filter { manual || it.primary || (readerAttached && it.kind == TillMethods.Kind.CARD) }, { it.kind == entry.tile?.kind }, busy, onPick, onSetup,
+              tiles, { it.kind == entry.tile?.group }, busy || ecrPending, onPick, onSetup,
+              open = entry.tile?.kind, readerAttached = readerAttached, nfcReady = nfcReady,
               title = if (paid.isEmpty()) StrTillPay.methodsTitle else StrTillPay.otherForRest,
             )
-            if (!ecrPending) localQr()
-            if (!ecrPending && picture != null) ir.vil3ntec.tohid.ui.components.pos.ShopQrThumbnail(picture, onHesab)
-            if (tiles.any { !it.primary }) V3TextButton(StrTillPay.manualReceipt, { manual = !manual })
+            if (!ecrPending && entry.tile?.kind != TillMethods.Kind.CREDIT) localQr()
+            if (!ecrPending && entry.tile?.kind != TillMethods.Kind.CREDIT && picture != null) ir.vil3ntec.tohid.ui.components.pos.ShopQrThumbnail(picture) { if (!busy) onHesab() }
             Spacer(Modifier.height(4.dp))
             if (!direct) EntryPanel(total, pay, entry, customerName, onConfirm, onPickCustomer, ledger, customerId)
             if (chooseReader != null) V3TextButton(chooseTerminal, chooseReader)

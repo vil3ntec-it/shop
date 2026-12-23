@@ -262,19 +262,19 @@ internal fun CatalogItems(
       val minCell = if (till) 182.dp else 192.dp
       if (available >= minCell * (2f * fontScale) + 8.dp) 2 else 1
     } else {
-      val compactColumns = ((available + 8.dp) / (104.dp * fontScale + 8.dp)).toInt().coerceIn(1, 4)
-      maxOf(compactColumns, kotlin.math.ceil(available / (162.dp * fontScale)).toInt())
+      phoneProductColumns(available, fontScale)
     }
     val paired = listMode && columns == 2
-    val cellWidth = (available - 8.dp * (columns - 1)) / columns
+    val gap = if (listMode) 8.dp else 6.dp
+    val cellWidth = (available - gap * (columns - 1)) / columns
     val inlineDetails = cellWidth >= 64.dp + 190.dp * fontScale
     LazyVerticalGrid(
       columns = GridCells.Fixed(columns),
       state = if (listMode) list else grid,
       modifier = Modifier.fillMaxSize(),
       contentPadding = pad,
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-      verticalArrangement = Arrangement.spacedBy(if (listMode && !paired && !till) 0.dp else 8.dp),
+      horizontalArrangement = Arrangement.spacedBy(gap),
+      verticalArrangement = Arrangement.spacedBy(if (listMode && !paired && !till) 0.dp else gap),
     ) {
       if (scanning) item(key = "scan", span = { GridItemSpan(maxLineSpan) }) { scanPanel() }
       if (items.isEmpty()) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) { EmptyText(emptyText) }
@@ -289,6 +289,12 @@ internal fun CatalogItems(
       }
     }
   }
+}
+
+/** Fit 3 cards at 320dp and 4 at 390dp of usable width. Honour text scaling. */
+internal fun phoneProductColumns(available: Dp, fontScale: Float): Int {
+  val minimum = if (available >= 600.dp) 106.dp else 92.dp
+  return ((available + 6.dp) / (minimum * fontScale.coerceAtLeast(1f) + 6.dp)).toInt().coerceAtLeast(1)
 }
 
 @Composable
@@ -560,14 +566,16 @@ fun PhoneTile(
   val priceText = PhoneSaleText.amount(item.price)
   val stockText = PhoneSaleText.stock(item)
   val out = item.soldOut
+  val chosen = item.inCart > 0
+  val image = rememberProductImage(item.id, item.hasPhoto)
+  val cardShape = RoundedCornerShape(12.dp)
   Column(
     Modifier
       .fillMaxWidth()
-      .heightIn(min = 62.dp)
       .graphicsLayer { val s = press * pop.value; scaleX = s; scaleY = s }
-      .clip(RoundedCornerShape(PhoneV3.tileRadius))
+      .clip(cardShape)
       .background(v.card)
-      .border(1.dp, v.hairline, RoundedCornerShape(PhoneV3.tileRadius))
+      .border(if (chosen) 1.5.dp else 1.dp, if (chosen) v.cart else v.hairline, cardShape)
       .combinedClickable(
         interactionSource = interaction,
         indication = null,
@@ -584,34 +592,35 @@ fun PhoneTile(
         contentDescription = "${item.name}، $priceText، $stockText" +
           if (item.inCart > 0) "، ${StrSale.inCartQty(qty(item.inCart))}" else ""
       }
-      .padding(8.dp),
+      .padding(1.dp),
   ) {
-    Column {
-      Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-          item.name,
-          color = v.ink,
-          fontSize = 15.sp,
-          lineHeight = 19.sp,
-          fontWeight = FontWeight.SemiBold,
-          minLines = 2,
-          maxLines = 2,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.weight(1f).alpha(if (out) SOLD_OUT_ALPHA else 1f),
-        )
-        if (item.inCart > 0) MinusButton(item, 36.dp, onMinus)
+    Box(
+      Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(topStart = 11.dp, topEnd = 11.dp))
+        .background(androidx.compose.ui.graphics.lerp(v.card, if (chosen) v.cart else v.inkMuted, if (chosen) .12f else .065f)),
+      contentAlignment = Alignment.Center,
+    ) {
+      if (image != null) {
+        Image(image, null, Modifier.fillMaxSize().padding(3.dp).alpha(if (out) SOLD_OUT_ALPHA else 1f), contentScale = ContentScale.Fit)
+      } else if (!chosen) {
+        Text(CartSummary.initials(item.name), color = v.accentDeep, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+          modifier = Modifier.background(v.card, CircleShape).padding(horizontal = 9.dp, vertical = 4.dp), maxLines = 1)
       }
-      Spacer(Modifier.height(4.dp))
-      Text(
-        priceText,
-        modifier = Modifier.alpha(if (out) SOLD_OUT_ALPHA else 1f),
-        color = v.ink,
-        fontSize = 15.sp,
-        lineHeight = 19.sp,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        fontWeight = FontWeight.Bold,
-      )
+      if (chosen) {
+        Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+          Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            Text(qty(item.inCart), color = v.onCart, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+              modifier = Modifier.background(v.cart, RoundedCornerShape(9.dp)).padding(horizontal = 5.dp, vertical = 2.dp),
+              maxLines = 1, overflow = TextOverflow.Ellipsis)
+          }
+          MinusButton(item, 34.dp, onMinus)
+        }
+      }
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 5.dp).alpha(if (out) SOLD_OUT_ALPHA else 1f)) {
+      Text(item.name, color = v.ink, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold,
+        minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      Text(priceText, color = v.accentDeep, fontSize = 14.sp, lineHeight = 18.sp,
+        maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
     }
   }
 }

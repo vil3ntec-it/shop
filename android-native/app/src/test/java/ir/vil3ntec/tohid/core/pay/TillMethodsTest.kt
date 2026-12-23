@@ -16,6 +16,15 @@ import org.junit.Test
  *  برداشتهٔ دکان کاشی نمی‌گیرد؛ حالِ حساب‌پی از `/config` ِ همان دکان (آماده، ۲۴ ساعتِ در انتظار، راه‌اندازی‌نشده، خاموش).
  */
 class TillMethodsTest {
+  @Test fun onlyCashAndCreditAreTopLevelAndTheOriginalTenderIsPreserved() {
+    val all = TillMethods.tiles(PayFlow.panelMethods(), TillMethods.Hesab.Ready(true))
+    assertEquals(listOf(TillMethods.Kind.CASH, TillMethods.Kind.CREDIT), all.filter { it.primary }.map { it.kind })
+    assertTrue(all.filterNot { it.primary }.all { it.group == TillMethods.Kind.CASH })
+    assertTrue(all.any { it.kind == TillMethods.Kind.CARD && it.method != null })
+    assertEquals(listOf(TillMethods.Kind.CASH, TillMethods.Kind.CREDIT),
+      TillMethods.tiles(emptyList(), TillMethods.Hesab.Off).map { it.kind })
+  }
+
 
   private val now = 1_800_000_000_000L
   private val payee = Payee("دکانِ احمد", "1222", "hp1_fp")

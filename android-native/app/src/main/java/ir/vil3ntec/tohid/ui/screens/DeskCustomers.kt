@@ -169,9 +169,13 @@ object DeskCustomersShot {
 /** رنگ‌های معنای حساب — همان `PhoneV3Debt` ِ کارت‌های سرخ/سبز (روشن و تیره)، نه رنگِ تازه */
 private data class DebtTone(val ink: Color, val fill: Color)
 
-/** بدهکار ⇒ سرخ (`owe`)، صاف یا پیش‌پرداخت ⇒ سبز (`settled`) — رنگِ نوشته و زمینهٔ کم‌رنگِ همان (خالص، آزمون‌شده) */
+/** بدهکار سرخ، پیش‌پرداخت سبز و حساب صاف بدون رنگ وضعیت. */
 internal fun deskDebtTone(balance: Double, c: ir.vil3ntec.tohid.ui.theme.PhoneV3DebtColors): Pair<Color, Color> =
-  if (balance > 0.5) c.owe to c.oweTint else c.settled to c.settledTint
+  when {
+    balance > 0.5 -> c.owe to c.oweTint
+    balance < -0.5 -> c.settled to c.settledTint
+    else -> c.ink to c.surface
+  }
 
 @Composable
 private fun debtTone(balance: Double): DebtTone = deskDebtTone(balance, PhoneV3Debt.colors).let { (ink, fill) -> DebtTone(ink, fill) }
@@ -323,7 +327,8 @@ private fun CustomerCards(
               ).filter { it.isNotBlank() }.joinToString(" • "),
               amount = if (kotlin.math.abs(r.balance) < 0.5) ir.vil3ntec.tohid.core.i18n.StrCustomerPages.settled else "${money(kotlin.math.abs(r.balance))} ؋",
               status = when { r.balance > 0.5 -> r.debtDays?.let { ir.vil3ntec.tohid.core.i18n.Str.days(it) } ?: ir.vil3ntec.tohid.core.i18n.StrCustomerPages.owing; r.balance < -0.5 -> ir.vil3ntec.tohid.core.i18n.StrCustomerPages.inCredit; else -> "" },
-              amountColor = if (r.balance > 0.5) tone.ink else if (r.balance < -0.5) tone.ink else null,
+              amountColor = tone.ink,
+              rowFill = tone.fill,
               selected = r.id == selectedId,
               leading = { DeskLetterTile(r.name, tone.ink, tone.fill, size = DeskSize.avatar) },
               onClick = { onOpen(r.id) },
@@ -352,15 +357,16 @@ private fun CustomerCard(s: CustomerEngine.Summary, selected: Boolean, onClick: 
   val shape = DeskRadius.cardShape
   Column(
     Modifier
-      .deskCard(c)
+      .deskCard(c, fill = tone.fill)
+      .then(if (!selected && kotlin.math.abs(s.balance) > 0.5) Modifier.border(DeskSize.hairline, tone.ink.copy(alpha = .38f), shape) else Modifier)
       .then(if (selected) Modifier.border(DeskSize.focusRing, c.brand, shape) else Modifier)
-      .deskClickable(label = s.name, shape = shape, selected = false, onClick = onClick)
+      .deskClickable(label = s.name, shape = shape, hover = androidx.compose.ui.graphics.lerp(tone.fill, tone.ink, .07f), onClick = onClick)
       .padding(horizontal = 13.dp, vertical = 10.dp),
   ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
       DeskLetterTile(s.name, tone.ink, tone.fill, size = DeskSize.avatar)
       Column(Modifier.weight(1f)) {
-        DeskBrief(s.name, style = DeskType.bodyStrong, color = c.ink)
+        DeskBrief(s.name, style = DeskType.sectionTitle, color = c.ink)
         DeskBrief(ir.vil3ntec.tohid.ui.components.customerPhone(s.phone, ir.vil3ntec.tohid.ui.components.rememberCanSeeContacts())
           .ifBlank { ir.vil3ntec.tohid.core.i18n.StrCustomerPages.noPhone }, style = DeskType.secondary, color = c.inkSecondary)
       }
@@ -374,7 +380,7 @@ private fun CustomerCard(s: CustomerEngine.Summary, selected: Boolean, onClick: 
           s.balance < -0.5 -> ir.vil3ntec.tohid.core.i18n.StrCustomerPages.inCredit
           else -> ir.vil3ntec.tohid.core.i18n.StrCustomerPages.noBalance
         },
-        modifier = Modifier.background(tone.fill, DeskRadius.pillShape).padding(horizontal = 9.dp, vertical = 2.dp), style = DeskType.caption, color = tone.ink,
+        modifier = Modifier.background(c.surface.copy(alpha = .78f), DeskRadius.pillShape).padding(horizontal = 9.dp, vertical = 2.dp), style = DeskType.caption, color = tone.ink,
       )
       Spacer(Modifier.weight(1f))
       DeskBrief("${money(kotlin.math.abs(s.balance))} ؋", Modifier.widthIn(max = 145.dp), style = DeskType.sectionTitle, color = tone.ink)
@@ -579,6 +585,7 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
             val sel = ledger.indexOfFirst { it.tx.id == pickedTx }.takeIf { it >= 0 }
             DeskGrid(
               cols, ledger.size, Modifier.fillMaxWidth().weight(1f),
+              prominentHeader = true,
               key = { ledger[it].tx.id },
               wash = { i -> if (ledger[i].give > 0) debt.oweTint else debt.settledTint },
               selected = sel,
@@ -665,6 +672,7 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
             val live = invoices.filter { it.status != "cancelled" }
             DeskGrid(
               cols, invoices.size, Modifier.weight(1f).fillMaxHeight(),
+              prominentHeader = true,
               key = { invoices[it].id },
               selected = invoices.indexOfFirst { it.id == picked }.takeIf { it >= 0 },
               opensWorkspace = true, onPick = { picked = invoices[it].id; showInvoice = invoices[it] },
@@ -707,6 +715,7 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
             }
             DeskGrid(
               cols, items.size, Modifier.fillMaxSize(),
+              prominentHeader = true,
               opensWorkspace = true, onPick = { i -> picked = items[i].saleId; tab = FileTab.INVOICES },
               rowLabel = { items[it].name },
               footer = buildList { add(""); add(""); add(ir.vil3ntec.tohid.core.i18n.StrInvoices.total); add(""); if (wide) add(""); add(money(items.sumOf { it.total })); add("") },

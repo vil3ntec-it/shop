@@ -300,10 +300,10 @@ class DeskDataScreensUiTest {
     await(StrMoney.statPeople)
   }
 
-  @Test fun debtorColoursAreThePhoneRedAndGreen() {
+  @Test fun customerBalanceColoursDistinguishDebtZeroAndCredit() {
     for (c in listOf(PhoneV3DebtLight, PhoneV3DebtDark)) {
       assertEquals(c.owe to c.oweTint, deskDebtTone(250.0, c))
-      assertEquals(c.settled to c.settledTint, deskDebtTone(0.0, c))
+      for (balance in listOf(-0.5, 0.0, 0.5)) assertEquals(c.ink to c.surface, deskDebtTone(balance, c))
       assertEquals(c.settled to c.settledTint, deskDebtTone(-40.0, c))
     }
   }

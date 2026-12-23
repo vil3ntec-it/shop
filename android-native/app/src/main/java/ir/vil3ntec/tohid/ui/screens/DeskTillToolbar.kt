@@ -28,6 +28,7 @@ internal data class TillCalculation(
 )
 
 internal interface TillCalculator {
+  @Composable fun Inline(dismiss: () -> Unit)
   @Composable fun Show(
     request: TillCalculation, room: Double, dismiss: () -> Unit,
     add: (Double, Double) -> Unit,
@@ -38,7 +39,7 @@ internal val calculatorTitle: String get() = ir.vil3ntec.tohid.core.i18n.StrSale
 
 @Composable
 internal fun DeskTillToolbar(cartPage: Boolean, switch: (Boolean) -> Unit, count: Int, amount: Double, menu: TillMenu,
-  toolsOpen: Boolean, onCalculator: (() -> Unit)?, onToolsChange: (Boolean) -> Unit,
+  toolsOpen: Boolean, onCalculator: (() -> Unit)?, showSummary: Boolean = true, onToolsChange: (Boolean) -> Unit,
 ) {
   val c = Desk.colors
   val primary = DeskButtonKind.PRIMARY
@@ -55,7 +56,7 @@ internal fun DeskTillToolbar(cartPage: Boolean, switch: (Boolean) -> Unit, count
     if (onCalculator != null) DeskButton(calculatorTitle, onCalculator, icon = Icons.Outlined.Calculate)
     if (cartPage) {
       DeskDisclosure(ir.vil3ntec.tohid.core.i18n.StrA11y.moreActions, toolsOpen, onToolsChange)
-    } else {
+    } else if (showSummary) {
       Row(Modifier.background(c.mist, DeskRadius.controlShape).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
         Text(StrSale.payable, style = DeskType.label, color = c.inkSecondary)
         Text(money(amount) + " ؋", style = DeskType.kpiSmall, color = c.brandInk)

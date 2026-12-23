@@ -37,7 +37,9 @@ object TillMethods {
 
   /** یک کاشی: نوع، روشِ پیش‌فرضِ ردیفِ پنل (فقط کارت/کیف پول/حواله)، زدنی بودن و زمانِ فعال شدنِ حساب‌پی */
   data class Tile(val kind: Kind, val method: String? = null, val enabled: Boolean = true, val until: Long? = null) {
-    val primary: Boolean get() = kind == Kind.CASH || kind == Kind.CREDIT || kind == Kind.HESABPAY
+    /** Two checkout choices. Keep the actual tender for settlement, refunds and reports. */
+    val primary: Boolean get() = kind == Kind.CASH || kind == Kind.CREDIT
+    val group: Kind get() = if (kind == Kind.CREDIT) Kind.CREDIT else Kind.CASH
   }
 
   fun hesab(t: TillHesab, now: Long): Hesab {

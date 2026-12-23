@@ -173,4 +173,4 @@ fun QuickSaleScreen(
 }
 
 /** کمینهٔ پهنای کاشی: گوشیِ ۳۹۰ ⇐ سه ستون، تبلت و کامپیوتر بیشتر */
-private val TILE_MIN = 104.dp
+private val TILE_MIN = 92.dp

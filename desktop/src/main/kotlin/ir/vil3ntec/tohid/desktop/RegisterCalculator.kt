@@ -86,6 +86,17 @@ internal object TillMath {
 internal object RegisterCalculator : TillCalculator {
   @Composable
   override fun Show(request: TillCalculation, room: Double, dismiss: () -> Unit, add: (Double, Double) -> Unit) {
+    Body(request, room, dismiss, add)
+  }
+
+  @Composable
+  override fun Inline(dismiss: () -> Unit) {
+    Body(TillCalculation(), 0.0, dismiss, null)
+  }
+
+  @Composable
+  private fun Body(request: TillCalculation, room: Double, dismiss: () -> Unit, add: ((Double, Double) -> Unit)?) {
+    val inline = add == null
     val c = Desk.colors
     val product = request.product
     val needsPrice = product != null && request.price <= 0
@@ -114,7 +125,7 @@ internal object RegisterCalculator : TillCalculator {
     }
     val ready = product != null && problem == null && total != null
     fun submit() {
-      if (ready && amount != null && unitPrice != null) add(amount, unitPrice)
+      if (ready && amount != null && unitPrice != null) add?.invoke(amount, unitPrice)
       else if (needsPrice && amount != null) priceFocus.requestFocus()
     }
     fun put(s: String) {
@@ -132,13 +143,7 @@ internal object RegisterCalculator : TillCalculator {
     val unit = product?.unit.orEmpty()
     val label = if (product == null) calculatorTitle else if (unit.isBlank()) StrSale.qty else StrSalePages.qtyIn(unit)
     val priceLabel = if (unit.isBlank()) StrSale.price else StrSale.registerPrice(unit)
-    DeskDialog(
-      title = product?.name ?: calculatorTitle, onDismiss = dismiss, icon = Icons.Outlined.Calculate,
-      subtitle = product?.takeUnless { it.stockless == true }?.let { StrSale.stock + "  " + qty(room.coerceAtLeast(0.0)) + " " + unit },
-      initialFocus = focus,
-      confirm = if (product == null) null else DeskDialogAction(StrSale.addToCart, enabled = ready, shortcut = "Enter") { submit() },
-      dismiss = DeskDialogAction(StrKit.close, shortcut = "Esc") { dismiss() },
-    ) {
+    val fields: @Composable () -> Unit = {
       Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
           if (product != null) Text(label, style = DeskType.label, color = c.inkSecondary)
@@ -159,7 +164,7 @@ internal object RegisterCalculator : TillCalculator {
           }
         }
       }
-      Row(Modifier.fillMaxWidth().background(c.selected, DeskRadius.controlShape).padding(12.dp),
+      Row(Modifier.fillMaxWidth().background(c.selected, DeskRadius.controlShape).padding(if (inline) 5.dp else 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(if (product == null) "=" else StrSale.total, color = c.brandInk, style = DeskType.label)
         val result = if (product == null) value?.toPlainString() else total?.let { money(it) + " ؋" }
@@ -171,7 +176,7 @@ internal object RegisterCalculator : TillCalculator {
           for (row in keys) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (key in row) {
               val op = key in operators
-              Box(Modifier.weight(1f).heightIn(min = 39.dp)
+              Box(Modifier.weight(1f).heightIn(min = if (inline) 30.dp else 39.dp)
                 .deskClickable(label = key, hover = if (key == "=") c.brandInk else null, rest = when { key == "=" -> c.brand; op -> c.selected; else -> c.surfaceAlt }) {
                   val input = if (pricing) price else expression
                   when (key) {
@@ -187,6 +192,20 @@ internal object RegisterCalculator : TillCalculator {
             }
           }
         }
+      }
+    }
+    if (inline) {
+      androidx.compose.runtime.LaunchedEffect(Unit) { focus.requestFocus() }
+      Column(verticalArrangement = Arrangement.spacedBy(5.dp)) { fields() }
+    } else {
+      DeskDialog(
+        title = product?.name ?: calculatorTitle, onDismiss = dismiss, icon = Icons.Outlined.Calculate,
+        subtitle = product?.takeUnless { it.stockless == true }?.let { StrSale.stock + "  " + qty(room.coerceAtLeast(0.0)) + " " + unit },
+        initialFocus = focus,
+        confirm = if (product == null) null else DeskDialogAction(StrSale.addToCart, enabled = ready, shortcut = "Enter") { submit() },
+        dismiss = DeskDialogAction(StrKit.close, shortcut = "Esc") { dismiss() },
+      ) {
+        fields()
       }
     }
   }

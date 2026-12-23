@@ -101,8 +101,13 @@ class D3aShotsTest {
       mainClock.advanceTimeBy(250)
       Thread.sleep(50)
     }
-    if (name == "catalogue-quantity") {
+    if (name == "catalogue-quantity" || name == "catalogue-calculator") {
       onAllNodes(hasText(ir.vil3ntec.tohid.core.i18n.Str.products) and hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick)
+      mainClock.advanceTimeBy(500)
+      waitForIdle()
+    }
+    if (name == "catalogue-calculator") {
+      onAllNodes(hasText(ir.vil3ntec.tohid.core.i18n.StrSale.registerCalculator) and hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick)
       mainClock.advanceTimeBy(500)
       waitForIdle()
     }
@@ -188,6 +193,7 @@ class D3aShotsTest {
     val pos = ir.vil3ntec.tohid.ui.components.pos.PosShot.view
     screen("sale", "sale", ir.vil3ntec.tohid.core.i18n.Str.sale, "sale", withCart = true) { pos.value = ir.vil3ntec.tohid.ui.components.common.ViewMode.CARD }
     screen("catalogue-quantity", "sale", ir.vil3ntec.tohid.core.i18n.Str.sale, "sale", withCart = true) { pos.value = ir.vil3ntec.tohid.ui.components.common.ViewMode.CARD }
+    screen("catalogue-calculator", "sale", ir.vil3ntec.tohid.core.i18n.Str.sale, "sale", withCart = true) { pos.value = ir.vil3ntec.tohid.ui.components.common.ViewMode.CARD }
     screen("catalogue", "sale", ir.vil3ntec.tohid.core.i18n.Str.sale, "sale", withCart = false) { pos.value = ir.vil3ntec.tohid.ui.components.common.ViewMode.CARD }
     screen("sale-table", "sale", ir.vil3ntec.tohid.core.i18n.Str.sale, "sale", withCart = false) { pos.value = ir.vil3ntec.tohid.ui.components.common.ViewMode.TABLE }
     screen("products", "products", ir.vil3ntec.tohid.core.i18n.StrProducts.listTitle, "products") { ir.vil3ntec.tohid.ui.screens.DeskProductsShot.view.value = "table" }
