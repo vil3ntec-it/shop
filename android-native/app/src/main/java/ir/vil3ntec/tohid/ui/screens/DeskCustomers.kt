@@ -498,7 +498,7 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
       val ledger = remember(d, id) { CustomerEngine.ledger(d, id) }
       val items = remember(d, id) { CustomerEngine.items(d, id) }
       book?.let { DebtBookBanner(it) }
-      val drawerHeight = maxHeight * .44f
+      val drawerHeight = this@BoxWithConstraints.maxHeight * .44f
       if (detailsOpen) {
         Column(
           Modifier.fillMaxWidth().heightIn(max = drawerHeight)

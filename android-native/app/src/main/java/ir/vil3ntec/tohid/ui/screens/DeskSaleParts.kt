@@ -131,6 +131,32 @@ internal fun DeskViewToggle(state: ViewModeState, onDone: () -> Unit) {
 
 /** دسته‌ها: «همه» و دسته‌های دکان با شمارِ کالای فعال — تراشهٔ آرام، انتخاب‌شده به رنگِ بخش */
 @Composable
+internal fun DeskCategoryRail(categories: List<PosCategory>, selected: String?, onSelect: (String?) -> Unit) {
+  val c = Desk.colors
+  Column(Modifier.width(176.dp).heightIn(max = 600.dp).deskCard(c).padding(8.dp)) {
+    Text(ir.vil3ntec.tohid.core.i18n.StrGrid.category, Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+      style = DeskType.sectionTitle, color = c.ink)
+    DeskDivider(Modifier.padding(bottom = 6.dp))
+    Column(Modifier.selectableGroup().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+      categories.forEach { cat ->
+        val active = selected == cat.name
+        val fg = if (active) c.actionText else c.ink
+        Row(
+          Modifier.fillMaxWidth().heightIn(min = 38.dp)
+            .deskClickable(label = cat.label, shape = DeskRadius.controlShape, selected = active, selectedFill = c.action) { onSelect(cat.name) }
+            .semantics { this.selected = active }
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+          verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          DeskBrief(cat.label, Modifier.weight(1f), style = DeskType.bodyStrong, color = fg)
+          Text(ir.vil3ntec.tohid.plain(cat.count), style = DeskType.label, color = fg)
+        }
+      }
+    }
+  }
+}
+
+@Composable
 internal fun DeskCategoryChips(categories: List<PosCategory>, selected: String?, tone: DeskHue, onSelect: (String?) -> Unit, modifier: Modifier = Modifier) {
   DeskChipRow(modifier.selectableGroup()) {
     categories.forEach { cat -> DeskChip(cat.label, selected = cat.name == selected, onClick = { onSelect(cat.name) }, tone = tone, count = cat.count) }
