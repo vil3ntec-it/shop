@@ -94,7 +94,7 @@ object DeskSize {
   val avatar = 28.dp
   /** ردیفِ جدول و سرِ جدول */
   val tableRow = 40.dp
-  val tableHead = 36.dp
+  val tableHead = 40.dp
   /** کادرِ جست‌وجوی سربرگ */
   val searchMax = 520.dp
   /** پهنای بیشترِ محتوای داشبورد روی مانیتورِ خیلی پهن */
@@ -128,12 +128,12 @@ object DeskType {
   /** برچسبِ کوچک: عنوانِ گروهِ منو، محورِ نمودار */
   val caption: TextStyle @Composable get() = base.at(12, FontWeight.SemiBold, 16)
   /** برچسبِ کنترل و ستون */
-  val label: TextStyle @Composable get() = base.at(13, FontWeight.SemiBold, 18)
+  val label: TextStyle @Composable get() = base.at(14, FontWeight.SemiBold, 20)
   /** ردیفِ منو */
   val navItem: TextStyle @Composable get() = base.at(14, FontWeight.Medium, 20)
   /** خانهٔ جدول (رقمِ هم‌پهنا) */
   val table: TextStyle @Composable get() = base.at(14, FontWeight.Medium, 20).tabular()
-  val tableHead: TextStyle @Composable get() = base.at(13, FontWeight.SemiBold, 18)
+  val tableHead: TextStyle @Composable get() = base.at(15, FontWeight.Bold, 22)
   /** عددِ معمولی در متن (رقمِ هم‌پهنا) */
   val number: TextStyle @Composable get() = base.at(14, FontWeight.SemiBold, 20).tabular()
   /** عددِ درشتِ کارتِ KPI */
@@ -147,7 +147,7 @@ object DeskType {
 }
 
 /**
- *  رنگ‌های سطح و متنِ کامپیوتر — همه از `ShopColors` ِ همان تم و همان روز/شب ([from])؛ هیچ HEX ِ تازه نیست.
+ *  رنگ‌های سطح و متنِ کامپیوتر — از تم دکان، با زمینه و سربرگ جدول ویژهٔ کامپیوتر.
  *  پنجره: زمینهٔ کمی رنگی ([app])، پوسته (منو، سربرگ، نوارِ وضعیت) و کارت‌ها روی سطحِ ۱ با خطِ مویی و سایهٔ خیلی نرم.
  */
 @Immutable
@@ -208,18 +208,19 @@ data class DeskColors(
 ) {
   // The outline of an editable or actionable control remains visible without focus.
   val outline = lerp(surface, ink, .59f)
-  val tableBand = surface
+  val tableBand = if (isDark) Color(0xFF303D51) else Color(0xFF222D40)
   val mist = lerp(surface, ink, if (isDark) .055f else .038f)
   val action = ink
   val actionText = surface
-  val tableInk = ink
-  val tableAccent = ink
-  val panelEdge = lerp(surface, ink, if (isDark) .21f else .115f)
+  val tableInk = Color.White
+  val tableAccent = Color(0xFFBDEBE7)
+  val tableHover = lerp(tableBand, Color.White, .1f)
+  val panelEdge = lerp(surface, ink, if (isDark) .30f else .20f)
   val alternate = mist
 
   companion object {
     fun from(s: ShopColors): DeskColors = DeskColors(
-      app = if (s.isDark) s.background else lerp(s.surface, s.textPrimary, .072f),
+      app = if (s.isDark) s.background else Color(0xFFEFF2F6),
       chrome = s.surface,
       surface = s.surface,
       surfaceAlt = s.surfaceElevated,

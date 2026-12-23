@@ -178,28 +178,8 @@ private fun RegisterSummary(metrics: List<DeskKpi>, modifier: Modifier, open: (I
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
           items.forEachIndexed { n, k ->
             val index = group * columns + n
-            Column(
-              Modifier.weight(1f).fillMaxHeight().deskCard(c)
-                .deskClickable(label = k.label, shape = DeskRadius.cardShape, onClick = { open(index) })
-                .padding(horizontal = 10.dp, vertical = 10.dp),
-              horizontalAlignment = Alignment.CenterHorizontally,
-              verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
-            ) {
-              Box(Modifier.size(32.dp).background(if (index == 0) c.action else c.mist, DeskRadius.pillShape),
-                contentAlignment = Alignment.Center) {
-                Icon(k.icon, null, tint = if (index == 0) c.actionText else c.ink, modifier = Modifier.size(DeskSize.glyph))
-              }
-              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                val valueColor = if (index == 0) c.ink else k.tone.ink
-                DeskBrief(k.value, Modifier.weight(1f, fill = false), style = DeskType.kpiSmall, color = valueColor)
-                k.unit?.let { Text(it, style = DeskType.bodyStrong, color = valueColor) }
-              }
-              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                DeskBrief(k.label, Modifier.weight(1f, fill = false), style = DeskType.bodyStrong, color = c.ink)
-                if (k.spark.size > 1) DeskSparkline(k.spark, c.inkSecondary, Modifier.width(32.dp).height(14.dp))
-              }
-              DeskDelta(k.pct, k.versus, higherIsBetter = k.higherIsBetter, fallback = k.fallback)
-            }
+            DeskMetricCard(k, Modifier.weight(1f).fillMaxHeight(), featured = index == 0,
+              onClick = { open(index) })
           }
         }
       }

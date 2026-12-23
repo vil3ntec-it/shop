@@ -34,7 +34,6 @@ internal fun DesktopProfile(ui: ProfileUi, onOpen: (String) -> Unit, modes: (@Co
   val sessions = ui.menu.filter { it.danger }
   val links = ui.menu.filter { !it.danger && availability.visible(it.route) }
   BoxWithConstraints(Modifier.fillMaxSize().background(c.app), contentAlignment = Alignment.TopCenter) {
-    val split = maxWidth >= 760.dp
     @Composable fun Metrics() {
       if (doors.isNotEmpty()) DeskKpiRow {
         doors.forEach { door ->
@@ -52,14 +51,17 @@ internal fun DesktopProfile(ui: ProfileUi, onOpen: (String) -> Unit, modes: (@Co
     @Composable fun AccountPanel() {
       DeskCard {
         val edit = if (account.signedIn) AccountPaths.EDIT else AccountLinks.SIGN_IN
-        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(5.dp)) {
-          ProfileAvatar(ui.accountId, ui.avatarVersion, 56.dp, Modifier.deskClickable(label = StrAccount.changePhotoA11y, shape = CircleShape) { onOpen(edit) })
-          DeskBrief(ProfileHomeModel.displayName(account), style = DeskType.sectionTitle)
-          if (contact.isNotBlank()) DeskBrief(contact, color = c.inkSecondary,
-            style = if (account.signedIn) DeskType.body.copy(textDirection = TextDirection.Ltr) else DeskType.body)
+        Row(Modifier.fillMaxWidth().background(c.mist, DeskRadius.cardShape).padding(12.dp),
+          verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+          ProfileAvatar(ui.accountId, ui.avatarVersion, 48.dp, Modifier.deskClickable(label = StrAccount.changePhotoA11y, shape = CircleShape) { onOpen(edit) })
+          Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            DeskBrief(ProfileHomeModel.displayName(account), style = DeskType.pageTitle)
+            if (contact.isNotBlank()) DeskBrief(contact, color = c.inkSecondary,
+              style = if (account.signedIn) DeskType.body.copy(textDirection = TextDirection.Ltr) else DeskType.body)
+          }
           ProfileHomeModel.badge(account)?.let {
-            DeskBrief(it, Modifier.background(c.mist, DeskRadius.pillShape).padding(horizontal = 10.dp, vertical = 3.dp), color = c.ink, style = DeskType.label)
+            DeskBrief(it, Modifier.widthIn(max = 164.dp).background(c.action, DeskRadius.pillShape).padding(horizontal = 10.dp, vertical = 4.dp),
+              color = c.actionText, style = DeskType.label)
           }
         }
         Spacer(Modifier.height(12.dp))
@@ -106,22 +108,12 @@ internal fun DesktopProfile(ui: ProfileUi, onOpen: (String) -> Unit, modes: (@Co
     }
     val spacing = Arrangement.spacedBy(DeskSpace.gap)
     Column(
-      Modifier.widthIn(max = 1480.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(DeskSpace.page),
+      Modifier.widthIn(max = 960.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(DeskSpace.page),
       verticalArrangement = spacing,
     ) {
-      if (split) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = spacing) {
-          Column(Modifier.weight(.39f), verticalArrangement = spacing) { AccountPanel() }
-          Column(Modifier.weight(.61f), verticalArrangement = spacing) {
-            Metrics()
-            Services()
-          }
-        }
-      } else {
-        AccountPanel()
-        Metrics()
-        Services()
-      }
+      Metrics()
+      AccountPanel()
+      Services()
     }
   }
 }

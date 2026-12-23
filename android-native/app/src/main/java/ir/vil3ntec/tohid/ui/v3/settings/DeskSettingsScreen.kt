@@ -67,7 +67,7 @@ internal fun RouteScope.DeskSettingsScreen(group: String? = null, section: Strin
     listWidth = ir.vil3ntec.tohid.ui.desk.DeskSize.settingsList,
     list = {
       if (desktop) {
-        Column(Modifier.fillMaxSize().background(Desk.colors.surface).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxSize().background(Desk.colors.app).padding(10.dp).deskCard(Desk.colors).padding(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
           DeskSearchField(query, { query = it }, StrSettingsHome.searchHint, Modifier.fillMaxWidth())
           DeskDivider()
           LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -134,7 +134,7 @@ private fun PreferenceTab(title: String, icon: ImageVector, active: Boolean, onO
   val ink = if (active) c.actionText else c.ink
   Row(
     Modifier.fillMaxWidth().heightIn(min = 40.dp)
-      .deskClickable(label = title, shape = DeskRadius.pillShape, selected = active, selectedFill = c.action, onClick = onOpen)
+      .deskClickable(label = title, shape = DeskRadius.controlShape, selected = active, selectedFill = c.action, onClick = onOpen)
       .semantics { selected = active }.padding(horizontal = 12.dp, vertical = 6.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
   ) {

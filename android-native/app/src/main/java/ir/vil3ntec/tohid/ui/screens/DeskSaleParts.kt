@@ -152,12 +152,12 @@ internal fun deskStockText(p: Product, stock: Double): String {
 @Composable
 private fun SaleTableHead(columns: List<DeskColumn>, showPhotos: Boolean) {
   val c = Desk.colors
-  Row(Modifier.fillMaxWidth().padding(bottom = 4.dp).background(c.action, DeskRadius.controlShape)
+  Row(Modifier.fillMaxWidth().padding(bottom = 4.dp).background(c.tableBand, DeskRadius.controlShape)
     .heightIn(min = DeskSize.tableHead).padding(horizontal = DeskSpace.x3, vertical = 5.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3)) {
     columns.forEachIndexed { i, col ->
       val inset = if (i == 0 && showPhotos) DeskSize.avatar + DeskSpace.x2 else 0.dp
-      DeskBrief(col.title, cellOf(col).padding(start = inset), style = DeskType.tableHead, color = c.actionText,
+      DeskBrief(col.title, cellOf(col).padding(start = inset), style = DeskType.tableHead, color = c.tableInk,
         textAlign = if (i == 0) TextAlign.Start else TextAlign.Center)
     }
   }
@@ -165,7 +165,8 @@ private fun SaleTableHead(columns: List<DeskColumn>, showPhotos: Boolean) {
 
 private fun Modifier.saleRow(c: ir.vil3ntec.tohid.ui.desk.DeskColors, active: Boolean, added: Boolean = false) =
   this.clip(DeskRadius.controlShape)
-    .background(if (added) c.selected else c.mist)
+    .background(if (added) c.selected else if (active) c.mist else c.surface)
+    .border(DeskSize.hairline, if (added) c.focus else c.panelEdge, DeskRadius.controlShape)
     .then(if (active) Modifier.border(1.5.dp, c.focus, DeskRadius.controlShape) else Modifier)
 
 @Composable
@@ -313,14 +314,17 @@ internal fun DeskCatalogGrid(
             ProductThumb(p.id, p.name, DeskSize.avatar, true, tintKey = p.category)
             Spacer(Modifier.width(DeskSpace.x2))
           }
-          DeskBrief(p.name, Modifier.weight(1f), style = DeskType.bodyStrong, color = c.ink)
+          Column(Modifier.weight(1f)) {
+            DeskBrief(p.name, style = DeskType.bodyStrong, color = c.ink)
+            DeskBrief(deskStockText(p, stock), style = DeskType.secondary,
+              color = if (stock <= 0 && p.stockless != true) c.negative else c.inkSecondary)
+          }
         }
-        DeskBrief(deskStockText(p, stock), style = DeskType.caption, color = if (stock <= 0 && p.stockless != true) c.negative else c.inkSecondary)
-        Spacer(Modifier.height(3.dp))
+        DeskDivider(Modifier.padding(vertical = 4.dp), color = c.panelEdge)
         Row(Modifier.fillMaxWidth().heightIn(min = 30.dp), verticalAlignment = Alignment.CenterVertically) {
-          Text("${money(price)} ؋", Modifier.weight(1f), style = DeskType.number, color = c.brandInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          DeskBrief("${money(price)} ؋", Modifier.weight(1f), style = DeskType.sectionTitle, color = c.ink)
           if (inCart > 0) DeskCatalogQuantity(p, inCart, cb)
-          else Icon(Icons.Rounded.Add, StrSale.addToCart, tint = c.brandInk, modifier = Modifier.background(c.selected, DeskRadius.pillShape).padding(4.dp).size(DeskSize.glyph))
+          else Icon(Icons.Rounded.Add, StrSale.addToCart, tint = c.actionText, modifier = Modifier.background(c.action, DeskRadius.pillShape).padding(4.dp).size(DeskSize.glyph))
         }
       }
     }
@@ -534,7 +538,7 @@ internal fun DeskCartPanel(
       Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.gap)) {
         receipt(Modifier.weight(1f))
         Column(
-          Modifier.width(328.dp).deskCard(c)
+          Modifier.width((this@BoxWithConstraints.maxWidth * .30f).coerceIn(320.dp, 410.dp)).deskCard(c)
             .verticalScroll(rememberScrollState()).padding(DeskSpace.x3),
           verticalArrangement = Arrangement.spacedBy(DeskSpace.x3),
         ) {
@@ -583,14 +587,14 @@ internal fun DeskTotals(rows: List<PosSummaryRow>, payable: Double, extra: @Comp
     rows.forEach { r ->
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(r.label, Modifier.weight(1f), style = DeskType.body, color = c.inkSecondary)
-        Text("${if (r.negative) "−" else ""}${money(r.amount)} ؋", style = DeskType.number, color = if (r.negative) c.negative else c.ink)
+        Text("\u2066${if (r.negative) "−" else ""}${money(r.amount)}\u2069 ؋", style = DeskType.number, color = if (r.negative) c.negative else c.ink)
       }
     }
     extra()
     Row(Modifier.fillMaxWidth().background(TerminalRail.hover, DeskRadius.cardShape).padding(horizontal = 12.dp, vertical = 8.dp),
       verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
       Text(StrSale.payable, Modifier.weight(1f), style = DeskType.bodyStrong, color = TerminalRail.text)
-      Text("${money(payable)} ؋", style = DeskType.kpiSmall, color = TerminalRail.marker)
+      DeskBrief("\u2066${money(payable)}\u2069 ؋", Modifier.weight(1.4f, fill = false), style = DeskType.kpiSmall, color = TerminalRail.marker)
     }
   }
 }

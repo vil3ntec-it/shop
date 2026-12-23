@@ -242,6 +242,11 @@ class DeskDataScreensUiTest {
     tap(filters)
     assertTrue(!has(StrCustomerPages.sortMostOwed, substring = true))
     tap("جلیل احمدی")
+    val details = ir.vil3ntec.tohid.core.i18n.StrDebtor.details
+    await(details)
+    assertTrue(!has(StrCustomerPages.tabStatement, substring = true))
+    assertTrue(!has(StrCustomerPages.receivePayment) && !has(StrCustomerPages.manualCredit))
+    tap(details)
     await(StrCustomerPages.tabStatement, substring = true)
     assertTrue(!has(StrMoney.statPeople))
     val tools = ir.vil3ntec.tohid.core.i18n.StrA11y.moreActions
@@ -252,6 +257,8 @@ class DeskDataScreensUiTest {
     assertTrue(has(StrHistory.print))
     tap(tools)
     assertTrue(!has(limit) && !has(StrHistory.print))
+    tap(details)
+    assertTrue(!has(StrCustomerPages.manualCredit))
     assertTrue(has(StrMoney.given) && has(StrMoney.received) && has(StrMoney.balance) && !has(StrMoney.transactions))
     fun checkLedgerRow(tag: String, give: Boolean) {
       val pixels = onAllNodes(hasText(tag) and hasClickAction())[0].captureToImage().toPixelMap()
@@ -275,6 +282,7 @@ class DeskDataScreensUiTest {
     assertTrue(has(StrMoney.receiveTag))
     checkLedgerRow(StrMoney.receiveTag, false)
     assertTrue(has("\u2066+", substring = true))
+    tap(details)
     assertTrue(has(StrCustomerPages.receivePayment) && has(StrCustomerPages.manualCredit))
     tap(Str.invoices, substring = true)
     await(StrCustomerPages.payable)

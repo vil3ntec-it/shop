@@ -65,6 +65,7 @@ import ir.vil3ntec.tohid.ui.desk.DeskHues
 import ir.vil3ntec.tohid.ui.desk.DeskLabeledField
 import ir.vil3ntec.tohid.ui.desk.DeskOption
 import ir.vil3ntec.tohid.ui.desk.DeskSearchField
+import ir.vil3ntec.tohid.ui.desk.DeskSize
 import ir.vil3ntec.tohid.ui.desk.DeskSegmented
 import ir.vil3ntec.tohid.ui.desk.DeskSidePanel
 import ir.vil3ntec.tohid.ui.desk.DeskSpace
@@ -215,7 +216,6 @@ fun DeskProductsScreen(
     /* ─────────── ۱. توضیح و کارها: سه کارِ دوم (خطِ دور) و «+ افزودن کالا» ِ اصلی با Ctrl+N ─────────── */
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
       //  نسخهٔ ۲: عنوانِ «محصولات» فقط در سربرگ است (نقدِ «همه‌چیز دو جا»)؛ این‌جا یک جملهٔ توضیح
-      val roomy = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 1140
       fun printProducts() {
         val sheet = ir.vil3ntec.tohid.data.ReportCsv.of("products", d, "", "", ir.vil3ntec.tohid.todayIso())
         ir.vil3ntec.tohid.print.ReportPrint.print(context, sheet, sheet.name)
@@ -225,29 +225,23 @@ fun DeskProductsScreen(
         Modifier.weight(1f), focusRequester = searchFocus, clearLabel = ir.vil3ntec.tohid.core.i18n.StrSale.clearIt,
       )
       DeskButton(ir.vil3ntec.tohid.core.i18n.StrProductPages.stockIn, { onOpenWarehouse(null) }, icon = Icons.Filled.MoveToInbox)
-      if (roomy) {
-        DeskButton(ir.vil3ntec.tohid.core.i18n.StrHistory.print, ::printProducts, icon = Icons.Filled.Print)
-        DeskButton(ir.vil3ntec.tohid.core.i18n.StrProductPages.excelExport, ::exportAll, icon = Icons.Filled.FileDownload)
-      }
-      if (!roomy || catalogActions.isNotEmpty()) Box {
+      Box {
         DeskButton(ir.vil3ntec.tohid.core.i18n.StrDeskWork.moreActions, { catalogMenuOpen = true }, icon = Icons.Filled.MoreHoriz, kind = DeskButtonKind.GHOST)
         DropdownMenu(expanded = catalogMenuOpen, onDismissRequest = { catalogMenuOpen = false }) {
-          if (!roomy) {
-            DropdownMenuItem(
-              text = { Text(ir.vil3ntec.tohid.core.i18n.StrHistory.print) },
-              leadingIcon = { Icon(Icons.Filled.Print, null) },
-              onClick = { catalogMenuOpen = false; printProducts() },
-            )
-            DropdownMenuItem(
-              text = { Text(ir.vil3ntec.tohid.core.i18n.StrProductPages.excelExport) },
-              leadingIcon = { Icon(Icons.Filled.FileDownload, null) },
-              onClick = { catalogMenuOpen = false; exportAll() },
-            )
-          }
+          DropdownMenuItem(
+            text = { Text(ir.vil3ntec.tohid.core.i18n.StrHistory.print) },
+            leadingIcon = { Icon(Icons.Filled.Print, null, Modifier.size(DeskSize.glyph)) },
+            onClick = { catalogMenuOpen = false; printProducts() },
+          )
+          DropdownMenuItem(
+            text = { Text(ir.vil3ntec.tohid.core.i18n.StrProductPages.excelExport) },
+            leadingIcon = { Icon(Icons.Filled.FileDownload, null, Modifier.size(DeskSize.glyph)) },
+            onClick = { catalogMenuOpen = false; exportAll() },
+          )
           catalogActions.forEach { action ->
             DropdownMenuItem(
               text = { Text(action.label) },
-              leadingIcon = { Icon(action.icon, contentDescription = null) },
+              leadingIcon = { Icon(action.icon, contentDescription = null, modifier = Modifier.size(DeskSize.glyph)) },
               onClick = { catalogMenuOpen = false; action.onClick() },
             )
           }
