@@ -1,13 +1,17 @@
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
-const developmentCertificate = 'e6f4df44b118356e63064bb4029e5c81f6f6ce6a02b77889d60f8c2f5dc1fe5f';
+export const developmentCertificate = 'e6f4df44b118356e63064bb4029e5c81f6f6ce6a02b77889d60f8c2f5dc1fe5f';
 
 export function requireDistributionSigner(expected, report) {
   const certificate = (expected || '').toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(certificate) || certificate === developmentCertificate) {
     throw new Error('Configure an independent distribution certificate');
   }
+  requireCertificate(certificate, report);
+}
+
+export function requireCertificate(certificate, report) {
   // Build Tools 37 prefixes the certificate with the signature scheme.
   // Count certificate lines first so another shape cannot hide a second signer.
   const lines = report.split(/\r?\n/).filter(line => /certificate SHA-256 digest:/i.test(line));
