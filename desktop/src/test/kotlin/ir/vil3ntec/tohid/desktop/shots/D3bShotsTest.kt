@@ -19,7 +19,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -98,6 +102,11 @@ class D3bShotsTest {
         waitForIdle()
         Thread.sleep(250)
       }
+      if (name == "customers-tools") {
+        val details = ir.vil3ntec.tohid.core.i18n.StrDebtor.details
+        onAllNodes(hasText(details) and hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick)
+        waitForIdle()
+      }
       val img = captureToImage().toAwtImage()
       val dir = out!!.apply { mkdirs() }
       ImageIO.write(img, "png", File(dir, "$name-$w-$tag-${if (dark) "dark" else "light"}.png"))
@@ -127,7 +136,7 @@ class D3bShotsTest {
     )
     val current = nav.current
     val title = nav.resolve(current)?.route?.title?.invoke().orEmpty()
-    CompositionLocalProvider(LocalV3Toasts provides toasts, LocalV3SystemBottom provides 0.dp) {
+    CompositionLocalProvider(LocalV3Toasts provides toasts, LocalV3SystemBottom provides 0.dp, ir.vil3ntec.tohid.ui.v3.LocalDeskPageTitle provides title) {
       //  همان چیدمانِ `AppRoot` ِ کامپیوتر: منوی کناری تمام‌قد در آغاز، ستونِ سربرگ و صفحه کنارش، نوارِ وضعیت در پایین
       Column(Modifier.fillMaxSize().background(PhoneV3.colors.bg)) {
         Row(Modifier.weight(1f)) {
@@ -167,6 +176,7 @@ class D3bShotsTest {
     val customers: @Composable (ShopStore) -> Unit = { st -> val live by st.data.collectAsState(); DeskCustomersScreen(st, live, remember { SnackbarHostState() }) }
     route("customers", "debtors", d, body = customers)
     route("customers-file", "debtors", d, prepare = { DeskCustomersShot.open.value = "first" }, cleanup = { DeskCustomersShot.open.value = null }, body = customers)
+    route("customers-tools", "debtors", d, prepare = { DeskCustomersShot.open.value = "first" }, cleanup = { DeskCustomersShot.open.value = null }, body = customers)
     route("purchasing", "purchasing", d)
     route("suppliers", "purchasing?tab=suppliers", d, prepare = { DeskDataShot.tab.value = "suppliers"; DeskDataShot.pick.value = "first" }, cleanup = { DeskDataShot.tab.value = null; DeskDataShot.pick.value = null })
     route("expenses", "expenses", d)

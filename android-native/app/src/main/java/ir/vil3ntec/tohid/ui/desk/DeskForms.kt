@@ -274,7 +274,7 @@ fun <S> DeskSortHead(
 ) {
   val c = Desk.colors
   Row(
-    modifier.fillMaxWidth().heightIn(min = DeskSize.tableHead).clip(DeskRadius.cardShape).background(c.tableBand).padding(horizontal = DeskSpace.x3),
+    modifier.fillMaxWidth().heightIn(min = DeskSize.tableHead).clip(DeskRadius.controlShape).background(c.tableBand).padding(horizontal = DeskSpace.x3),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3),
   ) {
@@ -289,7 +289,7 @@ fun <S> DeskSortHead(
         } else {
           Row(
             Modifier
-              .deskClickable(label = sortLabel(col.title), role = Role.Button, hover = c.hover) { onSort(sc.sort) }
+              .deskClickable(label = sortLabel(col.title), role = Role.Button, hover = c.tableHover) { onSort(sc.sort) }
               .semantics { selected = on; if (on) stateDescription = if (asc) "▲" else "▼" }
               .padding(horizontal = DeskSpace.x1, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -547,12 +547,12 @@ internal fun DeskFilterTile(
 ) {
   val c = Desk.colors
   val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 980
-  val marker by animateColorAsState(if (selected) c.action else c.mist, tween(150), label = "deskFilter")
-  val glyph by animateColorAsState(if (selected) c.actionText else tone.ink, tween(150), label = "deskFilterGlyph")
+  val marker by animateColorAsState(if (selected) c.surface else tone.tile, tween(150), label = "deskFilter")
+  val glyph by animateColorAsState(if (selected) c.ink else tone.ink, tween(150), label = "deskFilterGlyph")
   Row(
     modifier.deskCard(c)
       .then(if (onClick != null) Modifier.deskClickable(label = "$label: $value", shape = DeskRadius.cardShape,
-        selected = selected, selectedFill = c.surface, onClick = onClick) else Modifier)
+        selected = selected, selectedFill = c.action, onClick = onClick) else Modifier)
       .semantics { this.selected = selected; if (note != null) stateDescription = note }
       .heightIn(min = 52.dp).padding(horizontal = 8.dp, vertical = 6.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -562,9 +562,9 @@ internal fun DeskFilterTile(
       Icon(icon, null, tint = glyph, modifier = Modifier.size(DeskSize.glyph))
     }
     Column(Modifier.weight(1f)) {
-      DeskBrief(value, style = if (compact) DeskType.number else DeskType.sectionTitle, color = tone.ink)
-      DeskBrief(label, style = DeskType.caption, color = c.inkSecondary)
-      if (note != null) DeskBrief(note, style = DeskType.caption, color = c.inkSecondary)
+      DeskBrief(label, style = DeskType.label, color = if (selected) c.actionText else c.inkSecondary)
+      DeskBrief(value, style = if (compact) DeskType.bodyStrong else DeskType.sectionTitle, color = if (selected) c.actionText else tone.ink)
+      if (note != null) DeskBrief(note, style = DeskType.caption, color = if (selected) c.actionText else c.inkSecondary)
     }
   }
 }

@@ -166,7 +166,7 @@ internal fun DeskProductsTable(
         sortLabel = StrDeskWork::sortBy,
       )
       LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth(), contentPadding = PaddingValues(bottom = bottomSpace)) {
-        itemsIndexed(rows, key = { _, item -> item.id }) { _, p ->
+        itemsIndexed(rows, key = { _, item -> item.id }) { index, p ->
           val stock = stockOf(p.id)
           val status = ProductListModel.status(p, stock)
           val open = p.id == openId
@@ -176,7 +176,7 @@ internal fun DeskProductsTable(
               Modifier
                 .fillMaxWidth()
                 .heightIn(min = 44.dp)
-                .clip(DeskRadius.controlShape).background(c.mist)
+                .clip(DeskRadius.controlShape).background(if (index % 2 == 0) c.surface else c.mist)
                 .deskClickable(label = StrProductPages.editItem + ": " + p.name, selected = open || checked, selectedFill = if (open) c.selected else c.surfaceAlt) { onOpen(p.id) }
                 .semantics { this.selected = open }
                 .padding(horizontal = DeskSpace.x3),
@@ -272,18 +272,18 @@ internal fun DeskProductsGrid(
           Spacer(Modifier.width(DeskSpace.x2))
           Column(Modifier.weight(1f)) {
             DeskBrief(p.name, style = DeskType.bodyStrong, color = c.ink)
-            Text(p.category.ifBlank { StrSale.uncategorized }, style = DeskType.caption, color = c.inkSecondary, maxLines = 1)
+            DeskBrief(p.category.ifBlank { StrSale.uncategorized }, style = DeskType.secondary, color = c.inkSecondary)
           }
           DeskCheckbox(if (checked) ToggleableState.On else ToggleableState.Off, StrProductPages.selectName(p.name), { onToggle(p.id) })
         }
         Spacer(Modifier.height(6.dp))
         DeskDivider()
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-          Text("${money(p.salePrice)} ؋", Modifier.weight(1f), style = DeskType.number.copy(fontSize = DeskType.sectionTitle.fontSize), color = c.ink, maxLines = 1)
-          Text("${qty(stock)} ${p.unit}", style = DeskType.secondary, color = c.inkSecondary, maxLines = 1)
+          DeskBrief("${money(p.salePrice)} ؋", Modifier.weight(1f), style = DeskType.number.copy(fontSize = DeskType.sectionTitle.fontSize), color = c.ink)
+          DeskBrief("${qty(stock)} ${p.unit}", Modifier.weight(1f, fill = false), style = DeskType.secondary, color = c.inkSecondary)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-          Text(StrProductPages.buyPrice(money(p.purchasePrice)), Modifier.weight(1f), style = DeskType.caption, color = c.inkSecondary)
+          DeskBrief(StrProductPages.buyPrice(money(p.purchasePrice)), Modifier.weight(1f), style = DeskType.caption, color = c.inkSecondary)
           DeskBrief(deskStatusLabel(status), Modifier.background(accent.copy(alpha = .085f), DeskRadius.pillShape).padding(horizontal = 8.dp, vertical = 2.dp), style = DeskType.caption, color = accent)
         }
       }

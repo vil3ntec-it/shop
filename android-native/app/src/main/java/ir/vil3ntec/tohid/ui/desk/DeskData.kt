@@ -113,7 +113,7 @@ fun deskPaneWidth(available: Dp): Dp = (available * 0.36f).coerceIn(360.dp, 480.
 fun DeskPage(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
   val c = Desk.colors
   Column(
-    modifier.fillMaxSize().background(c.app).padding(horizontal = DeskSpace.page, vertical = DeskSpace.x4),
+    modifier.fillMaxSize().background(c.app).padding(horizontal = DeskSpace.page, vertical = DeskSpace.x2),
     verticalArrangement = Arrangement.spacedBy(DeskSpace.gap),
     content = content,
   )
@@ -165,7 +165,7 @@ internal fun DeskDisclosure(label: String, expanded: Boolean, change: (Boolean) 
       .padding(horizontal = DeskSpace.x3, vertical = DeskSpace.x1),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x1),
   ) {
-    Text(label, style = DeskType.label, color = if (expanded) c.actionText else c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(label, Modifier.weight(1f, fill = false), style = DeskType.bodyStrong, color = if (expanded) c.actionText else c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Icon(Icons.Outlined.ExpandMore, null, Modifier.size(DeskSize.glyph).then(if (expanded) Modifier.rotate(180f) else Modifier), tint = if (expanded) c.actionText else c.icon)
   }
 }
@@ -426,7 +426,7 @@ fun DeskDataRow(
         .then(
           if (onClick != null) Modifier.deskClickable(
             label = label, selected = selected, rest = rest,
-            hover = wash?.let { lerp(it, c.ink, .045f) }, selectedFill = wash,
+            hover = lerp(rest, c.brand, .09f), selectedFill = lerp(rest, c.brand, .12f),
             shape = androidx.compose.ui.graphics.RectangleShape, onClick = onClick,
           )
           else Modifier.background(if (selected) c.selected else rest),
@@ -448,7 +448,7 @@ fun DeskDataRow(
         ) { cell(i) }
       }
     }
-    Spacer(Modifier.height(3.dp))
+    DeskDivider(Modifier.padding(horizontal = DeskSpace.x2), color = c.panelEdge.copy(alpha = .65f))
   }
 }
 
@@ -486,7 +486,7 @@ fun DeskCell(text: String, modifier: Modifier = Modifier, muted: Boolean = false
   DeskBrief(
     text,
     modifier,
-    style = if (strong) DeskType.table.copy(fontWeight = DeskType.bodyStrong.fontWeight) else DeskType.table,
+    style = if (strong) DeskType.number else DeskType.table,
     color = color ?: if (muted) c.inkSecondary else c.ink,
     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
   )
@@ -528,9 +528,19 @@ fun DeskGrid(
   }
   // One horizontal viewport for labels, data and totals. Keep short grids compact.
   BoxWithConstraints(modifier) {
-    val minimum = columns.fold(DeskSpace.x2 * 2 + DeskSpace.x3) { width, col ->
-      width + (col.width ?: 112.dp) + DeskSpace.x3
+    // Share one column plan across header, virtualized rows and totals. Shrink
+    // flexible fields first, then scale fixed widths only to their readable floor.
+    val gutters = DeskSpace.x2 * 2 + DeskSpace.x3 * (columns.size + 1)
+    val fixed = columns.fold(0.dp) { sum, col -> sum + (col.width ?: 0.dp) }
+    val flexible = columns.count { it.width == null }
+    val room = maxWidth - gutters - 80.dp * flexible
+    val scale = if (fixed > 0.dp) (room / fixed).coerceIn(.76f, 1f) else 1f
+    val fitted = remember(columns, scale) {
+      if (scale == 1f) columns else columns.map { col ->
+        col.width?.let { col.copy(width = (it * scale).coerceAtLeast(minOf(it, 60.dp))) } ?: col
+      }
     }
+    val minimum = fitted.fold(gutters) { sum, col -> sum + (col.width ?: 80.dp) }
     val scroll = rememberScrollState()
     val overflow = minimum > maxWidth && count > 0
     val viewport = if (overflow)
@@ -561,7 +571,7 @@ fun DeskGrid(
         }
         .focusable(),
     ) {
-      DeskTableHead(columns, Modifier.padding(start = DeskSpace.x2, end = DeskSpace.x2, top = DeskSpace.x2))
+      DeskTableHead(fitted, Modifier.padding(start = DeskSpace.x2, end = DeskSpace.x2, top = DeskSpace.x2))
       Box(Modifier.weight(1f, fill = count == 0).fillMaxWidth()) {
         if (count == 0) {
           Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { empty?.invoke() }
@@ -569,9 +579,9 @@ fun DeskGrid(
           LazyColumn(Modifier.fillMaxWidth().padding(horizontal = DeskSpace.x2), state = state) {
             items(count, key = key) { i ->
               DeskDataRow(
-                columns, rowLabel(i), selected = i == highlighted,
+                fitted, rowLabel(i), selected = i == highlighted,
                 onClick = onPick?.let { p -> { p(i) } },
-                wash = wash?.invoke(i),
+                wash = wash?.invoke(i) ?: if (i % 2 == 0) c.surface else c.mist,
               ) { col -> cell(i, col) }
             }
           }
@@ -584,7 +594,7 @@ fun DeskGrid(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3),
         ) {
-          columns.forEachIndexed { i, col ->
+          fitted.forEachIndexed { i, col ->
             Box(cellOf(col), contentAlignment = Alignment.Center) {
               Text(footer.getOrElse(i) { "" }, style = DeskType.table.copy(fontWeight = DeskType.bodyStrong.fontWeight), color = if (col.end) c.brandInk else c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }

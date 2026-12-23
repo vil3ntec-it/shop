@@ -464,15 +464,16 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
   ) {
     //  سرِ پرونده
     var detailsOpen by remember(id) { mutableStateOf(false) }
+    var toolsOpen by remember(id) { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(horizontal = DeskSpace.x3, vertical = DeskSpace.x2), verticalAlignment = Alignment.CenterVertically) {
       Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-        DeskDisclosure(ir.vil3ntec.tohid.core.i18n.StrDebtor.details, detailsOpen) { detailsOpen = it }
+        DeskDisclosure(ir.vil3ntec.tohid.core.i18n.StrDebtor.details, detailsOpen) { detailsOpen = it; toolsOpen = false }
       }
       Row(Modifier.weight(2f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         DeskLetterTile(debtor.name, tone.ink, tone.fill, size = DeskSize.avatar)
         Spacer(Modifier.width(DeskSpace.x2))
         Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
-          DeskBrief(debtor.name, style = DeskType.sectionTitle, color = c.ink)
+          DeskBrief(debtor.name, style = DeskType.pageTitle, color = c.ink)
           DeskBrief(listOf(ir.vil3ntec.tohid.ui.components.customerPhone(debtor.phone, ir.vil3ntec.tohid.ui.components.rememberCanSeeContacts()), DebtorEngine.stateText(s.balance)).filter { it.isNotBlank() }.joinToString(" • "),
             style = DeskType.secondary, color = c.inkSecondary)
         }
@@ -493,35 +494,31 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
           MiniStat(ir.vil3ntec.tohid.core.i18n.StrMoney.balance, money(s.balance) + " ؋", Modifier.weight(1f), tone.ink, tone.fill, Icons.Outlined.AccountBalanceWallet)
         }
       }
-      book?.let { DebtBookBanner(it) }
       val invoices = remember(d, id) { CustomerEngine.invoices(d, id) }
       val ledger = remember(d, id) { CustomerEngine.ledger(d, id) }
       val items = remember(d, id) { CustomerEngine.items(d, id) }
-      var toolsOpen by remember(id) { mutableStateOf(false) }
-      DeskToolbar {
-        DeskSegmented(
-          FileTab.values().map { t ->
-            val n = when (t) { FileTab.LEDGER -> ledger.size; FileTab.INVOICES -> invoices.size; FileTab.ITEMS -> items.size }
-            t to "${t.label} (${plain(n)})"
-          },
-          tab, { tab = it },
-        )
-        DeskButton(ir.vil3ntec.tohid.core.i18n.StrCustomerPages.receivePayment, { entry = DebtorEngine.Kind.RECEIVE }, kind = DeskButtonKind.PRIMARY, icon = Icons.Outlined.SouthWest, shortcut = "F7")
-        DeskButton(ir.vil3ntec.tohid.core.i18n.StrCustomerPages.manualCredit, { entry = DebtorEngine.Kind.GIVE }, icon = Icons.Outlined.NorthEast, shortcut = "F6")
-        DeskDisclosure(ir.vil3ntec.tohid.core.i18n.StrA11y.moreActions, toolsOpen) { toolsOpen = it }
-      }
-      if (toolsOpen || detailsOpen) {
-        Column(Modifier.fillMaxWidth().heightIn(max = 148.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
-          if (detailsOpen) {
-            if (debtor.notes.isNotBlank()) DeskNote(debtor.notes, maxLines = 3)
-            CrmExtraLine(debtor)
-            if (tab == FileTab.LEDGER) DeskNote(ir.vil3ntec.tohid.core.i18n.StrCustomerPages.ledgerNote, maxLines = 4)
-            DeskToolbar {
-              DeskNote(ir.vil3ntec.tohid.core.i18n.StrSimpleAsk.vPurchaseTotal + ": " + money(s.bought) + " ؋")
-              DeskNote(ir.vil3ntec.tohid.core.i18n.Str.invoices + ": " + plain(s.invoices))
-              DeskNote(ir.vil3ntec.tohid.core.i18n.StrPriceCheck.lastPurchase + ": " + (s.lastPurchase?.let { formatDate(it) } ?: "—"))
-              DeskNote(ir.vil3ntec.tohid.core.i18n.StrCustomerPages.lastPaid + ": " + (s.lastPaid?.let { formatDate(it) } ?: "—"))
-            }
+      book?.let { DebtBookBanner(it) }
+      val drawerHeight = this@BoxWithConstraints.maxHeight * .44f
+      if (detailsOpen) {
+        Column(
+          Modifier.fillMaxWidth().heightIn(max = drawerHeight)
+            .clip(DeskRadius.cardShape).background(c.mist)
+            .border(DeskSize.hairline, c.panelEdge, DeskRadius.cardShape)
+            .verticalScroll(rememberScrollState()).padding(DeskSpace.x2),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(DeskSpace.x2),
+        ) {
+          DeskToolbar {
+            DeskSegmented(
+              FileTab.values().map { t ->
+                val n = when (t) { FileTab.LEDGER -> ledger.size; FileTab.INVOICES -> invoices.size; FileTab.ITEMS -> items.size }
+                t to "${t.label} (${plain(n)})"
+              },
+              tab, { tab = it; detailsOpen = false },
+            )
+            DeskButton(ir.vil3ntec.tohid.core.i18n.StrCustomerPages.receivePayment, { detailsOpen = false; entry = DebtorEngine.Kind.RECEIVE }, kind = DeskButtonKind.PRIMARY, icon = Icons.Outlined.SouthWest, shortcut = "F7")
+            DeskButton(ir.vil3ntec.tohid.core.i18n.StrCustomerPages.manualCredit, { detailsOpen = false; entry = DebtorEngine.Kind.GIVE }, icon = Icons.Outlined.NorthEast, shortcut = "F6")
+            DeskDisclosure(ir.vil3ntec.tohid.core.i18n.StrA11y.moreActions, toolsOpen) { toolsOpen = it }
           }
           if (toolsOpen) DeskToolbar {
             DeskButton(ir.vil3ntec.tohid.core.i18n.StrHistory.print, ::print, icon = Icons.Outlined.Print, shortcut = "Ctrl+P")
@@ -535,6 +532,21 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
             StoreCreditGrantButton(store, d, id, ::toast, Modifier)
             CustomerErasureButton(d.debtors.find { it.id == id }?.phone)
           }
+          DeskDivider()
+          if (debtor.notes.isNotBlank()) DeskNote(debtor.notes, maxLines = 3)
+          CrmExtraLine(debtor)
+          if (tab == FileTab.LEDGER) DeskNote(ir.vil3ntec.tohid.core.i18n.StrCustomerPages.ledgerNote, maxLines = 4)
+          DeskToolbar {
+            DeskNote(ir.vil3ntec.tohid.core.i18n.StrSimpleAsk.vPurchaseTotal + ": " + money(s.bought) + " ؋")
+            DeskNote(ir.vil3ntec.tohid.core.i18n.Str.invoices + ": " + plain(s.invoices))
+            DeskNote(ir.vil3ntec.tohid.core.i18n.StrPriceCheck.lastPurchase + ": " + (s.lastPurchase?.let { formatDate(it) } ?: "—"))
+            DeskNote(ir.vil3ntec.tohid.core.i18n.StrCustomerPages.lastPaid + ": " + (s.lastPaid?.let { formatDate(it) } ?: "—"))
+          }
+          //  PRM-13: مانده و سابقهٔ امتیازِ وفاداری (`LoyaltyPref` خاموش و بی ردیف ⇒ هیچ)
+          ir.vil3ntec.tohid.ui.components.pos.LoyaltyHistory(d, id, Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()), store, ::toast)
+          ir.vil3ntec.tohid.ui.components.pos.LayawayCustomerPanel(d, store, id, ::toast) // POS-27: امانی‌های همین مشتری (`LayawayPref`)
+          CustomerOnlineOrdersPanel(d, id, Modifier.padding(top = 8.dp), onOpen = onOpenOrder) // CRM-07: سفارش‌های اینترنتیِ باز/لغوشده (بخشِ سفارش و اجازهٔ «تماس»)
+          //  CRM-15: بخشِ «چه کسی دید» در پرونده نیست (تصمیمِ صاحب‌کار ۱۴۰۵/۰۸/۲۳)؛ ثبتِ دیدنِ بالا همان (فقط «سابقهٔ عملیات»)
         }
       }
       entry?.let { kind ->
@@ -547,12 +559,6 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
           }
         }
       }
-      //  PRM-13: مانده و سابقهٔ امتیازِ وفاداری (`LoyaltyPref` خاموش و بی ردیف ⇒ هیچ)
-      ir.vil3ntec.tohid.ui.components.pos.LoyaltyHistory(d, id, Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()), store, ::toast)
-      ir.vil3ntec.tohid.ui.components.pos.LayawayCustomerPanel(d, store, id, ::toast) // POS-27: امانی‌های همین مشتری (`LayawayPref`)
-      CustomerOnlineOrdersPanel(d, id, Modifier.padding(top = 8.dp), onOpen = onOpenOrder) // CRM-07: سفارش‌های اینترنتیِ باز/لغوشده (بخشِ سفارش و اجازهٔ «تماس»)
-      //  CRM-15: بخشِ «چه کسی دید» در پرونده نیست (تصمیمِ صاحب‌کار ۱۴۰۵/۰۸/۲۳)؛ ثبتِ دیدنِ بالا همان (فقط «سابقهٔ عملیات»)
-
       //  زبانه‌ها
       BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
         when (tab) {
@@ -608,7 +614,7 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
                   else DeskCell(l.invoiceLabel?.let { "#$it" }.orEmpty(), muted = true)
                 }
                 ir.vil3ntec.tohid.core.i18n.StrDesk.colAmount -> DeskCell(ir.vil3ntec.tohid.ui.v3.money.MoneyText.customerTransaction(l.tx), color = ink, strong = true)
-                ir.vil3ntec.tohid.core.i18n.StrSimpleAsk.vDebtRemaining -> DeskCell(money(l.balance), strong = true)
+                ir.vil3ntec.tohid.core.i18n.StrSimpleAsk.vDebtRemaining -> DeskCell("\u2066" + money(l.balance) + "\u2069", strong = true)
                 else -> book?.entry(l.tx.id)?.takeIf { it.give && it.amount.minor > 0 }?.let { e ->
                   val due = e.dueDate?.let { formatDate(it) + " · " }.orEmpty()
                   DeskCell(
@@ -621,7 +627,7 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
             //  جزئیاتِ ردیفِ برگزیده — زیرِ جدول (پهنای پنل برای جدول می‌ماند)
             val e = pickedTx?.let { book?.entry(it) }
             if (book != null && e != null) {
-              Column(Modifier.fillMaxWidth().heightIn(max = 240.dp).clip(DeskRadius.controlShape).background(c.surfaceAlt).verticalScroll(rememberScrollState()).padding(DeskSpace.x4), verticalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
+              Column(Modifier.fillMaxWidth().heightIn(max = 132.dp).clip(DeskRadius.controlShape).background(c.surfaceAlt).verticalScroll(rememberScrollState()).padding(DeskSpace.x4), verticalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                   Column(Modifier.weight(1f)) {
                     Text(

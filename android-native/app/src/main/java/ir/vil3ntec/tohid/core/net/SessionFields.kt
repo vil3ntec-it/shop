@@ -1,5 +1,8 @@
 package ir.vil3ntec.tohid.core.net
 
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
+
 /**
  * Only encrypted storage may persist session values. The in-memory fallback
  * is shared by the process, including callers that recreate TokenStore.
@@ -9,10 +12,13 @@ internal class SessionFields(
   private val persist: ((Map<String, Any?>, Boolean) -> Boolean)? = null,
   private val invalidateOnRestart: () -> Unit = {},
 ) {
+  // On iOS synchronized() maps to the same global lock used during ledger writes.
+  // Compose reads the session while rendering a change from that writer.
+  private val lock = ReentrantLock()
   private val memory = mutableMapOf<String, Any>()
   private var invalidated = false
 
-  private fun value(k: String): Any? = synchronized(this) {
+  private fun value(k: String): Any? = lock.withLock {
     if (read == null) memory[k] else read.invoke(k)
   }
 
@@ -29,7 +35,7 @@ internal class SessionFields(
     fun apply() { save(false) }
     fun commit() = save(true)
 
-    private fun save(sync: Boolean): Boolean = synchronized(this@SessionFields) {
+    private fun save(sync: Boolean): Boolean = lock.withLock {
       if (persist != null) persist.invoke(changes, sync) else {
         // Do not resume a different account after a login/logout during a key outage.
         if (!invalidated) {

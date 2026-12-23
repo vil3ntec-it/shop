@@ -129,8 +129,8 @@ fun DeskHeader(
         Row(Modifier.width(titleWidth).padding(horizontal = 2.dp),
           verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
           if (!tight && page.isNotEmpty()) {
-            Box(Modifier.size(34.dp).clip(CircleShape).background(tone.tile), contentAlignment = Alignment.Center) {
-              Icon(deskIcon(page), null, tint = tone.ink, modifier = Modifier.size(20.dp))
+            Box(Modifier.size(32.dp).clip(DeskRadius.controlShape).background(tone.tile), contentAlignment = Alignment.Center) {
+              Icon(deskIcon(page), null, tint = tone.ink, modifier = Modifier.size(DeskSize.glyph))
             }
             Spacer(Modifier.width(8.dp))
           }
@@ -201,7 +201,7 @@ private fun SearchBox(onSearch: () -> Unit, modifier: Modifier) {
   Row(
     modifier
       .height(DeskSize.control)
-      .border(DeskSize.hairline, c.source.borderInput, DeskRadius.controlShape)
+      .border(DeskSize.hairline, c.outline, DeskRadius.controlShape)
       .deskClickable(label = StrNav.searchPlaceholder, rest = c.app, onClick = onSearch)
       .padding(horizontal = DeskSpace.x3),
     verticalAlignment = Alignment.CenterVertically,

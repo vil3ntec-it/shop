@@ -4,6 +4,7 @@ import ir.vil3ntec.tohid.data.SalesEngine
 import ir.vil3ntec.tohid.data.Product
 import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.rounded.ShoppingCartCheckout
@@ -44,7 +45,7 @@ internal fun DeskTillToolbar(cartPage: Boolean, switch: (Boolean) -> Unit, count
   val secondary = DeskButtonKind.SECONDARY
   @OptIn(ExperimentalLayoutApi::class)
   FlowRow(
-    Modifier,
+    Modifier.deskCard(c).padding(horizontal = 8.dp, vertical = 5.dp),
     itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2, Alignment.End),
     verticalArrangement = Arrangement.spacedBy(DeskSpace.x1),
   ) {
@@ -55,7 +56,7 @@ internal fun DeskTillToolbar(cartPage: Boolean, switch: (Boolean) -> Unit, count
     if (cartPage) {
       DeskDisclosure(ir.vil3ntec.tohid.core.i18n.StrA11y.moreActions, toolsOpen, onToolsChange)
     } else {
-      Row(Modifier.padding(horizontal = DeskSpace.x2), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
+      Row(Modifier.background(c.mist, DeskRadius.controlShape).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
         Text(StrSale.payable, style = DeskType.label, color = c.inkSecondary)
         Text(money(amount) + " ؋", style = DeskType.kpiSmall, color = c.brandInk)
       }

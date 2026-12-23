@@ -153,8 +153,8 @@ internal fun DeskExpensesScreen(d: ShopData, monthArg: String?, categoryArg: Str
     DeskKpiRow {
       val m = Modifier.weight(1f).fillMaxHeight()
       val pct = if (prev > 0.0) (((total - prev) * 100.0) / prev).toInt() else null
-      DeskKpiCard(DeskKpi(StrMoney.monthTotal(label), MoneyText.afn(total), Icons.Outlined.Payments, tone, pct = pct, versus = StrDeskData.versusPrevMonth,
-        fallback = StrDeskData.noPrevExpenses, higherIsBetter = false, spark = spark), m)
+      ir.vil3ntec.tohid.ui.desk.DeskMetricCard(DeskKpi(StrMoney.monthTotal(label), MoneyText.afn(total), Icons.Outlined.Payments, tone, pct = pct, versus = StrDeskData.versusPrevMonth,
+        fallback = StrDeskData.noPrevExpenses, higherIsBetter = false, spark = spark), m, featured = true, onClick = null)
       DeskKpiCard(DeskKpi(StrDeskData.rowsLabel, plain(count), Icons.AutoMirrored.Outlined.ReceiptLong, DeskHues.tone(ir.vil3ntec.tohid.ui.v3.V3Hue.SKY),
         fallback = StrMoney.rows(shown.size).takeIf { shown.size != count }), m)
       val top = byCategory.maxByOrNull { it.second }
@@ -273,15 +273,20 @@ internal fun DeskReceiptsScreen(
       val m = Modifier.weight(1f).fillMaxHeight()
       DeskKpiCard(DeskKpi(StrMoney.total, MoneyText.afn(ReceiptsModel.total(shown)), Icons.AutoMirrored.Outlined.ReceiptLong, hue, fallback = StrMoney.rows(shown.size)), m)
       val thisMonth = remember(all, today) { val ym = today.take(7); all.orEmpty().filter { it.date.startsWith(ym) }.sumOf { it.amount } }
-      DeskKpiCard(DeskKpi(StrDeskData.thisMonthTotal, MoneyText.afn(thisMonth), Icons.Outlined.Payments, DeskHues.tone(ir.vil3ntec.tohid.ui.v3.V3Hue.SKY)), m)
+      ir.vil3ntec.tohid.ui.desk.DeskMetricCard(DeskKpi(StrDeskData.thisMonthTotal, MoneyText.afn(thisMonth), Icons.Outlined.Payments, DeskHues.tone(ir.vil3ntec.tohid.ui.v3.V3Hue.SKY)), m, featured = true, onClick = null)
       DeskKpiCard(DeskKpi(StrDeskData.rowsLabel, plain(all.orEmpty().size), Icons.Outlined.Category, DeskHues.tone(ir.vil3ntec.tohid.ui.v3.V3Hue.BRAND)), m)
     }
+    var datesOpen by remember { mutableStateOf(false) }
     DeskToolbar {
       DeskSegmented(
         listOf(ReceiptsModel.Tab.DEBTORS to StrMoney.tabDebtorReceipts, ReceiptsModel.Tab.EXPENSES to StrMoney.tabExpenses),
         tab, { tabKey = it.key },
       )
       DeskSearchField(search, { search = it }, StrKit.search, Modifier.width(240.dp), searchFocus)
+      val period = listOfNotNull(year?.let { plain(it) }, month?.let { JALALI_MONTHS.getOrNull(it - 1) })
+      DeskDisclosure((listOf(ir.vil3ntec.tohid.core.i18n.StrHistory.filter) + period).joinToString(" · "), datesOpen) { datesOpen = it }
+    }
+    if (datesOpen) DeskToolbar {
       DeskDropdown(year, listOf(DeskOption<Int?>(null, StrMoney.allYears)) + years.map { DeskOption<Int?>(it, plain(it)) }, { year = it }, label = StrMoney.year)
       DeskDropdown(month, listOf(DeskOption<Int?>(null, StrMoney.allMonths)) + JALALI_MONTHS.mapIndexed { i, n -> DeskOption<Int?>(i + 1, n) }, { month = it }, label = StrMoney.month)
     }

@@ -108,6 +108,8 @@ fun Modifier.deskClickable(
     selected -> selectedFill ?: c.selected
     !enabled -> rest
     pressed -> when {
+        hover == c.tableHover -> c.tableBand
+        hover == c.action -> c.action
         hover == TerminalRail.hover -> TerminalRail.line
         rest == c.primary || rest == c.negative -> androidx.compose.ui.graphics.lerp(rest, c.ink, .12f)
         else -> c.pressed
@@ -235,7 +237,7 @@ fun DeskButton(
       Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(DeskSize.glyph))
       Spacer(Modifier.width(DeskSpace.x2))
     }
-    Text(text, style = DeskType.bodyStrong, color = fg, maxLines = 1)
+    Text(text, Modifier.weight(1f, fill = false), style = DeskType.bodyStrong, color = fg, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     if (shortcut != null) {
       Spacer(Modifier.width(DeskSpace.x2))
       DeskShortcut(shortcut, onPrimary = (primary || danger) && enabled)
@@ -420,24 +422,24 @@ fun DeskKpiCard(kpi: DeskKpi, modifier: Modifier = Modifier, onClick: (() -> Uni
 @Composable
 internal fun DeskMetricCard(kpi: DeskKpi, modifier: Modifier, featured: Boolean, onClick: (() -> Unit)?, footer: (@Composable RowScope.() -> Unit)? = null) {
   val c = Desk.colors
-  val foreground = if (featured) c.ink else kpi.tone.ink
+  val foreground = if (featured) c.actionText else kpi.tone.ink
   Column(
-    modifier.deskCard(c)
-      .then(if (onClick != null) Modifier.deskClickable(label = kpi.label, shape = DeskRadius.cardShape, onClick = onClick) else Modifier)
+    modifier.deskCard(c, fill = if (featured) c.action else c.surface)
+      .then(if (onClick != null) Modifier.deskClickable(label = kpi.label, shape = DeskRadius.cardShape, hover = if (featured) c.action else c.hover, onClick = onClick) else Modifier)
       .padding(DeskSpace.x2),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
-      Box(Modifier.size(26.dp).background(if (featured) c.action else c.mist, DeskRadius.pillShape),
+      Box(Modifier.size(DeskSize.avatar).background(if (featured) c.actionText else kpi.tone.tile, DeskRadius.pillShape),
         contentAlignment = Alignment.Center) {
-        Icon(kpi.icon, null, tint = if (featured) c.actionText else kpi.tone.ink, modifier = Modifier.size(DeskSize.glyph))
+        Icon(kpi.icon, null, tint = if (featured) c.action else kpi.tone.ink, modifier = Modifier.size(DeskSize.glyph))
       }
-      DeskBrief(kpi.label, Modifier.weight(1f, fill = false), style = DeskType.label, color = c.inkSecondary)
+      DeskBrief(kpi.label, Modifier.weight(1f, fill = false), style = DeskType.label, color = if (featured) c.actionText else c.ink)
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
       val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 1200 || kpi.value.length > 10
       DeskBrief(kpi.value, Modifier.weight(1f, fill = false), style = if (compact) DeskType.kpiSmall else DeskType.kpi, color = foreground)
-      kpi.unit?.let { Text(it, style = DeskType.bodyStrong, color = c.inkSecondary) }
+      kpi.unit?.let { Text(it, style = DeskType.bodyStrong, color = foreground) }
       if (kpi.spark.size >= 2) DeskSparkline(kpi.spark, foreground, Modifier.width(32.dp).height(16.dp))
     }
     if (kpi.pct != null || !kpi.fallback.isNullOrBlank()) {

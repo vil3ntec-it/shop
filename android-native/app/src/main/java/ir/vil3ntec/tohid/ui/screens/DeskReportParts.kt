@@ -269,11 +269,11 @@ internal fun DeskReportGrid(
       Box(
         m.then(if (onSort == null) Modifier else Modifier.deskClickable(
           label = StrReportPages.sortBy(label), role = Role.Button,
-          hover = if (dark) lerp(c.action, c.actionText, .16f) else c.hover,
+          hover = if (dark) c.tableHover else c.hover,
         ) { onSort(i) }).padding(horizontal = 4.dp, vertical = 5.dp), contentAlignment = Alignment.Center,
       ) {
         Text(label + mark, style = DeskType.tableHead, textAlign = TextAlign.Center,
-          color = if (dark) c.actionText else c.inkSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+          color = if (dark) c.tableInk else c.inkSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
       }
     }
     @Composable fun cell(row: Int, i: Int, m: Modifier, detail: Boolean = false) {
@@ -300,7 +300,7 @@ internal fun DeskReportGrid(
       val open = extra.isNotEmpty() && (if (allOpen) single != row else single == row)
       val title = if (total || fields.isEmpty()) StrReports.total else value(row, 0)
       val click = onRow?.takeUnless { total }
-      val surface = when { total -> c.selected; open -> c.mist; else -> c.surface }
+      val surface = when { total -> c.selected; open -> c.mist; row % 2 == 1 -> c.mist; else -> c.surface }
       Column(Modifier.fillMaxWidth().background(surface)) {
         Row(
           Modifier.fillMaxWidth().heightIn(min = DeskSize.tableRow)
@@ -332,7 +332,7 @@ internal fun DeskReportGrid(
       }
     }
     Column(Modifier.fillMaxWidth()) {
-      Row(Modifier.fillMaxWidth().clip(DeskRadius.controlShape).background(c.action).heightIn(min = DeskSize.tableHead),
+      Row(Modifier.fillMaxWidth().clip(DeskRadius.controlShape).background(c.tableBand).heightIn(min = DeskSize.tableHead),
         verticalAlignment = Alignment.CenterVertically) {
         main.forEachIndexed { index, i ->
           if (index != 0) Box(Modifier.size(1.dp, 16.dp).background(c.actionText.copy(alpha = .25f)))
@@ -355,9 +355,9 @@ internal fun DeskReportGrid(
 private fun HeadingToggle(open: Boolean, toggle: () -> Unit) {
   val c = Desk.colors
   Box(Modifier.width(64.dp).heightIn(min = DeskSize.tableHead)
-    .deskClickable(label = StrMoney.details, hover = lerp(c.action, c.actionText, .16f), onClick = toggle),
+    .deskClickable(label = StrMoney.details, hover = c.tableHover, onClick = toggle),
     contentAlignment = Alignment.Center) {
-    Text(StrMoney.details + if (open) " −" else " +", style = DeskType.caption, color = c.actionText, textAlign = TextAlign.Center)
+    Text(StrMoney.details + if (open) " −" else " +", style = DeskType.label, color = c.tableInk, textAlign = TextAlign.Center)
   }
 }
 
@@ -385,7 +385,7 @@ internal fun DeskReportMetric(
   ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) {
       Box(Modifier.size(7.dp).background(ink, DeskRadius.pillShape))
-      Text(title, Modifier.weight(1f, fill = false), style = DeskType.label, color = c.inkSecondary, textAlign = TextAlign.Center)
+      DeskBrief(title, Modifier.weight(1f, fill = false), style = DeskType.label, color = c.ink, textAlign = TextAlign.Center)
     }
     DeskBrief(value, style = DeskType.kpiSmall.copy(textDirection = TextDirection.Ltr), color = ink, textAlign = TextAlign.Center)
     note?.invoke()

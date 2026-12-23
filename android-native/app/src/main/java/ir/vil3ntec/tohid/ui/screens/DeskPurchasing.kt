@@ -174,6 +174,7 @@ fun DeskPurchasingScreen(
   ) {
     val directory: @Composable (@Composable () -> Unit) -> Unit = { controls ->
       PurchaseKpis(d)
+      var filtersOpen by remember(tab) { mutableStateOf(false) }
       DeskToolbar(
         end = {
           //  PUR-02/04: فقط با پرچمِ سرورِ `shop.purchase_orders` دیده می‌شود
@@ -181,9 +182,11 @@ fun DeskPurchasingScreen(
           DeskButton(StrPurchasePages.newPurchaseKey, add, kind = DeskButtonKind.PRIMARY)
         },
       ) {
-        controls()
+        if (tab == 0) ir.vil3ntec.tohid.ui.desk.DeskDisclosure(StrHistory.filter, filtersOpen) { filtersOpen = it }
+        else controls()
         DeskSegmented(listOf(0 to StrPurchasePages.purchaseInvoices, 1 to StrPurchasePages.suppliers), tab, { tab = it })
       }
+      if (tab == 0 && filtersOpen) DeskToolbar { controls() }
     }
     if (tab == 0) PurchaseInvoices(d, ::toast, onConfirmDelivery, directory)
     else Suppliers(store, d, ::toast, onSupplierLedger, onNewSupplier, onPaySupplier, directory)
@@ -204,7 +207,7 @@ private fun PurchaseKpis(d: ShopData) {
   fun amountOrDash(v: Double?) = v?.let { "${money(it)} ؋" } ?: "—"
   DeskKpiRow {
     val m = Modifier.weight(1f).fillMaxHeight()
-    DeskKpiCard(ir.vil3ntec.tohid.ui.desk.DeskKpi(StrPurchasePages.thisMonthPurchases, amountOrDash(k?.get(0)), Icons.Outlined.LocalShipping, DeskHues.tone("purchasing")), m)
+    ir.vil3ntec.tohid.ui.desk.DeskMetricCard(ir.vil3ntec.tohid.ui.desk.DeskKpi(StrPurchasePages.thisMonthPurchases, amountOrDash(k?.get(0)), Icons.Outlined.LocalShipping, DeskHues.tone("purchasing")), m, featured = true, onClick = null)
     DeskKpiCard(ir.vil3ntec.tohid.ui.desk.DeskKpi(StrPurchasePages.weOweSuppliers, amountOrDash(k?.get(1)), Icons.Outlined.AccountBalanceWallet, DeskHues.tone(ir.vil3ntec.tohid.ui.v3.V3Hue.AMBER)), m)
     DeskKpiCard(ir.vil3ntec.tohid.ui.desk.DeskKpi(StrPurchasePages.purchaseInvoices, k?.get(2)?.let { ir.vil3ntec.tohid.plain(it.toInt()) } ?: "—", Icons.AutoMirrored.Outlined.ReceiptLong, DeskHues.tone(ir.vil3ntec.tohid.ui.v3.V3Hue.BRAND)), m)
     DeskKpiCard(ir.vil3ntec.tohid.ui.desk.DeskKpi(StrPurchasePages.suppliers, ir.vil3ntec.tohid.plain(d.suppliers.size), Icons.Outlined.Storefront, DeskHues.tone(ir.vil3ntec.tohid.ui.v3.V3Hue.SKY)), m)

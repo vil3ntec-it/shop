@@ -5,9 +5,11 @@ name: ios-spike
 #  روشن می‌شوند (core/build.gradle.kts)، پس ساختِ اندروید و کامپیوتر دست نمی‌خورد.
 #  بی رمز، بی امضا، بی انتشار.
 #  از ۱۴۰۵/۰۸/۱۲: رابطِ مشترکِ آیفون (`ios/shared` + `ios/iosApp`، گامِ ۱ِ docs/IOS-PLAN-fa.md) هم
-#  همین‌جا ساخته می‌شود — همه «گزارش»، هیچ‌کدام سدِ ادغام نیستند.
+#  همین‌جا ساخته می‌شود — روی main ساخت و آزمون برنامه برای انتشار هماهنگ لازم است.
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
   pull_request:
     paths:
@@ -27,6 +29,7 @@ jobs:
   #  نگهبانِ ارزان (گامِ ۰ِ docs/IOS-PLAN-fa.md): commonMain برای linuxX64 (Kotlin/Native، بی JDK و بی Xcode)
   #  روی ubuntu کامپایل می‌شود ⇒ هر java.*/javax.* ِ تازه در commonMain همین‌جا خطا می‌دهد. فعلاً گزارش.
   core-native:
+    if: github.event_name != 'push'
     name: کامپایلِ commonMain برای linuxX64 (گزارش)
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -47,6 +50,7 @@ jobs:
         run: ../desktop/gradlew --no-daemon -Pnative=true compileKotlinLinuxX64
 
   ios:
+    if: github.event_name != 'push'
     name: کامپایلِ core برای iOS و آزمون روی شبیه‌ساز
     runs-on: macos-latest
     timeout-minutes: 45
@@ -81,6 +85,7 @@ jobs:
   #  klib ِ Apple روی لینوکس، `kotlin.native.enableKlibsCrossCompilation` در ios/shared/gradle.properties).
   #  همان خطاهای کامپایلِ macOS را بی Xcode و بی دقیقهٔ گرانِ مک نشان می‌دهد.
   ios-ui-klib:
+    if: github.event_name != 'push'
     name: رابطِ مشترکِ آیفون — klib روی لینوکس (گزارش)
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -107,12 +112,12 @@ jobs:
   #  و کار در ذخیرهٔ کشِ پایانی «لغو» شد. هزینهٔ اجرای کامل همان است؛ فقط سرخِ دروغ در پایان نمی‌آید.
   #  گامِ ۸ (docs/IOS-PLAN-fa.md §۰.۱۳): آزمونِ سرتاسریِ جریان‌های اصلی در همان `iosSimulatorArm64Test` با سرورِ واقعیِ
   #  مخزن روی PGlite (`ios/e2e/backend.mjs`) و عکسِ هر گام (مصنوعِ `ios-e2e-shots`) ⇐ سقف ۱۱۵ دقیقه.
-  #  کار همچنان «گزارش» و continue-on-error است؛ درونش هر گام سخت‌گیر است (سرخ ⇐ همان مرحله سرخ).
+  #  روی main شکست ساخت یا آزمون، انتشار هماهنگ را متوقف می‌کند.
   ios-app:
     name: برنامهٔ آیفون — چارچوب، Xcode و شبیه‌ساز (گزارش)
     runs-on: macos-latest
     timeout-minutes: 115
-    continue-on-error: true
+    continue-on-error: ${{ github.event_name != 'push' }}
     env:
       LC_ALL: en_US.UTF-8
       LANG: en_US.UTF-8
@@ -143,10 +148,10 @@ jobs:
       - name: xcodebuild (شبیه‌ساز، بی امضا)
         run: |
           xcodebuild -project ios/iosApp/iosApp.xcodeproj -target iosApp -configuration Debug \
-            -sdk iphonesimulator -arch arm64 MARKETING_VERSION="$SHOP_VERSION" SYMROOT="$PWD/ios/iosApp/build" \
+            -sdk iphonesimulator -arch arm64 MARKETING_VERSION="$SHOP_VERSION" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" SYMROOT="$PWD/ios/iosApp/build" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' ios/iosApp/build/Debug-iphonesimulator/iosApp.app/Info.plist)" = "$SHOP_VERSION"
-          ls -la ios/iosApp/build/Debug-iphonesimulator/iosApp.app
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' ios/iosApp/build/Debug-iphonesimulator/iosApp.app/Info.plist)" = "$GITHUB_RUN_NUMBER"
       #  ۳) یک بار روی شبیه‌ساز: نصب، اجرا، عکس، و آیا پس از ۲۰ ثانیه هنوز زنده است
       - name: اجرا روی شبیه‌ساز و عکس
         run: |
@@ -253,3 +258,15 @@ jobs:
           name: ios-e2e-shots
           path: ios-e2e/
           if-no-files-found: ignore
+      - name: Package the verified simulator build
+        if: github.event_name == 'push'
+        run: |
+          ditto -c -k --keepParent ios/iosApp/build/Debug-iphonesimulator/iosApp.app ios-simulator.zip
+          echo "KARMOD3 $SHOP_VERSION — iPhone simulator only. Device delivery requires Apple signing and TestFlight." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.event_name == 'push'
+        with:
+          name: KARMOD3-iPhone-simulator-${{ env.SHOP_VERSION }}
+          path: ios-simulator.zip
+          if-no-files-found: error
+          retention-days: 7
