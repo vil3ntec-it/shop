@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -67,6 +68,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -577,7 +582,7 @@ fun PhoneTile(
   val out = item.soldOut
   val chosen = item.inCart > 0
   val image = rememberProductImage(item.id, item.hasPhoto)
-  val cardShape = RoundedCornerShape(12.dp)
+  val cardShape = RoundedCornerShape(14.dp)
   Column(
     Modifier
       .fillMaxWidth()
@@ -603,58 +608,80 @@ fun PhoneTile(
       }
       .padding(1.dp),
   ) {
-    val tint = androidx.compose.ui.graphics.lerp(v.card, v.accentDeep, .08f)
-    if (photoGrid) {
-      Row(
-        Modifier.fillMaxWidth().height(70.dp).clip(RoundedCornerShape(topStart = 11.dp, topEnd = 11.dp))
-          .background(if (image != null) Color.White else tint),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Box(Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) {
-          if (image != null) {
-            Image(image, null, Modifier.fillMaxSize().padding(2.dp), contentScale = ContentScale.Fit)
-          } else if (!chosen && !out) {
-            Text(stockText, Modifier.padding(4.dp), color = v.inkMuted, textAlign = TextAlign.Center,
-              fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-          }
-          if (out) Text(StrSale.soldOut, Modifier.align(Alignment.BottomCenter).background(v.card, CircleShape)
-            .padding(horizontal = 4.dp, vertical = 1.dp), color = v.negative, fontWeight = FontWeight.Bold,
-            fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val tint = lerp(v.card, v.accentDeep, if (chosen) .13f else .055f)
+    val photo = photoGrid && image != null
+    val moveMinus = chosen && priceText.length > 6
+    Box(Modifier.fillMaxWidth().background(if (photo) Color.White else tint)) {
+      if (photo && image != null) {
+        Image(image, null, Modifier.fillMaxWidth().height(103.dp).padding(top = 19.dp),
+          contentScale = ContentScale.Fit)
+      }
+      Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(horizontal = 3.dp, vertical = 2.dp)) {
+          SalePricePill(priceText, Modifier.align(AbsoluteAlignment.TopLeft)
+            .absolutePadding(right = if (chosen && !moveMinus) 33.dp else 0.dp),
+            compact = chosen && !moveMinus, accent = if (photo) Color(0xFF142038) else v.ink,
+            surface = if (photo) Color.White else v.card)
+          if (chosen && !moveMinus) Box(Modifier.align(AbsoluteAlignment.TopRight)) { MinusButton(item, 32.dp, onMinus) }
         }
-        if (chosen) {
-          Column(Modifier.width(38.dp).background(tint).height(70.dp),
-            verticalArrangement = Arrangement.SpaceEvenly, horizontalAlignment = Alignment.CenterHorizontally) {
-            TileCount(item)
-            MinusButton(item, 34.dp, onMinus)
+        if (photoGrid) {
+          Box(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+            if (chosen) Box(Modifier.align(AbsoluteAlignment.BottomRight)) { TileCount(item) }
+            if (moveMinus) Box(Modifier.align(AbsoluteAlignment.TopLeft)) { MinusButton(item, 32.dp, onMinus) }
+            if (out || (!photo && !chosen)) {
+              Text(stockText, Modifier.align(if (photo) AbsoluteAlignment.BottomLeft else Alignment.Center).background(v.card, CircleShape).padding(horizontal = 5.dp, vertical = 2.dp),
+                color = if (out) v.negative else v.inkMuted, textAlign = TextAlign.Center, fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+          }
+        }
+        val base = Color(0xFF17243B)
+        Box(Modifier.fillMaxWidth().then(if (photo) Modifier.background(Brush.verticalGradient(
+          0f to Color.Transparent, .32f to base.copy(alpha = .91f), 1f to base,
+        )) else Modifier).padding(start = 4.dp, end = 4.dp, top = if (photoGrid) 12.dp else 1.dp, bottom = 4.dp),
+          contentAlignment = Alignment.Center) {
+          Text(item.name, color = if (photo) Color.White else v.ink, fontSize = 13.sp,
+            lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+            minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (!photoGrid) {
+          Box(Modifier.fillMaxWidth().heightIn(min = 26.dp).padding(horizontal = 4.dp, vertical = 2.dp),
+            contentAlignment = Alignment.Center) {
+            if (chosen) Row(verticalAlignment = Alignment.CenterVertically) {
+              TileCount(item)
+              if (moveMinus) MinusButton(item, 32.dp, onMinus)
+            } else Text(stockText, color = if (out) v.negative else v.inkMuted, fontSize = 11.sp,
+              fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
         }
       }
-    }
-    Text(item.name, Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 3.dp),
-      color = v.ink, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold,
-      textAlign = TextAlign.Center, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    if (!photoGrid) {
-      Row(Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-        if (chosen) {
-          Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { TileCount(item) }
-          MinusButton(item, 34.dp, onMinus)
-        } else {
-          Text(stockText, color = if (out) v.negative else v.inkMuted, fontSize = 12.sp,
-            fontWeight = if (out) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-      }
-    }
-    val priceSize = if (priceText.length <= 7) 17 else PhoneSaleText.priceSp(priceText)
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 11.dp, bottomEnd = 11.dp))
-      .background(when { chosen -> v.cart; out -> v.bg; else -> tint })
-      .heightIn(min = 31.dp).padding(horizontal = 2.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
-      Text(priceText, color = when { chosen -> v.onCart; out -> v.ink; else -> v.accentDeep },
-        fontSize = priceSize.sp, lineHeight = (priceSize + 3).sp, fontWeight = FontWeight.Bold,
-        textAlign = TextAlign.Center)
     }
   }
+}
+
+/** Price stays at the physical left in both reading directions. Never ellipsize a monetary value. */
+@Composable
+internal fun SalePricePill(
+  priceText: String,
+  modifier: Modifier,
+  compact: Boolean,
+  accent: Color,
+  surface: Color,
+  desktop: Boolean = false,
+) {
+  val size = when {
+    desktop -> 16
+    compact && priceText.length > 5 -> 13
+    priceText.length <= 7 -> 15
+    else -> PhoneSaleText.priceSp(priceText)
+  }
+  Text(priceText, modifier.background(surface.copy(alpha = .96f), CircleShape)
+    .border(1.dp, accent.copy(alpha = .12f), CircleShape)
+    .padding(horizontal = if (compact || priceText.length > 7) 4.dp else 7.dp, vertical = 3.dp),
+    color = accent, fontSize = size.sp, lineHeight = (size + 4).sp, fontWeight = FontWeight.Bold,
+    autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = size.sp, stepSize = 1.sp),
+    softWrap = priceText.length > 11,
+    textAlign = TextAlign.Center)
 }
 
 @Composable

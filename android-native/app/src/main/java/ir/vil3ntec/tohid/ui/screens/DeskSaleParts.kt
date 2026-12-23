@@ -4,6 +4,12 @@ import ir.vil3ntec.tohid.ui.desk.cellOf
 import ir.vil3ntec.tohid.ui.theme.TerminalRail
 import ir.vil3ntec.tohid.ui.desk.DeskBrief
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.Brush
+import ir.vil3ntec.tohid.ui.components.pos.SalePricePill
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.platform.LocalDensity
@@ -324,7 +330,7 @@ internal fun DeskCatalogGrid(
         append(p.name); append(Str.listSep + " "); append(money(price)); append(" " + Str.afghani)
         if (inCart > 0) { append(Str.listSep + " " + StrPos.inCartColon + " "); append(qty(inCart)) }
       }
-      val shape = DeskRadius.controlShape
+      val shape = androidx.compose.foundation.shape.RoundedCornerShape(15.dp)
       val edge = when {
         on -> c.focus
         inCart > 0 -> c.brand
@@ -336,30 +342,46 @@ internal fun DeskCatalogGrid(
           .semantics { selected = on; contentDescription = label }
           .deskClickable(label = StrSale.addToCart, shape = shape, onClick = { cb.onAdd(p) }),
       ) {
-        if (photoGrid) {
-          val photo = ir.vil3ntec.tohid.ui.components.pos.rememberProductImage(p.id, p.photo)
-          Box(Modifier.fillMaxWidth().padding(2.dp).clip(shape)
-            .height(88.dp).background(if (photo != null) Color.White else c.mist), contentAlignment = Alignment.Center) {
-            if (photo != null) {
-              androidx.compose.foundation.Image(photo, contentDescription = null,
-                modifier = Modifier.fillMaxSize().padding(2.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
-            } else {
-              ProductThumb(p.id, p.name, 42.dp, false, tintKey = p.category)
+        val photo = if (photoGrid) ir.vil3ntec.tohid.ui.components.pos.rememberProductImage(p.id, p.photo) else null
+        val ink = Color(0xFF142038)
+        val out = stock <= 0 && p.stockless != true
+        val dir = LocalLayoutDirection.current
+        Box(Modifier.fillMaxWidth().padding(2.dp).clip(shape)
+          .background(if (photo != null) Color.White else if (inCart > 0) c.selected else c.mist)) {
+          if (photo != null) Image(photo, null,
+            modifier = Modifier.fillMaxWidth().height(134.dp).padding(top = 24.dp),
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+          Column(Modifier.fillMaxWidth()) {
+            // Price is always leftmost. Wide prices can move controls to the next line.
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+              FlowRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp).heightIn(min = 34.dp),
+                horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+                CompositionLocalProvider(LocalLayoutDirection provides dir) {
+                  SalePricePill("${money(price)} ؋", Modifier, compact = false,
+                    accent = if (photo != null) ink else c.ink, surface = if (photo != null) Color.White else c.surface,
+                    desktop = true)
+                  if (inCart > 0) DeskCatalogQuantity(p, inCart, cb)
+                  else Icon(Icons.Rounded.Add, StrSale.addToCart, tint = c.actionText,
+                    modifier = Modifier.background(c.action, DeskRadius.pillShape).padding(4.dp).size(DeskSize.glyph))
+                }
+              }
+            }
+            if (photoGrid) Box(Modifier.fillMaxWidth().height(82.dp), contentAlignment = Alignment.Center) {
+              if (photo == null) ProductThumb(p.id, p.name, 42.dp, false, tintKey = p.category)
+            }
+            Column(Modifier.fillMaxWidth().then(if (photo != null) Modifier.background(Brush.verticalGradient(
+              0f to Color.Transparent, .32f to ink.copy(alpha = .92f), 1f to ink,
+            )) else Modifier).padding(start = 8.dp, end = 8.dp, top = if (photoGrid) 16.dp else 4.dp, bottom = 6.dp)) {
+              DeskBrief(p.name, Modifier.fillMaxWidth(), style = DeskType.bodyStrong.copy(fontSize = 13.sp),
+                color = if (photo != null) Color.White else c.ink)
+              DeskBrief(deskStockText(p, stock), Modifier.fillMaxWidth(), style = DeskType.secondary,
+                color = when {
+                  photo != null -> if (out) Color(0xFFFFB8B8) else Color(0xFFE0E9FA)
+                  out -> c.negative
+                  else -> c.inkSecondary
+                })
             }
           }
-        }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp)) {
-          DeskBrief(p.name, Modifier.fillMaxWidth(), style = DeskType.bodyStrong, color = c.ink)
-          DeskBrief(deskStockText(p, stock), Modifier.fillMaxWidth(), style = DeskType.secondary,
-            color = if (stock <= 0 && p.stockless != true) c.negative else c.inkSecondary)
-        }
-        FlowRow(Modifier.fillMaxWidth().padding(2.dp).clip(shape)
-          .background(if (inCart > 0) c.selected else c.mist)
-          .padding(horizontal = 6.dp, vertical = 3.dp).heightIn(min = 34.dp),
-          horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
-          Text("${money(price)} ؋", style = DeskType.tableHead.copy(fontSize = 17.sp), color = c.brandInk)
-          if (inCart > 0) DeskCatalogQuantity(p, inCart, cb)
-          else Icon(Icons.Rounded.Add, StrSale.addToCart, tint = c.actionText, modifier = Modifier.background(c.action, DeskRadius.pillShape).padding(4.dp).size(DeskSize.glyph))
         }
       }
     }

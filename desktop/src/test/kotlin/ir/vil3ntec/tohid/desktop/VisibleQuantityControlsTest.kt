@@ -72,7 +72,9 @@ class VisibleQuantityControlsTest {
     val layouts = mutableListOf<TextLayoutResult>()
     rule.onNodeWithText(PhoneSaleText.amount(item.price), useUnmergedTree = true)
       .assertIsDisplayed().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-    check(!layouts.single().hasVisualOverflow)
+    val price = layouts.single()
+    check(!price.hasVisualOverflow) { price.toString() }
+    assertEquals(1, price.lineCount)
     rule.onNodeWithContentDescription(StrSale.oneLess(item.name)).performClick()
     rule.runOnIdle { check(subtracted) }
   }
