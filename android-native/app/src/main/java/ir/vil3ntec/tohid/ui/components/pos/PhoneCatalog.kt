@@ -264,6 +264,7 @@ internal fun CatalogItems(
     } else {
       phoneProductColumns(available, fontScale)
     }
+    val photoGrid = !listMode && showTilePhotos(items)
     val paired = listMode && columns == 2
     val gap = if (listMode) 8.dp else 6.dp
     val cellWidth = (available - gap * (columns - 1)) / columns
@@ -282,7 +283,7 @@ internal fun CatalogItems(
         val first = paired || i == 0
         val last = paired || i == items.lastIndex
         when {
-          !listMode -> PhoneTile(item, onTap, onHold, onMinus)
+          !listMode -> PhoneTile(item, onTap, onHold, onMinus, photoGrid)
           till -> TillListRow(item, onTap, onHold, onMinus, inlineDetails)
           else -> PhoneListRow(item, first, last, onTap, onHold, onMinus)
         }
@@ -543,7 +544,14 @@ internal fun MinusButton(item: PhoneCatalogItem, size: Dp, onMinus: (PhoneCatalo
   }
 }
 
-/** Compact text tile. Stock and cart quantities remain available to screen readers. */
+/** Reserve image space only for catalogues with photos. Keep rows aligned while images load. */
+@Composable
+internal fun showTilePhotos(items: List<PhoneCatalogItem>): Boolean {
+  val prefs = ir.vil3ntec.tohid.ui.screens.PhotoPrefs
+  prefs.load(androidx.compose.ui.platform.LocalContext.current)
+  return prefs.show.value && remember(items) { items.any { it.hasPhoto } }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PhoneTile(
@@ -551,6 +559,7 @@ fun PhoneTile(
   onTap: (PhoneCatalogItem) -> Unit,
   onHold: (PhoneCatalogItem) -> Unit,
   onMinus: (PhoneCatalogItem) -> Unit,
+  photoGrid: Boolean = item.hasPhoto,
 ) {
   val v = PhoneV3.colors
   val haptic = LocalHapticFeedback.current
@@ -594,35 +603,67 @@ fun PhoneTile(
       }
       .padding(1.dp),
   ) {
-    Box(
-      Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(topStart = 11.dp, topEnd = 11.dp))
-        .background(androidx.compose.ui.graphics.lerp(v.card, if (chosen) v.cart else v.inkMuted, if (chosen) .12f else .065f)),
-      contentAlignment = Alignment.Center,
-    ) {
-      if (image != null) {
-        Image(image, null, Modifier.fillMaxSize().padding(3.dp).alpha(if (out) SOLD_OUT_ALPHA else 1f), contentScale = ContentScale.Fit)
-      } else if (!chosen) {
-        Text(CartSummary.initials(item.name), color = v.accentDeep, fontSize = 17.sp, fontWeight = FontWeight.Bold,
-          modifier = Modifier.background(v.card, CircleShape).padding(horizontal = 9.dp, vertical = 4.dp), maxLines = 1)
-      }
-      if (chosen) {
-        Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-          Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            Text(qty(item.inCart), color = v.onCart, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-              modifier = Modifier.background(v.cart, RoundedCornerShape(9.dp)).padding(horizontal = 5.dp, vertical = 2.dp),
-              maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val tint = androidx.compose.ui.graphics.lerp(v.card, v.accentDeep, .08f)
+    if (photoGrid) {
+      Row(
+        Modifier.fillMaxWidth().height(70.dp).clip(RoundedCornerShape(topStart = 11.dp, topEnd = 11.dp))
+          .background(if (image != null) Color.White else tint),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Box(Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) {
+          if (image != null) {
+            Image(image, null, Modifier.fillMaxSize().padding(2.dp), contentScale = ContentScale.Fit)
+          } else if (!chosen && !out) {
+            Text(stockText, Modifier.padding(4.dp), color = v.inkMuted, textAlign = TextAlign.Center,
+              fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
           }
-          MinusButton(item, 34.dp, onMinus)
+          if (out) Text(StrSale.soldOut, Modifier.align(Alignment.BottomCenter).background(v.card, CircleShape)
+            .padding(horizontal = 4.dp, vertical = 1.dp), color = v.negative, fontWeight = FontWeight.Bold,
+            fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (chosen) {
+          Column(Modifier.width(38.dp).background(tint).height(70.dp),
+            verticalArrangement = Arrangement.SpaceEvenly, horizontalAlignment = Alignment.CenterHorizontally) {
+            TileCount(item)
+            MinusButton(item, 34.dp, onMinus)
+          }
         }
       }
     }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 5.dp).alpha(if (out) SOLD_OUT_ALPHA else 1f)) {
-      Text(item.name, color = v.ink, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold,
-        minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-      Text(priceText, color = v.accentDeep, fontSize = 14.sp, lineHeight = 18.sp,
-        maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
+    Text(item.name, Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 3.dp),
+      color = v.ink, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold,
+      textAlign = TextAlign.Center, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    if (!photoGrid) {
+      Row(Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        if (chosen) {
+          Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { TileCount(item) }
+          MinusButton(item, 34.dp, onMinus)
+        } else {
+          Text(stockText, color = if (out) v.negative else v.inkMuted, fontSize = 12.sp,
+            fontWeight = if (out) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+      }
+    }
+    val priceSize = if (priceText.length <= 7) 17 else PhoneSaleText.priceSp(priceText)
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 11.dp, bottomEnd = 11.dp))
+      .background(when { chosen -> v.cart; out -> v.bg; else -> tint })
+      .heightIn(min = 31.dp).padding(horizontal = 2.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
+      Text(priceText, color = when { chosen -> v.onCart; out -> v.ink; else -> v.accentDeep },
+        fontSize = priceSize.sp, lineHeight = (priceSize + 3).sp, fontWeight = FontWeight.Bold,
+        textAlign = TextAlign.Center)
     }
   }
+}
+
+@Composable
+private fun TileCount(item: PhoneCatalogItem) {
+  val v = PhoneV3.colors
+  val count = qty(item.inCart)
+  Text(count, color = v.onCart, fontSize = (if (count.length > 3) 11 else 13).sp,
+    fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
+    modifier = Modifier.background(v.cart, RoundedCornerShape(8.dp)).padding(horizontal = 4.dp, vertical = 2.dp))
 }
 
 /**

@@ -4,6 +4,8 @@ import ir.vil3ntec.tohid.ui.desk.cellOf
 import ir.vil3ntec.tohid.ui.theme.TerminalRail
 import ir.vil3ntec.tohid.ui.desk.DeskBrief
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.background
@@ -304,6 +306,7 @@ internal fun DeskCatalogGrid(
     }
   }
   val c = Desk.colors
+  val photoGrid = showPhotos && remember(items) { items.any { it.photo } }
   LazyVerticalGrid(
     columns = GridCells.Adaptive(minSize = minCell),
     state = state,
@@ -333,27 +336,30 @@ internal fun DeskCatalogGrid(
           .semantics { selected = on; contentDescription = label }
           .deskClickable(label = StrSale.addToCart, shape = shape, onClick = { cb.onAdd(p) }),
       ) {
-        if (showPhotos) {
-          val photo = ir.vil3ntec.tohid.ui.components.pos.rememberProductImage(p.id, true)
+        if (photoGrid) {
+          val photo = ir.vil3ntec.tohid.ui.components.pos.rememberProductImage(p.id, p.photo)
           Box(Modifier.fillMaxWidth().padding(2.dp).clip(shape)
-            .height(82.dp).background(if (inCart > 0) c.selected else c.mist), contentAlignment = Alignment.Center) {
+            .height(88.dp).background(if (photo != null) Color.White else c.mist), contentAlignment = Alignment.Center) {
             if (photo != null) {
               androidx.compose.foundation.Image(photo, contentDescription = null,
-                modifier = Modifier.fillMaxSize().padding(4.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                modifier = Modifier.fillMaxSize().padding(2.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
             } else {
               ProductThumb(p.id, p.name, 42.dp, false, tintKey = p.category)
             }
           }
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 6.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp)) {
           DeskBrief(p.name, Modifier.fillMaxWidth(), style = DeskType.bodyStrong, color = c.ink)
           DeskBrief(deskStockText(p, stock), Modifier.fillMaxWidth(), style = DeskType.secondary,
             color = if (stock <= 0 && p.stockless != true) c.negative else c.inkSecondary)
-          Row(Modifier.fillMaxWidth().padding(top = 3.dp).heightIn(min = 30.dp), verticalAlignment = Alignment.CenterVertically) {
-            DeskBrief("${money(price)} ؋", Modifier.weight(1f), style = DeskType.number, color = c.ink)
-            if (inCart > 0) DeskCatalogQuantity(p, inCart, cb)
-            else Icon(Icons.Rounded.Add, StrSale.addToCart, tint = c.actionText, modifier = Modifier.background(c.action, DeskRadius.pillShape).padding(4.dp).size(DeskSize.glyph))
-          }
+        }
+        FlowRow(Modifier.fillMaxWidth().padding(2.dp).clip(shape)
+          .background(if (inCart > 0) c.selected else c.mist)
+          .padding(horizontal = 6.dp, vertical = 3.dp).heightIn(min = 34.dp),
+          horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+          Text("${money(price)} ؋", style = DeskType.tableHead.copy(fontSize = 17.sp), color = c.brandInk)
+          if (inCart > 0) DeskCatalogQuantity(p, inCart, cb)
+          else Icon(Icons.Rounded.Add, StrSale.addToCart, tint = c.actionText, modifier = Modifier.background(c.action, DeskRadius.pillShape).padding(4.dp).size(DeskSize.glyph))
         }
       }
     }
