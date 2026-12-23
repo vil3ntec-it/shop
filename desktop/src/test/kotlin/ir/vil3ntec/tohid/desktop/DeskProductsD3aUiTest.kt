@@ -98,14 +98,18 @@ class DeskProductsD3aUiTest {
     return walk(row)
   }
 
-  @Test fun narrowCatalogueKeepsSearchAndPutsExportsInTheMenu() {
-    open(StockDemo.full(), width = 740)
+  @Test fun narrowCatalogueKeepsSearchAndPutsExportsInTheMenu() = checkMenu(740)
+  @Test fun desktopCatalogueKeepsPrintAndExportInTheMenu() = checkMenu(1366)
+
+  private fun checkMenu(width: Int) {
+    open(StockDemo.full(), width = width)
     assertTrue(shown(StrProductPages.searchHint))
     assertTrue(nodes(clickLabel(StrProductPages.addItem)).isNotEmpty())
     assertTrue(!shown(StrProductPages.excelExport))
     tap(clickLabel(StrDeskWork.moreActions))
-    assertTrue(shown(StrHistory.print))
-    assertTrue(shown(StrProductPages.excelExport))
+    for (label in listOf(StrHistory.print, StrProductPages.excelExport)) {
+      assertTrue(label, rule.onAllNodes(hasText(label) and hasClickAction()).fetchSemanticsNodes().isNotEmpty())
+    }
   }
 
   @Test fun `هر کارِ پیشینِ کالاها دیده و زده می‌شود`() {
@@ -114,7 +118,7 @@ class DeskProductsD3aUiTest {
     //  کارهای سرِ صفحه
     tap(clickLabel(StrProductPages.stockIn))
     assertEquals(listOf<String?>(null), warehouse)
-    for (label in listOf(StrHistory.print, StrProductPages.excelExport, StrProductPages.addItem)) assertTrue("«$label» زدنی نیست", nodes(clickLabel(label)).isNotEmpty())
+    assertTrue(nodes(clickLabel(StrProductPages.addItem)).isNotEmpty())
     tap(clickLabel(StrProductPages.addItem))
     assertEquals(listOf<String?>(null), newProducts)
     //  کارتِ «کم‌موجود» ⇐ فقط کالاهای کم (زبانهٔ LOW)

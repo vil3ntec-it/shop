@@ -118,7 +118,7 @@ class D3aShotsTest {
       navAllowed = NavCatalog.allowed(canManage = true, ordersLive = true),
     )
     val compact = rail == "sale"
-    CompositionLocalProvider(LocalV3Toasts provides toasts, LocalV3SystemBottom provides 0.dp, LocalDeskLayout provides true) {
+    CompositionLocalProvider(LocalV3Toasts provides toasts, LocalV3SystemBottom provides 0.dp, ir.vil3ntec.tohid.ui.v3.LocalDeskPageTitle provides title, LocalDeskLayout provides true) {
       Column(Modifier.fillMaxSize().background(PhoneV3.colors.bg)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
           DeskRail(current = rail, onPick = {}, compact = compact, mode = if (compact) RailMode.COMPACT else RailMode.FULL, path = path)
