@@ -4,6 +4,12 @@ Apply feature additions, behavior changes, bug fixes, and removals to the Daily 
 
 Verify affected flows on all three platforms. Record build, test, and release status per platform. State where verification is still pending before reporting a change as complete.
 
+## Coordinated KARMOD3 updates
+
+Every management app update must target Android (including preview), iPhone and desktop (Windows, both Mac architectures and Linux) together. Even a change specific to one device must build all of them from the same main commit with the same public version from core/shop-version.sh. Preserve platform-specific build counters and compatibility feed numbers.
+
+Verify each published update. A build, simulator test or skipped upload alone does not establish delivery. Report missing signing credentials, pending Apple distribution and any partial publication explicitly. Preserve owner-only stable promotion.
+
 ## Daily Shop merge and deployment
 
 The project owner has given standing authorization to complete routine delivery for requested changes. Open or update the pull request, monitor the applicable checks, fix failures within scope, and squash-merge to `main` once the checks pass, without waiting for another confirmation. Follow the repository's release and deployment workflows for the affected app or service, including any staging steps, and verify the resulting build, deployment, or published version.

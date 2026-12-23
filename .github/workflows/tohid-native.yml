@@ -4,17 +4,6 @@ on:
   push:
     #  شاخه‌های claude/** فقط از راهِ PR سنجیده می‌شوند (اجرای دوتایی صفِ Actions را چند ساعت عقب انداخت)
     branches: [main]
-    paths:
-      - 'android-native/**'
-      - 'desktop/**'
-      - 'ios/**'
-      - 'core/**'
-      - '!core/test-vectors/**'
-      - 'install.ps1'
-      - '.github/workflows/tohid-native.yml'
-      - '.github/workflows/tohid-desktop.yml'
-      - '.github/workflows/tohid-native-preview.yml'
-  # PR هم ساخته می‌شود تا APKِ شکسته پیش از مرج دیده شود؛ انتشار فقط از main است
   pull_request:
     paths:
       - 'android-native/**'
@@ -300,6 +289,12 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Require the Android distribution key for a main release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.signing.outputs.distribution != 'true'
+        run: |
+          echo "::error::android-direct-signing is missing the Android distribution key. This check-only build cannot update users."
+          exit 1
+
       - name: خروجی‌ها برای کارِ انتشار
         id: meta
         run: |
@@ -579,9 +574,10 @@ jobs:
     needs: [build, bazaar]
     if: ${{ inputs.channel != 'bazaar-candidate' && needs.build.outputs.publish == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 180
     permissions:
       contents: write
+      actions: read
     env:
       PUBLISH: 'true'
       CHANNEL: ${{ needs.build.outputs.channel }}
@@ -630,6 +626,18 @@ jobs:
       # `claude/**` برچسب را جابه‌جا و APK را جایگزین می‌کرد؛ یعنی کارِ
       # نیمه‌تمام و بازبینی‌نشده خودکار روی گوشیِ همه‌ی دکان‌ها می‌نشست.
       # شاخه‌ها فقط ساخته و سنجیده می‌شوند (و APK به‌عنوانِ artifact می‌ماند).
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: github.event_name == 'push'
+        with:
+          path: release-tools
+          sparse-checkout: tools/security
+          persist-credentials: false
+      - name: KARMOD3 coordinated beta
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node release-tools/tools/security/shop-release.mjs
+
       - name: جابه‌جا کردن برچسب
         if: ${{ env.PUBLISH == 'true' }}
         env:
