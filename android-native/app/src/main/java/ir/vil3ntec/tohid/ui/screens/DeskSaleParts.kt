@@ -429,7 +429,12 @@ internal fun DeskReceiptPanel(
   fun collapse() { expanded = false; onFocusBack() }
   LaunchedEffect(selected, lines.size, expanded) {
     val index = lines.indexOfFirst { it.id == selected }
-    if (index >= 0) list.scrollToItem(index)
+    // The receipt can be remounted while switching from cart to scan.
+    // Queue the scroll for layout instead of forcing a nested measurement.
+    val layout = list.layoutInfo
+    if (index >= 0 && layout.visibleItemsInfo.none {
+        it.index == index && it.offset >= layout.viewportStartOffset && it.offset + it.size <= layout.viewportEndOffset
+      }) list.requestScrollToItem(index)
   }
   Column(modifier.deskCard(c).padding(DeskSpace.x3), verticalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
