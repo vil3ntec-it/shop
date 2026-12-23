@@ -57,7 +57,8 @@ try {
         $apk = "android-native/app/build/outputs/apk/$variant/app-$variant.apk"
         $bt = Join-Path $env:ANDROID_HOME 'build-tools/35.0.0'
         $cert = & "$bt/apksigner.bat" verify --print-certs $apk
-        if ($LASTEXITCODE -ne 0 -or !($cert -match '^Signer #1 certificate SHA-256 digest: 031ccac4ec8477c50ba3168b1c5e08f00557c2110f88cbec79ae5ecc74aa3c0c$')) { throw 'Unexpected signing certificate' }
+        $identities = @($cert -match 'certificate SHA-256 digest:')
+        if ($LASTEXITCODE -ne 0 -or $identities.Count -ne 1 -or $identities[0] -notmatch '^(?:Signer #1|V3\.0 Signer:) certificate SHA-256 digest: 031ccac4ec8477c50ba3168b1c5e08f00557c2110f88cbec79ae5ecc74aa3c0c$') { throw 'Unexpected signing certificate' }
         Assert-ReviewedMain
         Copy-Item -LiteralPath $apk -Destination $path
         gh release upload $t.Tag $path -R $repo
