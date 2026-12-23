@@ -163,8 +163,12 @@ class PayStepShotsTest {
 
   @Composable
   private fun Phone(store: ShopStore, cart: CartStore, dark: Boolean, catalogue: Boolean) {
+    if (catalogue) {
+      TillShellHarness.Shell(remember { TillShellHarness.nav() }, store, cart, dark)
+      return
+    }
     val data by store.data.collectAsState()
-    val nav = remember { V3Nav(V3Modules.table, "home", NavStack.of("home")).also { n -> n.isTab = { it in TillShellHarness.navRoutes }; n.openDeep(if (catalogue) "sale" else "sale/checkout") } }
+    val nav = remember { V3Nav(V3Modules.table, "home", NavStack.of("home")).also { n -> n.isTab = { it in TillShellHarness.navRoutes }; n.openDeep("sale/checkout") } }
     val snackbar = remember { SnackbarHostState() }
     val toasts = rememberV3Toasts(snackbar)
     val shell = ShellContext(
@@ -201,6 +205,7 @@ class PayStepShotsTest {
         }
       }
       settle(28)
+      if (catalogue) check(onAllNodes(androidx.compose.ui.test.hasTestTag(ir.vil3ntec.tohid.ui.v3.sales.cart.TillSpec.CATALOG_TAG)).fetchSemanticsNodes().isNotEmpty())
       steps()
       settle(12)
       save(name, dark)
