@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { target, verifyLocal } from './staged-android.mjs';
+import { target, verifyLocal, verifyBetaContinuity } from './staged-android.mjs';
 
 const sha = 'a'.repeat(40);
 const env = { GITHUB_EVENT_NAME:'push', GITHUB_REF:'refs/heads/main', GITHUB_SHA:sha,
@@ -34,4 +34,16 @@ test('both variants validate locally signed packages before publication', () => 
     assert.match(file,/steps\.local_apk\.outputs\.distribution == 'true'/);
     assert.ok(file.includes('versionName='));
   }
+});
+
+test('beta continuity requires two pinned signatures and only the known retired stable key', () => {
+  const main = {GITHUB_EVENT_NAME:'push', GITHUB_REF:'refs/heads/main', GITHUB_SHA:'1'.repeat(40),
+    GITHUB_RUN_NUMBER:'270', TAG:'tohid-native-beta', CHANNEL:'beta', PUBLISH:'true'};
+  const beta = 'V3.0 Signer: certificate SHA-256 digest: 031ccac4ec8477c50ba3168b1c5e08f00557c2110f88cbec79ae5ecc74aa3c0c\n';
+  const old = 'Signer #1 certificate SHA-256 digest: e6f4df44b118356e63064bb4029e5c81f6f6ce6a02b77889d60f8c2f5dc1fe5f\n';
+  verifyBetaContinuity(main, beta, beta, old);
+  for (const override of [{CHANNEL:'stable'}, {TAG:'tohid-native'}, {GITHUB_EVENT_NAME:'pull_request'}, {VERIFY_ONLY_CERT:'check'}, {PUBLISH:'false'}])
+    assert.throws(() => verifyBetaContinuity({...main,...override}, beta, beta, old));
+  for (const reports of [[old,beta,old], [beta,old,old], [beta,beta,old+old], [beta,beta,old.replace('e6f4','dead')], [beta+old,beta,old]])
+    assert.throws(() => verifyBetaContinuity(main, ...reports));
 });

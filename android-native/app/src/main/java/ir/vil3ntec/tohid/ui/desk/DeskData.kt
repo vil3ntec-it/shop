@@ -512,6 +512,7 @@ fun DeskGrid(
   wash: ((Int) -> Color?)? = null,
   empty: (@Composable () -> Unit)? = null,
   opensWorkspace: Boolean = false,
+  prominentHeader: Boolean = false,
   cell: @Composable (row: Int, col: Int) -> Unit,
 ) {
   val c = Desk.colors
@@ -571,7 +572,7 @@ fun DeskGrid(
         }
         .focusable(),
     ) {
-      DeskTableHead(fitted, Modifier.padding(start = DeskSpace.x2, end = DeskSpace.x2, top = DeskSpace.x2))
+      DeskTableHead(fitted, Modifier.padding(start = DeskSpace.x2, end = DeskSpace.x2, top = DeskSpace.x2), prominentHeader)
       Box(Modifier.weight(1f, fill = count == 0).fillMaxWidth()) {
         if (count == 0) {
           Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { empty?.invoke() }
@@ -623,6 +624,7 @@ fun DeskCalmRow(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   amountColor: Color? = null,
+  rowFill: Color? = null,
   leading: (@Composable () -> Unit)? = null,
   action: (@Composable () -> Unit)? = null,
 ) {
@@ -632,7 +634,9 @@ fun DeskCalmRow(
       Modifier
         .fillMaxWidth()
         .heightIn(min = 56.dp)
-        .deskClickable(label = title, selected = selected, onClick = onClick)
+        .deskClickable(label = title, selected = selected, rest = rowFill ?: Color.Transparent,
+          hover = rowFill?.let { androidx.compose.ui.graphics.lerp(it, c.ink, .06f) },
+          selectedFill = rowFill?.let { androidx.compose.ui.graphics.lerp(it, c.ink, .10f) }, onClick = onClick)
         .semantics { this.selected = selected }
         .padding(horizontal = DeskSpace.x3, vertical = DeskSpace.x2),
       verticalAlignment = Alignment.CenterVertically,
@@ -765,10 +769,10 @@ fun DeskStatBox(label: String, value: String, ink: Color, fill: Color, modifier:
   ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
       if (icon != null) Icon(icon, null, tint = ink, modifier = Modifier.background(fill, DeskRadius.pillShape).padding(5.dp).size(DeskSize.glyph))
-      DeskBrief(label, Modifier.weight(1f), style = DeskType.label, color = c.ink)
-      DeskBrief(value, Modifier.weight(1f, fill = false), style = DeskType.sectionTitle, color = ink)
+      DeskBrief(label, Modifier.weight(1f), style = DeskType.sectionTitle, color = c.ink)
+      DeskBrief(value, Modifier.weight(1f, fill = false), style = DeskType.kpiSmall, color = ink)
     }
-    if (caption != null) DeskBrief(caption, Modifier.padding(top = 3.dp), style = DeskType.caption, color = c.inkSecondary)
+    if (caption != null) DeskBrief(caption, Modifier.padding(top = 3.dp), style = DeskType.secondary, color = c.inkSecondary)
   }
 }
 

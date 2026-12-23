@@ -103,6 +103,7 @@ fun QuickSaleScreen(
   val inCart = remember(cart) { CartModel.inCart(cart) }
   val items = remember(index, query, category, inCart, d, held, ir.vil3ntec.tohid.TillSynonyms.search) { CatalogModel.items(d, index, query, category, inCart, held) }
   val empty = CatalogModel.empty(index, items.size, query)
+  val photoGrid = ir.vil3ntec.tohid.ui.components.pos.showTilePhotos(items)
   val strip = remember(cart, d.products, total) { CartSummary.of(cart, d.products, total) }
   val stagger = rememberV3Stagger(category, query.isBlank())
 
@@ -156,6 +157,7 @@ fun QuickSaleScreen(
           Box(Modifier.v3Stagger(stagger, item.id, i)) {
             PhoneTile(
               item,
+              photoGrid = photoGrid,
               onTap = {
                 val q = CatalogModel.query(query, d)
                 if (q.count != 1.0) { actions.tapCount(it.id, q.count); query = "" } else actions.tap(it.id, it.weighed)
@@ -173,4 +175,4 @@ fun QuickSaleScreen(
 }
 
 /** کمینهٔ پهنای کاشی: گوشیِ ۳۹۰ ⇐ سه ستون، تبلت و کامپیوتر بیشتر */
-private val TILE_MIN = 104.dp
+private val TILE_MIN = 92.dp

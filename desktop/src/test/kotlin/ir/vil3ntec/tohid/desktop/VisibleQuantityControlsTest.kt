@@ -1,5 +1,14 @@
 package ir.vil3ntec.tohid.desktop
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import ir.vil3ntec.tohid.ui.components.pos.PhoneSaleText
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalContext
@@ -47,6 +56,28 @@ class VisibleQuantityControlsTest {
 
   @Test fun compactTileSubtractsWithoutOpeningAnEditor() = exerciseCatalog(false)
   @Test fun photoRowSubtractsWithoutOpeningAnEditor() = exerciseCatalog(true)
+
+  @Test fun narrowPhotoCardKeepsFullPriceAndMinusAccessible() {
+    val item = product.copy(price = 4250000.0, inCart = 2.0)
+    var subtracted = false
+    rule.setContent {
+      CompositionLocalProvider(LocalContext provides DesktopContext) {
+        TohidTheme(ThemeChoice.LIGHT) {
+          Box(Modifier.width(92.dp)) {
+            PhoneTile(item, { error("Unexpected add") }, {}, { subtracted = true }, photoGrid = true)
+          }
+        }
+      }
+    }
+    val layouts = mutableListOf<TextLayoutResult>()
+    rule.onNodeWithText(PhoneSaleText.amount(item.price), useUnmergedTree = true)
+      .assertIsDisplayed().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+    val price = layouts.single()
+    check(!price.hasVisualOverflow) { price.toString() }
+    assertEquals(1, price.lineCount)
+    rule.onNodeWithContentDescription(StrSale.oneLess(item.name)).performClick()
+    rule.runOnIdle { check(subtracted) }
+  }
 
   @Test fun cartShowsBothControlsFromTheFirstUnit() {
     val quantity = mutableStateOf(1.0)

@@ -282,18 +282,28 @@ class DeskDataScreensUiTest {
     assertTrue(has(StrMoney.receiveTag))
     checkLedgerRow(StrMoney.receiveTag, false)
     assertTrue(has("\u2066+", substring = true))
-    tap(details)
+    val transaction = ir.vil3ntec.tohid.core.i18n.StrDebtor.newTx
+    tap(transaction)
+    await(StrCustomerPages.amountAfn)
     assertTrue(has(StrCustomerPages.receivePayment) && has(StrCustomerPages.manualCredit))
+    assertTrue(!has(StrMoney.dueField))
+    tap(StrCustomerPages.manualCredit)
+    await(StrMoney.dueField)
+    tap(StrCustomerPages.receivePayment)
+    assertTrue(!has(StrMoney.dueField))
+    tap(Str.cancel)
+    assertTrue(!has(StrCustomerPages.amountAfn))
+    tap(details)
     tap(Str.invoices, substring = true)
     await(StrCustomerPages.payable)
     tapDesc(StrCustomerPages.escBack)
     await(StrMoney.statPeople)
   }
 
-  @Test fun debtorColoursAreThePhoneRedAndGreen() {
+  @Test fun customerBalanceColoursDistinguishDebtZeroAndCredit() {
     for (c in listOf(PhoneV3DebtLight, PhoneV3DebtDark)) {
       assertEquals(c.owe to c.oweTint, deskDebtTone(250.0, c))
-      assertEquals(c.settled to c.settledTint, deskDebtTone(0.0, c))
+      for (balance in listOf(-0.5, 0.0, 0.5)) assertEquals(c.ink to c.surface, deskDebtTone(balance, c))
       assertEquals(c.settled to c.settledTint, deskDebtTone(-40.0, c))
     }
   }

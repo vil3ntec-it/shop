@@ -160,7 +160,13 @@ if [ "${ref_from:-}" = tohid-native-beta ]; then
   if gh release download tohid-native -R "$GITHUB_REPOSITORY" -p 'Tohid-Native.apk' -D "$st_dir" 2>/dev/null && [ -s "$st_dir/Tohid-Native.apk" ]; then
     st_code=$(field versionCode "$(badge "$st_dir/Tohid-Native.apk")")
     st_fp=$(cert "$st_dir/Tohid-Native.apk")
-    [ -n "${VERIFY_ONLY_CERT:-}" ] || [ "$st_fp" = "$fp" ] || err "اثر انگشتِ امضا با نسخهٔ پایدارِ منتشرشده ($st_fp) یکی نیست — به‌روزرسانی روی گوشی‌های پایدار نصب نمی‌شود"
+    if [ -z "${VERIFY_ONLY_CERT:-}" ] && [ "$st_fp" != "$fp" ]; then
+      if node "$(dirname "$0")/../../tools/security/staged-android.mjs" verify-beta-continuity "$apksigner" "$apk" "$ref" "$st_dir/Tohid-Native.apk"; then
+        echo "::warning::Beta matches the published KARMOD3 beta. Retired stable installs cannot upgrade to this beta."
+      else
+        err "اثر انگشتِ امضا با نسخهٔ پایدارِ منتشرشده ($st_fp) یکی نیست — به‌روزرسانی روی گوشی‌های پایدار نصب نمی‌شود"
+      fi
+    fi
     if [[ "$st_code" =~ ^[0-9]+$ ]] && [ "$code" -lt "$st_code" ]; then
       if [ -n "${PR_NUMBER:-}" ]; then
         echo "::warning::versionCode ($code) از نسخهٔ پایدار ($st_code) کمتر است — فقط PR"

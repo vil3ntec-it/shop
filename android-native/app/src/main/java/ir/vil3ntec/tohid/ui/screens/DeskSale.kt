@@ -823,7 +823,7 @@ fun DeskSaleScreen(
       },
       methods = {
         //  e-paymethods/e-paystep: هر کاشی گامِ پرداخت را با همان روش باز می‌کند؛ ⛔ نسیه بی مشتری اول گزینشِ مشتری، سپس همان گام (POS-41)
-        DeskPayTiles(payTiles.filter { it.primary }, enabled = cart.isNotEmpty() && !posting, tone = tone) { t ->
+        DeskPayTiles(payTiles.filter { it.primary || it.kind == ir.vil3ntec.tohid.core.pay.TillMethods.Kind.HESABPAY }, enabled = cart.isNotEmpty() && !posting, tone = tone) { t ->
           payInitial = t; payOpen = true
         }
         if (cartToolsOpen) Text(StrPos.mixedPayHint, Modifier.padding(top = DeskSpace.x1), style = DeskType.secondary, color = dc.inkSecondary) // روش‌ها در گامِ پرداخت‌اند
@@ -922,28 +922,47 @@ fun DeskSaleScreen(
       ir.vil3ntec.tohid.ui.components.pos.LayawayBar(d, store, cartStore, ::toast)
       ir.vil3ntec.tohid.ui.components.pos.PriceListAtPos(cartStore, d, cart, cartDebtorId, toggles = priceListToggles)
     }
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-      val horizontal = maxWidth >= 920.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.15f
-      val tools: @Composable () -> Unit = {
-        DeskTillToolbar(cartPage, { cartPage = it }, cart.size, totals.finalTotal + rounding, commands, cartToolsOpen,
-          onCalculator = calculator?.let { { calculation = TillCalculation() } }) { cartToolsOpen = it }
-      }
-      if (horizontal) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-          Box(Modifier.weight(1f)) { ir.vil3ntec.tohid.ui.components.pos.HeldInvoiceBar(held) }
-          Box(Modifier.widthIn(max = this@BoxWithConstraints.maxWidth * .6f)) { tools() }
+    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+      val sideCart = !cartPage && view.mode == ViewMode.CARD && maxWidth >= 920.dp &&
+        maxHeight >= 400.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f
+      val receiptWidth = (maxWidth * .28f).coerceIn(288.dp, 380.dp)
+      Column(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+          val horizontal = maxWidth >= 920.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.15f
+          val tools: @Composable () -> Unit = {
+            DeskTillToolbar(cartPage, { cartPage = it }, cart.size, totals.finalTotal + rounding, commands, cartToolsOpen,
+              onCalculator = if (sideCart) null else calculator?.let { { calculation = TillCalculation() } },
+              showSummary = !sideCart) { cartToolsOpen = it }
+          }
+          if (horizontal) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+              Box(Modifier.weight(1f)) { ir.vil3ntec.tohid.ui.components.pos.HeldInvoiceBar(held) }
+              Box(Modifier.widthIn(max = this@BoxWithConstraints.maxWidth * .6f)) { tools() }
+            }
+          } else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ir.vil3ntec.tohid.ui.components.pos.HeldInvoiceBar(held)
+            tools()
+          }
         }
-      } else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        ir.vil3ntec.tohid.ui.components.pos.HeldInvoiceBar(held)
-        tools()
+        if (cartPage) {
+          androidx.activity.compose.BackHandler { cartPage = false }
+          Box(Modifier.weight(1f).fillMaxWidth().focusRequester(cartFocus).focusable()) {
+            CartArea(Modifier.fillMaxSize())
+          }
+        } else {
+          Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3)) {
+            if (sideCart) DeskReceiptPanel(
+              lines = lineViews, selected = selected, amount = totals.finalTotal + rounding,
+              showPhotos = showPhotos, calculator = calculator,
+              onEdit = { selected = it; editLine = it },
+              onCheckout = { cartPage = true }, onFocusBack = ::refocus,
+              modifier = Modifier.width(receiptWidth).fillMaxHeight(),
+            )
+            Catalogue(Modifier.weight(1f).fillMaxHeight())
+          }
+        }
       }
     }
-    if (cartPage) {
-      androidx.activity.compose.BackHandler { cartPage = false }
-      Box(Modifier.weight(1f).fillMaxWidth().focusRequester(cartFocus).focusable()) {
-        CartArea(Modifier.fillMaxSize())
-      }
-    } else Catalogue(Modifier.weight(1f).fillMaxWidth())
   }
 
   //  خالی کردنِ سبد کارِ پاک‌کننده است ⇐ تأیید، با فوکوسِ پیش‌فرض روی «انصراف» (۵.۱ بند ۱۱)

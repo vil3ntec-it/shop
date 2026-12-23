@@ -22,6 +22,17 @@ export async function checkBatch(api, sha, version) {
     // A hosted Mac can lose its slot before starting. Keep peers behind the gate
     // during a capacity retry, without ever treating cancellation as success.
     if (name === ios && run.conclusion === 'cancelled') { pending.push(name); continue; }
+    // A cancelled hosted Mac job can also produce a failed workflow. Only
+    // wait for retry if no job failed. A successful build and its actual
+    // versioned simulator artifact are still required below.
+    if (name === ios && run.conclusion === 'failure') {
+      const { jobs } = await api('/actions/runs/' + run.id + '/jobs?filter=latest&per_page=100');
+      if (jobs.some(j => j.conclusion === 'cancelled') &&
+          jobs.every(j => ['success', 'cancelled', 'skipped'].includes(j.conclusion))) {
+        pending.push(name);
+        continue;
+      }
+    }
     if (run.conclusion && run.conclusion !== 'success') {
       throw Error(name + ' ended with ' + run.conclusion + ': ' + run.html_url);
     }

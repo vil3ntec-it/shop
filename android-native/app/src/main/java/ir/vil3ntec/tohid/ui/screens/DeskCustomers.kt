@@ -98,6 +98,9 @@ import ir.vil3ntec.tohid.ui.desk.DeskPane
 import ir.vil3ntec.tohid.ui.desk.DeskPaneHint
 import ir.vil3ntec.tohid.ui.desk.DeskRadius
 import ir.vil3ntec.tohid.ui.desk.DeskSearchField
+import ir.vil3ntec.tohid.ui.desk.DeskDialog
+import ir.vil3ntec.tohid.ui.desk.DeskDialogAction
+import ir.vil3ntec.tohid.ui.desk.DeskDialogField
 import ir.vil3ntec.tohid.ui.desk.DeskSegmented
 import ir.vil3ntec.tohid.ui.desk.DeskSize
 import ir.vil3ntec.tohid.ui.desk.DeskSkeleton
@@ -166,9 +169,13 @@ object DeskCustomersShot {
 /** رنگ‌های معنای حساب — همان `PhoneV3Debt` ِ کارت‌های سرخ/سبز (روشن و تیره)، نه رنگِ تازه */
 private data class DebtTone(val ink: Color, val fill: Color)
 
-/** بدهکار ⇒ سرخ (`owe`)، صاف یا پیش‌پرداخت ⇒ سبز (`settled`) — رنگِ نوشته و زمینهٔ کم‌رنگِ همان (خالص، آزمون‌شده) */
+/** بدهکار سرخ، پیش‌پرداخت سبز و حساب صاف بدون رنگ وضعیت. */
 internal fun deskDebtTone(balance: Double, c: ir.vil3ntec.tohid.ui.theme.PhoneV3DebtColors): Pair<Color, Color> =
-  if (balance > 0.5) c.owe to c.oweTint else c.settled to c.settledTint
+  when {
+    balance > 0.5 -> c.owe to c.oweTint
+    balance < -0.5 -> c.settled to c.settledTint
+    else -> c.ink to c.surface
+  }
 
 @Composable
 private fun debtTone(balance: Double): DebtTone = deskDebtTone(balance, PhoneV3Debt.colors).let { (ink, fill) -> DebtTone(ink, fill) }
@@ -320,7 +327,8 @@ private fun CustomerCards(
               ).filter { it.isNotBlank() }.joinToString(" • "),
               amount = if (kotlin.math.abs(r.balance) < 0.5) ir.vil3ntec.tohid.core.i18n.StrCustomerPages.settled else "${money(kotlin.math.abs(r.balance))} ؋",
               status = when { r.balance > 0.5 -> r.debtDays?.let { ir.vil3ntec.tohid.core.i18n.Str.days(it) } ?: ir.vil3ntec.tohid.core.i18n.StrCustomerPages.owing; r.balance < -0.5 -> ir.vil3ntec.tohid.core.i18n.StrCustomerPages.inCredit; else -> "" },
-              amountColor = if (r.balance > 0.5) tone.ink else if (r.balance < -0.5) tone.ink else null,
+              amountColor = tone.ink,
+              rowFill = tone.fill,
               selected = r.id == selectedId,
               leading = { DeskLetterTile(r.name, tone.ink, tone.fill, size = DeskSize.avatar) },
               onClick = { onOpen(r.id) },
@@ -349,15 +357,16 @@ private fun CustomerCard(s: CustomerEngine.Summary, selected: Boolean, onClick: 
   val shape = DeskRadius.cardShape
   Column(
     Modifier
-      .deskCard(c)
+      .deskCard(c, fill = tone.fill)
+      .then(if (!selected && kotlin.math.abs(s.balance) > 0.5) Modifier.border(DeskSize.hairline, tone.ink.copy(alpha = .38f), shape) else Modifier)
       .then(if (selected) Modifier.border(DeskSize.focusRing, c.brand, shape) else Modifier)
-      .deskClickable(label = s.name, shape = shape, selected = false, onClick = onClick)
+      .deskClickable(label = s.name, shape = shape, hover = androidx.compose.ui.graphics.lerp(tone.fill, tone.ink, .07f), onClick = onClick)
       .padding(horizontal = 13.dp, vertical = 10.dp),
   ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
       DeskLetterTile(s.name, tone.ink, tone.fill, size = DeskSize.avatar)
       Column(Modifier.weight(1f)) {
-        DeskBrief(s.name, style = DeskType.bodyStrong, color = c.ink)
+        DeskBrief(s.name, style = DeskType.sectionTitle, color = c.ink)
         DeskBrief(ir.vil3ntec.tohid.ui.components.customerPhone(s.phone, ir.vil3ntec.tohid.ui.components.rememberCanSeeContacts())
           .ifBlank { ir.vil3ntec.tohid.core.i18n.StrCustomerPages.noPhone }, style = DeskType.secondary, color = c.inkSecondary)
       }
@@ -371,7 +380,7 @@ private fun CustomerCard(s: CustomerEngine.Summary, selected: Boolean, onClick: 
           s.balance < -0.5 -> ir.vil3ntec.tohid.core.i18n.StrCustomerPages.inCredit
           else -> ir.vil3ntec.tohid.core.i18n.StrCustomerPages.noBalance
         },
-        modifier = Modifier.background(tone.fill, DeskRadius.pillShape).padding(horizontal = 9.dp, vertical = 2.dp), style = DeskType.caption, color = tone.ink,
+        modifier = Modifier.background(c.surface.copy(alpha = .78f), DeskRadius.pillShape).padding(horizontal = 9.dp, vertical = 2.dp), style = DeskType.caption, color = tone.ink,
       )
       Spacer(Modifier.weight(1f))
       DeskBrief("${money(kotlin.math.abs(s.balance))} ؋", Modifier.widthIn(max = 145.dp), style = DeskType.sectionTitle, color = tone.ink)
@@ -479,6 +488,8 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
         }
       }
       Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+        DeskButton(StrDebtor.newTx, { detailsOpen = false; entry = DebtorEngine.Kind.RECEIVE }, kind = DeskButtonKind.PRIMARY)
+        Spacer(Modifier.width(DeskSpace.x1))
         DeskIconButton(Icons.Outlined.Close, ir.vil3ntec.tohid.core.i18n.StrCustomerPages.escBack, onBack)
       }
     }
@@ -516,8 +527,6 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
               },
               tab, { tab = it; detailsOpen = false },
             )
-            DeskButton(ir.vil3ntec.tohid.core.i18n.StrCustomerPages.receivePayment, { detailsOpen = false; entry = DebtorEngine.Kind.RECEIVE }, kind = DeskButtonKind.PRIMARY, icon = Icons.Outlined.SouthWest, shortcut = "F7")
-            DeskButton(ir.vil3ntec.tohid.core.i18n.StrCustomerPages.manualCredit, { detailsOpen = false; entry = DebtorEngine.Kind.GIVE }, icon = Icons.Outlined.NorthEast, shortcut = "F6")
             DeskDisclosure(ir.vil3ntec.tohid.core.i18n.StrA11y.moreActions, toolsOpen) { toolsOpen = it }
           }
           if (toolsOpen) DeskToolbar {
@@ -550,8 +559,8 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
         }
       }
       entry?.let { kind ->
-        key(id, kind) {
-          EntryRow(kind, onCancel = { entry = null }) { amount, notes, due ->
+        key(id) {
+          EntryDialog(debtor.name, kind, onKind = { entry = it }, onCancel = { entry = null }) { amount, notes, due ->
             //  CRM-03: بردِ بیش از سقف فقط با تأییدِ صریح؛ مشتریِ بی سقف همان رفتارِ همیشه
             val credit = if (kind == DebtorEngine.Kind.GIVE) DebtBook.creditCheck(d, id, DebtBook.minor(amount)) else null
             if (credit != null && credit.over) overLimit = Triple(amount, notes, due)
@@ -576,6 +585,7 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
             val sel = ledger.indexOfFirst { it.tx.id == pickedTx }.takeIf { it >= 0 }
             DeskGrid(
               cols, ledger.size, Modifier.fillMaxWidth().weight(1f),
+              prominentHeader = true,
               key = { ledger[it].tx.id },
               wash = { i -> if (ledger[i].give > 0) debt.oweTint else debt.settledTint },
               selected = sel,
@@ -662,6 +672,7 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
             val live = invoices.filter { it.status != "cancelled" }
             DeskGrid(
               cols, invoices.size, Modifier.weight(1f).fillMaxHeight(),
+              prominentHeader = true,
               key = { invoices[it].id },
               selected = invoices.indexOfFirst { it.id == picked }.takeIf { it >= 0 },
               opensWorkspace = true, onPick = { picked = invoices[it].id; showInvoice = invoices[it] },
@@ -704,6 +715,7 @@ private fun CustomerFile(store: ShopStore, d: ShopData, snackbar: SnackbarHostSt
             }
             DeskGrid(
               cols, items.size, Modifier.fillMaxSize(),
+              prominentHeader = true,
               opensWorkspace = true, onPick = { i -> picked = items[i].saleId; tab = FileTab.INVOICES },
               rowLabel = { items[it].name },
               footer = buildList { add(""); add(""); add(ir.vil3ntec.tohid.core.i18n.StrInvoices.total); add(""); if (wide) add(""); add(money(items.sumOf { it.total })); add("") },
@@ -811,37 +823,47 @@ private fun NewCustomerRow(store: ShopStore, d: ShopData, toast: (String) -> Uni
 
 /** ردیفِ ثبتِ دریافت/قرض — مبلغ، شرح، Enter؛ سبزِ «رسید» یا سرخِ «برد» (همان معنای دفتر) */
 @Composable
-private fun EntryRow(kind: DebtorEngine.Kind, onCancel: () -> Unit, onSave: (Double, String, String?) -> Unit) {
+private fun EntryDialog(
+  customer: String,
+  kind: DebtorEngine.Kind,
+  onKind: (DebtorEngine.Kind) -> Unit,
+  onCancel: () -> Unit,
+  onSave: (Double, String, String?) -> Unit,
+) {
   var amount by remember { mutableStateOf("") }
   var notes by remember { mutableStateOf("") }
-  //  سررسیدِ برد (اختیاری) — خورشیدی نوشته می‌شود، مثلِ کادرِ تاریخ
   var dueText by remember { mutableStateOf("") }
-  val due = if (dueText.isBlank()) null else ir.vil3ntec.tohid.Jalali.parseTyped(dueText)
-  val dueBroken = dueText.isNotBlank() && due == null
-  val focus = remember { FocusRequester() }
-  LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-  fun go() { if (!dueBroken) amount.toDoubleOrNull()?.let { onSave(it, notes.trim(), due) } }
   val receive = kind == DebtorEngine.Kind.RECEIVE
-  val debt = PhoneV3Debt.colors
-  val ink = if (receive) debt.settled else debt.owe
-  val c = Desk.colors
-  Row(
-    Modifier.fillMaxWidth().clip(DeskRadius.controlShape).background(if (receive) debt.settledTint else debt.oweTint)
-      .border(DeskSize.hairline, ink, DeskRadius.controlShape).padding(DeskSpace.x2),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2),
+  val due = if (receive || dueText.isBlank()) null else ir.vil3ntec.tohid.Jalali.parseTyped(dueText)
+  val dueBroken = !receive && dueText.isNotBlank() && due == null
+  val focus = remember { FocusRequester() }
+  val payment = ir.vil3ntec.tohid.core.i18n.StrCustomerPages.receivePayment
+  val credit = ir.vil3ntec.tohid.core.i18n.StrCustomerPages.manualCredit
+  val valid = (amount.toDoubleOrNull() ?: 0.0) > 0 && !dueBroken
+  DeskDialog(
+    title = StrDebtor.newTx, subtitle = customer, width = 420.dp, onDismiss = onCancel,
+    icon = Icons.Outlined.AccountBalanceWallet, initialFocus = focus,
+    confirm = DeskDialogAction(ir.vil3ntec.tohid.core.i18n.StrCustomerPages.saveKey, enabled = valid) {
+      if (valid) amount.toDoubleOrNull()?.let { onSave(it, notes.trim(), due) }
+    },
+    dismiss = DeskDialogAction(ir.vil3ntec.tohid.core.i18n.Str.cancel, shortcut = "Esc", onClick = onCancel),
   ) {
-    Icon(if (receive) Icons.Outlined.SouthWest else Icons.Outlined.NorthEast, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
-    Text(if (receive) ir.vil3ntec.tohid.core.i18n.StrCustomerPages.receivePayment else ir.vil3ntec.tohid.core.i18n.StrCustomerPages.manualCredit, style = DeskType.bodyStrong, color = c.ink, maxLines = 1)
-    DeskTextField(amount, { amount = ir.vil3ntec.tohid.numericInput(it) }, ir.vil3ntec.tohid.core.i18n.StrCustomerPages.amountAfn, Modifier.width(150.dp), focus, onEnter = ::go, onEscape = onCancel)
-    DeskTextField(notes, { notes = it }, ir.vil3ntec.tohid.core.i18n.StrReports.note, Modifier.weight(1f), onEnter = ::go, onEscape = onCancel)
+    DeskSegmented(
+      listOf(DebtorEngine.Kind.RECEIVE to payment, DebtorEngine.Kind.GIVE to credit),
+      kind, onKind, Modifier.align(Alignment.CenterHorizontally),
+    )
+    DeskDialogField(
+      ir.vil3ntec.tohid.core.i18n.StrCustomerPages.amountAfn, amount,
+      { amount = ir.vil3ntec.tohid.numericInput(it) }, focusRequester = focus,
+      textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+    )
     if (!receive) {
-      DeskTextField(
-        dueText, { dueText = ir.vil3ntec.tohid.latinDigits(it).filter { ch -> ch.isDigit() || ch == '/' || ch == '-' } },
-        ir.vil3ntec.tohid.core.i18n.StrMoney.dueField + " ۱۴۰۵/۰۸/۰۱", Modifier.width(170.dp), isError = dueBroken, onEnter = ::go, onEscape = onCancel,
+      DeskDialogField(
+        ir.vil3ntec.tohid.core.i18n.StrMoney.dueField, dueText,
+        { dueText = ir.vil3ntec.tohid.latinDigits(it).filter { ch -> ch.isDigit() || ch == '/' || ch == '-' } },
+        placeholder = "۱۴۰۵/۰۸/۰۱", isError = dueBroken,
       )
     }
-    DeskButton(ir.vil3ntec.tohid.core.i18n.StrCustomerPages.saveKey, ::go, kind = DeskButtonKind.PRIMARY, enabled = (amount.toDoubleOrNull() ?: 0.0) > 0 && !dueBroken)
-    DeskButton(ir.vil3ntec.tohid.core.i18n.Str.cancel, onCancel, kind = DeskButtonKind.GHOST, shortcut = "Esc")
+    DeskDialogField(ir.vil3ntec.tohid.core.i18n.StrReports.note, notes, { notes = it })
   }
 }

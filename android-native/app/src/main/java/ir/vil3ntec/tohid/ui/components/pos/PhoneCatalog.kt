@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -67,6 +68,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.AbsoluteAlignment
+import ir.vil3ntec.tohid.ui.theme.ProductPhotoColors
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -262,19 +268,20 @@ internal fun CatalogItems(
       val minCell = if (till) 182.dp else 192.dp
       if (available >= minCell * (2f * fontScale) + 8.dp) 2 else 1
     } else {
-      val compactColumns = ((available + 8.dp) / (104.dp * fontScale + 8.dp)).toInt().coerceIn(1, 4)
-      maxOf(compactColumns, kotlin.math.ceil(available / (162.dp * fontScale)).toInt())
+      phoneProductColumns(available, fontScale)
     }
+    val photoGrid = !listMode && showTilePhotos(items)
     val paired = listMode && columns == 2
-    val cellWidth = (available - 8.dp * (columns - 1)) / columns
+    val gap = if (listMode) 8.dp else 6.dp
+    val cellWidth = (available - gap * (columns - 1)) / columns
     val inlineDetails = cellWidth >= 64.dp + 190.dp * fontScale
     LazyVerticalGrid(
       columns = GridCells.Fixed(columns),
       state = if (listMode) list else grid,
       modifier = Modifier.fillMaxSize(),
       contentPadding = pad,
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-      verticalArrangement = Arrangement.spacedBy(if (listMode && !paired && !till) 0.dp else 8.dp),
+      horizontalArrangement = Arrangement.spacedBy(gap),
+      verticalArrangement = Arrangement.spacedBy(if (listMode && !paired && !till) 0.dp else gap),
     ) {
       if (scanning) item(key = "scan", span = { GridItemSpan(maxLineSpan) }) { scanPanel() }
       if (items.isEmpty()) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) { EmptyText(emptyText) }
@@ -282,13 +289,19 @@ internal fun CatalogItems(
         val first = paired || i == 0
         val last = paired || i == items.lastIndex
         when {
-          !listMode -> PhoneTile(item, onTap, onHold, onMinus)
+          !listMode -> PhoneTile(item, onTap, onHold, onMinus, photoGrid)
           till -> TillListRow(item, onTap, onHold, onMinus, inlineDetails)
           else -> PhoneListRow(item, first, last, onTap, onHold, onMinus)
         }
       }
     }
   }
+}
+
+/** Fit 3 cards at 320dp and 4 at 390dp of usable width. Honour text scaling. */
+internal fun phoneProductColumns(available: Dp, fontScale: Float): Int {
+  val minimum = if (available >= 600.dp) 106.dp else 92.dp
+  return ((available + 6.dp) / (minimum * fontScale.coerceAtLeast(1f) + 6.dp)).toInt().coerceAtLeast(1)
 }
 
 @Composable
@@ -537,7 +550,14 @@ internal fun MinusButton(item: PhoneCatalogItem, size: Dp, onMinus: (PhoneCatalo
   }
 }
 
-/** Compact text tile. Stock and cart quantities remain available to screen readers. */
+/** Reserve image space only for catalogues with photos. Keep rows aligned while images load. */
+@Composable
+internal fun showTilePhotos(items: List<PhoneCatalogItem>): Boolean {
+  val prefs = ir.vil3ntec.tohid.ui.screens.PhotoPrefs
+  prefs.load(androidx.compose.ui.platform.LocalContext.current)
+  return prefs.show.value && remember(items) { items.any { it.hasPhoto } }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PhoneTile(
@@ -545,6 +565,7 @@ fun PhoneTile(
   onTap: (PhoneCatalogItem) -> Unit,
   onHold: (PhoneCatalogItem) -> Unit,
   onMinus: (PhoneCatalogItem) -> Unit,
+  photoGrid: Boolean = item.hasPhoto,
 ) {
   val v = PhoneV3.colors
   val haptic = LocalHapticFeedback.current
@@ -560,14 +581,16 @@ fun PhoneTile(
   val priceText = PhoneSaleText.amount(item.price)
   val stockText = PhoneSaleText.stock(item)
   val out = item.soldOut
+  val chosen = item.inCart > 0
+  val image = rememberProductImage(item.id, item.hasPhoto)
+  val cardShape = RoundedCornerShape(14.dp)
   Column(
     Modifier
       .fillMaxWidth()
-      .heightIn(min = 62.dp)
       .graphicsLayer { val s = press * pop.value; scaleX = s; scaleY = s }
-      .clip(RoundedCornerShape(PhoneV3.tileRadius))
+      .clip(cardShape)
       .background(v.card)
-      .border(1.dp, v.hairline, RoundedCornerShape(PhoneV3.tileRadius))
+      .border(if (chosen) 1.5.dp else 1.dp, if (chosen) v.cart else v.hairline, cardShape)
       .combinedClickable(
         interactionSource = interaction,
         indication = null,
@@ -584,36 +607,91 @@ fun PhoneTile(
         contentDescription = "${item.name}، $priceText، $stockText" +
           if (item.inCart > 0) "، ${StrSale.inCartQty(qty(item.inCart))}" else ""
       }
-      .padding(8.dp),
+      .padding(1.dp),
   ) {
-    Column {
-      Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-          item.name,
-          color = v.ink,
-          fontSize = 15.sp,
-          lineHeight = 19.sp,
-          fontWeight = FontWeight.SemiBold,
-          minLines = 2,
-          maxLines = 2,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.weight(1f).alpha(if (out) SOLD_OUT_ALPHA else 1f),
-        )
-        if (item.inCart > 0) MinusButton(item, 36.dp, onMinus)
+    val tint = lerp(v.card, v.accentDeep, if (chosen) .13f else .055f)
+    val photo = photoGrid && image != null
+    val moveMinus = chosen && priceText.length > 6
+    Box(Modifier.fillMaxWidth().background(if (photo) Color.White else tint)) {
+      if (photo && image != null) {
+        Image(image, null, Modifier.fillMaxWidth().height(103.dp).padding(top = 19.dp),
+          contentScale = ContentScale.Fit)
       }
-      Spacer(Modifier.height(4.dp))
-      Text(
-        priceText,
-        modifier = Modifier.alpha(if (out) SOLD_OUT_ALPHA else 1f),
-        color = v.ink,
-        fontSize = 15.sp,
-        lineHeight = 19.sp,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        fontWeight = FontWeight.Bold,
-      )
+      Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(horizontal = 3.dp, vertical = 2.dp)) {
+          SalePricePill(priceText, Modifier.align(AbsoluteAlignment.TopLeft)
+            .absolutePadding(right = if (chosen && !moveMinus) 33.dp else 0.dp),
+            compact = chosen && !moveMinus, accent = if (photo) ProductPhotoColors.ink else v.ink,
+            surface = if (photo) Color.White else v.card)
+          if (chosen && !moveMinus) Box(Modifier.align(AbsoluteAlignment.TopRight)) { MinusButton(item, 32.dp, onMinus) }
+        }
+        if (photoGrid) {
+          Box(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+            if (chosen) Box(Modifier.align(AbsoluteAlignment.BottomRight)) { TileCount(item) }
+            if (moveMinus) Box(Modifier.align(AbsoluteAlignment.TopLeft)) { MinusButton(item, 32.dp, onMinus) }
+            if (out || (!photo && !chosen)) {
+              Text(stockText, Modifier.align(if (photo) AbsoluteAlignment.BottomLeft else Alignment.Center).background(v.card, CircleShape).padding(horizontal = 5.dp, vertical = 2.dp),
+                color = if (out) v.negative else v.inkMuted, textAlign = TextAlign.Center, fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+          }
+        }
+        val base = ProductPhotoColors.scrim
+        Box(Modifier.fillMaxWidth().then(if (photo) Modifier.background(Brush.verticalGradient(
+          0f to Color.Transparent, .32f to base.copy(alpha = .91f), 1f to base,
+        )) else Modifier).padding(start = 4.dp, end = 4.dp, top = if (photoGrid) 12.dp else 1.dp, bottom = 4.dp),
+          contentAlignment = Alignment.Center) {
+          Text(item.name, color = if (photo) Color.White else v.ink, fontSize = 13.sp,
+            lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+            minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (!photoGrid) {
+          Box(Modifier.fillMaxWidth().heightIn(min = 26.dp).padding(horizontal = 4.dp, vertical = 2.dp),
+            contentAlignment = Alignment.Center) {
+            if (chosen) Row(verticalAlignment = Alignment.CenterVertically) {
+              TileCount(item)
+              if (moveMinus) MinusButton(item, 32.dp, onMinus)
+            } else Text(stockText, color = if (out) v.negative else v.inkMuted, fontSize = 11.sp,
+              fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          }
+        }
+      }
     }
   }
+}
+
+/** Price stays at the physical left in both reading directions. Never ellipsize a monetary value. */
+@Composable
+internal fun SalePricePill(
+  priceText: String,
+  modifier: Modifier,
+  compact: Boolean,
+  accent: Color,
+  surface: Color,
+  desktop: Boolean = false,
+) {
+  val size = when {
+    desktop -> 16
+    compact && priceText.length > 5 -> 13
+    priceText.length <= 7 -> 15
+    else -> PhoneSaleText.priceSp(priceText)
+  }
+  Text(priceText, modifier.background(surface.copy(alpha = .96f), CircleShape)
+    .border(1.dp, accent.copy(alpha = .12f), CircleShape)
+    .padding(horizontal = if (compact || priceText.length > 7) 4.dp else 7.dp, vertical = 3.dp),
+    color = accent, fontSize = size.sp, lineHeight = (size + 4).sp, fontWeight = FontWeight.Bold,
+    autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = size.sp, stepSize = 1.sp),
+    softWrap = priceText.length > 11,
+    textAlign = TextAlign.Center)
+}
+
+@Composable
+private fun TileCount(item: PhoneCatalogItem) {
+  val v = PhoneV3.colors
+  val count = qty(item.inCart)
+  Text(count, color = v.onCart, fontSize = (if (count.length > 3) 11 else 13).sp,
+    fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
+    modifier = Modifier.background(v.cart, RoundedCornerShape(8.dp)).padding(horizontal = 4.dp, vertical = 2.dp))
 }
 
 /**

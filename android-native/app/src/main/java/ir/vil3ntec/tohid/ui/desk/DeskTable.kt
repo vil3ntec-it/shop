@@ -34,7 +34,7 @@ data class DeskColumn(val title: String, val weight: Float = 1f, val width: Dp? 
 
 /** سرِ جدول: زمینهٔ [DeskColors.surfaceAlt]، نوشتهٔ ۱۳ نیم‌پررنگ */
 @Composable
-fun DeskTableHead(columns: List<DeskColumn>, modifier: Modifier = Modifier) {
+fun DeskTableHead(columns: List<DeskColumn>, modifier: Modifier = Modifier, prominent: Boolean = false) {
   val c = Desk.colors
   Row(
     modifier.fillMaxWidth().heightIn(min = DeskSize.tableHead).clip(DeskRadius.controlShape).background(c.tableBand).padding(horizontal = DeskSpace.x3),
@@ -43,7 +43,7 @@ fun DeskTableHead(columns: List<DeskColumn>, modifier: Modifier = Modifier) {
   ) {
     columns.forEach { col ->
       Box(cellOf(col).padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
-        Text(col.title, style = DeskType.tableHead, color = if (col.end) c.tableAccent else c.tableInk, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(col.title, style = if (prominent) DeskType.tableHead.copy(fontSize = DeskType.sectionTitle.fontSize) else DeskType.tableHead, color = if (col.end) c.tableAccent else c.tableInk, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
       }
     }
   }

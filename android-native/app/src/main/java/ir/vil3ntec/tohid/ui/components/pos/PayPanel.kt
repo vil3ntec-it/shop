@@ -604,7 +604,7 @@ private fun PanelTiles(
   val s = PayFlow.preview(state.draft(total, customerId)).valueOrNull()
   val kinds = state.tileKinds()
   Text(ir.vil3ntec.tohid.core.i18n.StrTillPay.methodsTitle, style = MaterialTheme.typography.labelMedium, color = Shop.colors.muted)
-  tiles.chunked(3).forEach { line ->
+  tiles.filter { it.primary }.chunked(2).forEach { line ->
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
       line.forEach { t ->
         val on = when (t.kind) {
@@ -622,15 +622,10 @@ private fun PanelTiles(
           modifier = Modifier.weight(1f).heightIn(min = maxOf(target, 40.dp)),
         )
       }
-      repeat(3 - line.size) { Spacer(Modifier.weight(1f)) }
+      repeat(2 - line.size) { Spacer(Modifier.weight(1f)) }
     }
   }
-  tiles.firstOrNull { it.until != null }?.until?.let { until ->
-    Text(
-      ir.vil3ntec.tohid.core.i18n.StrTillPay.hesabPending(ir.vil3ntec.tohid.ui.v3.sales.history.SaleTime.stamp(until)),
-      style = MaterialTheme.typography.labelSmall, color = Shop.colors.warning,
-    )
-  }
+  ir.vil3ntec.tohid.ui.v3.sales.checkout.CashReceipts(tiles, null, false, busy, false, onPick)
   if (TillMethods.Kind.CARD in kinds) Text(ir.vil3ntec.tohid.core.i18n.StrTillPay.cardRefHint, style = MaterialTheme.typography.labelSmall, color = Shop.colors.muted)
   Spacer(Modifier.height(8.dp))
 }

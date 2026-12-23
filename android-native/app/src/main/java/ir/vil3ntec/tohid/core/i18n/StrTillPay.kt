@@ -31,7 +31,7 @@ object StrTillPay {
     "Check the terminal journal. Do not collect payment again until resolved.",
     "د کارت لوستونکي پایله وګورئ. تر روښانتیا پورې بیا پیسې مه اخلئ."
   )
-  val manualReceipt: String get() = t("کارت‌خوان و ثبت دستی رسید", "Card terminal and manual receipts", "کارت لوستونکی او لاسي رسیدونه")
+  val manualReceipt: String get() = t("روش دریافت", "Receipt method", "د ترلاسه کولو طریقه")
 
 
   // نسیه فقط با مشتریِ موجود و فعال

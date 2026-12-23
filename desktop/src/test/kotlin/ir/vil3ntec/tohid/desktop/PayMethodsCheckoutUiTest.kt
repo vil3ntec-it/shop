@@ -185,6 +185,8 @@ class PayMethodsCheckoutUiTest {
     assertFalse("«ثبت فروش» دیگر در تسویه نیست", has(StrSale.recordSale))
     assertTrue(store.data.value.sales.isEmpty())
     assertFalse(has(StrTillPay.tileCard))
+    assertFalse(has(StrTillPay.tileTransfer))
+    assertFalse(has(StrTillPay.tileWallet))
     tapText(StrTillPay.manualReceipt)
     for (n in listOf(StrTillPay.tileCash, StrTillPay.tileCard, StrTillPay.tileWallet, StrTillPay.tileTransfer, StrTillPay.tileCredit)) {
       assertTrue("کاشیِ «$n» نیست", rule.onAllNodes(tile(n)).fetchSemanticsNodes().isNotEmpty())
@@ -228,6 +230,7 @@ class PayMethodsCheckoutUiTest {
     assertTrue(has(PhoneSaleText.amount(580.0)))
     tapText(StrTillPay.manualReceipt)
     tap(tile(StrTillPay.tileCard))
+    assertFalse(has(StrTillPay.tileWallet))
     tapText(StrTillPay.cardApproved)
     val sale = awaitSale()
     assertEquals(listOf("cash" to 50_000L, "afpay_card" to 58_000L), sale.payments.orEmpty().filter { it.amountMinor > 0 }.map { it.method to it.amountMinor })

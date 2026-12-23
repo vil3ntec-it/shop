@@ -82,6 +82,15 @@ import java.io.File
  */
 @OptIn(ExperimentalTestApi::class)
 class DeskSaleD3aUiTest {
+  @Test fun phoneCardsFitTheAvailableWidthAndRespectLargerText() {
+    fun count(width: Int, scale: Float = 1f) = ir.vil3ntec.tohid.ui.components.pos.phoneProductColumns(width.dp, scale)
+    assertEquals(3, count(320))
+    assertEquals(4, count(390))
+    assertEquals(5, count(600))
+    assertEquals(2, count(320, 1.5f))
+    assertEquals(1, count(100, 2f))
+  }
+
 
   @get:Rule val rule = createComposeRule()
 
@@ -303,6 +312,20 @@ class DeskSaleD3aUiTest {
       scan.assertIsFocused()
     }
     assertEquals(listOf(rice.id to 3.0, milk.id to 1.0), t.cart.lines.value.map { it.productId to it.quantity })
+  }
+
+  @Test fun catalogQuantityButtonsChangeJustTheSelectedLineByOne() {
+    val t = open(shop().let { it.copy(products = listOf(milk)) })
+    tap(clickLabel(StrSale.addToCart))
+    tap(clickLabel(StrSale.oneMore(milk.name)))
+    tap(clickLabel(StrSale.oneMore(milk.name)))
+    assertEquals(3.0, t.cart.lines.value.single().quantity, 0.0)
+    tap(clickLabel(StrSale.oneLess(milk.name)))
+    assertEquals(2.0, t.cart.lines.value.single().quantity, 0.0)
+    tap(clickLabel(StrSale.oneLess(milk.name)))
+    assertEquals(1.0, t.cart.lines.value.single().quantity, 0.0)
+    tap(clickLabel(StrSale.oneLess(milk.name)))
+    assertTrue(t.cart.lines.value.isEmpty())
   }
 
   @Test fun measuredSaleWithoutBarcodeUsesStockAndRequiresExplicitConfirmation() {

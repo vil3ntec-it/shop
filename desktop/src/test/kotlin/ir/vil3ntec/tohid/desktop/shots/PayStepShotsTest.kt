@@ -162,7 +162,11 @@ class PayStepShotsTest {
   }
 
   @Composable
-  private fun Phone(store: ShopStore, cart: CartStore, dark: Boolean) {
+  private fun Phone(store: ShopStore, cart: CartStore, dark: Boolean, catalogue: Boolean) {
+    if (catalogue) {
+      TillShellHarness.Shell(remember { TillShellHarness.nav() }, store, cart, dark)
+      return
+    }
     val data by store.data.collectAsState()
     val nav = remember { V3Nav(V3Modules.table, "home", NavStack.of("home")).also { n -> n.isTab = { it in TillShellHarness.navRoutes }; n.openDeep("sale/checkout") } }
     val snackbar = remember { SnackbarHostState() }
@@ -185,8 +189,9 @@ class PayStepShotsTest {
       mainClock.autoAdvance = false
       hesab(till)
       CheckoutSession.reset()
-      val store = RouteUiHarness.loadedStore(ledger)
-      val cart = CartStore(DesktopContext).also { it.clear(); it.set(lines); it.setDebtor(debtor) }
+      val catalogue = name == "phone-catalogue"
+      val store = RouteUiHarness.loadedStore(if (catalogue) StockDemo.full() else ledger)
+      val cart = CartStore(DesktopContext).also { it.clear(); it.set(if (catalogue) listOf(CartLine("p1", 2.0), CartLine("p4", 1.0)) else lines); it.setDebtor(debtor) }
       setContent {
         CompositionLocalProvider(
           LocalDensity provides Density(2f, 1f),
@@ -195,11 +200,12 @@ class PayStepShotsTest {
           LocalConfiguration provides Configuration(360, 760),
         ) {
           TohidTheme(if (dark) ThemeChoice.DARK else ThemeChoice.LIGHT) {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { Phone(store, cart, dark) }
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { Phone(store, cart, dark, catalogue) }
           }
         }
       }
       settle(28)
+      if (catalogue) check(onAllNodes(androidx.compose.ui.test.hasTestTag(ir.vil3ntec.tohid.ui.v3.sales.cart.TillSpec.CATALOG_TAG)).fetchSemanticsNodes().isNotEmpty())
       steps()
       settle(12)
       save(name, dark)
@@ -263,6 +269,7 @@ class PayStepShotsTest {
     val till = TillHesab(false, "simple", SimpleAccount("0799111222", payload, hash), payee = Payee("دکانِ احمد", "1222", "hp1_shot"), flag = true)
     try {
       for (dark in listOf(false, true)) {
+        phone(dark, "phone-catalogue")
         phone(dark, "phone-checkout")
         phone(dark, "phone-paystep-cash") {
           tapText(PhoneSaleText.amount(2000.0))

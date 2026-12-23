@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, readFileSync, renameSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { requireDistributionSigner } from './apk-signer.mjs';
+import { developmentCertificate, requireCertificate, requireDistributionSigner } from './apk-signer.mjs';
 
 const fingerprint = '031ccac4ec8477c50ba3168b1c5e08f00557c2110f88cbec79ae5ecc74aa3c0c';
 
@@ -25,8 +25,25 @@ export function verifyLocal(asset, bytes, report) {
   requireDistributionSigner(fingerprint, report);
 }
 
+// Only the existing KARMOD3 beta can be updated under this key. The old stable
+// has a retired development signer and cannot be upgraded with this beta.
+export function verifyBetaContinuity(env, candidate, previous, stable) {
+  target(env, 'release');
+  if (env.CHANNEL !== 'beta' || env.PUBLISH !== 'true' || env.VERIFY_ONLY_CERT || env.PR_NUMBER) {
+    throw Error('Expected a main beta publication');
+  }
+  requireDistributionSigner(fingerprint, candidate);
+  requireDistributionSigner(fingerprint, previous);
+  requireCertificate(developmentCertificate, stable);
+}
+
 async function main() {
   const [variant, signer] = process.argv.slice(2);
+  if (variant === 'verify-beta-continuity') {
+    const reports = process.argv.slice(4).map(file => execFileSync(signer, ['verify', '--print-certs', file], { encoding: 'utf8' }));
+    verifyBetaContinuity(process.env, ...reports);
+    return;
+  }
   const { tag, name, apk } = target(process.env, variant);
   const { GITHUB_REPOSITORY: repo, GITHUB_SHA, GITHUB_ENV, GITHUB_OUTPUT } = process.env;
   const gh = (...args) => execFileSync('gh', args, { encoding: 'utf8', timeout: 120000 });

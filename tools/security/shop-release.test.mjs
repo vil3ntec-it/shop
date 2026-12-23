@@ -86,3 +86,15 @@ test('require an actual matching simulator artifact and reject stale reruns', as
   artifact.expired = false;
   await assert.rejects(checkBatch(p => p === '/commits/main' ? {sha:'new'} : api(p),sha,version), /Superseded/);
 });
+
+test('a cancelled Mac can fail the workflow while the gate waits for an actual success', async () => {
+  const { runs, api } = fixture();
+  runs[3].conclusion = 'failure';
+  const jobs = [{ conclusion: 'cancelled' }, { conclusion: 'skipped' }];
+  const retry = path => path.startsWith('/actions/runs/3/jobs?') ? { jobs } : api(path);
+  assert.equal((await checkBatch(retry, sha, version)).ready, false);
+  jobs.push({ conclusion: 'failure' });
+  await assert.rejects(checkBatch(retry, sha, version), /ios-spike ended with failure/);
+  runs[3].conclusion = 'success';
+  assert.equal((await checkBatch(retry, sha, version)).ready, true);
+});

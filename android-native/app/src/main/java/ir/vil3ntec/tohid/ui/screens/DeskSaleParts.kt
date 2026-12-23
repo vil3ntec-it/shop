@@ -4,6 +4,15 @@ import ir.vil3ntec.tohid.ui.desk.cellOf
 import ir.vil3ntec.tohid.ui.theme.TerminalRail
 import ir.vil3ntec.tohid.ui.desk.DeskBrief
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.Image
+import ir.vil3ntec.tohid.ui.theme.ProductPhotoColors
+import androidx.compose.ui.graphics.Brush
+import ir.vil3ntec.tohid.ui.components.pos.SalePricePill
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.background
@@ -49,6 +58,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -303,6 +313,7 @@ internal fun DeskCatalogGrid(
     }
   }
   val c = Desk.colors
+  val photoGrid = showPhotos && remember(items) { items.any { it.photo } }
   LazyVerticalGrid(
     columns = GridCells.Adaptive(minSize = minCell),
     state = state,
@@ -320,37 +331,58 @@ internal fun DeskCatalogGrid(
         append(p.name); append(Str.listSep + " "); append(money(price)); append(" " + Str.afghani)
         if (inCart > 0) { append(Str.listSep + " " + StrPos.inCartColon + " "); append(qty(inCart)) }
       }
+      val shape = androidx.compose.foundation.shape.RoundedCornerShape(15.dp)
+      val edge = when {
+        on -> c.focus
+        inCart > 0 -> c.brand
+        else -> c.panelEdge
+      }
       Column(
-        Modifier
-          .fillMaxWidth()
-          .deskCard(c, fill = if (on || inCart > 0) c.selected else c.surface)
-          .then(
-            when {
-              on -> Modifier.border(DeskSize.focusRing, c.focus, DeskRadius.cardShape)
-              inCart > 0 -> Modifier.border(1.dp, c.brand, DeskRadius.cardShape)
-              else -> Modifier
-            },
-          )
+        Modifier.fillMaxWidth().clip(shape).background(c.surface)
+          .border(if (on || inCart > 0) DeskSize.focusRing else DeskSize.hairline, edge, shape)
           .semantics { selected = on; contentDescription = label }
-          .deskClickable(label = StrSale.addToCart, shape = DeskRadius.cardShape, onClick = { cb.onAdd(p) })
-          .padding(start = 12.dp, end = 9.dp, top = 8.dp, bottom = 6.dp),
+          .deskClickable(label = StrSale.addToCart, shape = shape, onClick = { cb.onAdd(p) }),
       ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          if (showPhotos) {
-            ProductThumb(p.id, p.name, DeskSize.avatar, true, tintKey = p.category)
-            Spacer(Modifier.width(DeskSpace.x2))
+        val photo = if (photoGrid) ir.vil3ntec.tohid.ui.components.pos.rememberProductImage(p.id, p.photo) else null
+        val ink = ProductPhotoColors.ink
+        val out = stock <= 0 && p.stockless != true
+        val dir = LocalLayoutDirection.current
+        Box(Modifier.fillMaxWidth().padding(2.dp).clip(shape)
+          .background(if (photo != null) Color.White else if (inCart > 0) c.selected else c.mist)) {
+          if (photo != null) Image(photo, null,
+            modifier = Modifier.fillMaxWidth().height(134.dp).padding(top = 24.dp),
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+          Column(Modifier.fillMaxWidth()) {
+            // Price is always leftmost. Wide prices can move controls to the next line.
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+              FlowRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp).heightIn(min = 34.dp),
+                horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+                CompositionLocalProvider(LocalLayoutDirection provides dir) {
+                  SalePricePill("${money(price)} ؋", Modifier, compact = false,
+                    accent = if (photo != null) ink else c.ink, surface = if (photo != null) Color.White else c.surface,
+                    desktop = true)
+                  if (inCart > 0) DeskCatalogQuantity(p, inCart, cb)
+                  else Icon(Icons.Rounded.Add, StrSale.addToCart, tint = c.actionText,
+                    modifier = Modifier.background(c.action, DeskRadius.pillShape).padding(4.dp).size(DeskSize.glyph))
+                }
+              }
+            }
+            if (photoGrid) Box(Modifier.fillMaxWidth().height(82.dp), contentAlignment = Alignment.Center) {
+              if (photo == null) ProductThumb(p.id, p.name, 42.dp, false, tintKey = p.category)
+            }
+            Column(Modifier.fillMaxWidth().then(if (photo != null) Modifier.background(Brush.verticalGradient(
+              0f to Color.Transparent, .32f to ink.copy(alpha = .92f), 1f to ink,
+            )) else Modifier).padding(start = 8.dp, end = 8.dp, top = if (photoGrid) 16.dp else 4.dp, bottom = 6.dp)) {
+              DeskBrief(p.name, Modifier.fillMaxWidth(), style = DeskType.bodyStrong.copy(fontSize = 13.sp),
+                color = if (photo != null) Color.White else c.ink)
+              DeskBrief(deskStockText(p, stock), Modifier.fillMaxWidth(), style = DeskType.secondary,
+                color = when {
+                  photo != null -> if (out) ProductPhotoColors.soldOut else ProductPhotoColors.stock
+                  out -> c.negative
+                  else -> c.inkSecondary
+                })
+            }
           }
-          Column(Modifier.weight(1f)) {
-            DeskBrief(p.name, style = DeskType.bodyStrong, color = c.ink)
-            DeskBrief(deskStockText(p, stock), style = DeskType.secondary,
-              color = if (stock <= 0 && p.stockless != true) c.negative else c.inkSecondary)
-          }
-        }
-        DeskDivider(Modifier.padding(vertical = 4.dp), color = c.panelEdge)
-        Row(Modifier.fillMaxWidth().heightIn(min = 30.dp), verticalAlignment = Alignment.CenterVertically) {
-          DeskBrief("${money(price)} ؋", Modifier.weight(1f), style = DeskType.sectionTitle, color = c.ink)
-          if (inCart > 0) DeskCatalogQuantity(p, inCart, cb)
-          else Icon(Icons.Rounded.Add, StrSale.addToCart, tint = c.actionText, modifier = Modifier.background(c.action, DeskRadius.pillShape).padding(4.dp).size(DeskSize.glyph))
         }
       }
     }
@@ -359,9 +391,27 @@ internal fun DeskCatalogGrid(
 
 @Composable
 private fun DeskCatalogQuantity(product: Product, quantity: Double, cb: PosProductCallbacks) {
-  Row(verticalAlignment = Alignment.CenterVertically) {
-    DeskIconButton(Icons.Outlined.Remove, StrSale.oneLess(product.name), onClick = { cb.onMinus(product.id) }, bordered = true)
-    Text("×${qty(quantity)}", style = DeskType.number, color = Desk.colors.brandInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
+  val c = Desk.colors
+  val shape = DeskRadius.pillShape
+  Row(
+    Modifier.widthIn(max = 98.dp).background(c.surface, shape)
+      .border(DeskSize.hairline, c.panelEdge, shape).padding(2.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    DeskIconButton(
+      Icons.Outlined.Remove, StrSale.oneLess(product.name),
+      modifier = Modifier.clip(shape).background(c.negativeSoft),
+      size = 26.dp, iconSize = DeskSize.glyph, tint = c.negative,
+      onClick = { cb.onMinus(product.id) },
+    )
+    DeskBrief(qty(quantity), Modifier.weight(1f, fill = false).widthIn(min = 26.dp),
+      style = DeskType.number, color = c.ink, textAlign = TextAlign.Center)
+    DeskIconButton(
+      Icons.Rounded.Add, StrSale.oneMore(product.name),
+      modifier = Modifier.clip(shape).background(c.selected),
+      size = 26.dp, iconSize = DeskSize.glyph, tint = c.brandInk,
+      onClick = { cb.onAdd(product) },
+    )
   }
 }
 
@@ -387,6 +437,83 @@ internal class DeskCartLine(
 ) {
   val total: Double get() = SalesEngine.lineTotal(price, quantity)
   val discount: Double get() = if (price < listPrice) SalesEngine.lineTotal(listPrice - price, quantity) else 0.0
+}
+
+/** Live readout of the same cart. Only the existing checkout flow commits a sale. */
+@Composable
+internal fun DeskReceiptPanel(
+  lines: List<DeskCartLine>,
+  selected: String?,
+  amount: Double,
+  showPhotos: Boolean,
+  calculator: TillCalculator?,
+  onEdit: (String) -> Unit,
+  onCheckout: () -> Unit,
+  onFocusBack: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val c = Desk.colors
+  val list = androidx.compose.foundation.lazy.rememberLazyListState()
+  var expanded by remember { androidx.compose.runtime.mutableStateOf(false) }
+  fun collapse() { expanded = false; onFocusBack() }
+  LaunchedEffect(selected, lines.size, expanded) {
+    val index = lines.indexOfFirst { it.id == selected }
+    // The receipt can be remounted while switching from cart to scan.
+    // Queue the scroll for layout instead of forcing a nested measurement.
+    val layout = list.layoutInfo
+    if (index >= 0 && layout.visibleItemsInfo.none {
+        it.index == index && it.offset >= layout.viewportStartOffset && it.offset + it.size <= layout.viewportEndOffset
+      }) list.requestScrollToItem(index)
+  }
+  Column(modifier.deskCard(c).padding(DeskSpace.x3), verticalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+      Icon(Icons.Filled.ShoppingBasket, null, Modifier.size(DeskSize.glyph), tint = c.brandInk)
+      Spacer(Modifier.width(DeskSpace.x2))
+      DeskBrief(StrSale.cart + " · " + ir.vil3ntec.tohid.plain(lines.size), Modifier.weight(1f), style = DeskType.bodyStrong, color = c.ink)
+      if (calculator != null) {
+        ir.vil3ntec.tohid.ui.desk.DeskDisclosure(calculatorTitle, expanded) { if (it) expanded = true else collapse() }
+      }
+    }
+    DeskDivider()
+    if (expanded && calculator != null) {
+      Column(Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
+        calculator.Inline(::collapse)
+      }
+      DeskDivider()
+    }
+    if (lines.isEmpty()) {
+      Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Text(StrSale.cartEmptyHint, style = DeskType.secondary, color = c.inkSecondary, textAlign = TextAlign.Center)
+      }
+    } else LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list) {
+      itemsIndexed(lines, key = { _, line -> line.id }) { i, line ->
+        if (i > 0) DeskDivider()
+        Row(
+          Modifier.fillMaxWidth().deskClickable(label = StrSale.editQtyPrice, selected = line.id == selected) { onEdit(line.id) }
+            .padding(horizontal = DeskSpace.x1, vertical = DeskSpace.x2),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          if (showPhotos) {
+            ProductThumb(line.id, line.name, 32.dp, true, tintKey = line.category)
+            Spacer(Modifier.width(DeskSpace.x2))
+          }
+          Column(Modifier.weight(1f)) {
+            DeskBrief(line.name, style = DeskType.bodyStrong, color = c.ink)
+            DeskBrief(qty(line.quantity) + " " + line.unit + " × " + money(line.price),
+              style = DeskType.secondary, color = c.inkSecondary)
+          }
+          DeskBrief(money(line.total) + " ؋", Modifier.widthIn(max = 104.dp), style = DeskType.number, color = c.ink)
+        }
+      }
+    }
+    DeskDivider()
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+      DeskBrief(StrSale.payable, Modifier.weight(1f), style = DeskType.label, color = c.inkSecondary)
+      DeskBrief(money(amount) + " ؋", Modifier.weight(1f), style = DeskType.kpiSmall, color = c.brandInk, textAlign = TextAlign.End)
+    }
+    DeskButton(ir.vil3ntec.tohid.core.i18n.StrTillPay.payTitle, onCheckout, Modifier.fillMaxWidth(),
+      kind = DeskButtonKind.PRIMARY, icon = Icons.Outlined.Payments, enabled = lines.isNotEmpty())
+  }
 }
 
 /** ستون‌های جدولِ سبد — پهنای ثابتِ عددها، باقی مالِ نام */
@@ -688,7 +815,7 @@ internal fun DeskPayTiles(tiles: List<ir.vil3ntec.tohid.core.pay.TillMethods.Til
   if (tiles.isEmpty()) return
   val c = Desk.colors
   Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
-    tiles.chunked(3).forEach { line ->
+    tiles.filter { it.primary }.chunked(2).forEach { line ->
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
         line.forEach { t ->
           val (name, _) = ir.vil3ntec.tohid.ui.v3.sales.checkout.tileLabel(t.kind)
@@ -711,6 +838,15 @@ internal fun DeskPayTiles(tiles: List<ir.vil3ntec.tohid.core.pay.TillMethods.Til
           }
         }
 
+      }
+    }
+    tiles.firstOrNull { it.kind == ir.vil3ntec.tohid.core.pay.TillMethods.Kind.HESABPAY }?.let { qr ->
+      Row(Modifier.align(Alignment.CenterHorizontally).clip(DeskRadius.pillShape)
+        .clickable(enabled = enabled && qr.enabled, role = Role.Button) { onPick(qr) }
+        .padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(ir.vil3ntec.tohid.ui.v3.sales.checkout.tileIcon(qr.kind), null, tint = c.inkSecondary, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(DeskSpace.x1))
+        Text(ir.vil3ntec.tohid.core.i18n.StrTillPay.tileHesab, style = DeskType.label, color = c.ink)
       }
     }
     tiles.firstOrNull { it.until != null }?.until?.let { until ->
