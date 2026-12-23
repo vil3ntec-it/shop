@@ -45,3 +45,12 @@ test('locally held Bazaar keys do not block direct stable releases', () => {
   assert.equal(workflow.split("if: env.CHANNEL == 'stable' && env.BAZAAR_SIGNED == 'true'").length - 1, 2);
   assert.match(workflow, /if \[\[ "\$BAZAAR_SIGNED" == true \]\]; then up MyShop-Bazaar\.apk; fi/);
 });
+
+test('Build Tools 37 report verifies the same identity and rejects ambiguous certificates', () => {
+  const modern = report(1, cert).replace('Signer #1', 'V3.0 Signer:');
+  requireDistributionSigner(cert, 'V3.0 Signer: certificate DN: CN=KARMOD3\r\n' + modern.trim() + '\r\n');
+  for (const invalid of [modern + report(1, cert), modern + modern, modern.replace(cert, 'de'.repeat(32)),
+    modern.replace('V3.0', 'Unknown'), modern + report(2, 'unknown')]) {
+    assert.throws(() => requireDistributionSigner(cert, invalid));
+  }
+});

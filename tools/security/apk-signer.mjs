@@ -8,8 +8,11 @@ export function requireDistributionSigner(expected, report) {
   if (!/^[0-9a-f]{64}$/.test(certificate) || certificate === developmentCertificate) {
     throw new Error('Configure an independent distribution certificate');
   }
-  const signers = [...report.matchAll(/^Signer #\d+ certificate SHA-256 digest: ([\da-f]{64})\s*$/gim)];
-  if (signers.length !== 1 || signers[0][1].toLowerCase() !== certificate) {
+  // Build Tools 37 prefixes the certificate with the signature scheme.
+  // Count certificate lines first so another shape cannot hide a second signer.
+  const lines = report.split(/\r?\n/).filter(line => /certificate SHA-256 digest:/i.test(line));
+  const signer = lines[0]?.match(/^(?:Signer #1|V3\.0 Signer:) certificate SHA-256 digest: ([\da-f]{64})\s*$/i);
+  if (lines.length !== 1 || signer?.[1].toLowerCase() !== certificate) {
     throw new Error('Unexpected APK signing certificate');
   }
 }
