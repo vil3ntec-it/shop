@@ -22,7 +22,7 @@ import java.io.File
  *   • رنگِ هر بخش فقط نگاشت به نقشه‌های یکتای گوشی است (`V3Modules.hueOf`، `SettingsHues`) — پالتِ دوم نیست؛
  *   • هر پلهٔ رنگ در هر سه تم، روز و شب، WCAG AA: متن ≥ ۴٫۵:۱ روی کارت و زمینهٔ نرم، آیکن ≥ ۳:۱؛
  *   • هیچ پرونده‌ای رنگِ بخش را دستی برنمی‌گزیند (پالت فقط از همان منبع، خواستِ «رنگ‌های برند، لوکس»)؛
- *   • فاصله‌ها روی پلهٔ ۴، گِردیِ کارت ۱۲ و کنترل ۸، و پرونده‌های `ui/desk` هیچ HEX ندارند.
+ *   • فاصله‌ها روی پلهٔ ۴، گِردیِ کارت ۱۸ و کنترل ۱۰، و پرونده‌های `ui/desk` هیچ HEX ندارند.
  */
 class DeskStyleTest {
 
@@ -67,7 +67,9 @@ class DeskStyleTest {
         Triple("ink/app", c.ink, c.app),
         Triple("secondary/surface", c.inkSecondary, c.surface),
         Triple("placeholder/surface", c.inkMuted, c.surface),
-        Triple("table title hover", c.tableInk, c.hover),
+        Triple("table title hover", c.tableInk, c.tableHover),
+        Triple("table sorted hover", c.tableAccent, c.tableHover),
+        Triple("light heading hover", c.inkSecondary, c.hover),
         Triple("secondary/app", c.inkSecondary, c.app),
         Triple("secondary/surfaceAlt", c.inkSecondary, c.surfaceAlt),
         Triple("secondary/hover", c.inkSecondary, c.hover),
@@ -131,7 +133,7 @@ class DeskStyleTest {
     assertEquals(10.dp, DeskRadius.control)
     assertEquals(36.dp, DeskSize.field)
     assertEquals(40.dp, DeskSize.tableRow)
-    assertEquals(36.dp, DeskSize.tableHead)
+    assertEquals(40.dp, DeskSize.tableHead)
     assertEquals(218.dp, DeskSize.sidebar)
     assertEquals(60.dp, DeskSize.sidebarCompact)
   }

@@ -18,6 +18,7 @@ import ir.vil3ntec.tohid.ui.screens.SettingsLayout
 import ir.vil3ntec.tohid.ui.theme.PhoneV3Palette
 import ir.vil3ntec.tohid.ui.theme.Shop
 import ir.vil3ntec.tohid.ui.theme.ShopColors
+import ir.vil3ntec.tohid.ui.theme.TerminalSurfaces
 import ir.vil3ntec.tohid.ui.theme.tabular
 import ir.vil3ntec.tohid.ui.v3.V3Hue
 import ir.vil3ntec.tohid.ui.v3.nav.V3Modules
@@ -208,19 +209,19 @@ data class DeskColors(
 ) {
   // The outline of an editable or actionable control remains visible without focus.
   val outline = lerp(surface, ink, .59f)
-  val tableBand = if (isDark) Color(0xFF303D51) else Color(0xFF222D40)
+  val tableBand = if (isDark) TerminalSurfaces.darkTableBand else TerminalSurfaces.lightTableBand
   val mist = lerp(surface, ink, if (isDark) .055f else .038f)
   val action = ink
   val actionText = surface
   val tableInk = Color.White
-  val tableAccent = Color(0xFFBDEBE7)
+  val tableAccent = TerminalSurfaces.tableAccent
   val tableHover = lerp(tableBand, Color.White, .1f)
   val panelEdge = lerp(surface, ink, if (isDark) .30f else .20f)
   val alternate = mist
 
   companion object {
     fun from(s: ShopColors): DeskColors = DeskColors(
-      app = if (s.isDark) s.background else Color(0xFFEFF2F6),
+      app = if (s.isDark) s.background else TerminalSurfaces.lightWorkspace,
       chrome = s.surface,
       surface = s.surface,
       surfaceAlt = s.surfaceElevated,

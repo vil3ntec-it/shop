@@ -20,3 +20,11 @@ internal object TerminalRail {
   val lilac = Color(0xFFBAA7FF)
   val marker = Color(0xFF64E3D4)
 }
+
+/** Desktop-only surfaces. Table labels use the same contrast in both themes. */
+internal object TerminalSurfaces {
+  val lightWorkspace = Color(0xFFEFF2F6)
+  val lightTableBand = Color(0xFF222D40)
+  val darkTableBand = Color(0xFF303D51)
+  val tableAccent = Color(0xFFBDEBE7)
+}
