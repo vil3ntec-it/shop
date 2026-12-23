@@ -359,3 +359,11 @@ object PhoneV3Debt {
   /** دکمهٔ گردِ «قرض‌دار تازه» */
   val fabSize = 56.dp
 }
+
+/** Fixed contrast on product photos regardless of the surrounding light or dark catalogue. */
+internal object ProductPhotoColors {
+  val ink = Color(0xFF142038)
+  val scrim = Color(0xFF17243B)
+  val stock = Color(0xFFE0E9FA)
+  val soldOut = Color(0xFFFFB8B8)
+}

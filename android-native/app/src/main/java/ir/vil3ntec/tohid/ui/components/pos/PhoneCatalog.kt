@@ -69,6 +69,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.AbsoluteAlignment
+import ir.vil3ntec.tohid.ui.theme.ProductPhotoColors
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.layout.absolutePadding
@@ -620,7 +621,7 @@ fun PhoneTile(
         Box(Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(horizontal = 3.dp, vertical = 2.dp)) {
           SalePricePill(priceText, Modifier.align(AbsoluteAlignment.TopLeft)
             .absolutePadding(right = if (chosen && !moveMinus) 33.dp else 0.dp),
-            compact = chosen && !moveMinus, accent = if (photo) Color(0xFF142038) else v.ink,
+            compact = chosen && !moveMinus, accent = if (photo) ProductPhotoColors.ink else v.ink,
             surface = if (photo) Color.White else v.card)
           if (chosen && !moveMinus) Box(Modifier.align(AbsoluteAlignment.TopRight)) { MinusButton(item, 32.dp, onMinus) }
         }
@@ -635,7 +636,7 @@ fun PhoneTile(
             }
           }
         }
-        val base = Color(0xFF17243B)
+        val base = ProductPhotoColors.scrim
         Box(Modifier.fillMaxWidth().then(if (photo) Modifier.background(Brush.verticalGradient(
           0f to Color.Transparent, .32f to base.copy(alpha = .91f), 1f to base,
         )) else Modifier).padding(start = 4.dp, end = 4.dp, top = if (photoGrid) 12.dp else 1.dp, bottom = 4.dp),

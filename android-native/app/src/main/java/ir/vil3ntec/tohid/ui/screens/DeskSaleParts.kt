@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.Image
+import ir.vil3ntec.tohid.ui.theme.ProductPhotoColors
 import androidx.compose.ui.graphics.Brush
 import ir.vil3ntec.tohid.ui.components.pos.SalePricePill
 import androidx.compose.ui.unit.sp
@@ -343,7 +344,7 @@ internal fun DeskCatalogGrid(
           .deskClickable(label = StrSale.addToCart, shape = shape, onClick = { cb.onAdd(p) }),
       ) {
         val photo = if (photoGrid) ir.vil3ntec.tohid.ui.components.pos.rememberProductImage(p.id, p.photo) else null
-        val ink = Color(0xFF142038)
+        val ink = ProductPhotoColors.ink
         val out = stock <= 0 && p.stockless != true
         val dir = LocalLayoutDirection.current
         Box(Modifier.fillMaxWidth().padding(2.dp).clip(shape)
@@ -376,7 +377,7 @@ internal fun DeskCatalogGrid(
                 color = if (photo != null) Color.White else c.ink)
               DeskBrief(deskStockText(p, stock), Modifier.fillMaxWidth(), style = DeskType.secondary,
                 color = when {
-                  photo != null -> if (out) Color(0xFFFFB8B8) else Color(0xFFE0E9FA)
+                  photo != null -> if (out) ProductPhotoColors.soldOut else ProductPhotoColors.stock
                   out -> c.negative
                   else -> c.inkSecondary
                 })
