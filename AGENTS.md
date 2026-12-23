@@ -8,6 +8,8 @@ Verify affected flows on all three platforms. Record build, test, and release st
 
 Every management app update must target Android (including preview), iPhone and desktop (Windows, both Mac architectures and Linux) together. Even a change specific to one device must build all of them from the same main commit with the same public version from core/shop-version.sh. Preserve platform-specific build counters and compatibility feed numbers.
 
+If the Android distribution key is local only, run tools/security/stage-android.ps1 on the owner's Windows signing computer from the clean reviewed main checkout, passing -Revision <full SHA> -Version <core/shop-version.sh result> -OutputDirectory <outside checkout> as soon as the two main push runs exist. Use the existing local signing environment and a compatible Gradle. The workflows wait up to 105 minutes for these two signed files and validate them before the common gate. Retry failed jobs together after a timeout. Never transfer the private key or publish verification builds.
+
 Verify each published update. A build, simulator test or skipped upload alone does not establish delivery. Report missing signing credentials, pending Apple distribution and any partial publication explicitly. Preserve owner-only stable promotion.
 
 ## Daily Shop merge and deployment

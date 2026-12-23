@@ -75,6 +75,8 @@ test('fail closed on cancelled or failed runs; allow a successful retry', async 
 });
 test('require an actual matching simulator artifact and reject stale reruns', async () => {
   const { runs, api, artifact } = fixture();
+  runs[3].conclusion = 'cancelled';
+  assert.equal((await checkBatch(api,sha,version)).ready,false);
   runs[3].conclusion = null;
   assert.equal((await checkBatch(api,sha,version)).ready,false);
   runs[3].conclusion = 'success';

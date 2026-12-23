@@ -19,6 +19,9 @@ export async function checkBatch(api, sha, version) {
     const run = runs.find(r => r.path === '.github/workflows/' + name + '.yml' &&
       r.head_sha === sha && r.head_branch === 'main' && r.event === 'push');
     if (!run) { pending.push(name); continue; }
+    // A hosted Mac can lose its slot before starting. Keep peers behind the gate
+    // during a capacity retry, without ever treating cancellation as success.
+    if (name === ios && run.conclusion === 'cancelled') { pending.push(name); continue; }
     if (run.conclusion && run.conclusion !== 'success') {
       throw Error(name + ' ended with ' + run.conclusion + ': ' + run.html_url);
     }

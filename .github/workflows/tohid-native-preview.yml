@@ -38,7 +38,7 @@ jobs:
     environment: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && 'android-direct-signing' || 'android-build-checks' }}
     name: ساخت و انتشارِ پیش‌نمایش
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 300
 
     steps:
       - uses: actions/checkout@v4
@@ -82,13 +82,24 @@ jobs:
           TOHID_LICENSE_PUBLIC_KEY: ${{ vars.TOHID_LICENSE_PUBLIC_KEY }}
         run: gradle --no-daemon assemblePreview -PbuildNumber=${{ github.run_number }}
 
+      - name: Verify locally signed Android beta when CI has no distribution key
+        id: local_apk
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.signing.outputs.distribution != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          node tools/security/staged-android.mjs preview "$signer"
+
+
       #  بسته باید `.preview` باشد (هرگز روی برنامهٔ اصلی ننشیند)، نسخهٔ عمومیِ مشترک
       #  و versionCode همان «۱۰۰ + شمارهٔ اجرا» (همیشه رو به بالا)
       - name: سنجش و بسته‌بندی
         working-directory: android-native
         env:
           TOHID_LICENSE_PUBLIC_KEY: ${{ vars.TOHID_LICENSE_PUBLIC_KEY }}
-          PUBLICATION: ${{ steps.signing.outputs.distribution == 'true' && github.event_name != 'pull_request' }}
+          PUBLICATION: ${{ (steps.signing.outputs.distribution == 'true' || steps.local_apk.outputs.distribution == 'true') && github.event_name != 'pull_request' }}
           UPDATE_SIGNING_KEY: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.SHOP_UPDATE_SIGNING_KEY || '' }}
           TOHID_UPDATE_PUBLIC_KEY: ${{ vars.TOHID_UPDATE_PUBLIC_KEY }}
         run: |
@@ -137,18 +148,12 @@ jobs:
           ls -l
 
       - uses: actions/upload-artifact@v4
-        if: steps.signing.outputs.distribution == 'true'
+        if: (steps.signing.outputs.distribution == 'true' || steps.local_apk.outputs.distribution == 'true')
         with:
           name: Tohid-Preview
           path: android-native/out/*
           if-no-files-found: error
           retention-days: 7
-
-      - name: Require the Android distribution key for a main release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.signing.outputs.distribution != 'true'
-        run: |
-          echo "::error::android-direct-signing is missing the Android distribution key. This check-only build cannot update users."
-          exit 1
 
       - name: KARMOD3 coordinated beta
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -157,7 +162,7 @@ jobs:
         run: node tools/security/shop-release.mjs
 
       - name: انتشار در tohid-native-preview
-        if: ${{ steps.signing.outputs.distribution == 'true' && github.event_name != 'pull_request' }}
+        if: ${{ (steps.signing.outputs.distribution == 'true' || steps.local_apk.outputs.distribution == 'true') && github.event_name != 'pull_request' }}
         working-directory: android-native/out
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -206,6 +211,9 @@ jobs:
           up app-id.txt
           up tohid-preview.zip
           up "tohid-preview.apk.preview#$FEED_VERSION"
+          if [[ -n "${{ steps.local_apk.outputs.distribution }}" ]]; then
+            gh release delete-asset "$TAG" "pending-preview-$SHA-$GITHUB_RUN_NUMBER.signed" -R "$REPO" --yes
+          fi
 
           rel=$(gh api "repos/$REPO/releases/tags/$TAG")
           names=$(jq -r '.assets[].name' <<<"$rel")
