@@ -181,7 +181,9 @@ fun ReportsScreen(
       V3MenuItem(Icons.Outlined.AutoAwesome, StrReach.freshOn) { ReportFresh.set(context, true) },
     ) + onlineItem,
     chips = {
-      DraftTabStrip(tabs.map { tabLabel(it) }, tabs.indexOf(tab).coerceAtLeast(0), { tabId = tabs[it].id })
+      Box(Modifier.padding(horizontal = 16.dp)) {
+        ir.vil3ntec.tohid.ui.screens.ReportMenu(tabLabel(tab), tabs.map { tabLabel(it) }) { tabId = tabs[it].id }
+      }
     },
     bottomReserve = bottomReserve,
   ) { pad ->

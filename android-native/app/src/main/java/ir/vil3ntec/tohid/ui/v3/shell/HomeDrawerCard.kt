@@ -74,7 +74,7 @@ internal object DrawerPages {
  *  بی هیچ چیزِ دیگر.
  */
 @Composable
-internal fun HomeHeader(view: HomeView, onOpen: (String) -> Unit, modifier: Modifier = Modifier, dashboardVisible: Boolean = true) {
+internal fun HomeHeader(view: HomeView, onOpen: (String) -> Unit, modifier: Modifier = Modifier, dashboardVisible: Boolean = true, data: ir.vil3ntec.tohid.data.ShopData? = null) {
   val p = PhoneV3.colors
   //  بلندی کمینه است: با درشتیِ نوشتهٔ ×۲ نامِ دکان بریده نمی‌شود
   Row(modifier.fillMaxWidth().padding(horizontal = 12.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -109,13 +109,20 @@ internal fun HomeHeader(view: HomeView, onOpen: (String) -> Unit, modifier: Modi
           }
         }
       }
+      val unread = enabled && dashboardVisible && data != null &&
+        ir.vil3ntec.tohid.ui.v3.money.shoppingUnread(data)
       androidx.compose.animation.Crossfade(targetState = robot, modifier = live.area,
         animationSpec = androidx.compose.animation.core.tween(180), label = "support-switch") { assistant ->
+        Box {
         ir.vil3ntec.tohid.ui.v3.V3IconButton(
           if (assistant) Icons.Outlined.SmartToy else Icons.Outlined.SupportAgent,
           if (assistant) ir.vil3ntec.tohid.core.i18n.StrSimpleAsk.assistant else ir.vil3ntec.tohid.core.i18n.Str.support,
           size = 42.dp,
         ) { onOpen(if (assistant) "$support?mode=assistant" else support) }
+        if (assistant && unread) {
+          Box(Modifier.align(Alignment.TopEnd)) { ir.vil3ntec.tohid.ui.v3.money.Dot() }
+        }
+        }
       }
       Spacer(Modifier.width(8.dp))
     }

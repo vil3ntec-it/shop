@@ -49,6 +49,7 @@ class ManagementProductsUiTest {
     rule.onNodeWithText("کالای 0").performClick()
     rule.runOnIdle { assertEquals(listOf(ProductsPaths.item("p0")), opened) }
     rule.onNodeWithText(StrStockDecisions.fullList).performClick()
+    rule.onNodeWithText(Str.copy).assertExists()
     rule.onNodeWithText(StrSale.print).assertExists()
     rule.onNodeWithText(StrSale.saveImage).assertExists()
     rule.onNode(hasScrollToIndexAction()).performScrollToIndex(99)

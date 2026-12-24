@@ -1,0 +1,90 @@
+package ir.vil3ntec.tohid.desktop
+
+import ir.vil3ntec.tohid.core.i18n.StrShoppingLists as S
+import ir.vil3ntec.tohid.data.*
+import ir.vil3ntec.tohid.todayIso
+import ir.vil3ntec.tohid.ui.v3.analytics.*
+import ir.vil3ntec.tohid.ui.v3.money.*
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import org.junit.Assert.*
+import org.junit.Test
+
+class ShoppingPlanTest {
+  private val day = todayIso()
+  private val base = ShopData(
+    products = (1..100).map { Product(id = "p$it", name = "Rice $it", unit = "kg", purchasePrice = 20.0,
+      salePrice = 30.0, supplierId = if (it <= 50) "a" else "b") },
+    suppliers = listOf(Supplier("a", "A", "01234"), Supplier("b", "B", address = "B shop")),
+  )
+  private val plan = ShoppingPlan("test", day, "LOW", base.products.map { ShoppingPlan.Need(it.id, it.unit, 3000, it.supplierId) })
+  private var n = 0
+  private fun line(i: Int, q: Double = 3.0) = PurchaseBook.Line("p$i", q, 20.0, "kg")
+  private fun post(d: ShopData, vararg groups: ShoppingPlan.Batch) =
+    plan.receive(d, plan.progress(d.purchases), groups.toList(), day, 100L) { "generated${n++}" }
+
+  @Test fun hundredItemsTwoInvoicesOneCommitAndRetrySafe() {
+    val first = ShoppingPlan.Batch("a", (1..50).map { line(it) }, false, false, "")
+    val second = ShoppingPlan.Batch("b", (51..100).map { line(it) }, true, false, "")
+    val result = post(base, first, second) as PurchaseBook.Result.Ok
+    val d = Json.decodeFromString<ShopData>(Json.encodeToString(result.data))
+    assertEquals(2, d.purchases.map { it.invoiceNo }.distinct().size)
+    assertEquals(100, d.purchases.size)
+    assertEquals(100, d.warehouseEntries.size)
+    assertTrue(d.products.all { ShopStore.stock(d, it.id) == 3.0 })
+    assertEquals(3000.0, SupplierDebts.summary(d).payable, 0.0)
+    assertTrue(plan.progress(d.purchases).pending.isEmpty())
+    assertTrue(plan.receive(d, plan.progress(emptyList()), listOf(first, second), day, 101L) { "new" } is PurchaseBook.Result.Failed)
+    assertTrue(post(base, first, second.copy(vendor = "unknown")) is PurchaseBook.Result.Failed)
+    assertTrue(base.purchases.isEmpty())
+    assertTrue(post(base, first, first) is PurchaseBook.Result.Failed)
+  }
+
+  @Test fun partialDeliveriesSurviveRestartAndCanChangeSeller() {
+    val one = ShoppingPlan.Batch("a", listOf(line(1, 1.125)), false, false, "")
+    val d = (post(base, one) as PurchaseBook.Result.Ok).data
+    val restored = Json.decodeFromString<ShoppingPlan>(Json.encodeToString(plan))
+    assertEquals(1875L, restored.progress(d.purchases).pending.first().target)
+    val after = (post(d, one.copy(vendor = "b", lines = listOf(line(1, 1.875)))) as PurchaseBook.Result.Ok).data
+    assertEquals(99, restored.progress(after.purchases).pending.size)
+    val full = restored.fullSheet(after, { "3" }, { it.vendor })
+    assertEquals(103, full.rows.size)
+    assertEquals(S.complete, full.rows[1].last())
+    assertEquals(listOf("A", "B"), full.rows.slice(2..3).map { it.last() })
+    assertEquals("100. Rice 100", full.rows.last().first())
+    assertEquals(3.0, ShopStore.stock(after, "p1"), 0.0)
+    assertEquals(2, PurchaseViews.all(after, day).size)
+    assertTrue(post(after, one) is PurchaseBook.Result.Failed)
+    assertTrue(post(base.copy(products = emptyList()), one) is PurchaseBook.Result.Failed)
+  }
+
+  @Test fun cashIsSettledCreditIdentifiesSeller() {
+    val batch = ShoppingPlan.Batch(null, listOf(line(1)), false, true, "market")
+    val cash = (post(base, batch) as PurchaseBook.Result.Ok).data
+    assertEquals(0.0, SupplierDebts.summary(cash).payable, 0.0)
+    assertTrue(cash.purchases.single().notes.contains("market"))
+    assertTrue(post(base, batch.copy(credit = true)) is PurchaseBook.Result.Failed)
+    val credit = (post(base, batch.copy(credit = true, vendor = "b")) as PurchaseBook.Result.Ok).data
+    assertEquals(60.0, SupplierDebts.summary(credit).outstanding["b"]!!, 0.0)
+    assertEquals(1.125, ShoppingPlan.number("۱٫۱۲۵", 3)!!, 0.0)
+    for (bad in listOf("-4", "1e8", "0", "NaN", "3.4444")) assertNull(ShoppingPlan.number(bad, 3))
+  }
+
+  @Test fun batchesAndExportsIncludeEveryProduct() {
+    fun notices(n: Int, fast: Int) = ShoppingReminder.of(base.products.take(n).mapIndexed { i, p ->
+      StockDecision(p, 0.0, if (i < fast) 20.0 else 1.0, 1, true, emptyList())
+    })
+    assertFalse(notices(14, 4).visible)
+    assertTrue(notices(12, 5).visible)
+    assertTrue(notices(15, 0).visible)
+    assertEquals(notices(15, 0).batch, notices(16, 0).batch)
+    assertEquals(100, notices(100, 5).ids.distinct().size)
+    val sheet = managementSheet(base.products.map { ManagementItem(it, "3", it.unit, "A") }, day)
+    val copy = listText(S.title, sheet)
+    assertTrue(copy.contains("Rice 100"))
+    assertEquals(102, copy.lines().size)
+    val built = shoppingPlan(base, day, "CATALOG_ALL", "sample", PurchaseOrderBook.PlanningSnapshot(emptyList(), true))
+    assertEquals(100, built.lines.size)
+    assertEquals(50, built.lines.count { it.vendor == "a" })
+  }
+}

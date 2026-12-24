@@ -309,7 +309,7 @@ fun DeskFreshReports(d: ShopData, snackbar: SnackbarHostState) {
       ?: d.purchases.find { it.id == id }?.let { p -> StrReportPages.docPurchase + p.notes.trim().let { if (it.isEmpty()) "" else " — $it" } }
       ?: ""
   val tables = load?.let { l -> l.dayEnd?.tables ?: l.heat?.let { HeatmapModel.tables(it) } ?: l.gaps ?: l.promo?.let { PromoFresh.tables(it) } ?: l.stockCost?.let { StockCostFresh.tables(it) } ?: l.view.tables }.orEmpty()
-  val viewMode = rememberViewMode("report-fresh", ScreenKind.MANAGEMENT)
+  val viewMode = rememberViewMode("report-fresh", ScreenKind.MANAGEMENT, ViewMode.CARD)
   val name = "گزارش-${def.label}-${if (def.id == DayEndModel.TAB_ID) day else today}".replace(' ', '-') // داده: نامِ پروندهٔ خروجی
 
   fun sheet() = ReportCsv.Sheet(name, ReportFreshModel.exportRows(tables))
@@ -378,8 +378,10 @@ fun DeskFreshReports(d: ShopData, snackbar: SnackbarHostState) {
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(ir.vil3ntec.tohid.ui.desk.DeskSpace.gap)) {
           Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(ir.vil3ntec.tohid.ui.desk.DeskSpace.x3)) {
             if (tables.isEmpty()) ir.vil3ntec.tohid.ui.desk.DeskNote(StrReportPages.noReport)
-            tables.forEach { t ->
-              if (tables.size > 1) ir.vil3ntec.tohid.ui.desk.DeskSubhead(t.title)
+            var tableIndex by remember(def.id) { mutableStateOf(0) }
+            val current = tables.getOrNull(tableIndex) ?: tables.firstOrNull()
+            if (current != null && tables.size > 1) ReportMenu(current.title, tables.map { it.title }) { tableIndex = it }
+            current?.let { t ->
               val sales = view.sales
               val onRow: ((List<JsonPrimitive>) -> Unit)? = when {
                 dayEnd != null && t.id == DayEndModel.METHODS_ID -> { row -> DayEndModel.methodOf(dayEnd.report, row.first().content)?.let { drill = it } }
@@ -403,7 +405,7 @@ fun DeskFreshReports(d: ShopData, snackbar: SnackbarHostState) {
                 else -> null
               }
               if (viewMode.mode == ViewMode.TABLE) FreshTable(t, Modifier.weight(1f, fill = false).fillMaxWidth(), onRow)
-              else FreshCards(t, Modifier.weight(1f).fillMaxWidth())
+              else ReportTiles(t, Modifier.weight(1f).fillMaxWidth(), onRow)
             }
             ir.vil3ntec.tohid.ui.desk.DeskNote(StrReportPages.sourceNote)
           }
@@ -565,143 +567,53 @@ private fun AnomalyBox(findings: List<Anomalies.Finding>) {
   }
 }
 
-private fun colWidth(kind: String): Dp = when (kind) {
-  "text" -> 190.dp
-  "date" -> 110.dp
-  "flag" -> 90.dp
-  else -> 120.dp
-}
+internal fun Modifier.reportDrillKey(open: (() -> Unit)?): Modifier =
+  if (open == null) this else onPreviewKeyEvent { e ->
+    if (e.matches(KeyMap.REPORTS_DRILL)) { open(); true } else false
+  }
 
-/**
- *  جدولِ خط‌دار با سرستونِ مرتب‌کننده (کلیکِ دوم نزولی/صعودی) و ردیفِ جمعِ ثابت. [onRow] ⇒ هر ردیف دکمه است:
- *  کلیک، یا Tab تا ردیف و Enter (`KeyMap.REPORTS_DRILL`)، «ریز» ِ همان ردیف را باز می‌کند (RPT-04/RPT-13).
- */
 @Composable
 internal fun FreshTable(t: ReportTables.Table, modifier: Modifier, onRow: ((List<JsonPrimitive>) -> Unit)? = null) {
-  //  کامپیوتر (`claude/e-desk-d3b`): جدولِ آرامِ کامپیوتر — بی خطِ دورِ هر خانه؛ همان مرتب‌سازی، «ریز» و ردیفِ جمع
-  if (ir.vil3ntec.tohid.ui.Platform.DESKTOP) { DeskFreshTable(t, modifier, onRow); return }
-  var sort by remember(t.id) { mutableStateOf<Pair<Int, Boolean>?>(null) }
-  val rows = remember(t, sort) { sort?.let { (c, desc) -> ReportBoard.sortRows(t.rows, c, desc) } ?: t.rows }
-  val line = Shop.colors.border
-  val width = t.columns.fold(0.dp) { a, c -> a + colWidth(c.kind) }
-  @Composable fun RowScope.cell(i: Int, onClick: (() -> Unit)?, content: @Composable () -> Unit) {
-    val c = t.columns[i]
-    Box(
-      Modifier.width(colWidth(c.kind)).fillMaxHeight().border(0.5.dp, line)
-        .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = StrReportPages.sortBy(c.label), onClick = onClick) else Modifier)
-        .padding(horizontal = 8.dp, vertical = 6.dp),
-      contentAlignment = if (c.kind == "text" || c.kind == "date") Alignment.CenterStart else Alignment.CenterEnd,
-    ) { content() }
-  }
-  Box(modifier.clip(Shape.card).border(1.dp, line, Shape.card).horizontalScroll(rememberScrollState())) {
-    Column(Modifier.width(width)) {
-      Row(Modifier.height(IntrinsicSize.Min).background(Shop.colors.surface2)) {
-        t.columns.forEachIndexed { i, c ->
-          val mark = when { sort?.first != i -> ""; sort?.second == true -> " ▼"; else -> " ▲" }
-          cell(i, onClick = { sort = if (sort?.first == i) i to !(sort?.second ?: false) else i to (c.kind != "text") }) {
-            Text(c.label + mark, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Shop.colors.text, maxLines = 1)
-          }
-        }
-      }
-      LazyColumn(Modifier.weight(1f, fill = false)) {
-        if (rows.isEmpty()) item {
-          Text(StrReports.tableEmpty, Modifier.width(width).padding(24.dp), color = Shop.colors.muted, textAlign = TextAlign.Center)
-        }
-        items(rows.size) { r ->
-          val drill = onRow?.let { open ->
-            Modifier
-              .onPreviewKeyEvent { e -> if (e.matches(KeyMap.REPORTS_DRILL)) { open(rows[r]); true } else false }
-              .clickable(role = Role.Button, onClickLabel = StrReportPages.detailOf(ReportFreshModel.display(rows[r].first(), t.columns[0].kind, ::formatDate))) { open(rows[r]) }
-          } ?: Modifier
-          Row(Modifier.height(IntrinsicSize.Min).background(if (r % 2 == 1) Shop.colors.surface2.copy(alpha = 0.4f) else Shop.colors.surface).then(drill)) {
-            rows[r].forEachIndexed { i, v ->
-              cell(i, null) {
-                val shown = ReportFreshModel.display(v, t.columns[i].kind, ::formatDate)
-                //  «فاکتور #۱۲» ِ ستونِ سند («پایانِ روز»، فاکتورهای روز) زدنی ⇒ همان فاکتور (`InvoiceRef`، `claude/e-rows-63q`)
-                if (t.columns[i].kind == "text") ir.vil3ntec.tohid.ui.v3.InvoiceRefText(ir.vil3ntec.tohid.ui.v3.InvoiceRefs.split(shown), style = MaterialTheme.typography.bodyMedium, color = Shop.colors.text, maxLines = 1)
-                else Text(shown, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = Shop.colors.text)
-              }
-            }
-          }
-        }
-      }
-      t.total?.let { tot ->
-        Row(Modifier.height(IntrinsicSize.Min).background(Shop.colors.surface2)) {
-          tot.forEachIndexed { i, v ->
-            cell(i, null) { Text(if (v is JsonNull) "" else ReportFreshModel.display(v, t.columns[i].kind, ::formatDate), fontWeight = FontWeight.Bold, color = Shop.colors.text, maxLines = 1) }
-          }
-        }
-      }
-    }
-  }
+  if (ir.vil3ntec.tohid.ui.Platform.DESKTOP) DeskFreshTable(t, modifier, onRow)
+  else ReportTiles(t, modifier, onRow)
 }
 
-/** نمای کارتی: هر ردیف یک کارت با نام و ستون‌های کلیدیِ همان جدول (`cardKeys`) */
-@Composable
-private fun FreshCards(t: ReportTables.Table, modifier: Modifier) {
-  val keys = remember(t.id) { ReportFreshModel.cardKeys(t.id).mapNotNull { k -> t.columns.indexOfFirst { it.key == k }.takeIf { it >= 0 } } }
-  if (t.rows.isEmpty()) {
-    Text(StrReports.tableEmpty, modifier.padding(24.dp), color = Shop.colors.muted, textAlign = TextAlign.Center)
-    return
-  }
-  LazyVerticalGrid(GridCells.Adaptive(220.dp), modifier, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-    items(t.rows) { row -> RowCard(t, row, keys) }
-  }
-}
-
-@Composable
-private fun RowCard(t: ReportTables.Table, row: List<kotlinx.serialization.json.JsonPrimitive>, keys: List<Int>) {
-  Column(
-    Modifier.fillMaxWidth().clip(Shape.card).background(Shop.colors.surfaceSolid).border(1.dp, Shop.colors.border, Shape.card).padding(14.dp),
-    verticalArrangement = Arrangement.spacedBy(4.dp),
-  ) {
-    Text(
-      ReportFreshModel.display(row[0], t.columns[0].kind, ::formatDate), style = MaterialTheme.typography.titleSmall,
-      fontWeight = FontWeight.Bold, color = Shop.colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-    )
-    keys.forEach { i ->
-      Row {
-        Text(t.columns[i].label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Shop.colors.muted, maxLines = 1)
-        Text(ReportFreshModel.display(row[i], t.columns[i].kind, ::formatDate), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Shop.colors.text, maxLines = 1)
-      }
-    }
-  }
-}
-
-/* ══════════════════════════ گوشی ══════════════════════════ */
-
-/**
- *  گوشی: خلاصهٔ امروز (همان کارت‌ها و نشان‌های خانه) و سنِ بدهیِ مشتری‌ها به شکلِ کارت
- *  (گوشی جدولِ عریض ندارد). چاپ از همان دو جدولِ هسته.
- */
 @Composable
 fun PhoneFreshReports(d: ShopData) {
   val context = LocalContext.current
   val money = remember { ir.vil3ntec.tohid.data.ShopRole.canSeeMoney(context) }
   val today = ir.vil3ntec.tohid.todayIso()
   val clock = remember { ReportBridge.deviceClock() }
-  val ledger = remember(d) { ReportBridge.ledgerOf(d) }
-  val debts = remember(ledger, today) { ReportFreshModel.view(ledger, "debts", "all", "", today, clock) }
   val cost = ReportFresh.cost.value
-  val todayTables = remember(ledger, today, money, cost) {
-    if (money) ReportFreshModel.view(ledger, "today", "today", "", today, clock, ReportFreshModel.costingOf(cost)).tables else emptyList()
+  val fresh = rememberOffMainFor(listOf(money, today, cost), d) { step ->
+    PhoneFresh.build(d, today, clock, money, cost, ReportBridge.nowMs(), ReportBridge.offsetMinutes(), step)
   }
-  //  RPT-04: پایانِ امروز فقط برای کسی که پول را می‌بیند
-  val dayEnd = remember(d, today, money) {
-    if (money) DayEndModel.build(d, today, clock, ReportBridge.nowMs(), ReportBridge.offsetMinutes()) else null
+  if (fresh == null) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ir.vil3ntec.tohid.ui.v3.V3LiveSpinner(Modifier.size(24.dp)) }
+    return
   }
-  //  RPT-08: «ساعت و روز» روی گوشی هم — همان نقشهٔ کامپیوتر، فقط برای کسی که پول را می‌بیند
+  val debts = fresh.debts
+  val todayTables = fresh.todayTables
+  val dayEnd = fresh.dayEnd
+  val stockCost = fresh.stockCost
+  val promo = fresh.promo
   var heatSpan by remember { mutableStateOf(HeatmapModel.PHONE_SPANS.first()) }
-  val heat = remember(d, heatSpan, today, money, ShopDayChoice.weekStart) {
-    if (money) HeatmapModel.build(d, ReportBoard.range(heatSpan, today), ReportBridge.offsetMinutes(), ShopDay.dayStartMinutes(ShopDayChoice.hours), ShopDayChoice.weekStart) else null
+  val labels = buildList {
+    add(Str.today)
+    add(StrReportPages.customerAging)
+    if (money) add(HeatmapModel.TAB.label)
+    if (stockCost != null) add(StrStockPages.stockValueAvg)
+    if (promo != null) add(StrReportPages.promoTab)
   }
-  //  PRD-15: ارزشِ موجودی به بهای میانگینِ موزون (فقط خواندنی)؛ PRM-16: اثرِ تخفیف‌های این ماه با همان روشِ بها —
-  //  هر دو فقط برای کسی که پول را می‌بیند (همان کامپیوتر: «بهای میانگین» و «اثرِ تخفیف»)
-  val stockCost = remember(ledger, money) { if (money) ReportCore.stockCost(ledger) else null }
-  val promo = remember(d, ledger, today, money, cost) {
-    if (money && ir.vil3ntec.tohid.data.PromoEffectBook.has(d)) PromoFresh.view(d, ledger, "month", today, clock, cost) else null
-  }
-  //  کلیکِ کارتِ خانه روی گوشی همین صفحه را باز می‌کند؛ مقصد این‌جا یکی است
+  var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
+  val active = labels.getOrNull(section) ?: Str.today
+  val heat = if (money && active == HeatmapModel.TAB.label) {
+    val start = ShopDay.dayStartMinutes(ShopDayChoice.hours)
+    rememberOffMainFor(heatSpan, d, today, start, ShopDayChoice.weekStart) {
+      if (money) HeatmapModel.build(d, ReportBoard.range(heatSpan, today), ReportBridge.offsetMinutes(), start, ShopDayChoice.weekStart)
+      else null
+    }
+  } else null
   LaunchedEffect(ReportFresh.preset.value) { ReportFresh.preset.value = null }
 
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -719,12 +631,58 @@ fun PhoneFreshReports(d: ShopData) {
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
       ) { Text(StrMoney.printPdf) }
     }
-    item { HomeKpis(d, {}, money, columns = 2) }
-    dayEnd?.let { b -> item { DayEndPhone(b) } }
-    heat?.let { h -> item { HeatmapPhone(h, heatSpan) { heatSpan = it } } }
-    stockCost?.let { c -> item { StockCostPhone(c) } }
-    promo?.let { v -> item { PromoPhone(v) } }
-    phoneDebts(this, debts)
+    item {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        labels.chunked(2).forEachIndexed { group, pair ->
+          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            pair.forEachIndexed { index, label ->
+              val selected = label == active
+              val shape = androidx.compose.foundation.shape.RoundedCornerShape(15.dp)
+              Box(Modifier.weight(1f).clip(shape)
+                .background(if (selected) MaterialTheme.colorScheme.primary else Shop.colors.surfaceSolid)
+                .border(1.dp, if (selected) MaterialTheme.colorScheme.primary else Shop.colors.border, shape)
+                .clickable(role = Role.Button) { section = group * 2 + index }
+                .heightIn(min = 51.dp).padding(10.dp), contentAlignment = Alignment.Center) {
+                Text(label, textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold,
+                  color = if (selected) MaterialTheme.colorScheme.onPrimary else Shop.colors.text)
+              }
+            }
+            if (pair.size == 1) Spacer(Modifier.weight(1f))
+          }
+        }
+      }
+    }
+    when (active) {
+      StrReportPages.customerAging -> phoneDebts(this, debts)
+      HeatmapModel.TAB.label -> heat?.let { h -> item { HeatmapPhone(h, heatSpan) { heatSpan = it } } }
+      StrStockPages.stockValueAvg -> stockCost?.let { c -> item { StockCostPhone(c) } }
+      StrReportPages.promoTab -> promo?.let { v -> item { PromoPhone(v) } }
+      else -> {
+        items(fresh.home.kpis.chunked(2)) { pair ->
+          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            pair.forEach { k ->
+              Column(Modifier.weight(1f).clip(Shape.card).background(Shop.colors.surfaceSolid)
+                .border(1.dp, Shop.colors.border, Shape.card).padding(13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(k.title, color = Shop.colors.muted, style = MaterialTheme.typography.labelLarge)
+                Text(kpiText(k), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                  color = if (k.value < 0) MaterialTheme.colorScheme.error else Shop.colors.text)
+                Text(k.period, style = MaterialTheme.typography.labelSmall, color = Shop.colors.muted)
+                k.deltaText?.let { delta ->
+                  Text(delta, color = if (k.good == false) MaterialTheme.colorScheme.error else Shop.colors.muted)
+                }
+              }
+            }
+            if (pair.size == 1) Spacer(Modifier.weight(1f))
+          }
+        }
+        item {
+          FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            fresh.home.pills.forEach { pill -> StatusPill(pill.text, tone(pill.tone)) }
+          }
+        }
+        dayEnd?.let { day -> item { DayEndPhone(day) } }
+      }
+    }
   }
 }
 

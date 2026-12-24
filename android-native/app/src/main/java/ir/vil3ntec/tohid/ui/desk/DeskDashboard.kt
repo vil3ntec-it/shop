@@ -141,6 +141,7 @@ fun DeskDashboard(d: ShopData, onOpen: (String) -> Unit) {
           DeskDisclosure(StrHome.urgentNow + "  ·  " + plain(pressing.size), alertsOpen, { alertsOpen = it })
         }
         Spacer(Modifier.weight(1f))
+        ir.vil3ntec.tohid.ui.v3.money.ShoppingBadge(d, onOpen)
         QuickActions(onOpen)
       }
       if (alertsOpen && pressing.isNotEmpty()) UrgentCard(pressing, onOpen)
