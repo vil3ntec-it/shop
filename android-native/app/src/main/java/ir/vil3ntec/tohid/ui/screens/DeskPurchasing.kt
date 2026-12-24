@@ -124,6 +124,7 @@ fun DeskPurchasingScreen(
   onNewSupplier: (() -> Unit)? = null,
   onPaySupplier: ((String) -> Unit)? = null,
   onConfirmDelivery: ((String) -> Unit)? = null,
+  onLists: (() -> Unit)? = null,
 ) {
   val scope = rememberCoroutineScope()
   fun toast(t: String) { scope.launch { snackbar.showSnackbar(t) } }
@@ -178,6 +179,7 @@ fun DeskPurchasingScreen(
       DeskToolbar(
         end = {
           //  PUR-02/04: فقط با پرچمِ سرورِ `shop.purchase_orders` دیده می‌شود
+          onLists?.let { DeskButton(ir.vil3ntec.tohid.core.i18n.StrShoppingLists.title, it) }
           PurchaseOrdersEntry(store, d, ::toast)
           DeskButton(StrPurchasePages.newPurchaseKey, add, kind = DeskButtonKind.PRIMARY)
         },

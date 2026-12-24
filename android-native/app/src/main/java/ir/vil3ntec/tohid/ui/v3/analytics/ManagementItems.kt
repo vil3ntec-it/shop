@@ -81,3 +81,15 @@ internal fun purchaseItem(row: PurchaseSuggest.Row): ManagementItem {
     if (row.due) row.product.units(f.qtyMilli / 1000.0) else StrStockDecisions.hold,
     cover, listOf(DemandForecast.confidenceText(f.confidence) + " · " + DemandForecast.why(f)))
 }
+
+internal fun listText(title: String, sheet: ReportCsv.Sheet) = buildString {
+  append(title)
+  for (row in sheet.rows) {
+    append('\n')
+    append(row.filter { it.isNotBlank() }.joinToString("  ·  "))
+  }
+}
+
+internal fun datedRows(d: ShopData, today: String, expired: Boolean) =
+  ExpiryEngine.alerts(d, today).filter { it.product.active && it.expired == expired }
+    .groupBy { it.product.id }.values.map { expiryItem(it) }

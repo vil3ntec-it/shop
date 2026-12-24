@@ -296,7 +296,7 @@ private fun HomePage(
   ) {
     Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
       Spacer(Modifier.height(top + 4.dp))
-      HomeHeader(view, onOpen, Modifier.v3Stagger(stagger, "header", 0), dashboardVisible)
+      HomeHeader(view, onOpen, Modifier.v3Stagger(stagger, "header", 0), dashboardVisible, d)
       PullHandle(shown = shown, hint = hint, progress = ::progress, onToggle = { if (pc.shown) close() else open() })
       //  کادرِ پنهان: بلندی = پیکسلِ دیدنی، در مرحلهٔ اندازه؛ کادر از زیرِ سرخط پایین می‌لغزد
       Box(

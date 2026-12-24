@@ -42,10 +42,21 @@ fun AdminScreen(d: ShopData, onBack: (() -> Unit)?, onOpen: (String) -> Unit, gr
     )) { pad -> ManagementProducts(title, today, rows, pad, onOpen, catalog = filter) }
     return
   }
+  if (dated && (groupName == "EXPIRED" || groupName == "NEAR")) {
+    val expired = groupName == "EXPIRED"
+    val title = if (expired) StrShoppingLists.expired else StrShoppingLists.soon
+    val rows = rememberOffMainFor(groupName, d, today, ExpiryEngine.nearDays) {
+      datedRows(d, today, expired)
+    }
+    V3Scaffold(title = title, onBack = onBack) { pad ->
+      ManagementProducts(title, today, rows, pad, onOpen, StockGroup.EXPIRY, source = groupName)
+    }
+    return
+  }
   if (dated && groupName == EXPIRY_REGISTER) {
     val rows = rememberOffMain(d, today) { currentLots(d, today).values.map { expiryItem(it) } }
     V3Scaffold(title = expiryTitle, onBack = onBack) { pad ->
-      ManagementProducts(expiryTitle, today, rows, pad, onOpen, StockGroup.EXPIRY)
+      ManagementProducts(expiryTitle, today, rows, pad, onOpen, StockGroup.EXPIRY, source = EXPIRY_REGISTER)
     }
     return
   }

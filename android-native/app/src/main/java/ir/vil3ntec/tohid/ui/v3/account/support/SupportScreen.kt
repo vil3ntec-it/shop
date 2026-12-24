@@ -298,6 +298,7 @@ internal fun RouteScope.SupportRoute() {
     V3Scaffold(title = StrSimpleAsk.assistant, onBack = backOrNull, largeTitle = false) { pad ->
       Column(Modifier.fillMaxSize()) {
         switchMode()
+        ir.vil3ntec.tohid.ui.v3.money.ShoppingMessage(data) { nav.open(it) }
         ir.vil3ntec.tohid.ui.screens.AssistantChat(
           data, Modifier.weight(1f).padding(pad).padding(horizontal = 12.dp),
           onRedeem = {

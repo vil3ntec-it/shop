@@ -85,6 +85,7 @@ internal class SuppliersActions(
   /** e-rows-63b: زبانهٔ «خریدها» — `null` ⇒ فقط فهرستِ تأمین‌کنندگان (آزمون‌های پیشین) */
   val purchases: PurchasesActions? = null,
   /** اسکنِ بارکد درونِ کادرِ جست‌وجوی خریدها ⇒ نوشتهٔ جست‌وجو */
+  val onLists: (() -> Unit)? = null,
   val onScan: (((String) -> Unit) -> Unit)? = null,
 )
 
@@ -120,6 +121,7 @@ internal fun SuppliersScreen(
   var confirmDelete by remember { mutableStateOf<String?>(null) }
   val doors = listOfNotNull(
     actions.onPurchaseOrders?.let { V3SummaryAction(StrPurchasePages.purchaseOrders, Icons.Outlined.LocalShipping, onClick = it) },
+    actions.onLists?.let { V3SummaryAction(ir.vil3ntec.tohid.core.i18n.StrShoppingLists.title, Icons.AutoMirrored.Outlined.ReceiptLong, onClick = it) },
     actions.onSupplierBills?.let { V3SummaryAction(StrSupplierBills.title, Icons.AutoMirrored.Outlined.ReceiptLong, onClick = it) },
   )
 

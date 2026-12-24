@@ -66,6 +66,9 @@ object MoneyPaths {
   fun receipts(tab: String? = null, year: Int? = null, month: Int? = null) =
     RoutePaths.withQuery(RECEIPTS, "tab" to tab, "y" to year?.toString(), "m" to month?.toString())
   const val PURCHASING = "purchasing"
+  const val LISTS = "purchasing/lists"
+  fun lists(source: String? = null, plan: String? = null) =
+    RoutePaths.withQuery(LISTS, "source" to source, "plan" to plan)
   const val NEW_SUPPLIER = "purchasing/suppliers/new"
   fun supplier(id: String) = "purchasing/suppliers/" + RoutePaths.encode(id)
   fun editSupplier(id: String) = supplier(id) + "/edit"
@@ -123,6 +126,7 @@ val MoneyModule = AppModule(
     ModuleEntry("debtors", { Str.debtors }, MoneyPaths.DEBTORS, Icons.Outlined.PeopleOutline, setOf(Place.NAV, Place.MORE, Place.HOME), MoreGroup.SALES, V3Hue.BLUE, order = 20),
     ModuleEntry("receipts", { Str.receipts }, MoneyPaths.RECEIPTS, Icons.AutoMirrored.Outlined.ReceiptLong, setOf(Place.MORE), MoreGroup.SALES, V3Hue.TEAL, order = 40),
     ModuleEntry("purchasing", { Str.purchasing }, MoneyPaths.PURCHASING, Icons.Outlined.LocalShipping, setOf(Place.NAV, Place.MORE, Place.HOME), MoreGroup.STOCK, V3Hue.TEAL, order = 20),
+    ModuleEntry("shoppingLists", { ir.vil3ntec.tohid.core.i18n.StrShoppingLists.title }, MoneyPaths.LISTS, Icons.AutoMirrored.Outlined.ReceiptLong, setOf(Place.MORE), MoreGroup.STOCK, V3Hue.TEAL, order = 21),
     ModuleEntry("expenses", { Str.expenses }, MoneyPaths.EXPENSES, Icons.Outlined.Payments, setOf(Place.NAV, Place.MORE, Place.HOME), MoreGroup.MONEY, V3Hue.PURPLE, order = 10),
   ),
   routes = listOf(
@@ -215,9 +219,13 @@ val MoneyModule = AppModule(
     },
 
     /* --------------------------- خرید و تأمین‌کننده --------------------------- */
+    V3Route(MoneyPaths.LISTS, RouteKind.PAGE, { ir.vil3ntec.tohid.core.i18n.StrShoppingLists.title }, parent = MoneyPaths.PURCHASING, chrome = Chrome.OWN) {
+      ShoppingListsRoute()
+    },
     V3Route(MoneyPaths.PURCHASING, RouteKind.TAB, { Str.purchasing }, chrome = Chrome.OWN) {
       if (desk) DeskPurchasingScreen(
         store, data, snackbar,
+        onLists = if (canShopLists()) ({ nav.open(MoneyPaths.LISTS) }) else null,
         onNewPurchase = { barcode -> nav.open(MoneyPaths.newPurchase(barcode = barcode)) },
         onSupplierLedger = { id -> nav.open(MoneyPaths.supplier(id)) },
         onNewSupplier = { nav.open(MoneyPaths.NEW_SUPPLIER) },
@@ -243,6 +251,7 @@ val MoneyModule = AppModule(
             onDelete = { id -> MoneyWriter.ledger(store, toasts, null, data, LedgerEngine.deleteSupplier(data, id), StrMoney.deleted) },
             onNewSupplier = { nav.open(MoneyPaths.NEW_SUPPLIER) },
             onNewPurchase = { nav.open(MoneyPaths.newPurchase()) },
+            onLists = if (canShopLists()) ({ nav.open(MoneyPaths.LISTS) }) else null,
             onSupplierBills = if (billsDoor) ({ nav.open(MoneyPaths.SUPPLIER_BILLS) }) else null,
             onPurchaseOrders = if (ordersDoor) ({ nav.open(MoneyPaths.PURCHASE_ORDERS) }) else null,
             purchases = purchasesActions(open),

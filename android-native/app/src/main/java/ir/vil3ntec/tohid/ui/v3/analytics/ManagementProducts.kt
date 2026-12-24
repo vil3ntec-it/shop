@@ -57,6 +57,7 @@ private fun accent(group: StockGroup?, catalog: Filter?) = when (group) {
 internal fun ManagementProducts(
   title: String, today: String, rows: List<ManagementItem>?, pad: PaddingValues, open: (String) -> Unit,
   group: StockGroup? = null, catalog: Filter? = null,
+  source: String? = group?.name ?: catalog?.let { "CATALOG_" + it.name },
 ) {
   val tint = accent(group, catalog)
   var list by rememberSaveable(group, catalog) { mutableStateOf(false) }
@@ -71,6 +72,11 @@ internal fun ManagementProducts(
   Box(content, contentAlignment = Alignment.TopCenter) {
     val desktop = inDesktopWorkspace
     Column(Modifier.widthIn(max = if (desktop) 1680.dp else 920.dp).fillMaxSize().padding(horizontal = 14.dp)) {
+      if (source != null && ir.vil3ntec.tohid.ui.v3.money.canShopLists()) {
+        TextButton(onClick = { open(ir.vil3ntec.tohid.ui.v3.money.MoneyPaths.lists(source)) }) {
+          Text(StrShoppingLists.create)
+        }
+      }
       ProductListTools(title, rows.size, list, { list = !list }) { managementSheet(rows, today) }
       val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
       LazyVerticalGrid(
@@ -98,13 +104,19 @@ internal fun ProductListTools(
   val toasts = LocalV3Toasts.current
   val save = rememberReportImageSaver { message -> toasts?.show(message) }
   var preparing by remember { mutableStateOf(false) }
-  fun export(image: Boolean) {
+  @Suppress("DEPRECATION")
+  val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+  fun export(image: Boolean, copy: Boolean = false) {
     if (preparing) return
     preparing = true
     scope.launch {
       try {
         val sheet = withContext(Dispatchers.Default) { sheetForExport() }
-        if (image) save(sheet, title) else ReportPrint.print(context, sheet, title)
+        if (copy) {
+          val text = withContext(Dispatchers.Default) { listText(title, sheet) }
+          clipboard.setText(androidx.compose.ui.text.AnnotatedString(text))
+          toasts?.show(StrMoney.copied)
+        } else if (image) save(sheet, title) else ReportPrint.print(context, sheet, title)
       } catch (cancel: CancellationException) {
         throw cancel
       } catch (_: Exception) {
@@ -114,6 +126,7 @@ internal fun ProductListTools(
   }
   Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
     Text(StrReports.itemCount(count), Modifier.weight(1f), style = V3Type.subhead, color = managementMuted)
+    if (list) TextButton(onClick = { export(false, copy = true) }, enabled = !preparing) { Text(Str.copy) }
     TextButton(onClick = { toggle() }) {
       Icon(if (list) Icons.Outlined.GridView else Icons.AutoMirrored.Outlined.List, null, Modifier.size(20.dp))
       Spacer(Modifier.width(6.dp))
