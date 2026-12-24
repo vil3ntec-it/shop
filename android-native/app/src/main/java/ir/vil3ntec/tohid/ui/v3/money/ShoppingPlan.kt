@@ -89,7 +89,12 @@ internal data class ShoppingPlan(val id: String, val date: String, val source: S
         supplier.id
       }
       val key = prefix + (expected.invoices.size + index)
-      val note = listOf(if (batch.walkIn) S.free else S.shopping, batch.note.trim()).filter { it.isNotBlank() }.joinToString(" · ")
+      val cartonNotes = batch.lines.mapNotNull { line ->
+        val count = pending[line.productId]?.pack?.inside ?: return@mapNotNull null
+        products.getValue(line.productId).name + " · " + S.contents + " " + count
+      }
+      val note = (listOf(if (batch.walkIn) S.free else S.shopping, batch.note.trim()) + cartonNotes)
+        .filter { it.isNotBlank() }.joinToString(" · ")
       when (val result = PurchaseBook.record(current, id, batch.lines, if (batch.credit) 0.0 else batch.total,
         today, note, today, now, newId, key = key)) {
         is PurchaseBook.Result.Failed -> return result

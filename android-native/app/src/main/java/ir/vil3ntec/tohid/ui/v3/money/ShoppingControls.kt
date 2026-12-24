@@ -11,6 +11,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
@@ -30,20 +31,30 @@ import ir.vil3ntec.tohid.ui.v3.v3ScanGuard
 
 @Composable
 internal fun ListActions(
-  query: String, searching: Boolean, change: (String) -> Unit, search: () -> Unit,
+  query: String, change: (String) -> Unit,
   all: Boolean, select: (Boolean) -> Unit, export: () -> Unit, invoices: Int, history: () -> Unit, pending: Boolean,
 ) {
   var more by remember { mutableStateOf(false) }
-  if (searching) OutlinedTextField(query, change, Modifier.fillMaxWidth(), singleLine = true,
-    placeholder = { Text(S.search) }, trailingIcon = { IconButton(search) { Icon(Icons.Outlined.Close, StrKit.close) } })
-  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+  Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
     if (pending) {
-      Row(Modifier.weight(1f).toggleable(all, role = Role.Checkbox, onValueChange = select).heightIn(min = 48.dp),
+      Row(Modifier.toggleable(all, role = Role.Checkbox, onValueChange = select).heightIn(min = 48.dp).padding(end = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Checkbox(all, null, Modifier.padding(horizontal = 8.dp))
-        Text(if (query.isBlank()) S.selectAll else S.selectShown, style = MaterialTheme.typography.bodyMedium)
+        Text(if (query.isBlank()) S.all else S.selectShown, style = MaterialTheme.typography.bodySmall)
       }
-      if (!searching) IconButton(search) { Icon(Icons.Outlined.Search, S.search, Modifier.size(22.dp)) }
+      val c = Shop.colors
+      BasicTextField(query, change, Modifier.weight(1f).background(c.surface, RoundedCornerShape(12.dp)),
+        textStyle = MaterialTheme.typography.bodyMedium.copy(color = c.text), singleLine = true,
+        decorationBox = { input ->
+          Row(Modifier.heightIn(min = 40.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Search, StrKit.search, Modifier.size(18.dp), tint = c.muted)
+            Box(Modifier.weight(1f).padding(horizontal = 6.dp)) {
+              if (query.isEmpty()) Text(S.search, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+              input()
+            }
+            if (query.isNotEmpty()) IconButton({ change("") }, Modifier.size(30.dp)) { Icon(Icons.Outlined.Close, StrKit.close, Modifier.size(16.dp)) }
+          }
+        })
     } else Spacer(Modifier.weight(1f))
     Box {
       IconButton({ more = true }) { Icon(Icons.Outlined.MoreHoriz, S.tools, Modifier.size(22.dp)) }
@@ -59,52 +70,100 @@ internal fun ListActions(
 @Composable
 internal fun ShoppingCard(
   product: Product, stock: Double, selected: Boolean, label: String, assigned: Boolean, walkIn: Boolean,
-  pack: ShoppingUnit?, amount: String, price: String, toggle: () -> Unit, supplier: () -> Unit,
-  units: () -> Unit, editPrice: () -> Unit, change: (String) -> Unit,
+  expanded: Boolean, expand: () -> Unit, pack: ShoppingUnit?, amount: String, price: String, toggle: () -> Unit, supplier: () -> Unit,
+  editPrice: () -> Unit, extra: List<String>, factorText: String?, units: (ShoppingUnit?) -> Unit,
+  setFactor: (String) -> Unit, change: (String) -> Unit,
 ) {
   val c = Shop.colors
   val unit = pack?.name ?: product.unit
-  val shape = RoundedCornerShape(16.dp)
+  val shape = RoundedCornerShape(12.dp)
   Surface(
     selected = selected, onClick = toggle, modifier = Modifier.fillMaxWidth(), shape = shape,
     color = if (selected) c.primaryTint else c.surface,
     contentColor = c.text, border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) c.primary else c.border),
   ) {
-    Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+    Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Checkbox(selected, null)
+        Checkbox(selected, null, Modifier.padding(start = 2.dp))
         Column(Modifier.weight(1f)) {
           Text(product.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
-          Text(StrStockDecisions.stock + " " + qty(stock) + " " + product.unit,
-            style = MaterialTheme.typography.bodySmall, color = if (stock <= 0.0) c.danger else c.muted)
+          val showAmount = !expanded && amount.isNotBlank()
+          Text(if (showAmount) S.amount + " " + amount + " " + unit else StrStockDecisions.stock + " " + qty(stock) + " " + product.unit,
+            style = MaterialTheme.typography.bodySmall, color = if (showAmount) c.primary else if (stock <= 0.0) c.danger else c.muted,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Surface(onClick = supplier, shape = RoundedCornerShape(12.dp),
-          modifier = Modifier.widthIn(max = 270.dp).fillMaxWidth(.49f),
+          modifier = Modifier.widthIn(max = 300.dp).fillMaxWidth(.46f),
           color = if (assigned) c.successTint else c.bg, contentColor = if (assigned) c.success else if (walkIn) c.muted else c.primary) {
-          Row(Modifier.heightIn(min = 44.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+          Row(Modifier.heightIn(min = 38.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (walkIn && label != S.without) Icon(Icons.Outlined.Place, S.without, Modifier.size(16.dp))
             Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(17.dp))
           }
         }
-      }
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(units, Modifier.weight(.85f), contentPadding = PaddingValues(horizontal = 4.dp)) {
-          Text(unit, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
-          Icon(Icons.Outlined.KeyboardArrowDown, S.unit, Modifier.size(16.dp))
+        IconButton(expand, Modifier.size(38.dp)) {
+          Icon(if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+            StrMoney.edit + " " + product.name, Modifier.size(20.dp), tint = c.primary)
         }
-        NumberCell(amount, S.amount, Modifier.weight(1f), change)
-        Surface(onClick = editPrice, modifier = Modifier.weight(1.12f), color = androidx.compose.ui.graphics.Color.Transparent) {
-          Column(Modifier.heightIn(min = 48.dp), verticalArrangement = Arrangement.Center) {
-            Text(S.price + " " + unit, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(if (price.isEmpty()) S.enterPrice else MoneyText.preciseAfn(ShoppingPlan.number(price, 2) ?: 0.0),
-              style = MaterialTheme.typography.bodyMedium, color = c.primary, fontWeight = FontWeight.SemiBold)
+      }
+      if (!expanded) return@Column
+      val carton = isCarton(unit)
+      val sizing = carton || pack?.manual == true
+      val baseCarton = carton && isCarton(product.unit)
+      val size = factorText ?: when {
+        baseCarton -> pack?.inside?.toString().orEmpty()
+        pack != null && pack.factor > 0L -> decimal(pack.factor, 1000)
+        else -> ""
+      }
+      val quantity = ShoppingPlan.number(amount, if (carton) 0 else 3)
+      val total = if (quantity == null || !sizing) null else runCatching {
+        val factor = if (baseCarton) pack?.inside?.times(1000) ?: 0L else pack?.factor ?: 0L
+        ir.vil3ntec.tohid.core.product.PurchaseUnits.baseQtyMilli(PurchaseOrderBook.milli(quantity), factor).takeIf { it > 0 }
+      }.getOrNull()
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.weight(.9f)) {
+          var unitMenu by remember { mutableStateOf(false) }
+          OutlinedButton({ unitMenu = true }, Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 5.dp)) {
+            Text(unit, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
+            Icon(Icons.Outlined.KeyboardArrowDown, S.unit, Modifier.size(16.dp))
+          }
+          DropdownMenu(unitMenu, { unitMenu = false }, Modifier.heightIn(max = 334.dp)) {
+            DropdownMenuItem(text = { Text(product.unit) }, onClick = { unitMenu = false; units(null) })
+            for (option in shoppingOptions(product, extra)) {
+              DropdownMenuItem(text = {
+                Text(if (option.factor == 0L) option.name else option.name + " · " + decimal(option.factor, 1000) + " " + product.unit)
+              }, onClick = { unitMenu = false; units(option) })
+            }
           }
         }
+        NumberCell(amount, if (carton) StrStock.cartonCount else S.amount, Modifier.weight(1.12f), change)
+        if (carton) NumberCell(size, S.contents, Modifier.weight(1.26f), setFactor)
+        else PriceLabel(unit, price, Modifier.weight(1.16f), editPrice)
       }
-      if (pack != null) Text("1 " + unit + " = " + decimal(pack.factor, 1000) + " " + product.unit,
+      if (sizing && !carton) NumberCell(size, S.conversion(product.unit, unit), Modifier.fillMaxWidth(), setFactor)
+      if (sizing) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        val suffix = if (baseCarton) DEFAULT_UNITS.first() else product.unit
+        val detail = when {
+          total != null -> S.unitsTotal + " " + decimal(total, 1000) + " " + suffix
+          size.isNotBlank() -> "1 " + unit + " = " + size + " " + suffix
+          else -> ""
+        }
+        Text(detail, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = c.primary)
+        if (carton) PriceLabel(unit, price, Modifier, editPrice)
+      } else if (pack != null) Text("1 " + unit + " = " + decimal(pack.factor, 1000) + " " + product.unit,
         style = MaterialTheme.typography.bodySmall, color = c.muted)
+    }
+  }
+}
+
+@Composable
+private fun PriceLabel(unit: String, price: String, modifier: Modifier, edit: () -> Unit) {
+  Surface(onClick = edit, modifier = modifier, color = androidx.compose.ui.graphics.Color.Transparent) {
+    Column(Modifier.heightIn(min = 48.dp), verticalArrangement = Arrangement.Center) {
+      Text(S.price + " " + unit, style = MaterialTheme.typography.bodySmall, color = Shop.colors.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      Text(if (price.isEmpty()) S.enterPrice else MoneyText.preciseAfn(ShoppingPlan.number(price, 2) ?: 0.0),
+        style = MaterialTheme.typography.bodyMedium, color = Shop.colors.primary, fontWeight = FontWeight.SemiBold)
     }
   }
 }
@@ -127,31 +186,6 @@ internal fun NumberPrompt(title: String, initial: String, close: () -> Unit, app
     }
   }, confirmButton = { Button({ invalid = !apply(value) }) { Text(S.apply) } },
     dismissButton = { TextButton(close) { Text(StrKit.cancel) } })
-}
-
-@Composable
-internal fun UnitPicker(p: Product, close: () -> Unit, apply: (ShoppingUnit?) -> Unit) {
-  var custom by remember { mutableStateOf(false) }
-  val carton = StrPurchaseWorkflow.carton
-  if (custom) {
-    NumberPrompt(S.contents + " (" + p.unit + ")", "", close) { raw ->
-      val factor = PurchasePackaging(carton = true, pieces = latinDigits(raw)).factor()
-      if (factor == null) false else { apply(ShoppingUnit(carton, factor)); true }
-    }
-    return
-  }
-  val units = shoppingUnits(p)
-  AlertDialog(close, title = { Text(S.unit + " · " + p.name) }, text = {
-    LazyColumn(Modifier.heightIn(max = 330.dp)) {
-      item { TextButton({ apply(null) }, Modifier.fillMaxWidth()) { Text(p.unit) } }
-      items(units) { unit ->
-        TextButton({ apply(unit) }, Modifier.fillMaxWidth()) { Text(unit.name + " · " + decimal(unit.factor, 1000) + " " + p.unit) }
-      }
-      if (carton != p.unit && units.none { it.name == carton }) item {
-        TextButton({ custom = true }, Modifier.fillMaxWidth()) { Text(carton) }
-      }
-    }
-  }, confirmButton = { TextButton(close) { Text(StrKit.cancel) } })
 }
 
 @Composable
@@ -198,8 +232,9 @@ internal fun VendorPicker(
 @Composable
 internal fun ReviewPurchase(
   batches: List<ShoppingPlan.Batch>, vendors: Map<String, Supplier>, products: Map<String, Product>,
-  free: Boolean, busy: Boolean, close: () -> Unit, post: (List<ShoppingPlan.Batch>) -> Unit,
+  plan: ShoppingPlan, free: Boolean, busy: Boolean, close: () -> Unit, post: (List<ShoppingPlan.Batch>) -> Unit,
 ) {
+  val units = remember(plan) { plan.lines.associate { it.item to it.pack } }
   var groups by remember(batches) { mutableStateOf(batches) }
   val missingContact = free && groups.any { b ->
     b.credit && vendors[b.vendor]?.let { it.phone.isBlank() && it.address.isBlank() } != false
@@ -221,7 +256,9 @@ internal fun ReviewPurchase(
             }
           }
           items(b.lines) { l ->
-            Text(products[l.productId]?.name.orEmpty() + " · " + qty(l.quantity) + " " + (l.unitName ?: l.unit) + " × " + MoneyText.preciseAfn(l.price),
+            val count = qty(l.quantity) + " " + (l.unitName ?: l.unit)
+            val detail = units[l.productId]?.describe(count, l.unit, l.quantity) ?: count
+            Text(products[l.productId]?.name.orEmpty() + " · " + detail + " · " + S.price + " " + (l.unitName ?: l.unit) + " " + MoneyText.preciseAfn(l.price),
               modifier = Modifier.padding(vertical = 4.dp))
           }
           if (b.vendor != null) item {

@@ -171,7 +171,7 @@ private fun ListsHome(plans: List<ShoppingPlan>, data: ShopData, modifier: Modif
     val receipts = data.purchases.filter { it.id.startsWith("sl") }.groupBy { it.id.substringBefore('-') }
     plans.map { it to it.progress(receipts["sl" + it.id].orEmpty()) }.sortedBy { it.second.pending.isEmpty() }
   }
-  LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 12.dp)) {
+  LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
     item {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Text(S.create, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -191,8 +191,8 @@ private fun ListsHome(plans: List<ShoppingPlan>, data: ShopData, modifier: Modif
       val accent = if (low) c.warning else if (out) c.danger else c.primary
       val count = counts?.get(if (low) ProductListModel.Status.LOW else ProductListModel.Status.OUT) ?: 0
       OutlinedCard(onClick = { open(MoneyPaths.lists(source)) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-          Box(Modifier.size(40.dp).background(accent.copy(alpha = .11f), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          Box(Modifier.size(34.dp).background(accent.copy(alpha = .11f), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
             Icon(if (low) Icons.Outlined.Inventory2 else if (out) Icons.Outlined.Warning else Icons.Outlined.ShoppingCart,
               null, Modifier.size(22.dp), tint = accent)
           }
@@ -207,7 +207,7 @@ private fun ListsHome(plans: List<ShoppingPlan>, data: ShopData, modifier: Modif
     if (rows.isNotEmpty()) item { Text(S.saved, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
     items(rows, key = { it.first.id }) { (plan, state) ->
       OutlinedCard(onClick = { open(MoneyPaths.lists(plan = plan.id)) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
           Column(Modifier.weight(1f)) {
             Text(sourceTitle(plan.source), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(MoneyText.date(plan.date) + "  ·  " + StrReports.itemCount(plan.lines.size), style = MaterialTheme.typography.bodySmall, color = c.muted)
