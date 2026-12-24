@@ -94,3 +94,13 @@ internal fun PurchaseBook.Line.stockCost(): Double? {
     PurchaseUnits.baseCost(PurchaseOrderBook.milli(quantity), factor, PurchaseOrderBook.minor(PurchaseBook.lineTotal(this))).unitCostMinor / 100.0
   }.getOrNull()
 }
+
+// Preserve list order in the review. Split the receipt only when posting.
+// A registered supplier has an account. Unlinked purchases are settled in cash.
+internal fun shoppingBatches(
+  deliveries: List<ShoppingDelivery>, priced: Map<String, PurchaseBook.Line>,
+): List<ShoppingPlan.Batch> = deliveries.groupBy { it.need.vendor to it.need.mark }.map { (key, entries) ->
+  val (vendor, mark) = key
+  ShoppingPlan.Batch(vendor, entries.map { priced.getValue(it.need.item) },
+    credit = vendor != null, walkIn = vendor == null, note = mark)
+}

@@ -101,8 +101,8 @@ class ShoppingListsUiTest {
     capture("assigned")
     h.click(S.review)
     h.await(S.post)
-    h.await(first.name)
-    h.await("بازار")
+    for (label in listOf(first.name, "بازار", S.cash, S.credit, S.note))
+      rule.onAllNodes(hasText(label, substring = true) and hasAnyAncestor(isDialog())).assertCountEquals(0)
     rule.onAllNodes(hasSetTextAction() and hasContentDescription(S.lineTotal))[0].performTextReplacement("120")
     rule.onAllNodes(hasSetTextAction() and hasContentDescription(S.lineTotal))[1].performTextReplacement("3050")
     h.await(S.perUnit(b.unit) + " " + MoneyText.preciseAfn(76.25))
@@ -112,7 +112,7 @@ class ShoppingListsUiTest {
     }
   }
 
-  @Test fun assigningAnotherGroupKeepsTheFirstSupplierAndTheirPaymentChoice() {
+  @Test fun reviewOnlyAsksForPricesAndKeepsThemWhenReopened() {
     val base = PurchaseDemo.full()
     val pair = base.products.take(2)
     h.show(MoneyPaths.lists("FREE"), base.copy(products = pair))
@@ -130,10 +130,18 @@ class ShoppingListsUiTest {
     capture("suppliers")
     h.click(S.review)
     h.await(S.post)
-    for (seller in base.suppliers.take(2)) h.await(seller.name)
-    rule.onAllNodesWithText(S.credit)[0].performClick()
-    rule.onAllNodesWithText(S.credit)[0].assertIsSelected()
-    rule.onAllNodesWithText(S.cash)[1].assertIsSelected()
+    for (seller in base.suppliers.take(2))
+      rule.onAllNodes(hasText(seller.name, substring = true) and hasAnyAncestor(isDialog())).assertCountEquals(0)
+    for (i in 0..1) {
+      rule.onAllNodes(hasSetTextAction() and hasContentDescription(S.lineTotal))[i].performTextReplacement(if (i == 0) "123" else "456")
+    }
+    rule.onNodeWithText(S.post).assertIsEnabled()
+    h.click(StrMoney.edit)
+    h.click(S.review)
+    h.await(S.post)
+    h.await("123")
+    h.await("456")
+    rule.onNodeWithText(S.post).assertIsEnabled()
   }
 
   @Test fun enteringOneQuantityBuildsSingleCashReceiptWithoutSelectingEachProduct() {

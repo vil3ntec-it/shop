@@ -50,6 +50,35 @@ class ShoppingPlanTest {
     assertEquals(base.products[1], after.products[1])
   }
 
+  @Test fun mixedListPostsUnpaidInvoicesPerSupplierAndSettlesOnlyUnlinkedLines() {
+    val needs = listOf(plan.lines[0].assigned("b"), plan.lines[1].assigned("a"),
+      plan.lines[2].assigned("b"), plan.lines[3].assigned(null, true, "market"))
+    val draft = plan.copy(lines = needs)
+    val entries = needs.map { ShoppingDelivery(it, 3.0) }
+    val prices = entries.zip(listOf("150", "63.30", "120", "45")).associate { (e, price) -> e.need.item to e.priced(price)!! }
+    val batches = shoppingBatches(entries, prices)
+    val result = draft.receive(base, draft.progress(emptyList()), batches, day, 100L) { "txn${n++}" } as PurchaseBook.Result.Ok
+    val after = result.data
+    val debts = SupplierDebts.summary(after)
+    assertEquals(270.0, debts.outstanding["b"]!!, 0.0)
+    assertEquals(63.30, debts.outstanding["a"]!!, 0.0)
+    assertEquals(333.30, debts.payable, 0.00001)
+    assertEquals(3, after.purchases.map { it.invoiceNo }.distinct().size)
+    val receipts = after.purchases.associateBy { it.productId }
+    assertEquals("b", receipts.getValue("p1").supplierId)
+    assertEquals("a", receipts.getValue("p2").supplierId)
+    assertEquals("b", receipts.getValue("p3").supplierId)
+    assertEquals(45.0, receipts.getValue("p4").paidAmount, 0.0)
+    assertEquals(0.0, receipts.getValue("p4").debt, 0.0)
+    assertEquals(0.0, receipts.getValue("p1").paidAmount, 0.0)
+    assertEquals(21.10, after.products[1].purchasePrice, 0.0)
+    val settled = LedgerEngine.paySupplier(after, "b", 270.0, day, "", day, 200L, { "payment${n++}" }) as LedgerEngine.Result.Ok
+    val remaining = SupplierDebts.summary(settled.data)
+    assertEquals(0.0, remaining.outstanding["b"] ?: 0.0, 0.0)
+    assertEquals(63.30, remaining.payable, 0.00001)
+    assertTrue(draft.receive(after, draft.progress(emptyList()), batches, day, 101L) { "dup" } is PurchaseBook.Result.Failed)
+  }
+
   @Test fun hundredItemsTwoInvoicesOneCommitAndRetrySafe() {
     val first = ShoppingPlan.Batch("a", (1..50).map { line(it) }, false, false, "")
     val second = ShoppingPlan.Batch("b", (51..100).map { line(it) }, true, false, "")

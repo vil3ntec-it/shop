@@ -70,7 +70,7 @@ internal fun ShoppingEditor(
   val vendors = remember(data.suppliers) { data.suppliers.filterNot(ShoppingPlan::isCash).associateBy { it.id } }
   val products = remember(data.products) { data.products.associateBy { it.id } }
   val rows = state.pending
-  val free = plan.source == "FREE"
+  val prices = remember(plan, state) { mutableStateMapOf<ShoppingDelivery, String>() }
   var query by rememberSaveable(plan.id) { mutableStateOf("") }
   var editing by remember(plan, state) { mutableStateOf<String?>(null) }
   var listing by remember { mutableStateOf(false) }
@@ -253,7 +253,7 @@ internal fun ShoppingEditor(
     }
   }
   review?.let { (frozen, deliveries) ->
-    ReviewPurchase(deliveries, vendors, products, free, busy, { review = null }) { final ->
+    ReviewPurchase(deliveries, products, prices, busy, { review = null }) { final ->
       review = null
       submit(frozen, frozen.progress(data.purchases), final)
     }

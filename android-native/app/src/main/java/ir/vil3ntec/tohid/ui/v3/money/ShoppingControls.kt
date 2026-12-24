@@ -222,74 +222,44 @@ internal fun VendorPicker(
 
 @Composable
 internal fun ReviewPurchase(
-  deliveries: List<ShoppingDelivery>, vendors: Map<String, Supplier>, products: Map<String, Product>,
-  free: Boolean, busy: Boolean, close: () -> Unit, post: (List<ShoppingPlan.Batch>) -> Unit,
+  deliveries: List<ShoppingDelivery>, products: Map<String, Product>, prices: MutableMap<ShoppingDelivery, String>,
+  busy: Boolean, close: () -> Unit, post: (List<ShoppingPlan.Batch>) -> Unit,
 ) {
-  val groups = remember(deliveries) { deliveries.groupBy { it.need.vendor to it.need.mark } }
-  val prices = remember { mutableStateMapOf<String, String>() }
-  val later = remember { mutableStateMapOf<String, Boolean>() }
-  val notes = remember { mutableStateMapOf<String, String>() }
-  val batches = groups.map { (key, entries) ->
-    val id = key.first
-    val credit = id != null && later[id] == true
-    val lines = entries.mapNotNull { it.priced(prices[it.need.item].orEmpty()) }
-    ShoppingPlan.Batch(id, lines, credit, id == null || (free && credit), if (id == null) key.second else notes[id].orEmpty())
-  }
-  val costs = batches.flatMap { it.lines }.associate { it.productId to it.stockCost() }
-  val complete = batches.sumOf { it.lines.size } == deliveries.size
-  val missingContact = free && batches.any { b ->
-    b.credit && vendors[b.vendor]?.let { it.phone.isBlank() && it.address.isBlank() } != false
-  }
-  AlertDialog(close, title = { Text(if (complete) S.review + " · " + MoneyText.preciseAfn(batches.sumOf { it.total }) else S.review) },
+  val priced = deliveries.mapNotNull { entry -> entry.priced(prices[entry].orEmpty()) }.associateBy { it.productId }
+  val complete = priced.size == deliveries.size && deliveries.isNotEmpty()
+  val total = priced.values.sumOf(PurchaseBook::lineTotal)
+  AlertDialog(close, title = { Text(if (complete) S.review + " · " + MoneyText.preciseAfn(total) else S.review) },
     text = {
-      LazyColumn(Modifier.heightIn(max = 410.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        groups.values.forEachIndexed { index, entries ->
-          val b = batches[index]
-          val id = b.vendor
-          item {
-            val seller = vendors[id]?.name ?: b.note.ifBlank { S.without }
-            Text(if (b.lines.size == entries.size) seller + " · " + MoneyText.preciseAfn(b.total) else seller,
-              fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
-            if (id == null) Text(S.cash, color = Shop.colors.success)
-            else Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-              for (credit in listOf(false, true)) {
-                FilterChip(b.credit == credit, onClick = { later[id] = credit },
-                  label = { Text(if (credit) S.credit else S.cash) })
-              }
+      LazyColumn(Modifier.heightIn(max = 410.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(deliveries, key = { it.need.item }) { entry ->
+          val n = entry.need
+          val count = qty(entry.quantity) + " " + (n.pack?.name ?: n.unit)
+          val detail = n.pack?.describe(count, n.unit, entry.quantity) ?: count
+          Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.weight(1f)) {
+              Text(products[n.item]?.name.orEmpty(), fontWeight = FontWeight.SemiBold)
+              Text(detail, style = MaterialTheme.typography.bodySmall, color = Shop.colors.muted)
+            }
+            NumberCell(prices[entry].orEmpty(), S.lineTotal, Modifier.weight(1f)) { prices[entry] = it }
+          }
+          priced[n.item]?.stockCost()?.let { cost ->
+            val previous = products[n.item]?.purchasePrice
+            FlowRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+              Text(S.perUnit(n.unit) + " " + MoneyText.preciseAfn(cost), color = Shop.colors.primary,
+                style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+              if (previous != null && previous > 0 && previous != cost)
+                Text(S.previousCost + " " + MoneyText.preciseAfn(previous), color = Shop.colors.muted,
+                  style = MaterialTheme.typography.bodySmall)
             }
           }
-          items(entries, key = { it.need.item }) { entry ->
-            val n = entry.need
-            val count = qty(entry.quantity) + " " + (n.pack?.name ?: n.unit)
-            val detail = n.pack?.describe(count, n.unit, entry.quantity) ?: count
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-              Column(Modifier.weight(1f)) {
-                Text(products[n.item]?.name.orEmpty(), fontWeight = FontWeight.SemiBold)
-                Text(detail, style = MaterialTheme.typography.bodySmall, color = Shop.colors.muted)
-              }
-              NumberCell(prices[n.item].orEmpty(), S.lineTotal, Modifier.weight(1f)) { prices[n.item] = it }
-            }
-            costs[n.item]?.let { cost ->
-              val previous = products[n.item]?.purchasePrice
-              FlowRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(S.perUnit(n.unit) + " " + MoneyText.preciseAfn(cost), color = Shop.colors.primary,
-                  style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-                if (previous != null && previous > 0 && previous != cost)
-                  Text(S.previousCost + " " + MoneyText.preciseAfn(previous), color = Shop.colors.muted,
-                    style = MaterialTheme.typography.bodySmall)
-              }
-            }
-            HorizontalDivider(color = Shop.colors.border)
-          }
-          if (id != null) item {
-            OutlinedTextField(b.note, { notes[id] = it }, singleLine = true, placeholder = { Text(S.note) })
-          }
+          HorizontalDivider(color = Shop.colors.border)
         }
       }
     },
     confirmButton = {
-      if (missingContact) Text(S.freeHint, color = Shop.colors.danger)
-      Button({ post(batches) }, enabled = !busy && !missingContact && complete) { Text(S.post) }
+      Button({
+        if (complete && !busy) post(shoppingBatches(deliveries, priced))
+      }, enabled = !busy && complete) { Text(S.post) }
     },
     dismissButton = { TextButton(close) { Text(StrMoney.edit) } })
 }
