@@ -23,6 +23,62 @@ class ShoppingPlanTest {
   private fun post(d: ShopData, vararg groups: ShoppingPlan.Batch) =
     plan.receive(d, plan.progress(d.purchases), groups.toList(), day, 100L) { "generated${n++}" }
 
+  @Test fun actualLineAmountIsPreservedWhenItDoesNotDivideEvenly() {
+    val delivery = ShoppingDelivery(plan.lines.first(), 3.0)
+    assertNull(delivery.priced(""))
+    val priced = delivery.priced("100.01")!!
+    val result = post(base, ShoppingPlan.Batch("a", listOf(priced), true, false, "")) as PurchaseBook.Result.Ok
+    assertEquals(100.01, result.data.purchases.single().totalAmount, 0.0)
+    assertEquals(100.01, SupplierDebts.summary(result.data).payable, 0.0)
+    assertEquals(3.0, ShopStore.stock(result.data, "p1"), 0.0)
+  }
+
+  @Test fun confirmedCartonsUpdateOnlyTheBasePurchaseCostAndRecordTheChangeOnce() {
+    val need = plan.lines.first().copy(pack = ShoppingUnit("کارتن", 10000), target = 40000)
+    val draft = plan.copy(lines = listOf(need))
+    val line = ShoppingDelivery(need, 4.0).priced("3050")!!
+    assertEquals(76.25, line.stockCost()!!, 0.0)
+    assertEquals(20.0, base.products.first().purchasePrice, 0.0)
+    val batch = ShoppingPlan.Batch("a", listOf(line), false, false, "")
+    val after = (draft.receive(base, draft.progress(emptyList()), listOf(batch), day, 100L) { "id${n++}" } as PurchaseBook.Result.Ok).data
+    assertEquals(40.0, ShopStore.stock(after, "p1"), 0.0)
+    assertEquals(3050.0, after.purchases.single().totalAmount, 0.0)
+    assertEquals(76.25, after.products.first().purchasePrice, 0.0)
+    assertEquals(30.0, after.products.first().salePrice, 0.0)
+    assertEquals(20.0, after.priceHistory.single().oldPrice, 0.0)
+    assertEquals(76.25, after.priceHistory.single().newPrice, 0.0)
+    assertEquals(base.products[1], after.products[1])
+  }
+
+  @Test fun mixedListPostsUnpaidInvoicesPerSupplierAndSettlesOnlyUnlinkedLines() {
+    val needs = listOf(plan.lines[0].assigned("b"), plan.lines[1].assigned("a"),
+      plan.lines[2].assigned("b"), plan.lines[3].assigned(null, true, "market"))
+    val draft = plan.copy(lines = needs)
+    val entries = needs.map { ShoppingDelivery(it, 3.0) }
+    val prices = entries.zip(listOf("150", "63.30", "120", "45")).associate { (e, price) -> e.need.item to e.priced(price)!! }
+    val batches = shoppingBatches(entries, prices)
+    val result = draft.receive(base, draft.progress(emptyList()), batches, day, 100L) { "txn${n++}" } as PurchaseBook.Result.Ok
+    val after = result.data
+    val debts = SupplierDebts.summary(after)
+    assertEquals(270.0, debts.outstanding["b"]!!, 0.0)
+    assertEquals(63.30, debts.outstanding["a"]!!, 0.0)
+    assertEquals(333.30, debts.payable, 0.00001)
+    assertEquals(3, after.purchases.map { it.invoiceNo }.distinct().size)
+    val receipts = after.purchases.associateBy { it.productId }
+    assertEquals("b", receipts.getValue("p1").supplierId)
+    assertEquals("a", receipts.getValue("p2").supplierId)
+    assertEquals("b", receipts.getValue("p3").supplierId)
+    assertEquals(45.0, receipts.getValue("p4").paidAmount, 0.0)
+    assertEquals(0.0, receipts.getValue("p4").debt, 0.0)
+    assertEquals(0.0, receipts.getValue("p1").paidAmount, 0.0)
+    assertEquals(21.10, after.products[1].purchasePrice, 0.0)
+    val settled = LedgerEngine.paySupplier(after, "b", 270.0, day, "", day, 200L, { "payment${n++}" }) as LedgerEngine.Result.Ok
+    val remaining = SupplierDebts.summary(settled.data)
+    assertEquals(0.0, remaining.outstanding["b"] ?: 0.0, 0.0)
+    assertEquals(63.30, remaining.payable, 0.00001)
+    assertTrue(draft.receive(after, draft.progress(emptyList()), batches, day, 101L) { "dup" } is PurchaseBook.Result.Failed)
+  }
+
   @Test fun hundredItemsTwoInvoicesOneCommitAndRetrySafe() {
     val first = ShoppingPlan.Batch("a", (1..50).map { line(it) }, false, false, "")
     val second = ShoppingPlan.Batch("b", (51..100).map { line(it) }, true, false, "")
@@ -68,6 +124,58 @@ class ShoppingPlanTest {
     assertEquals(60.0, SupplierDebts.summary(credit).outstanding["b"]!!, 0.0)
     assertEquals(1.125, ShoppingPlan.number("۱٫۱۲۵", 3)!!, 0.0)
     for (bad in listOf("-4", "1e8", "0", "NaN", "3.4444")) assertNull(ShoppingPlan.number(bad, 3))
+  }
+
+  @Test fun packChoiceAndSellerAssignmentsSurviveSavingAndPartialReceipt() {
+    val oil = base.products.first().copy(unit = "بوتل", packs = listOf(ProductPack("کارتن", 12000)))
+    val d = base.copy(products = listOf(oil) + base.products.drop(1))
+    val carton = shoppingUnits(oil).single()
+    val n = plan.lines.first().copy(unit = oil.unit, pack = carton, target = 36000).assigned("b")
+    val marked = plan.lines[1].assigned(null, true, "بازار")
+    val edited = plan.revised(plan.progress(emptyList()), listOf(n, marked), emptySet(), false)
+    val reopened = Json.decodeFromString<ShoppingPlan>(Json.encodeToString(edited))
+    assertEquals(100, reopened.lines.size)
+    assertEquals("b", reopened.lines[0].vendor)
+    assertEquals("بازار", reopened.lines[1].mark)
+    assertNull(reopened.lines[1].vendor)
+    assertEquals(3000L, reopened.lines[0].displayCount())
+    val sheet = reopened.fullSheet(d, { decimal(it.displayCount(), 1000) }, { it.vendor })
+    assertTrue(sheet.rows[1][1].contains("3 کارتن × 12 = 36 بوتل"))
+    assertEquals("بازار", sheet.rows[2].last())
+    assertEquals(36000L, n.baseAmount(oil, 3.0))
+    assertEquals(30000L, n.withContents("۱۰").baseAmount(oil, 3.0))
+    assertNull(n.withContents("0").baseAmount(oil, 3.0))
+    assertNull(n.withContents("2.5").baseAmount(oil, 3.0))
+    assertTrue(shoppingOptions(oil, emptyList()).map { it.name }.containsAll(listOf("کارتن", "لیتر", "کیلوگرم", "عدد")))
+    val boxed = n.copy(pack = null, unit = "کارتن").withContents("12")
+    assertEquals(3000L, boxed.baseAmount(oil.copy(unit = "کارتن"), 3.0))
+    assertEquals(12L, boxed.pack?.inside)
+    val actual = ShoppingDelivery(n, 3.0)
+    assertNull(actual.priced(""))
+    assertEquals(716.35, PurchaseBook.lineTotal(actual.priced("716.35")!!), 0.0)
+    assertEquals(710.0, PurchaseBook.lineTotal(actual.priced("710")!!), 0.0)
+    val batch = ShoppingPlan.Batch("b", listOf(n.line(2.0, 240.0)), true, false, "")
+    val result = reopened.receive(d, reopened.progress(emptyList()), listOf(batch), day, 1L) { "pk-" + this.n++ }
+    assertTrue(result is PurchaseBook.Result.Ok)
+    val after = (result as PurchaseBook.Result.Ok).data
+    assertEquals(24.0, ShopStore.stock(after, oil.id), 0.0)
+    assertTrue(reopened.fullSheet(after, { "" }, { it.vendor }).rows[2][1].contains("2 کارتن × 12 = 24 بوتل"))
+    assertEquals(480.0, SupplierDebts.summary(after).payable, 0.0)
+    assertEquals(1000L, reopened.progress(after.purchases).pending.first().displayCount())
+    assertEquals(5000L, plan.lines[1].baseAmount(base.products[1], 5.0))
+    assertNull(n.remaining(5000).pack)
+  }
+
+  @Test fun oneDeliveryRetainsTheOtherSellersMarkAndQuantity() {
+    val second = plan.lines[1].assigned(null, true, "بازار").copy(target = 5000)
+    val next = plan.revised(plan.progress(emptyList()), listOf(plan.lines.first().copy(target = 1500), second), setOf("p1"), false)
+    assertEquals(3000L, next.lines.first().target)
+    assertEquals(second, next.lines[1])
+    val old = Json.decodeFromString<ShoppingPlan.Need>("""{"item":"p","unit":"لیتر","target":5000,"vendor":null}""")
+    assertEquals(5000L, old.baseAmount(base.products.first().copy(unit = "لیتر"), 5.0))
+    assertEquals(1250L, old.copy(unit = "کیلو").baseAmount(base.products.first().copy(unit = "کیلو"), 1.25))
+    assertNull(old.pack)
+    assertFalse(old.walkIn)
   }
 
   @Test fun batchesAndExportsIncludeEveryProduct() {

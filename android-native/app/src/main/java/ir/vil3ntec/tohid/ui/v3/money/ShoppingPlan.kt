@@ -12,7 +12,28 @@ import kotlinx.serialization.json.Json
 @Serializable
 internal data class ShoppingPlan(val id: String, val date: String, val source: String, val lines: List<Need>) {
   @Serializable
-  data class Need(val item: String, val unit: String, val target: Long, val vendor: String?, val priceMinor: Long? = null)
+  data class Need(
+    val item: String, val unit: String, val target: Long, val vendor: String?, val priceMinor: Long? = null,
+    val walkIn: Boolean = false, val mark: String = "",
+    val pack: ShoppingUnit? = null,
+  ) {
+    fun assigned(id: String?, free: Boolean = false, label: String = "") =
+      copy(vendor = id, priceMinor = priceMinor.takeIf { id == vendor },
+        walkIn = id == null && free, mark = if (id == null && free) label.trim() else "")
+  }
+
+  // Only the pending lines can change. Keep original targets when receiving a partial delivery.
+  fun revised(progress: Progress, edits: List<Need>, receiving: Set<String>, newList: Boolean): ShoppingPlan {
+    if (newList && (receiving.isEmpty() || source in listOf("FREE", "CATALOG_ALL"))) return copy(lines = edits)
+    val pending = progress.pending.associateBy { it.item }
+    val changed = edits.associateBy { it.item }
+    return copy(lines = lines.map { original ->
+      val old = pending[original.item] ?: return@map original
+      val edit = changed[original.item] ?: return@map original
+      val target = if (original.item in receiving) original.target else original.target - old.target + edit.target
+      edit.copy(target = target)
+    })
+  }
   val prefix get() = "sl$id-"
   fun progress(receipts: List<Purchase>): Progress {
     val bought = mutableMapOf<String, Long>()
@@ -24,7 +45,7 @@ internal data class ShoppingPlan(val id: String, val date: String, val source: S
     }
     val pending = lines.mapNotNull { n ->
       val got = bought[n.item] ?: return@mapNotNull n
-      if (got >= n.target) null else n.copy(target = n.target - got)
+      if (got >= n.target) null else n.remaining(n.target - got)
     }
     return Progress(invoices, pending)
   }
@@ -68,7 +89,12 @@ internal data class ShoppingPlan(val id: String, val date: String, val source: S
         supplier.id
       }
       val key = prefix + (expected.invoices.size + index)
-      val note = listOf(if (batch.walkIn) S.free else S.shopping, batch.note.trim()).filter { it.isNotBlank() }.joinToString(" · ")
+      val cartonNotes = batch.lines.mapNotNull { line ->
+        val count = pending[line.productId]?.pack?.inside ?: return@mapNotNull null
+        products.getValue(line.productId).name + " · " + S.contents + " " + count
+      }
+      val note = (listOf(if (batch.walkIn) S.free else S.shopping, batch.note.trim()) + cartonNotes)
+        .filter { it.isNotBlank() }.joinToString(" · ")
       when (val result = PurchaseBook.record(current, id, batch.lines, if (batch.credit) 0.0 else batch.total,
         today, note, today, now, newId, key = key)) {
         is PurchaseBook.Result.Failed -> return result
@@ -103,10 +129,12 @@ internal class ShoppingShelf(private val context: Context) {
     check(current())
     return Json.decodeFromString<List<ShoppingPlan>>(prefs.getString(key, null) ?: "[]")
   }
-  fun save(plan: ShoppingPlan): Boolean {
+  fun save(plan: ShoppingPlan, expected: ShoppingPlan?): Boolean {
     val old = load()
-    if (old.any { it.id == plan.id }) return old.any { it == plan }
-    val json = Json.encodeToString(listOf(plan) + old)
+    val previous = old.find { it.id == plan.id }
+    if (previous == plan) return true
+    if (previous != expected) return false
+    val json = Json.encodeToString(listOf(plan) + old.filterNot { it.id == plan.id })
     return current() && prefs.edit().putString(key, json).commit()
   }
   fun unread(signature: String) = current() && prefs.getString("read:$key", null) != signature
