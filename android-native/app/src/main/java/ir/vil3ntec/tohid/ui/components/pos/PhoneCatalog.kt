@@ -68,6 +68,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.ui.AbsoluteAlignment
 import ir.vil3ntec.tohid.ui.theme.ProductPhotoColors
 import androidx.compose.ui.graphics.Brush
@@ -590,7 +591,7 @@ fun PhoneTile(
       .graphicsLayer { val s = press * pop.value; scaleX = s; scaleY = s }
       .clip(cardShape)
       .background(v.card)
-      .border(if (chosen) 1.5.dp else 1.dp, if (chosen) v.cart else v.hairline, cardShape)
+      .border(if (chosen) 2.5.dp else 1.dp, if (chosen) v.cart else lerp(v.card, v.ink, .36f), cardShape)
       .combinedClickable(
         interactionSource = interaction,
         indication = null,
@@ -609,27 +610,30 @@ fun PhoneTile(
       }
       .padding(1.dp),
   ) {
-    val tint = lerp(v.card, v.accentDeep, if (chosen) .13f else .055f)
+    val tint = if (chosen) lerp(v.card, v.cart, .11f) else v.card
     val photo = photoGrid && image != null
-    val moveMinus = chosen && priceText.length > 6
+    val count = qty(item.inCart)
     Box(Modifier.fillMaxWidth().background(if (photo) Color.White else tint)) {
       if (photo && image != null) {
-        Image(image, null, Modifier.fillMaxWidth().height(103.dp).padding(top = 19.dp),
+        Image(image, null, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 41.dp).height(84.dp),
           contentScale = ContentScale.Fit)
       }
       Column(Modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(horizontal = 3.dp, vertical = 2.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(horizontal = 4.dp, vertical = 3.dp)) {
+          val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+          val badge = if (chosen) maxOf(32.dp, 12.dp + 9.dp * count.length * scale) else 0.dp
+          val stacked = chosen && maxWidth < badge + (10.dp + 8.dp * priceText.length) * scale
           SalePricePill(priceText, Modifier.align(AbsoluteAlignment.TopLeft)
-            .absolutePadding(right = if (chosen && !moveMinus) 33.dp else 0.dp),
-            compact = chosen && !moveMinus, accent = if (photo) ProductPhotoColors.ink else v.ink,
+            .absolutePadding(right = if (stacked) 0.dp else badge, top = if (stacked) 34.dp else 0.dp),
+            compact = chosen && !stacked, accent = if (photo) ProductPhotoColors.ink else v.ink,
             surface = if (photo) Color.White else v.card)
-          if (chosen && !moveMinus) Box(Modifier.align(AbsoluteAlignment.TopRight)) { MinusButton(item, 32.dp, onMinus) }
+          if (chosen) SaleCardCount(item.name, count, v.cart, v.onCart,
+            onMinus = { onMinus(item) }, onPlus = { onTap(item) },
+            modifier = Modifier.align(AbsoluteAlignment.TopRight).width(badge))
         }
         if (photoGrid) {
           Box(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
-            if (chosen) Box(Modifier.align(AbsoluteAlignment.BottomRight)) { TileCount(item) }
-            if (moveMinus) Box(Modifier.align(AbsoluteAlignment.TopLeft)) { MinusButton(item, 32.dp, onMinus) }
-            if (out || (!photo && !chosen)) {
+            if (out || !photo) {
               Text(stockText, Modifier.align(if (photo) AbsoluteAlignment.BottomLeft else Alignment.Center).background(v.card, CircleShape).padding(horizontal = 5.dp, vertical = 2.dp),
                 color = if (out) v.negative else v.inkMuted, textAlign = TextAlign.Center, fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -648,10 +652,7 @@ fun PhoneTile(
         if (!photoGrid) {
           Box(Modifier.fillMaxWidth().heightIn(min = 26.dp).padding(horizontal = 4.dp, vertical = 2.dp),
             contentAlignment = Alignment.Center) {
-            if (chosen) Row(verticalAlignment = Alignment.CenterVertically) {
-              TileCount(item)
-              if (moveMinus) MinusButton(item, 32.dp, onMinus)
-            } else Text(stockText, color = if (out) v.negative else v.inkMuted, fontSize = 11.sp,
+            Text(stockText, color = if (out) v.negative else v.inkMuted, fontSize = 11.sp,
               fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
         }
@@ -685,13 +686,50 @@ internal fun SalePricePill(
     textAlign = TextAlign.Center)
 }
 
+/** Keep quantity controls off the photo until the cashier requests them. */
 @Composable
-private fun TileCount(item: PhoneCatalogItem) {
-  val v = PhoneV3.colors
-  val count = qty(item.inCart)
-  Text(count, color = v.onCart, fontSize = (if (count.length > 3) 11 else 13).sp,
-    fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
-    modifier = Modifier.background(v.cart, RoundedCornerShape(8.dp)).padding(horizontal = 4.dp, vertical = 2.dp))
+internal fun SaleCardCount(
+  name: String,
+  count: String,
+  background: Color,
+  ink: Color,
+  onMinus: () -> Unit,
+  onPlus: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val expanded = remember(name) { mutableStateOf(false) }
+  val label = StrSale.inCartQty(count)
+  Box(modifier) {
+    Box(
+      Modifier.clip(CircleShape).background(background)
+        .clickable(role = Role.Button, onClickLabel = label) { expanded.value = true }
+        .semantics { contentDescription = label }
+        .widthIn(min = 32.dp).heightIn(min = 32.dp).padding(horizontal = 5.dp),
+      contentAlignment = Alignment.Center,
+    ) {
+      Text(count, color = ink, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+        autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp, stepSize = 1.sp), maxLines = 1, textAlign = TextAlign.Center)
+    }
+    if (expanded.value) {
+      DropdownMenu(expanded = true, onDismissRequest = { expanded.value = false }) {
+        Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+          val less = StrSale.oneLess(name)
+          val more = StrSale.oneMore(name)
+          Box(Modifier.size(44.dp).clip(CircleShape)
+            .clickable(role = Role.Button, onClickLabel = less) { expanded.value = false; onMinus() },
+            contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.Remove, less, tint = PhoneV3.colors.negative, modifier = Modifier.size(22.dp))
+          }
+          Text(count, Modifier.padding(horizontal = 10.dp), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+          Box(Modifier.size(44.dp).clip(CircleShape)
+            .clickable(role = Role.Button, onClickLabel = more) { expanded.value = false; onPlus() },
+            contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.Add, more, tint = PhoneV3.colors.accentDeep, modifier = Modifier.size(22.dp))
+          }
+        }
+      }
+    }
+  }
 }
 
 /**

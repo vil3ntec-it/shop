@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.Image
 import ir.vil3ntec.tohid.ui.theme.ProductPhotoColors
 import androidx.compose.ui.graphics.Brush
+import ir.vil3ntec.tohid.ui.components.pos.SaleCardCount
 import ir.vil3ntec.tohid.ui.components.pos.SalePricePill
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.FlowRow
@@ -333,13 +334,13 @@ internal fun DeskCatalogGrid(
       }
       val shape = androidx.compose.foundation.shape.RoundedCornerShape(15.dp)
       val edge = when {
-        on -> c.focus
         inCart > 0 -> c.brand
-        else -> c.panelEdge
+        on -> c.focus
+        else -> androidx.compose.ui.graphics.lerp(c.surface, c.ink, .36f)
       }
       Column(
         Modifier.fillMaxWidth().clip(shape).background(c.surface)
-          .border(if (on || inCart > 0) DeskSize.focusRing else DeskSize.hairline, edge, shape)
+          .border(when { inCart > 0 -> 2.5.dp; on -> DeskSize.focusRing; else -> 1.dp }, edge, shape)
           .semantics { selected = on; contentDescription = label }
           .deskClickable(label = StrSale.addToCart, shape = shape, onClick = { cb.onAdd(p) }),
       ) {
@@ -348,7 +349,7 @@ internal fun DeskCatalogGrid(
         val out = stock <= 0 && p.stockless != true
         val dir = LocalLayoutDirection.current
         Box(Modifier.fillMaxWidth().padding(2.dp).clip(shape)
-          .background(if (photo != null) Color.White else if (inCart > 0) c.selected else c.mist)) {
+          .background(if (photo != null) Color.White else if (inCart > 0) c.selected else c.surface)) {
           if (photo != null) Image(photo, null,
             modifier = Modifier.fillMaxWidth().height(134.dp).padding(top = 24.dp),
             contentScale = androidx.compose.ui.layout.ContentScale.Fit)
@@ -361,7 +362,8 @@ internal fun DeskCatalogGrid(
                   SalePricePill("${money(price)} ؋", Modifier, compact = false,
                     accent = if (photo != null) ink else c.ink, surface = if (photo != null) Color.White else c.surface,
                     desktop = true)
-                  if (inCart > 0) DeskCatalogQuantity(p, inCart, cb)
+                  if (inCart > 0) SaleCardCount(p.name, qty(inCart), c.action, c.actionText,
+                    onMinus = { cb.onMinus(p.id) }, onPlus = { cb.onAdd(p) })
                   else Icon(Icons.Rounded.Add, StrSale.addToCart, tint = c.actionText,
                     modifier = Modifier.background(c.action, DeskRadius.pillShape).padding(4.dp).size(DeskSize.glyph))
                 }
