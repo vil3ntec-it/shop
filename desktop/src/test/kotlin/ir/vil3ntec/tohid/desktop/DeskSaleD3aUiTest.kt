@@ -315,17 +315,28 @@ class DeskSaleD3aUiTest {
   }
 
   @Test fun catalogQuantityButtonsChangeJustTheSelectedLineByOne() {
-    val t = open(shop().let { it.copy(products = listOf(milk)) })
-    tap(clickLabel(StrSale.addToCart))
-    tap(clickLabel(StrSale.oneMore(milk.name)))
-    tap(clickLabel(StrSale.oneMore(milk.name)))
-    assertEquals(3.0, t.cart.lines.value.single().quantity, 0.0)
-    tap(clickLabel(StrSale.oneLess(milk.name)))
-    assertEquals(2.0, t.cart.lines.value.single().quantity, 0.0)
-    tap(clickLabel(StrSale.oneLess(milk.name)))
-    assertEquals(1.0, t.cart.lines.value.single().quantity, 0.0)
-    tap(clickLabel(StrSale.oneLess(milk.name)))
-    assertTrue(t.cart.lines.value.isEmpty())
+    val view = ir.vil3ntec.tohid.ui.components.pos.PosShot.view
+    val previous = view.value
+    try {
+      view.value = ir.vil3ntec.tohid.ui.components.common.ViewMode.CARD
+      val t = open(shop().let { it.copy(products = listOf(milk)) })
+      tap(clickLabel(StrSale.addToCart))
+      fun adjust(current: Int, action: String) {
+        tap(clickLabel(StrSale.inCartQty(current.toString())))
+        tap(clickLabel(action))
+      }
+      adjust(1, StrSale.oneMore(milk.name))
+      adjust(2, StrSale.oneMore(milk.name))
+      assertEquals(3.0, t.cart.lines.value.single().quantity, 0.0)
+      adjust(3, StrSale.oneLess(milk.name))
+      assertEquals(2.0, t.cart.lines.value.single().quantity, 0.0)
+      adjust(2, StrSale.oneLess(milk.name))
+      assertEquals(1.0, t.cart.lines.value.single().quantity, 0.0)
+      adjust(1, StrSale.oneLess(milk.name))
+      assertTrue(t.cart.lines.value.isEmpty())
+    } finally {
+      view.value = previous
+    }
   }
 
   @Test fun measuredSaleWithoutBarcodeUsesStockAndRequiresExplicitConfirmation() {

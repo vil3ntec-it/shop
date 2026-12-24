@@ -47,8 +47,16 @@ class VisibleQuantityControlsTest {
     }
     repeat(2) { rule.onNodeWithText(product.name).performClick() }
     val minus = rule.onNodeWithContentDescription(StrSale.oneLess(product.name))
+    if (!photo) {
+      minus.assertDoesNotExist()
+      rule.onNodeWithContentDescription(StrSale.inCartQty("2")).performClick()
+    }
     minus.performClick()
     rule.runOnIdle { assertEquals(1.0, quantity.value, 0.0) }
+    if (!photo) {
+      minus.assertDoesNotExist()
+      rule.onNodeWithContentDescription(StrSale.inCartQty("1")).performClick()
+    }
     minus.performClick()
     minus.assertDoesNotExist()
     rule.runOnIdle { assertEquals(0.0, quantity.value, 0.0) }
@@ -75,7 +83,11 @@ class VisibleQuantityControlsTest {
     val price = layouts.single()
     check(!price.hasVisualOverflow) { price.toString() }
     assertEquals(1, price.lineCount)
-    rule.onNodeWithContentDescription(StrSale.oneLess(item.name)).performClick()
+    val badge = rule.onNodeWithContentDescription(StrSale.inCartQty("2"))
+    val minus = rule.onNodeWithContentDescription(StrSale.oneLess(item.name))
+    minus.assertDoesNotExist()
+    badge.assertIsDisplayed().performClick()
+    minus.performClick()
     rule.runOnIdle { check(subtracted) }
   }
 
