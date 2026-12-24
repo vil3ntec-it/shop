@@ -103,6 +103,13 @@ class ShoppingListsUiTest {
     h.await(S.post)
     h.await(first.name)
     h.await("بازار")
+    rule.onAllNodes(hasSetTextAction() and hasContentDescription(S.lineTotal))[0].performTextReplacement("120")
+    rule.onAllNodes(hasSetTextAction() and hasContentDescription(S.lineTotal))[1].performTextReplacement("3050")
+    h.await(S.perUnit(b.unit) + " " + MoneyText.preciseAfn(76.25))
+    rule.onNodeWithText(S.post).assertIsEnabled()
+    System.getenv("KARMOD_LIST_SHOTS")?.let { root ->
+      javax.imageio.ImageIO.write(rule.onNode(isDialog()).captureToImage().toAwtImage(), "png", java.io.File(root, "review.png"))
+    }
   }
 
   @Test fun assigningAnotherGroupKeepsTheFirstSupplierAndTheirPaymentChoice() {

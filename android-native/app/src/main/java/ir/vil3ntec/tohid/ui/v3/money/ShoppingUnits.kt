@@ -33,23 +33,13 @@ internal fun shoppingUnits(product: Product): List<ShoppingUnit> = buildList {
 }.filter { it.factor in 1..PurchaseUnits.MAX_FACTOR_MILLI && it.name.isNotBlank() && it.name != product.unit }.distinct()
 
 // Unit identifiers are the names stored in the catalog, including the localized carton alias.
-internal fun isCarton(name: String) = name.trim().lowercase() in setOf("کارتن", "کارتون", "کارټن", "carton")
-
 internal fun shoppingOptions(p: Product, extra: List<String>): List<ShoppingUnit> {
   val configured = shoppingUnits(p)
   val names = (DEFAULT_UNITS + extra).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
   return configured + names.filter { name ->
-    name != p.unit && configured.none { it.name == name || (isCarton(name) && isCarton(it.name)) } &&
-      !(isCarton(name) && isCarton(p.unit)) && !(name == "کیلوگرم" && p.unit == "کیلو")
+    !sameShoppingUnit(name, p.unit) && configured.none { sameShoppingUnit(name, it.name) }
   }.map { name ->
-    val factor = when {
-      name == "گرم" && p.unit in listOf("کیلو", "کیلوگرم") -> 1L
-      name == "کیلوگرم" && p.unit == "گرم" -> 1000000L
-      name == "لیتر" && p.unit == "میلی‌لیتر" -> 1000000L
-      name == "میلی‌لیتر" && p.unit == "لیتر" -> 1L
-      name == "عدد" && p.unit == "دانه" -> 1000L
-      else -> 0L
-    }
+    val factor = shoppingFactor(name, p.unit)
     ShoppingUnit(name, factor, manual = factor == 0L)
   }
 }
@@ -89,8 +79,18 @@ internal data class ShoppingDelivery(val need: ShoppingPlan.Need, val quantity: 
     val paid = ShoppingPlan.number(text, 2) ?: return null
     if (!quantity.isFinite() || quantity <= 0.0) return null
     val line = need.line(quantity, paid / quantity)
-    val exact = if (line.factorMilli == null && PurchaseBook.lineTotal(line) != paid)
+    val exact = if (line.factorMilli == null &&
+      (PurchaseBook.lineTotal(line) != paid || PurchaseOrderBook.minor(line.price) / 100.0 != line.price))
       line.copy(unitName = need.unit, factorMilli = 1000L) else line
-    return exact.takeIf { PurchaseOrderBook.minor(PurchaseBook.lineTotal(it)) == PurchaseOrderBook.minor(paid) }
+    return exact.takeIf { PurchaseOrderBook.minor(PurchaseBook.lineTotal(it)) == PurchaseOrderBook.minor(paid) &&
+      it.stockCost() != null }
   }
+}
+
+// Preview the same conversion used when the ledger receives this line.
+internal fun PurchaseBook.Line.stockCost(): Double? {
+  val factor = factorMilli ?: return price
+  return runCatching {
+    PurchaseUnits.baseCost(PurchaseOrderBook.milli(quantity), factor, PurchaseOrderBook.minor(PurchaseBook.lineTotal(this))).unitCostMinor / 100.0
+  }.getOrNull()
 }

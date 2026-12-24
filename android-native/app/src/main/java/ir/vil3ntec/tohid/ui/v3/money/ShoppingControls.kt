@@ -235,6 +235,7 @@ internal fun ReviewPurchase(
     val lines = entries.mapNotNull { it.priced(prices[it.need.item].orEmpty()) }
     ShoppingPlan.Batch(id, lines, credit, id == null || (free && credit), if (id == null) key.second else notes[id].orEmpty())
   }
+  val costs = batches.flatMap { it.lines }.associate { it.productId to it.stockCost() }
   val complete = batches.sumOf { it.lines.size } == deliveries.size
   val missingContact = free && batches.any { b ->
     b.credit && vendors[b.vendor]?.let { it.phone.isBlank() && it.address.isBlank() } != false
@@ -268,6 +269,17 @@ internal fun ReviewPurchase(
               }
               NumberCell(prices[n.item].orEmpty(), S.lineTotal, Modifier.weight(1f)) { prices[n.item] = it }
             }
+            costs[n.item]?.let { cost ->
+              val previous = products[n.item]?.purchasePrice
+              FlowRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(S.perUnit(n.unit) + " " + MoneyText.preciseAfn(cost), color = Shop.colors.primary,
+                  style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                if (previous != null && previous > 0 && previous != cost)
+                  Text(S.previousCost + " " + MoneyText.preciseAfn(previous), color = Shop.colors.muted,
+                    style = MaterialTheme.typography.bodySmall)
+              }
+            }
+            HorizontalDivider(color = Shop.colors.border)
           }
           if (id != null) item {
             OutlinedTextField(b.note, { notes[id] = it }, singleLine = true, placeholder = { Text(S.note) })

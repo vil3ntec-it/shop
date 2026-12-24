@@ -33,6 +33,23 @@ class ShoppingPlanTest {
     assertEquals(3.0, ShopStore.stock(result.data, "p1"), 0.0)
   }
 
+  @Test fun confirmedCartonsUpdateOnlyTheBasePurchaseCostAndRecordTheChangeOnce() {
+    val need = plan.lines.first().copy(pack = ShoppingUnit("کارتن", 10000), target = 40000)
+    val draft = plan.copy(lines = listOf(need))
+    val line = ShoppingDelivery(need, 4.0).priced("3050")!!
+    assertEquals(76.25, line.stockCost()!!, 0.0)
+    assertEquals(20.0, base.products.first().purchasePrice, 0.0)
+    val batch = ShoppingPlan.Batch("a", listOf(line), false, false, "")
+    val after = (draft.receive(base, draft.progress(emptyList()), listOf(batch), day, 100L) { "id${n++}" } as PurchaseBook.Result.Ok).data
+    assertEquals(40.0, ShopStore.stock(after, "p1"), 0.0)
+    assertEquals(3050.0, after.purchases.single().totalAmount, 0.0)
+    assertEquals(76.25, after.products.first().purchasePrice, 0.0)
+    assertEquals(30.0, after.products.first().salePrice, 0.0)
+    assertEquals(20.0, after.priceHistory.single().oldPrice, 0.0)
+    assertEquals(76.25, after.priceHistory.single().newPrice, 0.0)
+    assertEquals(base.products[1], after.products[1])
+  }
+
   @Test fun hundredItemsTwoInvoicesOneCommitAndRetrySafe() {
     val first = ShoppingPlan.Batch("a", (1..50).map { line(it) }, false, false, "")
     val second = ShoppingPlan.Batch("b", (51..100).map { line(it) }, true, false, "")
