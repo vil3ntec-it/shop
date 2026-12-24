@@ -4,15 +4,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.core.i18n.*
 import ir.vil3ntec.tohid.core.i18n.StrShoppingLists as S
@@ -20,15 +19,11 @@ import ir.vil3ntec.tohid.data.*
 import ir.vil3ntec.tohid.latinDigits
 import ir.vil3ntec.tohid.qty
 import ir.vil3ntec.tohid.todayIso
-import ir.vil3ntec.tohid.ui.v3.V3FieldKind
-import ir.vil3ntec.tohid.ui.v3.v3ScanGuard
 import ir.vil3ntec.tohid.ui.v3.analytics.ProductListTools
 
-private fun decimal(n: Long, scale: Long) =
+internal fun decimal(n: Long, scale: Long) =
   (n / scale).toString() + if (n % scale == 0L) "" else "." + (n % scale).toString().padStart(scale.toString().length - 1, '0').trimEnd('0')
 
-private const val GROUP = "*"
-private const val WALK = "~"
 
 internal fun ShoppingPlan.fullSheet(
   data: ShopData, amount: (ShoppingPlan.Need) -> String, vendor: (ShoppingPlan.Need) -> String?,
@@ -42,13 +37,15 @@ internal fun ShoppingPlan.fullSheet(
       val bought = receipts[line.item].orEmpty()
       val name = (i + 1).toString() + ". " + (products[line.item]?.name ?: line.item)
       val target = if (bought.isEmpty()) amount(line) else decimal(line.target, 1000)
-      val detail = if (bought.isEmpty()) suppliers[vendor(line)]?.name.orEmpty() else {
+      val seller = suppliers[vendor(line)]?.name ?: if (line.walkIn) line.mark.ifBlank { S.without } else ""
+      val detail = if (bought.isEmpty()) seller else {
         val left = line.target - bought.sumOf { PurchaseOrderBook.milli(it.quantity) }
-        if (left <= 0) S.complete else S.rest + " " + decimal(left, 1000) + " " + line.unit
+        if (left <= 0) S.complete else listOf(S.rest + " " + decimal(left, 1000) + " " + line.unit, seller)
+          .filter(String::isNotBlank).joinToString(" · ")
       }
-      add(listOf(name, (target + " " + line.unit).trim(), detail))
+      add(listOf(name, (target + " " + (if (bought.isEmpty()) line.pack?.name ?: line.unit else line.unit)).trim(), detail))
       for (p in bought) add(listOf(name, "#" + p.invoiceNo + " · " + qty(p.quantity) + " " + p.unit,
-        suppliers[p.supplierId]?.name ?: p.supplierId))
+        if (suppliers[p.supplierId]?.let(ShoppingPlan::isCash) == true) p.notes else suppliers[p.supplierId]?.name ?: p.supplierId))
     }
   }
   return ReportCsv.Sheet("KARMOD3-" + date, table)
@@ -67,18 +64,18 @@ internal fun ShoppingEditor(
   val history = remember(data.purchases) { PurchaseOrderBook.buys(data).groupBy { it.productId } }
   val rows = state.pending
   val free = plan.source == "FREE"
-  val suggested = remember(rows, vendors) { rows.groupingBy { it.vendor?.takeIf(vendors::containsKey) }.eachCount() }
-  var seller by rememberSaveable(plan.id, state.invoices.size) { mutableStateOf(if (free) WALK else GROUP) }
-  var credit by rememberSaveable(plan.id, state.invoices.size) { mutableStateOf(false) }
-  var note by rememberSaveable(plan.id, state.invoices.size) { mutableStateOf("") }
   var query by rememberSaveable(plan.id) { mutableStateOf("") }
-  var menu by remember { mutableStateOf(false) }
+  var searching by rememberSaveable(plan.id) { mutableStateOf(false) }
   var listing by remember { mutableStateOf(false) }
   var historyOpen by remember(state.invoices.size) { mutableStateOf(false) }
   var error by remember { mutableStateOf("") }
-  val picked = remember(plan.id, state.invoices.size) { mutableStateMapOf<String, Boolean>() }
-  val amounts = remember(plan.id, state.invoices.size) { mutableStateMapOf<String, String>() }
-  val costs = remember(plan.id, state.invoices.size) { mutableStateMapOf<Pair<String, String?>, String>() }
+  val picked = remember(plan, state) { mutableStateMapOf<String, Boolean>() }
+  val edits = remember(plan, state) { mutableStateMapOf<String, ShoppingPlan.Need>() }
+  val amounts = remember(plan, state) { mutableStateMapOf<String, String>() }
+  val costs = remember(plan, state) { mutableStateMapOf<String, String>() }
+  var assigning by remember(plan, state) { mutableStateOf<List<ShoppingPlan.Need>>(emptyList()) }
+  var priceFor by remember { mutableStateOf<ShoppingPlan.Need?>(null) }
+  var unitFor by remember { mutableStateOf<ShoppingPlan.Need?>(null) }
   val shown = remember(rows, products, query) {
     val term = query.trim()
     if (term.isBlank()) rows else rows.filter {
@@ -86,79 +83,74 @@ internal fun ShoppingEditor(
       p != null && (p.name.contains(term, true) || p.category.contains(term, true) || p.barcodes.any { code -> code.contains(latinDigits(term)) })
     }
   }
-  fun vendor(n: ShoppingPlan.Need) = when (seller) { GROUP -> n.vendor; WALK -> null; else -> seller }
-  fun amount(n: ShoppingPlan.Need) = amounts[n.item] ?: if (n.target > 0) decimal(n.target, 1000) else ""
+  fun current(n: ShoppingPlan.Need): ShoppingPlan.Need = edits[n.item] ?: when {
+    n.vendor != null && n.vendor !in vendors -> n.assigned(null)
+    else -> n
+  }
+  fun amount(n: ShoppingPlan.Need) = amounts[n.item] ?: if (n.target > 0) decimal(n.displayCount(), 1000) else ""
   fun cost(n: ShoppingPlan.Need): String {
-    val id = vendor(n)
-    costs[n.item to id]?.let { return it }
-    if (id == n.vendor && n.priceMinor != null) return decimal(n.priceMinor, 100)
-    val product = products[n.item] ?: return ""
-    val minor = PurchaseOrderBook.lastPriceMinor(data, id.orEmpty(), product, history[n.item].orEmpty())
+    costs[n.item]?.let { return it }
+    n.priceMinor?.let { return decimal(it, 100) }
+    val p = products[n.item] ?: return ""
+    val base = PurchaseOrderBook.lastPriceMinor(data, n.vendor.orEmpty(), p, history[n.item].orEmpty())
+    val minor = runCatching { n.pack?.price(base) ?: base }.getOrDefault(0L)
     return if (minor > 0) decimal(minor, 100) else ""
   }
-  fun choose(id: String) {
-    seller = id
-    menu = false
-    error = ""
-    if (id == WALK) credit = false
-    if (picked.any { it.value } && id != GROUP) return
-    picked.clear()
-    val matching = shown.filter { it.vendor == id }
-    val group = when {
-      id == GROUP -> shown.filter { it.vendor in vendors }
-      matching.isNotEmpty() -> matching
-      else -> shown
+  fun assign(targets: List<ShoppingPlan.Need>, id: String?, walk: Boolean, mark: String) {
+    for (original in targets) {
+      val n = current(original)
+      if (n.vendor != id) costs.remove(n.item)
+      edits[n.item] = n.assigned(id, walk, mark)
+      picked[n.item] = true
     }
-    for (n in group) if (amount(n).isNotBlank() || query.isNotBlank()) picked[n.item] = true
-  }
-  fun change(n: ShoppingPlan.Need, value: String) {
-    amounts[n.item] = value
-    picked[n.item] = value.isNotBlank() && value != "0"
+    error = ""
+    assigning = emptyList()
   }
   val selected = rows.filter { picked[it.item] == true }
-  var review by remember(plan.id, state.invoices.size) { mutableStateOf<Pair<ShoppingPlan, List<ShoppingPlan.Batch>>?>(null) }
+  var review by remember(plan, state) { mutableStateOf<Pair<ShoppingPlan, List<ShoppingPlan.Batch>>?>(null) }
   fun prepare(saveOnly: Boolean) {
     error = ""
-    val wanted = if (saveOnly && selected.isEmpty()) rows else selected
+    // Clearing a selection between groups must not erase a previous seller assignment.
+    val wanted = rows.filter { picked[it.item] == true || it.item in edits || it.item in costs || !amounts[it.item].isNullOrBlank() }
+      .ifEmpty { if (saveOnly) rows else emptyList() }
     if (wanted.isEmpty()) { error = S.invalid; return }
-    val lines = mutableListOf<PurchaseBook.Line>()
+    if (!saveOnly) {
+      val missing = selected.filter { current(it).let { n -> n.vendor == null && !n.walkIn } }
+      if (missing.isNotEmpty()) { assigning = missing; return }
+    }
     val targets = mutableListOf<ShoppingPlan.Need>()
-    for (n in wanted) {
+    val groups = linkedMapOf<Pair<String?, String>, MutableList<PurchaseBook.Line>>()
+    for (original in wanted) {
+      val n = current(original)
       val p = products[n.item]
       if (p == null || !p.active || p.unit != n.unit) { error = S.missing; return }
-      val q = ShoppingPlan.number(amount(n), if (SalesEngine.isFractionalUnit(p.unit) || p.saleUnit.isNotBlank()) 3 else 0)
-      val price = ShoppingPlan.number(cost(n), 2)
-      if ((q == null && (!saveOnly || amount(n).isNotBlank())) || (!saveOnly && price == null)) {
-        error = p.name + " · " + S.invalid
+      val receiving = !saveOnly && picked[n.item] == true
+      val digits = if (SalesEngine.isFractionalUnit(n.pack?.name ?: p.unit) || (n.pack == null && p.saleUnit.isNotBlank())) 3 else 0
+      val q = ShoppingPlan.number(amount(n), digits)
+      val base = q?.let { n.baseAmount(p, it) }
+      if (base == null && (receiving || amount(n).isNotBlank())) {
+        error = p.name + " · " + S.badUnit
         return
       }
-      targets += n.copy(target = q?.let(PurchaseOrderBook::milli) ?: n.target, vendor = vendor(n), priceMinor = if ((n.item to vendor(n)) in costs) price?.let(PurchaseOrderBook::minor) else null)
-      if (!saveOnly) lines += PurchaseBook.Line(p.id, q!!, price!!, unit = p.unit)
+      val price = ShoppingPlan.number(cost(n), 2)
+      if (receiving && price == null) { priceFor = n; return }
+      targets += n.copy(target = base ?: n.target, priceMinor = if (n.item in costs) price?.let(PurchaseOrderBook::minor) else n.priceMinor)
+      if (receiving) groups.getOrPut(n.vendor to n.mark) { mutableListOf() }.add(n.line(q!!, price!!))
     }
-    if (saveOnly) {
-      submit(plan.copy(lines = targets), state, emptyList())
-      return
-    }
-    val frozen = if (!stored && plan.source in listOf("CATALOG_ALL", "FREE")) plan.copy(lines = targets) else plan
-    val targetsById = targets.associateBy { it.item }
-    val batches = lines.groupBy { targetsById.getValue(it.productId).vendor }.map { (id, group) ->
-      if (seller != WALK && id !in vendors) { error = S.pick; return }
-      if (seller == WALK && credit) { error = S.freeHint; return }
-      if (free && credit && vendors[id]?.let { it.phone.isBlank() && it.address.isBlank() } != false) { error = S.freeHint; return }
-      ShoppingPlan.Batch(id, group, credit, free || seller == WALK, note)
-    }
-    review = frozen to batches
+    val frozen = plan.revised(state, targets, if (saveOnly) emptySet() else selected.mapTo(mutableSetOf()) { it.item }, !stored)
+    if (saveOnly) submit(frozen, state, emptyList())
+    else review = frozen to groups.map { (key, lines) -> ShoppingPlan.Batch(key.first, lines, false, key.first == null, key.second) }
   }
-  val sellerLabel = when (seller) { GROUP -> if (suggested.keys.any { it != null }) S.grouped else S.pick; WALK -> S.free; else -> vendors[seller]?.name ?: S.pick }
   val scroll = rememberLazyListState()
-  LaunchedEffect(stored) {
-    if (stored && seller == GROUP && picked.isEmpty() && state.invoices.isEmpty()) choose(GROUP)
-  }
   LaunchedEffect(query, state.invoices.size) { scroll.scrollToItem(0) }
   val title = sourceTitle(plan.source) + " · " + MoneyText.date(plan.date)
   if (listing) {
-    val sheet = remember(plan, data) { plan.fullSheet(data, ::amount, ::vendor) }
+    val sheet = remember(plan, data) {
+      val export = plan.copy(lines = plan.lines.map { current(it) })
+      export.fullSheet(data, ::amount) { it.vendor }
+    }
     Column(modifier) {
+      TextButton({ listing = false }) { Text(StrKit.close) }
       ProductListTools(title, plan.lines.size, true, { listing = false }) { sheet }
       LazyColumn {
         items(sheet.rows) { row ->
@@ -167,31 +159,18 @@ internal fun ShoppingEditor(
         }
       }
     }
+    androidx.activity.compose.BackHandler { listing = false }
     return
   }
   Column(modifier) {
-    if (rows.isNotEmpty()) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        OutlinedButton({ menu = true }, Modifier.weight(1f)) {
-          Text(sellerLabel + "  ▾", maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        TextButton({ credit = !credit; if (credit && seller == WALK) menu = true }) { Text(if (credit) S.credit else S.cash) }
-        if (!stored) TextButton({ prepare(true) }, enabled = !busy) { Text(S.save) }
-      }
-      OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text(S.search) })
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(S.rest + " " + rows.size, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-        TextButton({ shown.forEach { picked[it.item] = true } }) { Text(S.select) }
-        TextButton({ picked.clear() }) { Text(S.clear) }
-      }
+    if (plan.lines.isNotEmpty()) {
+      ListActions(query, searching, { query = it }, { searching = !searching; query = "" },
+        shown.isNotEmpty() && shown.all { picked[it.item] == true },
+        { value -> shown.forEach { picked[it.item] = value }; error = "" },
+        { listing = true }, state.invoices.size, { historyOpen = !historyOpen }, rows.isNotEmpty())
     }
-    LazyColumn(Modifier.weight(1f), state = scroll, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-      if (plan.lines.isNotEmpty()) item {
-        ProductListTools(title, plan.lines.size, false, { listing = true }) { plan.fullSheet(data, ::amount, ::vendor) }
-      }
-      if (state.invoices.isNotEmpty()) item {
-        TextButton({ historyOpen = !historyOpen }) { Text(S.history + " · " + state.invoices.size + "  ▾") }
-      }
+    LazyColumn(Modifier.weight(1f), state = scroll, verticalArrangement = Arrangement.spacedBy(8.dp),
+      contentPadding = PaddingValues(vertical = 6.dp)) {
       if (historyOpen || rows.isEmpty()) {
         val invoices = PurchaseViews.all(data, todayIso()).filter { v -> v.lines.any { it.purchaseId?.startsWith(plan.prefix) == true } }
         items(invoices) { view ->
@@ -200,93 +179,80 @@ internal fun ShoppingEditor(
           }
         }
       }
-      if (rows.isEmpty()) item { Text(if (state.invoices.isEmpty()) StrStockDecisions.noMatches else S.complete) }
-      else item {
-        Text(if (stored) S.hint else S.planHint, style = MaterialTheme.typography.bodySmall)
-        if (seller != GROUP) OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text(S.note) })
-      }
-      items(shown, key = { it.item }) { n ->
+      if (shown.isEmpty()) item { Text(if (rows.isEmpty() && state.invoices.isNotEmpty()) S.complete else StrStockDecisions.noMatches) }
+      items(shown, key = { it.item }) { original ->
+        val n = current(original)
         val p = products[n.item]
         val chosen = picked[n.item] == true
-        val group = vendors[vendor(n)]?.name.orEmpty()
         if (p == null) Text(S.missing)
         else {
-          OutlinedCard(Modifier.fillMaxWidth(), colors = CardDefaults.outlinedCardColors(
-            containerColor = if (chosen) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)) {
-            Row(Modifier.padding(end = 6.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-              Checkbox(chosen, { picked[n.item] = it }, Modifier.width(35.dp))
-              Column(Modifier.weight(1f)) {
-                Text(p.name, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(qty(stock.stock(n.item)) + " " + p.unit + (if (group.isBlank()) "" else " · " + group),
-                  style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-              }
-              NumberCell(amount(n), S.amount, Modifier.widthIn(max = 94.dp).weight(.65f)) { change(n, it) }
-              NumberCell(cost(n), S.cost, Modifier.widthIn(max = 110.dp).weight(.75f)) { costs[n.item to vendor(n)] = it }
-            }
+          val label = vendors[n.vendor]?.name ?: if (n.walkIn) n.mark.ifBlank { S.without } else S.pick
+          ShoppingCard(p, stock.stock(p.id), chosen, label, n.vendor != null, n.walkIn,
+            n.pack, amount(n), cost(n), { picked[p.id] = !chosen; error = "" },
+            { assigning = listOf(n) }, { unitFor = n }, { priceFor = n }) {
+            amounts[p.id] = it
+            picked[p.id] = it.isNotBlank()
+            error = ""
           }
         }
       }
-      item { Spacer(Modifier.height(8.dp)) }
     }
     if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-    if (rows.isNotEmpty()) Button({ prepare(false) }, enabled = !busy && selected.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
-      Text(S.review + "  ·  " + S.selected + " " + selected.size)
-    }
-  }
-  if (menu) VendorPicker(vendors, suggested, credit, { menu = false }, { choose(it) }) {
-    menu = false
-    onNew { id -> if (id != null) choose(id) }
-  }
-  review?.let { (frozen, batches) ->
-    AlertDialog(
-      onDismissRequest = { review = null }, title = { Text(S.review + " · " + MoneyText.afn(batches.sumOf { it.total })) },
-      text = {
-        LazyColumn(Modifier.heightIn(max = 390.dp)) {
-          for (b in batches) {
-            item {
-              Text((vendors[b.vendor]?.name ?: S.free) + " · " + (if (b.credit) S.credit else S.cash) + " · " + MoneyText.afn(b.total),
-                fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
-            }
-            items(b.lines) { l ->
-              Text(products[l.productId]?.name.orEmpty() + " · " + qty(l.quantity) + " " + l.unit + " × " + MoneyText.preciseAfn(l.price))
-            }
-          }
+    if (rows.isNotEmpty()) {
+      if (selected.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(StrReports.itemCount(selected.size), Modifier.weight(1f), fontWeight = FontWeight.Bold)
+        TextButton({ assigning = selected }) {
+          Icon(Icons.Outlined.LocalShipping, null, Modifier.size(18.dp))
+          Spacer(Modifier.width(6.dp))
+          Text(S.assign)
         }
-      },
-      confirmButton = { Button({ review = null; submit(frozen, state, batches) }, enabled = !busy) { Text(S.post) } },
-      dismissButton = { TextButton({ review = null }) { Text(StrMoney.edit) } },
-    )
-  }
-}
-
-@Composable
-private fun NumberCell(value: String, title: String, modifier: Modifier, change: (String) -> Unit) {
-  OutlinedTextField(value, change, modifier.v3ScanGuard(V3FieldKind.NUMBER, value, change, toCart = false), singleLine = true, label = { Text(title, maxLines = 1) },
-    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-}
-
-@Composable
-private fun VendorPicker(
-  vendors: Map<String, Supplier>, suggested: Map<String?, Int>, credit: Boolean,
-  dismiss: () -> Unit, choose: (String) -> Unit, add: () -> Unit,
-) {
-  var search by remember { mutableStateOf("") }
-  AlertDialog(dismiss, title = { Text(S.pick) }, text = {
-    Column {
-      OutlinedTextField(search, { search = it }, singleLine = true, placeholder = { Text(StrMoney.name) })
-      if (credit) Text(S.freeHint, style = MaterialTheme.typography.bodySmall)
-      LazyColumn(Modifier.heightIn(max = 310.dp)) {
-        item { TextButton({ choose(GROUP) }) { Text(S.grouped) } }
-        if (!credit) item { TextButton({ choose(WALK) }) { Text(S.free) } }
-        items(vendors.values.filter { it.name.contains(search, true) || it.phone.contains(search) }
-          .sortedByDescending { suggested[it.id] ?: 0 }) { supplier ->
-          TextButton({ choose(supplier.id) }, Modifier.fillMaxWidth()) {
-            Text(supplier.name + " · " + supplier.phone, Modifier.weight(1f))
-            suggested[supplier.id]?.let { Text(StrReports.itemCount(it)) }
-          }
-        }
+        IconButton({ picked.clear(); error = "" }) { Icon(Icons.Outlined.Close, S.clear, Modifier.size(20.dp)) }
+      }
+      Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton({ prepare(true) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(S.save) }
+        if (selected.isNotEmpty()) Button({ prepare(false) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(S.review) }
       }
     }
-  }, confirmButton = { TextButton(add) { Text(StrMoney.newSupplier) } })
+  }
+  if (assigning.isNotEmpty()) {
+    val targets = assigning
+    VendorPicker(vendors, targets.size, targets.singleOrNull()?.let { products[it.item]?.name },
+      targets.singleOrNull()?.let { current(it).mark }.orEmpty(),
+      { assigning = emptyList() }, { id, walk, mark -> assign(targets, id, walk, mark) }) {
+      assigning = emptyList()
+      onNew { id -> if (id != null) assign(targets, id, false, "") }
+    }
+  }
+  priceFor?.let { n ->
+    NumberPrompt(S.price + " " + (n.pack?.name ?: n.unit), cost(n), { priceFor = null }) {
+      if (ShoppingPlan.number(it, 2) == null) false else {
+        costs[n.item] = it
+        picked[n.item] = true
+        priceFor = null
+        error = ""
+        true
+      }
+    }
+  }
+  unitFor?.let { n ->
+    products[n.item]?.let { p ->
+      UnitPicker(p, { unitFor = null }) { pack ->
+        if (pack != n.pack) {
+          val base = ShoppingPlan.number(amount(n), 3)?.let { n.baseAmount(p, it) }
+          val count = if (base == null || pack == null) base else pack.exactCount(base)?.takeIf { it % 1000 == 0L }
+          edits[n.item] = n.copy(pack = pack, priceMinor = null)
+          amounts[n.item] = count?.let { decimal(it, 1000) }.orEmpty()
+          costs.remove(n.item)
+        }
+        unitFor = null
+        error = ""
+      }
+    }
+  }
+  review?.let { (frozen, batches) ->
+    ReviewPurchase(batches, vendors, products, free, busy, { review = null }) { final ->
+      review = null
+      submit(frozen, frozen.progress(data.purchases), final)
+    }
+  }
 }

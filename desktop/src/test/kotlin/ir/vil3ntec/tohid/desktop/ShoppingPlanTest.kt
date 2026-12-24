@@ -70,6 +70,44 @@ class ShoppingPlanTest {
     for (bad in listOf("-4", "1e8", "0", "NaN", "3.4444")) assertNull(ShoppingPlan.number(bad, 3))
   }
 
+  @Test fun packChoiceAndSellerAssignmentsSurviveSavingAndPartialReceipt() {
+    val oil = base.products.first().copy(unit = "بوتل", packs = listOf(ProductPack("کارتن", 12000)))
+    val d = base.copy(products = listOf(oil) + base.products.drop(1))
+    val carton = shoppingUnits(oil).single()
+    val n = plan.lines.first().copy(unit = oil.unit, pack = carton, target = 36000).assigned("b")
+    val marked = plan.lines[1].assigned(null, true, "بازار")
+    val edited = plan.revised(plan.progress(emptyList()), listOf(n, marked), emptySet(), false)
+    val reopened = Json.decodeFromString<ShoppingPlan>(Json.encodeToString(edited))
+    assertEquals(100, reopened.lines.size)
+    assertEquals("b", reopened.lines[0].vendor)
+    assertEquals("بازار", reopened.lines[1].mark)
+    assertNull(reopened.lines[1].vendor)
+    assertEquals(3000L, reopened.lines[0].displayCount())
+    assertEquals(36000L, n.baseAmount(oil, 3.0))
+    assertEquals(24000L, carton.price(2000))
+    val batch = ShoppingPlan.Batch("b", listOf(n.line(2.0, 240.0)), true, false, "")
+    val result = reopened.receive(d, reopened.progress(emptyList()), listOf(batch), day, 1L) { "pk-" + this.n++ }
+    assertTrue(result is PurchaseBook.Result.Ok)
+    val after = (result as PurchaseBook.Result.Ok).data
+    assertEquals(24.0, ShopStore.stock(after, oil.id), 0.0)
+    assertEquals(480.0, SupplierDebts.summary(after).payable, 0.0)
+    assertEquals(1000L, reopened.progress(after.purchases).pending.first().displayCount())
+    assertEquals(5000L, plan.lines[1].baseAmount(base.products[1], 5.0))
+    assertNull(n.remaining(5000).pack)
+  }
+
+  @Test fun oneDeliveryRetainsTheOtherSellersMarkAndQuantity() {
+    val second = plan.lines[1].assigned(null, true, "بازار").copy(target = 5000)
+    val next = plan.revised(plan.progress(emptyList()), listOf(plan.lines.first().copy(target = 1500), second), setOf("p1"), false)
+    assertEquals(3000L, next.lines.first().target)
+    assertEquals(second, next.lines[1])
+    val old = Json.decodeFromString<ShoppingPlan.Need>("""{"item":"p","unit":"لیتر","target":5000,"vendor":null}""")
+    assertEquals(5000L, old.baseAmount(base.products.first().copy(unit = "لیتر"), 5.0))
+    assertEquals(1250L, old.copy(unit = "کیلو").baseAmount(base.products.first().copy(unit = "کیلو"), 1.25))
+    assertNull(old.pack)
+    assertFalse(old.walkIn)
+  }
+
   @Test fun batchesAndExportsIncludeEveryProduct() {
     fun notices(n: Int, fast: Int) = ShoppingReminder.of(base.products.take(n).mapIndexed { i, p ->
       StockDecision(p, 0.0, if (i < fast) 20.0 else 1.0, 1, true, emptyList())

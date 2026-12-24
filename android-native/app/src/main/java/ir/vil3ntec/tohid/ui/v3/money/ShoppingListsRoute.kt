@@ -1,5 +1,13 @@
 package ir.vil3ntec.tohid.ui.v3.money
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import ir.vil3ntec.tohid.ui.theme.Shop
+import ir.vil3ntec.tohid.ui.screens.ProductListModel
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -25,8 +33,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal fun sourceTitle(source: String) = when (source) {
-  "CATALOG_OUT" -> StrSheets.outOfStock
-  "CATALOG_LOW" -> StrSheets.lowStock
+  "CATALOG_OUT" -> S.out
+  "CATALOG_LOW" -> S.runningLow
+  "BUY" -> StrStockDecisions.buyTitle
   EXPIRY_REGISTER -> expiryTitle
   "EXPIRED" -> S.expired
   "NEAR" -> S.soon
@@ -60,7 +69,7 @@ internal fun shoppingPlan(
       snapshot.complete -> row.forecast.qtyMilli
       else -> PurchaseOrderBook.milli((row.product.minStock - inventory.stock(pid)).coerceAtLeast(0.0))
     }
-    ShoppingPlan.Need(pid, row.product.unit, target, row.supplierId?.takeIf { it in vendors })
+    ShoppingPlan.Need(pid, row.product.unit, target, row.supplierId?.takeIf { source != "FREE" && it in vendors }, walkIn = source == "FREE")
   })
 }
 
@@ -74,19 +83,19 @@ internal fun RouteScope.ShoppingListsRoute() {
   val existing = args.query("plan")
   val management = access.allows(setOf(ir.vil3ntec.tohid.core.nav.Need.MANAGE)) &&
     ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability.current.enabled(AnalyticsPaths.ADMIN)
-  val allowed = canShopLists() && (management || source == null || source in listOf("LOW", "BUY", "ALERT", "FREE", "CATALOG_ALL"))
+  val allowed = canShopLists() && (management || source == null || source in listOf("LOW", "BUY", "ALERT", "FREE", "CATALOG_ALL", "CATALOG_OUT", "CATALOG_LOW"))
   var revision by remember { mutableStateOf(0) }
   val saved = rememberOffMainFor(shelf, revision) { runCatching { shelf.load() } }
   val plans = saved?.getOrNull()
   val open: (String) -> Unit = { nav.open(it) }
-  V3Scaffold(title = if (source == null) S.title else sourceTitle(source), onBack = { back() }, largeTitle = false) { pad ->
+  V3Scaffold(title = (source ?: plans?.find { it.id == existing }?.source)?.let(::sourceTitle) ?: S.title, onBack = { back() }, largeTitle = false) { pad ->
     Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
       val body = Modifier.widthIn(max = 960.dp).fillMaxSize().padding(horizontal = 12.dp)
       when {
         !allowed -> Text(StrProducts.saveFailed)
         saved == null -> Text(StrReports.loading)
         plans == null -> Text(StrProducts.saveFailed)
-        existing == null && source == null -> ListsHome(plans, data, body, management, open)
+        existing == null && source == null -> ListsHome(plans, data, body, open)
         else -> {
           val freshId = rememberSaveable(source) { moneyId() }
           val planId = existing ?: freshId
@@ -124,7 +133,7 @@ internal fun RouteScope.ShoppingListsRoute() {
                 busy = true
                 scope.launch {
                   try {
-                    val ok = withContext(Dispatchers.Default) { runCatching { shelf.save(frozen) }.getOrDefault(false) }
+                    val ok = withContext(Dispatchers.Default) { runCatching { shelf.save(frozen, stored) }.getOrDefault(false) }
                     if (!ok) toasts.show(StrProducts.saveFailed)
                     else {
                       prepared = frozen
@@ -151,49 +160,60 @@ internal fun RouteScope.ShoppingListsRoute() {
 }
 
 @Composable
-private fun ListsHome(plans: List<ShoppingPlan>, data: ShopData, modifier: Modifier, management: Boolean, open: (String) -> Unit) {
-  val dated = BusinessProfile.of(BusinessDesks.type(LocalContext.current)).datedStock
-  val sources = listOf("LOW", "CATALOG_OUT") + (if (dated) listOf("EXPIRED", "NEAR", EXPIRY_REGISTER) else emptyList()) +
-    listOf("FAST", "SLOW", "SOLD", "UNSOLD", "IDLE", "STOCK", "CATALOG_ALL", "BUY")
-  val receipts = remember(data.purchases) { data.purchases.filter { it.id.startsWith("sl") }.groupBy { it.id.substringBefore('-') } }
-  val rows = remember(plans, receipts) { plans.map { it to it.progress(receipts["sl" + it.id].orEmpty()) }.sortedBy { it.second.pending.isEmpty() } }
-  LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
-    if (management) {
-      item { Text(S.inventory, style = MaterialTheme.typography.titleMedium) }
-      items(sources.chunked(2)) { pair ->
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          pair.forEach { group ->
-            OutlinedCard(
-              onClick = { open(ir.vil3ntec.tohid.core.nav.RoutePaths.withQuery(AnalyticsPaths.ADMIN, "group" to group)) },
-              modifier = Modifier.weight(1f),
-            ) {
-              Text(sourceTitle(group), Modifier.padding(12.dp), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                color = if (group == "EXPIRED" || group == "CATALOG_OUT") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+private fun ListsHome(plans: List<ShoppingPlan>, data: ShopData, modifier: Modifier, open: (String) -> Unit) {
+  val counts = rememberOffMainFor(data) {
+    val inventory = ShopStore.index(data)
+    data.products.groupingBy { ProductListModel.status(it, inventory.stock(it.id)) }.eachCount()
+  }
+  val c = Shop.colors
+  var manual by remember { mutableStateOf(false) }
+  val rows = remember(plans, data.purchases) {
+    val receipts = data.purchases.filter { it.id.startsWith("sl") }.groupBy { it.id.substringBefore('-') }
+    plans.map { it to it.progress(receipts["sl" + it.id].orEmpty()) }.sortedBy { it.second.pending.isEmpty() }
+  }
+  LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 12.dp)) {
+    item {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(S.create, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Box {
+          IconButton({ manual = true }) { Icon(Icons.Outlined.Add, S.tools) }
+          DropdownMenu(manual, { manual = false }) {
+            for (source in listOf("FREE", "CATALOG_ALL")) {
+              DropdownMenuItem(text = { Text(sourceTitle(source)) }, onClick = { manual = false; open(MoneyPaths.lists(source)) })
             }
           }
-          if (pair.size == 1) Spacer(Modifier.weight(1f))
         }
       }
     }
-    item {
-      Text(S.create, style = MaterialTheme.typography.titleMedium)
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button({ open(MoneyPaths.lists("LOW")) }, Modifier.weight(1f)) { Text(S.low) }
-        OutlinedButton({ open(MoneyPaths.lists("FREE")) }, Modifier.weight(1f)) { Text(S.free) }
+    items(listOf("CATALOG_LOW", "CATALOG_OUT", "BUY")) { source ->
+      val low = source == "CATALOG_LOW"
+      val out = source == "CATALOG_OUT"
+      val accent = if (low) c.warning else if (out) c.danger else c.primary
+      val count = counts?.get(if (low) ProductListModel.Status.LOW else ProductListModel.Status.OUT) ?: 0
+      OutlinedCard(onClick = { open(MoneyPaths.lists(source)) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+          Box(Modifier.size(40.dp).background(accent.copy(alpha = .11f), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+            Icon(if (low) Icons.Outlined.Inventory2 else if (out) Icons.Outlined.Warning else Icons.Outlined.ShoppingCart,
+              null, Modifier.size(22.dp), tint = accent)
+          }
+          Column(Modifier.weight(1f)) {
+            Text(sourceTitle(source), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+            if (!low && !out) Text(S.autoHint, style = MaterialTheme.typography.bodySmall, color = c.muted)
+          }
+          if ((low || out) && counts != null) Text(StrReports.itemCount(count), fontWeight = FontWeight.SemiBold, color = accent)
+        }
       }
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton({ open(MoneyPaths.lists("BUY")) }, Modifier.weight(1f)) { Text(StrStockDecisions.buyTitle) }
-        OutlinedButton({ open(MoneyPaths.lists("CATALOG_ALL")) }, Modifier.weight(1f)) { Text(StrStockDecisions.allProducts) }
-      }
-      Text(S.saved, Modifier.padding(vertical = 10.dp), style = MaterialTheme.typography.titleMedium)
-      if (rows.isEmpty()) Text(S.planHint)
     }
+    if (rows.isNotEmpty()) item { Text(S.saved, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
     items(rows, key = { it.first.id }) { (plan, state) ->
-      OutlinedCard(onClick = { open(MoneyPaths.lists(plan = plan.id)) }, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp)) {
-          Text(sourceTitle(plan.source) + "  ·  " + MoneyText.date(plan.date), style = MaterialTheme.typography.titleMedium)
-          val detail = if (state.pending.isEmpty()) S.complete else S.rest + " " + state.pending.size
-          Text(StrReports.itemCount(plan.lines.size) + "   ·   " + detail + "   ·   " + S.history + " " + state.invoices.size)
+      OutlinedCard(onClick = { open(MoneyPaths.lists(plan = plan.id)) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+          Column(Modifier.weight(1f)) {
+            Text(sourceTitle(plan.source), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(MoneyText.date(plan.date) + "  ·  " + StrReports.itemCount(plan.lines.size), style = MaterialTheme.typography.bodySmall, color = c.muted)
+          }
+          Text(if (state.pending.isEmpty()) S.complete else S.rest + " " + state.pending.size,
+            color = if (state.pending.isEmpty()) c.success else c.primary, fontWeight = FontWeight.SemiBold)
         }
       }
     }
