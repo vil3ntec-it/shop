@@ -718,13 +718,13 @@ internal fun SaleCardCount(
           Box(Modifier.size(44.dp).clip(CircleShape)
             .clickable(role = Role.Button, onClickLabel = less) { expanded.value = false; onMinus() },
             contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.Remove, less, tint = PhoneV3.colors.negative, modifier = Modifier.size(22.dp))
+            Icon(Icons.Outlined.Remove, contentDescription = less, tint = PhoneV3.colors.negative, modifier = Modifier.size(22.dp))
           }
           Text(count, Modifier.padding(horizontal = 10.dp), fontWeight = FontWeight.Bold, fontSize = 16.sp)
           Box(Modifier.size(44.dp).clip(CircleShape)
             .clickable(role = Role.Button, onClickLabel = more) { expanded.value = false; onPlus() },
             contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.Add, more, tint = PhoneV3.colors.accentDeep, modifier = Modifier.size(22.dp))
+            Icon(Icons.Outlined.Add, contentDescription = more, tint = PhoneV3.colors.accentDeep, modifier = Modifier.size(22.dp))
           }
         }
       }
