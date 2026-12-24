@@ -69,8 +69,6 @@ internal fun ShoppingEditor(
   val state = remember(plan, data.purchases) { plan.progress(data.purchases) }
   val vendors = remember(data.suppliers) { data.suppliers.filterNot(ShoppingPlan::isCash).associateBy { it.id } }
   val products = remember(data.products) { data.products.associateBy { it.id } }
-  val stock = remember(data) { ShopStore.index(data) }
-  val history = remember(data.purchases) { PurchaseOrderBook.buys(data).groupBy { it.productId } }
   val rows = state.pending
   val free = plan.source == "FREE"
   var query by rememberSaveable(plan.id) { mutableStateOf("") }
@@ -81,9 +79,7 @@ internal fun ShoppingEditor(
   val picked = remember(plan, state) { mutableStateMapOf<String, Boolean>() }
   val edits = remember(plan, state) { mutableStateMapOf<String, ShoppingPlan.Need>() }
   val amounts = remember(plan, state) { mutableStateMapOf<String, String>() }
-  val costs = remember(plan, state) { mutableStateMapOf<String, String>() }
   var assigning by remember(plan, state) { mutableStateOf<List<ShoppingPlan.Need>>(emptyList()) }
-  var priceFor by remember { mutableStateOf<ShoppingPlan.Need?>(null) }
   val factors = remember(plan, state) { mutableStateMapOf<String, String>() }
   val shown = remember(rows, products, query) {
     val term = query.trim()
@@ -97,19 +93,9 @@ internal fun ShoppingEditor(
     else -> n
   }
   fun amount(n: ShoppingPlan.Need) = amounts[n.item] ?: if (n.target > 0) decimal(n.displayCount(), 1000) else ""
-  fun cost(n: ShoppingPlan.Need): String {
-    costs[n.item]?.let { return it }
-    n.priceMinor?.let { return decimal(it, 100) }
-    if (n.pack?.factor == 0L) return ""
-    val p = products[n.item] ?: return ""
-    val base = PurchaseOrderBook.lastPriceMinor(data, n.vendor.orEmpty(), p, history[n.item].orEmpty())
-    val minor = runCatching { n.pack?.price(base) ?: base }.getOrDefault(0L)
-    return if (minor > 0) decimal(minor, 100) else ""
-  }
   fun assign(targets: List<ShoppingPlan.Need>, id: String?, walk: Boolean, mark: String) {
     for (original in targets) {
       val n = current(original)
-      if (n.vendor != id) costs.remove(n.item)
       edits[n.item] = n.assigned(id, walk, mark)
       picked[n.item] = true
     }
@@ -117,11 +103,11 @@ internal fun ShoppingEditor(
     assigning = emptyList()
   }
   val selected = rows.filter { picked[it.item] == true }
-  var review by remember(plan, state) { mutableStateOf<Pair<ShoppingPlan, List<ShoppingPlan.Batch>>?>(null) }
+  var review by remember(plan, state) { mutableStateOf<Pair<ShoppingPlan, List<ShoppingDelivery>>?>(null) }
   fun prepare(saveOnly: Boolean) {
     error = ""
     // Clearing a selection between groups must not erase a previous seller assignment.
-    val wanted = rows.filter { picked[it.item] == true || it.item in edits || it.item in costs || !amounts[it.item].isNullOrBlank() }
+    val wanted = rows.filter { picked[it.item] == true || it.item in edits || !amounts[it.item].isNullOrBlank() }
       .ifEmpty { if (saveOnly) rows else emptyList() }
     if (wanted.isEmpty()) { error = S.invalid; return }
     if (!saveOnly) {
@@ -129,7 +115,7 @@ internal fun ShoppingEditor(
       if (missing.isNotEmpty()) { assigning = missing; return }
     }
     val targets = mutableListOf<ShoppingPlan.Need>()
-    val groups = linkedMapOf<Pair<String?, String>, MutableList<PurchaseBook.Line>>()
+    val deliveries = mutableListOf<ShoppingDelivery>()
     for (original in wanted) {
       val n = current(original)
       val p = products[n.item]
@@ -148,14 +134,12 @@ internal fun ShoppingEditor(
         error = p.name + " · " + S.badUnit
         return
       }
-      val price = ShoppingPlan.number(cost(n), 2)
-      if (receiving && price == null) { priceFor = n; return }
-      targets += n.copy(target = base ?: n.target, priceMinor = if (n.item in costs) price?.let(PurchaseOrderBook::minor) else n.priceMinor)
-      if (receiving) groups.getOrPut(n.vendor to n.mark) { mutableListOf() }.add(n.line(q!!, price!!))
+      targets += n.copy(target = base ?: n.target, priceMinor = null)
+      if (receiving) deliveries += ShoppingDelivery(n, q!!)
     }
     val frozen = plan.revised(state, targets, if (saveOnly) emptySet() else selected.mapTo(mutableSetOf()) { it.item }, !stored)
     if (saveOnly) submit(frozen, state, emptyList())
-    else review = frozen to groups.map { (key, lines) -> ShoppingPlan.Batch(key.first, lines, false, key.first == null, key.second) }
+    else review = frozen to deliveries
   }
   val scroll = rememberLazyListState()
   LaunchedEffect(query, state.invoices.size) { scroll.scrollToItem(0) }
@@ -203,14 +187,14 @@ internal fun ShoppingEditor(
         if (p == null) Text(S.missing)
         else {
           val label = vendors[n.vendor]?.name ?: if (n.walkIn) n.mark.ifBlank { S.without } else S.pick
-          ShoppingCard(p, stock.stock(p.id), chosen, label, n.vendor != null, n.walkIn,
+          ShoppingCard(p, chosen, label, n.vendor != null, n.walkIn,
             editing == p.id, { editing = if (editing == p.id) null else p.id },
-            n.pack, amount(n), if (editing == p.id) cost(n) else "", {
+            n.pack, amount(n), {
               picked[p.id] = !chosen
               editing = if (chosen) null else p.id
               error = ""
             },
-            { assigning = listOf(n) }, { priceFor = n }, data.productUnits, factors[p.id],
+            { assigning = listOf(n) }, data.productUnits, factors[p.id],
             { pack ->
               if (pack != n.pack) {
                 val base = ShoppingPlan.number(amount(n), 3)?.let { n.baseAmount(p, it) }
@@ -218,13 +202,11 @@ internal fun ShoppingEditor(
                 edits[n.item] = n.copy(pack = pack, priceMinor = null)
                 amounts[n.item] = count?.let { decimal(it, 1000) }.orEmpty()
                 factors.remove(n.item)
-                costs.remove(n.item)
               }
               error = ""
             }, { text ->
               factors[p.id] = text
               edits[p.id] = n.withContents(text)
-              costs.remove(p.id)
               error = ""
             }) {
             amounts[p.id] = it
@@ -236,18 +218,28 @@ internal fun ShoppingEditor(
     }
     if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
     if (rows.isNotEmpty()) {
-      if (selected.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(StrReports.itemCount(selected.size), Modifier.weight(1f), fontWeight = FontWeight.Bold)
-        TextButton({ assigning = selected }) {
-          Icon(Icons.Outlined.LocalShipping, null, Modifier.size(18.dp))
-          Spacer(Modifier.width(6.dp))
-          Text(S.assign)
+      BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val available = maxWidth
+        val wide = available >= 650.dp
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), itemVerticalAlignment = Alignment.CenterVertically) {
+          Row(Modifier.widthIn(max = if (wide) available - 326.dp else available), verticalAlignment = Alignment.CenterVertically) {
+            val targets = selected.ifEmpty { shown }
+            TextButton({ assigning = targets }, Modifier.weight(1f), enabled = targets.isNotEmpty()) {
+              Icon(Icons.Outlined.LocalShipping, null, Modifier.size(18.dp))
+              Spacer(Modifier.width(6.dp))
+              Text(when {
+                targets.size == rows.size && query.isBlank() -> S.assignAll
+                selected.isEmpty() -> S.assignShown
+                else -> S.assign + " · " + StrReports.itemCount(selected.size)
+              })
+            }
+            if (selected.isNotEmpty()) IconButton({ picked.clear(); editing = null; error = "" }) { Icon(Icons.Outlined.Close, S.clear, Modifier.size(20.dp)) }
+          }
+          Row(Modifier.widthIn(max = if (wide) 318.dp else available).fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({ prepare(true) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(S.save) }
+            if (selected.isNotEmpty()) Button({ prepare(false) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(S.review) }
+          }
         }
-        IconButton({ picked.clear(); editing = null; error = "" }) { Icon(Icons.Outlined.Close, S.clear, Modifier.size(20.dp)) }
-      }
-      Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton({ prepare(true) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(S.save) }
-        if (selected.isNotEmpty()) Button({ prepare(false) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(S.review) }
       }
     }
   }
@@ -260,19 +252,8 @@ internal fun ShoppingEditor(
       onNew { id -> if (id != null) assign(targets, id, false, "") }
     }
   }
-  priceFor?.let { n ->
-    NumberPrompt(S.price + " " + (n.pack?.name ?: n.unit), cost(n), { priceFor = null }) {
-      if (ShoppingPlan.number(it, 2) == null) false else {
-        costs[n.item] = it
-        picked[n.item] = true
-        priceFor = null
-        error = ""
-        true
-      }
-    }
-  }
-  review?.let { (frozen, batches) ->
-    ReviewPurchase(batches, vendors, products, frozen, free, busy, { review = null }) { final ->
+  review?.let { (frozen, deliveries) ->
+    ReviewPurchase(deliveries, vendors, products, free, busy, { review = null }) { final ->
       review = null
       submit(frozen, frozen.progress(data.purchases), final)
     }

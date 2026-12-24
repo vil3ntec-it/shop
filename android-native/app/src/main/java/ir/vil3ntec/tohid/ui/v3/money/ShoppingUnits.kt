@@ -19,7 +19,6 @@ internal data class ShoppingUnit(
     val total = runCatching { PurchaseUnits.baseQtyMilli(PurchaseOrderBook.milli(quantity), multiplier) }.getOrNull() ?: return count
     return count + " × " + decimal(multiplier, 1000) + " = " + decimal(total, 1000) + " " + unit
   }
-  fun price(baseMinor: Long) = PurchaseOrderCore.mulDivRound(baseMinor, factor, 1000)
   fun exactCount(base: Long): Long? = runCatching {
     val count = PurchaseOrderCore.mulDivRound(base, 1000, factor)
     count.takeIf { PurchaseUnits.baseQtyMilli(it, factor) == base }
@@ -82,3 +81,16 @@ internal fun ShoppingPlan.Need.baseAmount(product: Product, quantity: Double): L
 
 internal fun ShoppingPlan.Need.line(quantity: Double, price: Double) =
   PurchaseBook.Line(item, quantity, price, unit, unitName = pack?.name, factorMilli = pack?.factor)
+
+// A clerk enters the total paid for this item on this receipt, never a historical price.
+// Use the ledger's exact pack path when a fractional base total would otherwise round to AFN.
+internal data class ShoppingDelivery(val need: ShoppingPlan.Need, val quantity: Double) {
+  fun priced(text: String): PurchaseBook.Line? {
+    val paid = ShoppingPlan.number(text, 2) ?: return null
+    if (!quantity.isFinite() || quantity <= 0.0) return null
+    val line = need.line(quantity, paid / quantity)
+    val exact = if (line.factorMilli == null && PurchaseBook.lineTotal(line) != paid)
+      line.copy(unitName = need.unit, factorMilli = 1000L) else line
+    return exact.takeIf { PurchaseOrderBook.minor(PurchaseBook.lineTotal(it)) == PurchaseOrderBook.minor(paid) }
+  }
+}

@@ -23,6 +23,16 @@ class ShoppingPlanTest {
   private fun post(d: ShopData, vararg groups: ShoppingPlan.Batch) =
     plan.receive(d, plan.progress(d.purchases), groups.toList(), day, 100L) { "generated${n++}" }
 
+  @Test fun actualLineAmountIsPreservedWhenItDoesNotDivideEvenly() {
+    val delivery = ShoppingDelivery(plan.lines.first(), 3.0)
+    assertNull(delivery.priced(""))
+    val priced = delivery.priced("100.01")!!
+    val result = post(base, ShoppingPlan.Batch("a", listOf(priced), true, false, "")) as PurchaseBook.Result.Ok
+    assertEquals(100.01, result.data.purchases.single().totalAmount, 0.0)
+    assertEquals(100.01, SupplierDebts.summary(result.data).payable, 0.0)
+    assertEquals(3.0, ShopStore.stock(result.data, "p1"), 0.0)
+  }
+
   @Test fun hundredItemsTwoInvoicesOneCommitAndRetrySafe() {
     val first = ShoppingPlan.Batch("a", (1..50).map { line(it) }, false, false, "")
     val second = ShoppingPlan.Batch("b", (51..100).map { line(it) }, true, false, "")
@@ -94,7 +104,10 @@ class ShoppingPlanTest {
     val boxed = n.copy(pack = null, unit = "کارتن").withContents("12")
     assertEquals(3000L, boxed.baseAmount(oil.copy(unit = "کارتن"), 3.0))
     assertEquals(12L, boxed.pack?.inside)
-    assertEquals(24000L, carton.price(2000))
+    val actual = ShoppingDelivery(n, 3.0)
+    assertNull(actual.priced(""))
+    assertEquals(716.35, PurchaseBook.lineTotal(actual.priced("716.35")!!), 0.0)
+    assertEquals(710.0, PurchaseBook.lineTotal(actual.priced("710")!!), 0.0)
     val batch = ShoppingPlan.Batch("b", listOf(n.line(2.0, 240.0)), true, false, "")
     val result = reopened.receive(d, reopened.progress(emptyList()), listOf(batch), day, 1L) { "pk-" + this.n++ }
     assertTrue(result is PurchaseBook.Result.Ok)

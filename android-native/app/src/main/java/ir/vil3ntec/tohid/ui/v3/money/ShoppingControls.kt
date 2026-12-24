@@ -24,7 +24,9 @@ import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.core.i18n.*
 import ir.vil3ntec.tohid.core.i18n.StrShoppingLists as S
 import ir.vil3ntec.tohid.data.*
-import ir.vil3ntec.tohid.latinDigits
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import ir.vil3ntec.tohid.qty
 import ir.vil3ntec.tohid.ui.v3.V3FieldKind
 import ir.vil3ntec.tohid.ui.v3.v3ScanGuard
@@ -69,64 +71,73 @@ internal fun ListActions(
 
 @Composable
 internal fun ShoppingCard(
-  product: Product, stock: Double, selected: Boolean, label: String, assigned: Boolean, walkIn: Boolean,
-  expanded: Boolean, expand: () -> Unit, pack: ShoppingUnit?, amount: String, price: String, toggle: () -> Unit, supplier: () -> Unit,
-  editPrice: () -> Unit, extra: List<String>, factorText: String?, units: (ShoppingUnit?) -> Unit,
-  setFactor: (String) -> Unit, change: (String) -> Unit,
+  product: Product, selected: Boolean, label: String, assigned: Boolean, walkIn: Boolean,
+  expanded: Boolean, expand: () -> Unit, pack: ShoppingUnit?, amount: String, toggle: () -> Unit, supplier: () -> Unit,
+  extra: List<String>, factorText: String?, units: (ShoppingUnit?) -> Unit, setFactor: (String) -> Unit, change: (String) -> Unit,
 ) {
   val c = Shop.colors
   val unit = pack?.name ?: product.unit
-  val shape = RoundedCornerShape(12.dp)
+  val carton = isCarton(unit)
+  val sizing = carton || pack?.manual == true
+  val baseCarton = carton && isCarton(product.unit)
+  val size = factorText ?: when {
+    baseCarton -> pack?.inside?.toString().orEmpty()
+    pack != null && pack.factor > 0L -> decimal(pack.factor, 1000)
+    else -> ""
+  }
+  val quantity = ShoppingPlan.number(amount, if (carton) 0 else 3)
+  val total = if (quantity == null || !sizing) null else runCatching {
+    val factor = if (baseCarton) pack?.inside?.times(1000) ?: 0L else pack?.factor ?: 0L
+    ir.vil3ntec.tohid.core.product.PurchaseUnits.baseQtyMilli(PurchaseOrderBook.milli(quantity), factor).takeIf { it > 0 }
+  }.getOrNull()
+  val summary = when {
+    total != null -> decimal(total, 1000) + " " + (if (baseCarton) DEFAULT_UNITS.first() else product.unit)
+    amount.isNotBlank() -> amount + " " + unit
+    else -> unit
+  }
   Surface(
-    selected = selected, onClick = toggle, modifier = Modifier.fillMaxWidth(), shape = shape,
-    color = if (selected) c.primaryTint else c.surface,
-    contentColor = c.text, border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) c.primary else c.border),
+    selected = selected, onClick = toggle, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
+    color = if (selected) c.primaryTint else c.surface, contentColor = c.text,
+    border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) c.primary else c.border),
   ) {
-    Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Checkbox(selected, null, Modifier.padding(start = 2.dp))
-        Column(Modifier.weight(1f)) {
-          Text(product.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
-            maxLines = 2, overflow = TextOverflow.Ellipsis)
-          val showAmount = !expanded && amount.isNotBlank()
-          Text(if (showAmount) S.amount + " " + amount + " " + unit else StrStockDecisions.stock + " " + qty(stock) + " " + product.unit,
-            style = MaterialTheme.typography.bodySmall, color = if (showAmount) c.primary else if (stock <= 0.0) c.danger else c.muted,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Surface(onClick = supplier, shape = RoundedCornerShape(12.dp),
-          modifier = Modifier.widthIn(max = 300.dp).fillMaxWidth(.46f),
+    Column(Modifier.padding(horizontal = 8.dp, vertical = 3.dp)) {
+      Row(Modifier.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Checkbox(selected, null)
+        Text(product.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
+          maxLines = if (expanded) 3 else 1, overflow = TextOverflow.Ellipsis)
+        Text(summary, Modifier.widthIn(max = 110.dp).fillMaxWidth(.70f), color = if (selected) c.primary else c.muted,
+          style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
+          textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Surface(onClick = supplier, shape = RoundedCornerShape(10.dp),
+          modifier = Modifier.widthIn(max = 320.dp).fillMaxWidth(.40f),
           color = if (assigned) c.successTint else c.bg, contentColor = if (assigned) c.success else if (walkIn) c.muted else c.primary) {
-          Row(Modifier.heightIn(min = 38.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (walkIn && label != S.without) Icon(Icons.Outlined.Place, S.without, Modifier.size(16.dp))
-            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(17.dp))
+          Row(Modifier.heightIn(min = 34.dp).padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (walkIn && label != S.without) Icon(Icons.Outlined.Place, S.without, Modifier.size(14.dp))
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, maxLines = 2,
+              overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(15.dp))
           }
         }
-        IconButton(expand, Modifier.size(38.dp)) {
+        IconButton(expand, Modifier.size(32.dp)) {
           Icon(if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
-            StrMoney.edit + " " + product.name, Modifier.size(20.dp), tint = c.primary)
+            StrMoney.edit + " " + product.name, Modifier.size(18.dp), tint = c.primary)
         }
       }
       if (!expanded) return@Column
-      val carton = isCarton(unit)
-      val sizing = carton || pack?.manual == true
-      val baseCarton = carton && isCarton(product.unit)
-      val size = factorText ?: when {
-        baseCarton -> pack?.inside?.toString().orEmpty()
-        pack != null && pack.factor > 0L -> decimal(pack.factor, 1000)
-        else -> ""
-      }
-      val quantity = ShoppingPlan.number(amount, if (carton) 0 else 3)
-      val total = if (quantity == null || !sizing) null else runCatching {
-        val factor = if (baseCarton) pack?.inside?.times(1000) ?: 0L else pack?.factor ?: 0L
-        ir.vil3ntec.tohid.core.product.PurchaseUnits.baseQtyMilli(PurchaseOrderBook.milli(quantity), factor).takeIf { it > 0 }
-      }.getOrNull()
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.weight(.9f)) {
+      Row(Modifier.widthIn(max = 530.dp).align(Alignment.CenterHorizontally).fillMaxWidth().padding(bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
           var unitMenu by remember { mutableStateOf(false) }
-          OutlinedButton({ unitMenu = true }, Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 5.dp)) {
-            Text(unit, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
-            Icon(Icons.Outlined.KeyboardArrowDown, S.unit, Modifier.size(16.dp))
+          Surface(onClick = { unitMenu = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            shape = RoundedCornerShape(10.dp), color = c.surface, border = BorderStroke(1.dp, c.fieldBorder)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+              Text(S.unit, style = MaterialTheme.typography.labelSmall, color = c.muted)
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(unit, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false), color = c.primary)
+                Icon(Icons.Outlined.KeyboardArrowDown, S.unit, Modifier.size(16.dp), tint = c.primary)
+              }
+            }
           }
           DropdownMenu(unitMenu, { unitMenu = false }, Modifier.heightIn(max = 334.dp)) {
             DropdownMenuItem(text = { Text(product.unit) }, onClick = { unitMenu = false; units(null) })
@@ -137,55 +148,35 @@ internal fun ShoppingCard(
             }
           }
         }
-        NumberCell(amount, if (carton) StrStock.cartonCount else S.amount, Modifier.weight(1.12f), change)
-        if (carton) NumberCell(size, S.contents, Modifier.weight(1.26f), setFactor)
-        else PriceLabel(unit, price, Modifier.weight(1.16f), editPrice)
+        NumberCell(amount, if (carton) StrStock.cartonCount else S.amount, Modifier.weight(1f), change)
+        if (sizing) NumberCell(size, if (carton) S.contents else S.conversion(product.unit, unit), Modifier.weight(1f), setFactor)
       }
-      if (sizing && !carton) NumberCell(size, S.conversion(product.unit, unit), Modifier.fillMaxWidth(), setFactor)
-      if (sizing) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        val suffix = if (baseCarton) DEFAULT_UNITS.first() else product.unit
-        val detail = when {
-          total != null -> S.unitsTotal + " " + decimal(total, 1000) + " " + suffix
-          size.isNotBlank() -> "1 " + unit + " = " + size + " " + suffix
-          else -> ""
-        }
-        Text(detail, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = c.primary)
-        if (carton) PriceLabel(unit, price, Modifier, editPrice)
-      } else if (pack != null) Text("1 " + unit + " = " + decimal(pack.factor, 1000) + " " + product.unit,
-        style = MaterialTheme.typography.bodySmall, color = c.muted)
-    }
-  }
-}
-
-@Composable
-private fun PriceLabel(unit: String, price: String, modifier: Modifier, edit: () -> Unit) {
-  Surface(onClick = edit, modifier = modifier, color = androidx.compose.ui.graphics.Color.Transparent) {
-    Column(Modifier.heightIn(min = 48.dp), verticalArrangement = Arrangement.Center) {
-      Text(S.price + " " + unit, style = MaterialTheme.typography.bodySmall, color = Shop.colors.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-      Text(if (price.isEmpty()) S.enterPrice else MoneyText.preciseAfn(ShoppingPlan.number(price, 2) ?: 0.0),
-        style = MaterialTheme.typography.bodyMedium, color = Shop.colors.primary, fontWeight = FontWeight.SemiBold)
     }
   }
 }
 
 @Composable
 private fun NumberCell(value: String, title: String, modifier: Modifier, change: (String) -> Unit) {
-  OutlinedTextField(value, change, modifier.v3ScanGuard(V3FieldKind.NUMBER, value, change, toCart = false), singleLine = true,
-    label = { Text(title, maxLines = 1) }, shape = RoundedCornerShape(12.dp),
-    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-}
-
-@Composable
-internal fun NumberPrompt(title: String, initial: String, close: () -> Unit, apply: (String) -> Boolean) {
-  var value by remember { mutableStateOf(initial) }
-  var invalid by remember { mutableStateOf(false) }
-  AlertDialog(close, title = { Text(title) }, text = {
-    Column {
-      NumberCell(value, title, Modifier.fillMaxWidth()) { value = it; invalid = false }
-      if (invalid) Text(S.invalid, color = Shop.colors.danger)
-    }
-  }, confirmButton = { Button({ invalid = !apply(value) }) { Text(S.apply) } },
-    dismissButton = { TextButton(close) { Text(StrKit.cancel) } })
+  val c = Shop.colors
+  val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+  val focused by interaction.collectIsFocusedAsState()
+  BasicTextField(value, change, modifier.v3ScanGuard(V3FieldKind.NUMBER, value, change, toCart = false)
+    .semantics { contentDescription = title }, interactionSource = interaction, singleLine = true,
+    textStyle = MaterialTheme.typography.bodyMedium.copy(color = c.text, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+    decorationBox = { field ->
+      Surface(Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(10.dp),
+        color = c.surface, border = BorderStroke(if (focused) 1.5.dp else 1.dp, if (focused) c.primary else c.fieldBorder)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+          Text(title, style = MaterialTheme.typography.labelSmall, color = if (focused) c.primary else c.muted, maxLines = 2,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis)
+          Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+            if (value.isEmpty() && !focused) Text("—", color = c.muted, style = MaterialTheme.typography.bodyMedium)
+            field()
+          }
+        }
+      }
+    })
 }
 
 @Composable
@@ -231,46 +222,62 @@ internal fun VendorPicker(
 
 @Composable
 internal fun ReviewPurchase(
-  batches: List<ShoppingPlan.Batch>, vendors: Map<String, Supplier>, products: Map<String, Product>,
-  plan: ShoppingPlan, free: Boolean, busy: Boolean, close: () -> Unit, post: (List<ShoppingPlan.Batch>) -> Unit,
+  deliveries: List<ShoppingDelivery>, vendors: Map<String, Supplier>, products: Map<String, Product>,
+  free: Boolean, busy: Boolean, close: () -> Unit, post: (List<ShoppingPlan.Batch>) -> Unit,
 ) {
-  val units = remember(plan) { plan.lines.associate { it.item to it.pack } }
-  var groups by remember(batches) { mutableStateOf(batches) }
-  val missingContact = free && groups.any { b ->
+  val groups = remember(deliveries) { deliveries.groupBy { it.need.vendor to it.need.mark } }
+  val prices = remember { mutableStateMapOf<String, String>() }
+  val later = remember { mutableStateMapOf<String, Boolean>() }
+  val notes = remember { mutableStateMapOf<String, String>() }
+  val batches = groups.map { (key, entries) ->
+    val id = key.first
+    val credit = id != null && later[id] == true
+    val lines = entries.mapNotNull { it.priced(prices[it.need.item].orEmpty()) }
+    ShoppingPlan.Batch(id, lines, credit, id == null || (free && credit), if (id == null) key.second else notes[id].orEmpty())
+  }
+  val complete = batches.sumOf { it.lines.size } == deliveries.size
+  val missingContact = free && batches.any { b ->
     b.credit && vendors[b.vendor]?.let { it.phone.isBlank() && it.address.isBlank() } != false
   }
-  AlertDialog(close, title = { Text(S.review + " · " + MoneyText.preciseAfn(groups.sumOf { it.total })) },
+  AlertDialog(close, title = { Text(if (complete) S.review + " · " + MoneyText.preciseAfn(batches.sumOf { it.total }) else S.review) },
     text = {
-      LazyColumn(Modifier.heightIn(max = 390.dp)) {
-        groups.forEachIndexed { index, b ->
+      LazyColumn(Modifier.heightIn(max = 410.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        groups.values.forEachIndexed { index, entries ->
+          val b = batches[index]
+          val id = b.vendor
           item {
-            Text((vendors[b.vendor]?.name ?: b.note.ifBlank { S.without }) + " · " + MoneyText.preciseAfn(b.total),
-              fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
-            if (b.vendor == null) Text(S.cash, color = Shop.colors.success)
+            val seller = vendors[id]?.name ?: b.note.ifBlank { S.without }
+            Text(if (b.lines.size == entries.size) seller + " · " + MoneyText.preciseAfn(b.total) else seller,
+              fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+            if (id == null) Text(S.cash, color = Shop.colors.success)
             else Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-              for (later in listOf(false, true)) {
-                FilterChip(b.credit == later, onClick = {
-                  groups = groups.toMutableList().apply { set(index, b.copy(credit = later, walkIn = free && later)) }
-                }, label = { Text(if (later) S.credit else S.cash) })
+              for (credit in listOf(false, true)) {
+                FilterChip(b.credit == credit, onClick = { later[id] = credit },
+                  label = { Text(if (credit) S.credit else S.cash) })
               }
             }
           }
-          items(b.lines) { l ->
-            val count = qty(l.quantity) + " " + (l.unitName ?: l.unit)
-            val detail = units[l.productId]?.describe(count, l.unit, l.quantity) ?: count
-            Text(products[l.productId]?.name.orEmpty() + " · " + detail + " · " + S.price + " " + (l.unitName ?: l.unit) + " " + MoneyText.preciseAfn(l.price),
-              modifier = Modifier.padding(vertical = 4.dp))
+          items(entries, key = { it.need.item }) { entry ->
+            val n = entry.need
+            val count = qty(entry.quantity) + " " + (n.pack?.name ?: n.unit)
+            val detail = n.pack?.describe(count, n.unit, entry.quantity) ?: count
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+              Column(Modifier.weight(1f)) {
+                Text(products[n.item]?.name.orEmpty(), fontWeight = FontWeight.SemiBold)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = Shop.colors.muted)
+              }
+              NumberCell(prices[n.item].orEmpty(), S.lineTotal, Modifier.weight(1f)) { prices[n.item] = it }
+            }
           }
-          if (b.vendor != null) item {
-            OutlinedTextField(b.note, { value -> groups = groups.toMutableList().apply { set(index, b.copy(note = value)) } },
-              singleLine = true, placeholder = { Text(S.note) })
+          if (id != null) item {
+            OutlinedTextField(b.note, { notes[id] = it }, singleLine = true, placeholder = { Text(S.note) })
           }
         }
       }
     },
     confirmButton = {
       if (missingContact) Text(S.freeHint, color = Shop.colors.danger)
-      Button({ post(groups) }, enabled = !busy && !missingContact) { Text(S.post) }
+      Button({ post(batches) }, enabled = !busy && !missingContact && complete) { Text(S.post) }
     },
     dismissButton = { TextButton(close) { Text(StrMoney.edit) } })
 }

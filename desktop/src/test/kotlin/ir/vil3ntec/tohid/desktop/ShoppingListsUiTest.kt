@@ -53,6 +53,18 @@ class ShoppingListsUiTest {
     assertFalse(h.has(PurchaseDemo.full().products[1].name))
   }
 
+  @Test fun assignAllWithoutSelectingCards() {
+    val base = PurchaseDemo.full()
+    val seller = base.suppliers.first().name
+    h.show(MoneyPaths.lists("FREE"), base.copy(products = base.products.take(2)))
+    h.await(S.assignAll)
+    h.click(S.assignAll)
+    h.await(seller)
+    h.click(seller)
+    rule.onAllNodesWithText(seller).assertCountEquals(2)
+    assertFalse(h.has(S.lineTotal))
+  }
+
   @Test fun cardTapAssignsOnlyThatProductAndAllowsALabelForAnother() {
     val base = PurchaseDemo.full()
     val a = base.products.first()
@@ -60,8 +72,8 @@ class ShoppingListsUiTest {
     h.show(MoneyPaths.lists("FREE"), base.copy(products = listOf(a, b)))
     h.await(a.name)
     h.click(a.name)
-    h.await(S.assign)
-    h.click(S.assign)
+    h.await(S.assign, true)
+    h.click(S.assign, true)
     val first = base.suppliers.first()
     h.await(first.name)
     h.click(first.name)
@@ -74,7 +86,7 @@ class ShoppingListsUiTest {
     h.click(S.apply)
     h.await("بازار")
     h.await(first.name)
-    rule.onAllNodes(hasSetTextAction() and hasText(S.amount))[0].performTextReplacement("2")
+    rule.onAllNodes(hasSetTextAction() and hasContentDescription(S.amount))[0].performTextReplacement("2")
     rule.onNodeWithContentDescription(StrMoney.edit + " " + b.name).performClick()
     rule.onNodeWithContentDescription(S.unit).performClick()
     h.await("کارتن · 12", true)
@@ -82,15 +94,15 @@ class ShoppingListsUiTest {
       javax.imageio.ImageIO.write(rule.onNode(isPopup()).captureToImage().toAwtImage(), "png", java.io.File(root, "units.png"))
     }
     h.click("کارتن · 12", true)
-    h.await("1 کارتن = 12", true)
-    rule.onNode(hasSetTextAction() and hasText(StrStock.cartonCount)).performTextReplacement("4")
-    rule.onNode(hasSetTextAction() and hasText(S.contents)).performTextReplacement("10")
-    h.await(S.unitsTotal + " 40 بوتل")
+    h.await(StrStock.cartonCount)
+    rule.onNode(hasSetTextAction() and hasContentDescription(StrStock.cartonCount)).performTextReplacement("4")
+    rule.onNode(hasSetTextAction() and hasContentDescription(S.contents)).performTextReplacement("10")
+    h.await("40 بوتل")
     capture("assigned")
     h.click(S.review)
     h.await(S.post)
-    h.await(first.name + " · ", true)
-    h.await("بازار · ", true)
+    h.await(first.name)
+    h.await("بازار")
   }
 
   @Test fun assigningAnotherGroupKeepsTheFirstSupplierAndTheirPaymentChoice() {
@@ -100,10 +112,10 @@ class ShoppingListsUiTest {
     h.await(pair[0].name)
     for (index in 0..1) {
       h.click(pair[index].name)
-      h.click(S.assign)
+      h.click(S.assign, true)
       h.await(base.suppliers[index].name)
       h.click(base.suppliers[index].name)
-      rule.onNode(hasSetTextAction() and hasText(S.amount)).performTextReplacement("3")
+      rule.onNode(hasSetTextAction() and hasContentDescription(S.amount)).performTextReplacement("3")
       if (index == 0) rule.onNodeWithContentDescription(S.clear).performClick()
     }
     h.await(base.suppliers.first().name)
@@ -111,7 +123,7 @@ class ShoppingListsUiTest {
     capture("suppliers")
     h.click(S.review)
     h.await(S.post)
-    for (seller in base.suppliers.take(2)) h.await(seller.name + " · ", true)
+    for (seller in base.suppliers.take(2)) h.await(seller.name)
     rule.onAllNodesWithText(S.credit)[0].performClick()
     rule.onAllNodesWithText(S.credit)[0].assertIsSelected()
     rule.onAllNodesWithText(S.cash)[1].assertIsSelected()
@@ -123,9 +135,12 @@ class ShoppingListsUiTest {
     h.await(base.products.first().name)
     h.click(base.products.first().name)
     h.await(S.amount)
-    rule.onNode(hasSetTextAction() and hasText(S.amount)).performTextReplacement("2")
+    rule.onNode(hasSetTextAction() and hasContentDescription(S.amount)).performTextReplacement("2")
     h.click(S.review, substring = true)
     h.await(S.post)
+    rule.onNodeWithText(S.post).assertIsNotEnabled()
+    rule.onNode(hasSetTextAction() and hasContentDescription(S.lineTotal)).performTextReplacement("41.25")
+    rule.onNodeWithText(S.post).assertIsEnabled()
     h.await(StrMoney.edit)
     h.click(StrMoney.edit)
     assertFalse(h.has(S.post))

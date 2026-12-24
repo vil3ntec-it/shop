@@ -90,7 +90,7 @@ internal fun RouteScope.ShoppingListsRoute() {
   val open: (String) -> Unit = { nav.open(it) }
   V3Scaffold(title = (source ?: plans?.find { it.id == existing }?.source)?.let(::sourceTitle) ?: S.title, onBack = { back() }, largeTitle = false) { pad ->
     Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
-      val body = Modifier.widthIn(max = 960.dp).fillMaxSize().padding(horizontal = 12.dp)
+      val body = Modifier.widthIn(max = 760.dp).fillMaxSize().padding(horizontal = 12.dp)
       when {
         !allowed -> Text(StrProducts.saveFailed)
         saved == null -> Text(StrReports.loading)
