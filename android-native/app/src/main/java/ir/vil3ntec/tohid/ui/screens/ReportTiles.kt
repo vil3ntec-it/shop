@@ -80,6 +80,7 @@ internal fun ReportTiles(t: ReportTables.Table, modifier: Modifier, open: ((List
           val accent = MaterialTheme.colorScheme.primary
           val title = if (total) StrReports.total else display(0)
           Column(Modifier.fillMaxWidth().clip(shape).background(c.surfaceSolid).border(1.dp, c.border, shape)
+            .reportDrillKey(if (open == null || total) null else ({ open(row) }))
             .clickable(role = Role.Button, onClickLabel = StrReportPages.detailOf(title)) {
               if (open != null && !total) open(row) else expanded = !expanded
             }) {

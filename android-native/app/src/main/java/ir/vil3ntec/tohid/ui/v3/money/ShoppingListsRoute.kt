@@ -51,13 +51,14 @@ internal fun shoppingPlan(
     }.orEmpty()
   }
   val plans = advice.associateBy { it.product.id }
+  val inventory = ShopStore.index(d)
   val vendors = d.suppliers.filterNot(ShoppingPlan::isCash).mapTo(mutableSetOf()) { it.id }
   return ShoppingPlan(id, today, source, ids.distinct().mapNotNull { pid ->
     val row = plans[pid] ?: return@mapNotNull null
     val target = when {
       source == "CATALOG_ALL" || source == "FREE" -> 0L
       snapshot.complete -> row.forecast.qtyMilli
-      else -> PurchaseOrderBook.milli((row.product.minStock - ShopStore.index(d).stock(pid)).coerceAtLeast(0.0))
+      else -> PurchaseOrderBook.milli((row.product.minStock - inventory.stock(pid)).coerceAtLeast(0.0))
     }
     ShoppingPlan.Need(pid, row.product.unit, target, row.supplierId?.takeIf { it in vendors })
   })

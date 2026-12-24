@@ -9,7 +9,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.core.i18n.StrShoppingLists as S
@@ -81,7 +80,7 @@ internal fun shoppingUnread(data: ShopData): Boolean {
 
 @Composable
 internal fun Dot() {
-  Box(Modifier.size(10.dp).background(Color(0xFFDC263E), CircleShape))
+  Box(Modifier.size(10.dp).background(ir.vil3ntec.tohid.ui.theme.PhoneV3.colors.negative, CircleShape))
 }
 
 @Composable

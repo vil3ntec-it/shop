@@ -47,6 +47,11 @@ class ShoppingPlanTest {
     assertEquals(1875L, restored.progress(d.purchases).pending.first().target)
     val after = (post(d, one.copy(vendor = "b", lines = listOf(line(1, 1.875)))) as PurchaseBook.Result.Ok).data
     assertEquals(99, restored.progress(after.purchases).pending.size)
+    val full = restored.fullSheet(after, { "3" }, { it.vendor })
+    assertEquals(103, full.rows.size)
+    assertEquals(S.complete, full.rows[1].last())
+    assertEquals(listOf("A", "B"), full.rows.slice(2..3).map { it.last() })
+    assertEquals("100. Rice 100", full.rows.last().first())
     assertEquals(3.0, ShopStore.stock(after, "p1"), 0.0)
     assertEquals(2, PurchaseViews.all(after, day).size)
     assertTrue(post(after, one) is PurchaseBook.Result.Failed)

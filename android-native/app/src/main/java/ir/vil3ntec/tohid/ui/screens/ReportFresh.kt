@@ -309,7 +309,7 @@ fun DeskFreshReports(d: ShopData, snackbar: SnackbarHostState) {
       ?: d.purchases.find { it.id == id }?.let { p -> StrReportPages.docPurchase + p.notes.trim().let { if (it.isEmpty()) "" else " — $it" } }
       ?: ""
   val tables = load?.let { l -> l.dayEnd?.tables ?: l.heat?.let { HeatmapModel.tables(it) } ?: l.gaps ?: l.promo?.let { PromoFresh.tables(it) } ?: l.stockCost?.let { StockCostFresh.tables(it) } ?: l.view.tables }.orEmpty()
-  val viewMode = rememberViewMode("report-fresh", ScreenKind.MANAGEMENT)
+  val viewMode = rememberViewMode("report-fresh", ScreenKind.MANAGEMENT, ViewMode.CARD)
   val name = "گزارش-${def.label}-${if (def.id == DayEndModel.TAB_ID) day else today}".replace(' ', '-') // داده: نامِ پروندهٔ خروجی
 
   fun sheet() = ReportCsv.Sheet(name, ReportFreshModel.exportRows(tables))
@@ -567,6 +567,11 @@ private fun AnomalyBox(findings: List<Anomalies.Finding>) {
   }
 }
 
+internal fun Modifier.reportDrillKey(open: (() -> Unit)?): Modifier =
+  if (open == null) this else onPreviewKeyEvent { e ->
+    if (e.matches(KeyMap.REPORTS_DRILL)) { open(); true } else false
+  }
+
 @Composable
 internal fun FreshTable(t: ReportTables.Table, modifier: Modifier, onRow: ((List<JsonPrimitive>) -> Unit)? = null) {
   if (ir.vil3ntec.tohid.ui.Platform.DESKTOP) DeskFreshTable(t, modifier, onRow)
@@ -584,7 +589,7 @@ fun PhoneFreshReports(d: ShopData) {
     PhoneFresh.build(d, today, clock, money, cost, ReportBridge.nowMs(), ReportBridge.offsetMinutes(), step)
   }
   if (fresh == null) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ir.vil3ntec.tohid.ui.v3.V3LiveSpinner(Modifier.size(24.dp)) }
     return
   }
   val debts = fresh.debts
@@ -602,6 +607,13 @@ fun PhoneFreshReports(d: ShopData) {
   }
   var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
   val active = labels.getOrNull(section) ?: Str.today
+  val heat = if (money && active == HeatmapModel.TAB.label) {
+    val start = ShopDay.dayStartMinutes(ShopDayChoice.hours)
+    rememberOffMainFor(heatSpan, d, today, start, ShopDayChoice.weekStart) {
+      if (money) HeatmapModel.build(d, ReportBoard.range(heatSpan, today), ReportBridge.offsetMinutes(), start, ShopDayChoice.weekStart)
+      else null
+    }
+  } else null
   LaunchedEffect(ReportFresh.preset.value) { ReportFresh.preset.value = null }
 
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -642,14 +654,7 @@ fun PhoneFreshReports(d: ShopData) {
     }
     when (active) {
       StrReportPages.customerAging -> phoneDebts(this, debts)
-      HeatmapModel.TAB.label -> if (money) item {
-        val week = ShopDayChoice.weekStart
-        val start = ShopDay.dayStartMinutes(ShopDayChoice.hours)
-        val heat = rememberOffMainFor(heatSpan, d, today, start, week) {
-          HeatmapModel.build(d, ReportBoard.range(heatSpan, today), ReportBridge.offsetMinutes(), start, week)
-        }
-        if (heat != null) HeatmapPhone(heat, heatSpan) { heatSpan = it }
-      }
+      HeatmapModel.TAB.label -> heat?.let { h -> item { HeatmapPhone(h, heatSpan) { heatSpan = it } } }
       StrStockPages.stockValueAvg -> stockCost?.let { c -> item { StockCostPhone(c) } }
       StrReportPages.promoTab -> promo?.let { v -> item { PromoPhone(v) } }
       else -> {

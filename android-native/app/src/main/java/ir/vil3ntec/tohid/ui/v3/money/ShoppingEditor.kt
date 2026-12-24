@@ -20,15 +20,39 @@ import ir.vil3ntec.tohid.data.*
 import ir.vil3ntec.tohid.latinDigits
 import ir.vil3ntec.tohid.qty
 import ir.vil3ntec.tohid.todayIso
+import ir.vil3ntec.tohid.ui.v3.V3FieldKind
+import ir.vil3ntec.tohid.ui.v3.v3ScanGuard
 import ir.vil3ntec.tohid.ui.v3.analytics.ProductListTools
-import ir.vil3ntec.tohid.ui.v3.analytics.ManagementItem
-import ir.vil3ntec.tohid.ui.v3.analytics.managementSheet
 
 private fun decimal(n: Long, scale: Long) =
   (n / scale).toString() + if (n % scale == 0L) "" else "." + (n % scale).toString().padStart(scale.toString().length - 1, '0').trimEnd('0')
 
 private const val GROUP = "*"
 private const val WALK = "~"
+
+internal fun ShoppingPlan.fullSheet(
+  data: ShopData, amount: (ShoppingPlan.Need) -> String, vendor: (ShoppingPlan.Need) -> String?,
+): ReportCsv.Sheet {
+  val products = data.products.associateBy { it.id }
+  val suppliers = data.suppliers.associateBy { it.id }
+  val receipts = data.purchases.filter { it.id.startsWith(prefix) }.sortedBy { it.invoiceNo }.groupBy { it.productId }
+  val table = buildList {
+    add(listOf(StrProducts.sortName, S.target, StrMoney.details))
+    lines.forEachIndexed { i, line ->
+      val bought = receipts[line.item].orEmpty()
+      val name = (i + 1).toString() + ". " + (products[line.item]?.name ?: line.item)
+      val target = if (bought.isEmpty()) amount(line) else decimal(line.target, 1000)
+      val detail = if (bought.isEmpty()) suppliers[vendor(line)]?.name.orEmpty() else {
+        val left = line.target - bought.sumOf { PurchaseOrderBook.milli(it.quantity) }
+        if (left <= 0) S.complete else S.rest + " " + decimal(left, 1000) + " " + line.unit
+      }
+      add(listOf(name, (target + " " + line.unit).trim(), detail))
+      for (p in bought) add(listOf(name, "#" + p.invoiceNo + " · " + qty(p.quantity) + " " + p.unit,
+        suppliers[p.supplierId]?.name ?: p.supplierId))
+    }
+  }
+  return ReportCsv.Sheet("KARMOD3-" + date, table)
+}
 
 @Composable
 internal fun ShoppingEditor(
@@ -131,6 +155,20 @@ internal fun ShoppingEditor(
     if (stored && seller == GROUP && picked.isEmpty() && state.invoices.isEmpty()) choose(GROUP)
   }
   LaunchedEffect(query, state.invoices.size) { scroll.scrollToItem(0) }
+  val title = sourceTitle(plan.source) + " · " + MoneyText.date(plan.date)
+  if (listing) {
+    val sheet = remember(plan, data) { plan.fullSheet(data, ::amount, ::vendor) }
+    Column(modifier) {
+      ProductListTools(title, plan.lines.size, true, { listing = false }) { sheet }
+      LazyColumn {
+        items(sheet.rows) { row ->
+          Text(row.filter(String::isNotBlank).joinToString(" · "), Modifier.padding(vertical = 8.dp))
+          HorizontalDivider()
+        }
+      }
+    }
+    return
+  }
   Column(modifier) {
     if (rows.isNotEmpty()) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -148,6 +186,9 @@ internal fun ShoppingEditor(
       }
     }
     LazyColumn(Modifier.weight(1f), state = scroll, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+      if (plan.lines.isNotEmpty()) item {
+        ProductListTools(title, plan.lines.size, false, { listing = true }) { plan.fullSheet(data, ::amount, ::vendor) }
+      }
       if (state.invoices.isNotEmpty()) item {
         TextButton({ historyOpen = !historyOpen }) { Text(S.history + " · " + state.invoices.size + "  ▾") }
       }
@@ -163,22 +204,13 @@ internal fun ShoppingEditor(
       else item {
         Text(if (stored) S.hint else S.planHint, style = MaterialTheme.typography.bodySmall)
         if (seller != GROUP) OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text(S.note) })
-        ProductListTools(S.shopping, shown.size, listing, { listing = !listing }) {
-          managementSheet(shown.mapNotNull { n ->
-            val p = products[n.item] ?: return@mapNotNull null
-            ManagementItem(p, amount(n), p.unit, vendors[vendor(n)]?.name.orEmpty())
-          }, plan.date)
-        }
       }
       items(shown, key = { it.item }) { n ->
         val p = products[n.item]
         val chosen = picked[n.item] == true
         val group = vendors[vendor(n)]?.name.orEmpty()
         if (p == null) Text(S.missing)
-        else if (listing) {
-          Text(listOf(p.name, amount(n) + " " + n.unit, group).joinToString(" · "), Modifier.padding(vertical = 8.dp))
-          HorizontalDivider()
-        } else {
+        else {
           OutlinedCard(Modifier.fillMaxWidth(), colors = CardDefaults.outlinedCardColors(
             containerColor = if (chosen) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)) {
             Row(Modifier.padding(end = 6.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically,
@@ -230,7 +262,7 @@ internal fun ShoppingEditor(
 
 @Composable
 private fun NumberCell(value: String, title: String, modifier: Modifier, change: (String) -> Unit) {
-  OutlinedTextField(value, change, modifier, singleLine = true, label = { Text(title, maxLines = 1) },
+  OutlinedTextField(value, change, modifier.v3ScanGuard(V3FieldKind.NUMBER, value, change, toCart = false), singleLine = true, label = { Text(title, maxLines = 1) },
     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
 }
 
