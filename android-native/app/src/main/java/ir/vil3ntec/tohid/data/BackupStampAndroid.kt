@@ -21,7 +21,7 @@ object BackupStampIo {
 
   /** `bundle.json` ِ همین دستگاه: نسخهٔ قالب و صاحبِ دفترِ روی میز (`LedgerOwner`؛ خالی = بی‌صاحب) */
   fun of(context: Context): String = buildJsonObject {
-    put("businessType", JsonPrimitive(BusinessDesks.type(context)))
+    put("businessType", JsonPrimitive(BusinessDesks.catalogKey(context)))
     put("formatVersion", JsonPrimitive(BackupStamp.FORMAT_VERSION))
     put("user", JsonPrimitive(runCatching { LedgerOwner.currentUser(context) }.getOrDefault("")))
     put("shop", JsonPrimitive(runCatching { LedgerOwner.currentShop(context) }.getOrDefault("")))

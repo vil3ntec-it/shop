@@ -91,9 +91,10 @@ object BackupRestore {
       .mapCatching { plain -> BackupBundle.read(context, plain) { store.parseBackup(it) }.getOrThrow() }
       .mapCatching { o ->
         o.businessType?.let { type ->
-          val source = BusinessProfile.entries.firstOrNull { it.key == type } ?: error(StrBackupSafety.newerApp)
-          val active = BusinessProfile.current(context)
-          check(source == active) { StrSettings.differentDesk(source.title, active.title) }
+          BusinessProfile.supported(type) ?: error(StrBackupSafety.newerApp)
+          val destination = BusinessDesks.catalogKey(context)
+          val names = BusinessDesks.cached(context).labels()
+          check(type == destination) { StrSettings.differentDesk(names[type] ?: type, names[destination] ?: destination) }
         }
         val preview = o.copy(destination = BackupStampIo.of(context))
         when (BackupStamp.judge(o.stamp, LedgerOwner.currentUser(context), LedgerOwner.currentShop(context))) {

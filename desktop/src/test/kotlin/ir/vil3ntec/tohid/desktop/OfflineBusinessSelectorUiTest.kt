@@ -77,7 +77,7 @@ class OfflineBusinessSelectorUiTest {
             check(request.body.contains("mobile") && request.body.contains("New phone shop"))
             extra.set("," + created)
             201 to """{"workspace":$created}"""
-          } else 200 to """{"enabled":$enabled,"canCreate":true,"visibleTypes":["retail","mobile","wholesale"],"workspaces":[
+          } else 200 to """{"enabled":$enabled,"canCreate":true,"visibleTypes":["retail","mobile","wholesale","retail.bakery","future.custom"],"typeTitles":{"retail.bakery":"Bakery","future.custom":"Future","mobile.private":"Hidden"},"workspaces":[
             {"id":"shp_base","name":"Original","role":"owner","businessType":"retail"},
             {"id":"shp_w_first","name":"Warehouse A","role":"owner","businessType":"wholesale"},
             {"id":"shp_w_second","name":"Warehouse B","role":"owner","businessType":"wholesale"},
@@ -109,6 +109,16 @@ class OfflineBusinessSelectorUiTest {
 
   private fun click(text: String) {
     rule.onNodeWithText(text).performScrollTo().performClick()
+  }
+
+  @Test fun catalogAddsOnlyVisibleSupportedProfilesAndCachesTheirLabels() = withCatalog { backend ->
+    rule.onNodeWithText("Bakery").assertExists()
+    rule.onNodeWithText("Hidden").assertDoesNotExist()
+    rule.onNodeWithText("Future").assertDoesNotExist()
+    backend.online = false
+    val book = ir.vil3ntec.tohid.data.BusinessDesks.cached(DesktopContext)
+    assertEquals("Bakery", book.labels()["retail.bakery"])
+    assertEquals("wholesale", ir.vil3ntec.tohid.data.BusinessProfile.of("wholesale.grain").key)
   }
 
   @Test fun aTypeWithSeveralShopsRequiresAnExplicitChoiceEvenWhenCreationIsDisabled() = withCatalog(false) {

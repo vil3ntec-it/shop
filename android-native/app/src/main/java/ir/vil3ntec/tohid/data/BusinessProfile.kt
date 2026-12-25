@@ -40,7 +40,13 @@ enum class BusinessProfile(val key: String, val datedStock: Boolean, val cartons
     RETAIL -> StrProducts.newProduct
   }
   companion object {
+    // Server-defined trades can only reuse a shipped profile. Never interpret code or paths.
+    private val extension = Regex("[a-z_]+[.][a-z][a-z0-9_-]{0,47}")
+    fun supported(key: String): BusinessProfile? {
+      val template = if (extension.matches(key)) key.substringBefore('.') else key
+      return entries.firstOrNull { it.key == template }
+    }
     fun current(context: android.content.Context) = of(BusinessDesks.type(context))
-    fun of(key: String) = entries.find { it.key == key } ?: RETAIL
+    fun of(key: String) = supported(key) ?: RETAIL
   }
 }
