@@ -1,8 +1,6 @@
 package ir.vil3ntec.tohid.ui.v3.shell
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.drawWithCache
@@ -10,7 +8,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
 import ir.vil3ntec.tohid.ui.theme.ChatColors
-import ir.vil3ntec.tohid.ui.v3.v3LiveFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -101,9 +98,13 @@ internal fun DashboardChat(onOpen: (String) -> Unit, dashboardVisible: Boolean, 
     }
     val unread = enabled && dashboardVisible && data != null &&
       ir.vil3ntec.tohid.ui.v3.money.shoppingUnread(data)
-    val phase = if (dashboardVisible && ir.vil3ntec.tohid.ui.screens.Motion.enabled) {
-      v3LiveFloat(0f, 360f, infiniteRepeatable(tween(3600, easing = LinearEasing)), "chat-rim", live)
-    } else null
+    val phase = remember { Animatable(1f) }
+    if (dashboardVisible && ir.vil3ntec.tohid.ui.screens.Motion.enabled) {
+      ir.vil3ntec.tohid.ui.v3.V3LiveEffect(robot, live = live) {
+        phase.snapTo(0f)
+        phase.animateTo(1f, MotionSpec.tweenOf(900))
+      }
+    }
     androidx.compose.animation.Crossfade(targetState = robot, modifier = live.area,
       animationSpec = MotionSpec.tweenOf(180), label = "support-switch") { assistant ->
       val accent = ir.vil3ntec.tohid.ui.v3.account.support.chatAccent(assistant)
@@ -122,9 +123,9 @@ internal fun DashboardChat(onOpen: (String) -> Unit, dashboardVisible: Boolean, 
               val stroke = Stroke(3.5.dp.toPx())
               onDrawWithContent {
                 drawContent()
-                val x = (phase?.value ?: 0f) / 360f * size.width * 1.8f - .4f * size.width
                 drawRoundRect(rim, cornerRadius = radius, style = stroke)
-                if (phase != null) {
+                if (phase.value < 1f) {
+                  val x = phase.value * size.width * 1.8f - .4f * size.width
                   val shine = Brush.horizontalGradient(listOf(edge.copy(0f), edge, p.card, edge, edge.copy(0f)),
                     x - size.width * .24f, x + size.width * .24f)
                   drawRoundRect(shine, cornerRadius = radius, style = stroke)
