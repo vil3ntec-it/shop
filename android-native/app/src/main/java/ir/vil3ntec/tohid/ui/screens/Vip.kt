@@ -52,7 +52,7 @@ fun VipGate(
   val status = remember(enforcing, LicenseGuard.changes.intValue, SubscriptionPulse.at) { LicenseGuard.status(context, state) }
   // A screen left open must recheck the signed boundary even with no network.
   val deadline = status.payload?.let { minOf(it.subscriptionEndsAt, it.expiresAt) }
-  androidx.compose.runtime.LaunchedEffect(enforcing, deadline, status.state) {
+  ir.vil3ntec.tohid.ui.v3.V3LiveEffect(enforcing, deadline, status.state) {
     if (enforcing && deadline != null && status.state == License.State.ACTIVE) {
       while (true) {
         val remaining = deadline - LicenseGuard.trustedNow(state)

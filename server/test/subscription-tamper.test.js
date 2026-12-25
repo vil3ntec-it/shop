@@ -113,7 +113,10 @@ test('مجوزِ آفلاین برای دستگاهِ خودش صادر می‌�
   const payload = JSON.parse(Buffer.from(after.body.license.split('.')[1], 'base64url').toString());
   assert.equal(payload.duid, 'dev-offline-1');
   assert.ok(payload.exp > now(), 'مهلتِ مجوز باید در آینده باشد');
-  assert.ok(payload.exp - now() <= 11 * DAY, 'مجوزِ آفلاین نباید عمرِ بلند داشته باشد');
+  const paid = await one('SELECT ends_at FROM subscriptions WHERE shop_id=$1', [u.shopId]);
+  assert.equal(payload.exp, Number(paid.ends_at), 'مهلت مجوز باید دقیقاً در پایان اشتراک تمام شود');
+  assert.equal(payload.sub_ends, payload.exp);
+  assert.ok(payload.exp - now() <= 30 * DAY);
 });
 
 test('ساعتِ گوشی هیچ نقشی ندارد — پایان اشتراک را سرور می‌گوید', async () => {
