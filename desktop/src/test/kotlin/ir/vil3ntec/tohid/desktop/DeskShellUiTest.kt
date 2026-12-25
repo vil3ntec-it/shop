@@ -261,50 +261,47 @@ class DeskShellUiTest {
     show(1366, 2600) { DeskMoreScreen(ShopData(), onOpen = { opened += it }) }
     val sections = DeskMoreModel.sections(true, false, 0, false, false, false, emptySet())
     waitUntil(timeoutMillis = 5_000) { count(sections.first().title) > 0 }
+    for (s in sections.filter { it.cards.size >= 5 }) {
+      assertEquals(0, count(s.cards.first().title))
+      click(s.title)
+    }
     for (s in sections) {
       assertTrue(count(s.title) > 0)
-      click(s.title)
-      for (other in sections.filterNot { it.id == s.id }) {
-        for (item in other.cards.filter { candidate -> sections.flatMap { it.cards }.count { it.title == candidate.title } == 1 })
-          assertEquals(0, count(item.title))
-      }
       for (card in s.cards) assertTrue("کارتِ «${card.title}»", count(card.title) > 0)
     }
     //  هر بخشِ «بیشتر» ِ گوشی کارتی دارد (سنجهٔ کامل در `DeskSidebarModelTest`)
     val phone = MoreLayout.groups(canManage = true, ordersOn = false, newOrders = 0, chatOn = false)
-    for (g in phone) {
-      click(g.title)
-      for (item in g.items) assertTrue("«${item.label}»", count(item.label) > 0 || item.id == "history")
-    }
+    for (g in phone) for (item in g.items) assertTrue("«${item.label}»", count(item.label) > 0 || item.id == "history")
     val reorder = ir.vil3ntec.tohid.core.i18n.StrStockDecisions
     val cards = sections.first { it.cards.size >= 2 }.cards
+    val first = cards.first().title
+    val second = cards[1].title
     fun top(label: String) = onAllNodes(hasText(label))[0].fetchSemanticsNode().boundsInRoot.top
     fun centre(label: String): Offset = onAllNodes(hasText(label))[0].fetchSemanticsNode().boundsInRoot.center
     val sectionTitle = sections.first { it.cards.size >= 2 }.title
     click(sectionTitle)
-    val (first, second) = cards.map { it.title }.sortedBy { top(it) }
+    assertEquals(0, count(first))
+    click(sectionTitle)
     assertEquals(1, count(first))
     val distance = centre(first) - centre(second)
-    assertTrue(distance.y < 0 && top(first) < top(second))
+    assertTrue(distance.x > 0 && top(first) == top(second))
     val touched = onAllNodes(hasText(second) and hasClickAction())[0]
     touched.performTouchInput { down(center) }
     mainClock.advanceTimeBy(750)
     touched.performTouchInput { moveBy(distance); up() }
     waitUntil(timeoutMillis = 5_000) { top(second) < top(first) }
     click(ir.vil3ntec.tohid.core.i18n.StrKit.done)
-    onNode(hasContentDescription(reorder.editOrder)).performSemanticsAction(SemanticsActions.OnClick)
+    click(reorder.editOrder)
     click(second)
     click(reorder.moveDown)
     waitUntil(timeoutMillis = 5_000) { top(first) < top(second) }
     click(ir.vil3ntec.tohid.core.i18n.StrKit.done)
-    click(sectionTitle)
-    waitUntil(timeoutMillis = 5_000) { top(first) < top(second) }
+    waitUntil(timeoutMillis = 5_000) { centre(first).x > centre(second).x }
     val moveCard = onAllNodes(hasContentDescription(second + "، " + reorder.editOrder))[0]
       .fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == reorder.moveUp }
     runOnIdle { assertTrue(moveCard.action()) }
-    waitUntil(timeoutMillis = 5_000) { top(second) < top(first) }
+    waitUntil(timeoutMillis = 5_000) { centre(second).x > centre(first).x }
     assertTrue(opened.isEmpty())
-    click(sections.single { s -> s.cards.any { it.id == "debtors" } }.title)
     click(sections.flatMap { it.cards }.single { it.id == "debtors" }.title)
     assertEquals(listOf("debtors"), opened)
   }

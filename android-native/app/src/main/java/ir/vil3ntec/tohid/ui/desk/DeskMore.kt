@@ -32,9 +32,11 @@ fun DeskMoreScreen(d: ShopData, onOpen: (String) -> Unit) {
   }
 
   PersonalSectionList("more", sections.map { PersonalGroup(it.id, it.title, it.cards) }, { it.id }, { it.title }, Modifier.background(c.app)) { card ->
-    ir.vil3ntec.tohid.ui.screens.MoreRow(
-      MoreLayout.Item(card.id, card.title, card.route, card.badge, card.icon ?: deskIcon(card.id), available = !card.off)
-    ) { onOpen(card.route) }
+    ir.vil3ntec.tohid.ui.v3.V3Card(padding = androidx.compose.foundation.layout.PaddingValues()) {
+      ir.vil3ntec.tohid.ui.screens.MoreRow(
+        MoreLayout.Item(card.id, card.title, card.route, card.badge, card.icon ?: deskIcon(card.id), available = !card.off)
+      ) { onOpen(card.route) }
+    }
   }
 }
 

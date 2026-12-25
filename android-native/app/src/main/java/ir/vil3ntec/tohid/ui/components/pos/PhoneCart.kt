@@ -478,7 +478,7 @@ fun PhoneCartRow(
     Row(verticalAlignment = Alignment.CenterVertically) {
       PhoneCartThumb(row.thumb, 42.dp)
       Spacer(Modifier.width(22.dp))
-      Text("${qty(row.quantity)} ×", color = v.onBlack, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+      Text("${row.quantityText} ×", color = v.onBlack, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
       Spacer(Modifier.width(12.dp))
       Text(
         row.name,

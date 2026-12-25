@@ -80,6 +80,7 @@ object CartSummary {
     val free: Boolean,
     val hasProduct: Boolean,
   ) {
+    val quantityText: String get() = ir.vil3ntec.tohid.qty(quantity) + if (unit.isBlank()) "" else " ${unit.trim()}"
     val lastStep: Boolean get() = quantity <= step
     val thumb: Thumb get() = Thumb(id, initials(name), hasProduct)
   }
