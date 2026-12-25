@@ -447,7 +447,10 @@ fun TohidTheme(
   val scheme = remember(target) { materialScheme(target) }
     .copy(background = colors.background, surface = colors.surface, onSurface = colors.textPrimary, onBackground = colors.textPrimary)
 
-  CompositionLocalProvider(LocalShopColors provides colors) {
+  CompositionLocalProvider(
+    LocalShopColors provides colors,
+    androidx.compose.material3.LocalContentColor provides colors.textPrimary,
+  ) {
     // متن روی تبلت بزرگ‌تر می‌شود. یک جا حساب می‌شود و همهٔ صفحه‌ها را
     // می‌گیرد؛ وگرنه باید سربرگِ هر صفحه را جدا بزرگ می‌کردیم و یکی‌شان
     // جا می‌ماند — همان که جا مانده بود.
@@ -488,4 +491,12 @@ internal object ProductPhotoColors {
   val scrim = Color(0xFF17243B)
   val stock = Color(0xFFE0E9FA)
   val soldOut = Color(0xFFFFB8B8)
+}
+
+internal object ChatColors {
+  fun text(bot: Boolean, dark: Boolean): Color = if (bot) {
+    if (dark) Color(0xFFC4B5FD) else Color(0xFF5B21B6)
+  } else if (dark) Color(0xFF5EEAD4) else Color(0xFF00665F)
+
+  fun edge(bot: Boolean): Color = if (bot) Color(0xFF818CF8) else Color(0xFF0EA5B7)
 }

@@ -53,15 +53,7 @@ internal fun DraftProductPhoto(
   glyphScale: Float = 0.38f,
 ) {
   val c = PhoneV3.colors
-  val context = LocalContext.current
-  PhotoPrefs.load(context)
-  val show = force || PhotoPrefs.show.value
-  val synced = PhotoSync.version.value
-  val local = ProductPhotos.version.intValue
-  var bitmap by remember(productId, local, synced, show) { mutableStateOf<Bitmap?>(null) }
-  LaunchedEffect(productId, local, synced, show) {
-    bitmap = if (show) withContext(Dispatchers.IO) { runCatching { PhotoStore.load(context, productId) }.getOrNull() } else null
-  }
+  val bitmap = rememberProductImage(productId, force)
   val shape = RoundedCornerShape(radius)
   BoxWithConstraints(
     modifier.clip(shape).background(c.tile).border(1.dp, c.hairline, shape),
@@ -83,4 +75,18 @@ internal fun DraftProductPhoto(
       }
     }
   }
+}
+
+@Composable
+internal fun rememberProductImage(productId: String, force: Boolean): Bitmap? {
+  val context = LocalContext.current
+  PhotoPrefs.load(context)
+  val show = force || PhotoPrefs.show.value
+  val synced = PhotoSync.version.value
+  val local = ProductPhotos.version.intValue
+  var bitmap by remember(productId, local, synced, show) { mutableStateOf<Bitmap?>(null) }
+  LaunchedEffect(productId, local, synced, show) {
+    bitmap = if (show) withContext(Dispatchers.IO) { runCatching { PhotoStore.load(context, productId) }.getOrNull() } else null
+  }
+  return bitmap
 }

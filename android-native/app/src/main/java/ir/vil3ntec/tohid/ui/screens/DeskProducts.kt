@@ -108,6 +108,7 @@ fun DeskProductsScreen(
   onOpenProduct: (String) -> Unit,
   onNewProduct: (String?) -> Unit,
   catalogActions: List<V3MenuItem> = emptyList(),
+  onSoldOut: (() -> Unit)? = null,
 ) {
   val scope = rememberCoroutineScope()
   val context = LocalContext.current
@@ -276,6 +277,10 @@ fun DeskProductsScreen(
     /* ─────────── ۳. نوارِ ابزار: جست‌وجو (Ctrl+F)، دسته (کشویی)، زبانه‌های وضعیت با شمار، نمای جدول/کارت ─────────── */
     FlowRow(Modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      if (onSoldOut != null) DeskButton(
+        ir.vil3ntec.tohid.core.i18n.StrShoppingLists.title + " · " + ir.vil3ntec.tohid.core.i18n.StrShoppingLists.out,
+        onSoldOut, icon = Icons.Filled.RemoveShoppingCart, kind = DeskButtonKind.GHOST,
+      )
       DeskDropdown(
         label = ir.vil3ntec.tohid.core.i18n.StrGrid.category,
         options = categories.map { DeskOption(it, it.ifEmpty { ir.vil3ntec.tohid.core.i18n.StrSale.uncategorized }) },

@@ -57,7 +57,7 @@ import kotlinx.coroutines.launch
 /** `orders?tab=` — گوشی: صف؛ کامپیوتر و تبلتِ پهن (≥ ۸۴۰dp، همان مرزِ خانهٔ تبلت): صف | جزئیات (V3TwoPane) */
 @Composable
 internal fun RouteScope.OrdersRoute() {
-  BoxWithConstraints(Modifier.fillMaxSize()) { OrdersRouteBody(wide = desk || maxWidth >= TABLET_TWO_PANE) }
+  BoxWithConstraints(Modifier.fillMaxSize()) { OrdersRouteBody(wide = desk || ir.vil3ntec.tohid.ui.screens.layoutWidth(maxWidth) >= TABLET_TWO_PANE) }
 }
 
 private val TABLET_TWO_PANE = 840.dp

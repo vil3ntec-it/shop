@@ -182,8 +182,8 @@ class BranchesStateTest {
     assertTrue(src("ui/AppRoot.kt").contains("ir.vil3ntec.tohid.ui.v3.branches.BranchHost(store)"))
     assertTrue(src("ui/v3/account/profile/ProfileScreen.kt").contains("ir.vil3ntec.tohid.ui.v3.branches.BranchProfileCard(onOpen)"))
     val pages = src("ui/v3/branches/BranchesPagesAndroid.kt")
-    assertTrue("ردیف فقط با پاسخِ روشن", pages.contains("if (!BranchLive.visible) return"))
-    assertTrue(src("ui/v3/branches/BranchesModule.kt").contains("shown = { BranchLive.visible }"))
+    assertTrue("ردیف فقط با پاسخِ روشن", pages.contains("if (!BranchDesk.featureEnabled || !BranchLive.visible) return"))
+    assertTrue(src("ui/v3/branches/BranchesModule.kt").contains("shown = { ir.vil3ntec.tohid.data.BranchDesk.featureEnabled && BranchLive.visible }"))
     //  فازِ ۳: ساختن/ویرایشِ کالا و مدیریتِ دسته پشتِ قفلِ کاتالوگِ شعبه
     val products = src("ui/v3/products/ProductsRoutes.kt")
     listOf("BranchCatalogGate {\n        NewProductsScreen(", "BranchCatalogGate { EditProductScreen(", "if (use is CategoryUse.Manage) BranchCatalogGate {", "BranchCatalogGate { CategorySheet(store, data, toasts, CategoryUse.Bulk(ids)")

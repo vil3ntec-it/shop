@@ -11,6 +11,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.selection.toggleable
@@ -42,7 +45,7 @@ internal fun ListActions(
       Row(Modifier.toggleable(all, role = Role.Checkbox, onValueChange = select).heightIn(min = 48.dp).padding(end = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Checkbox(all, null, Modifier.padding(horizontal = 8.dp))
-        Text(if (query.isBlank()) S.all else S.selectShown, style = MaterialTheme.typography.bodySmall)
+        Text(if (query.isBlank()) S.all else S.selectShown, color = Shop.colors.text, style = MaterialTheme.typography.bodySmall)
       }
       val c = Shop.colors
       BasicTextField(query, change, Modifier.weight(1f).background(c.surface, RoundedCornerShape(12.dp)),
@@ -59,7 +62,7 @@ internal fun ListActions(
         })
     } else Spacer(Modifier.weight(1f))
     Box {
-      IconButton({ more = true }) { Icon(Icons.Outlined.MoreHoriz, S.tools, Modifier.size(22.dp)) }
+      IconButton({ more = true }) { Icon(Icons.Outlined.MoreHoriz, S.tools, Modifier.size(22.dp), tint = Shop.colors.text) }
       DropdownMenu(more, { more = false }) {
         DropdownMenuItem(text = { Text(StrStockDecisions.fullList) }, onClick = { more = false; export() })
         if (invoices > 0 && pending) DropdownMenuItem(text = { Text(S.history + " · " + invoices) },
@@ -196,24 +199,36 @@ internal fun VendorPicker(
   }
   AlertDialog(dismiss, title = { Text(S.pick + " · " + (name ?: StrReports.itemCount(count)), maxLines = 2, overflow = TextOverflow.Ellipsis) },
     text = {
-      Column {
-        if (vendors.size > 5) OutlinedTextField(search, { search = it }, singleLine = true, placeholder = { Text(S.sellerSearch) })
-        LazyColumn(Modifier.heightIn(max = 340.dp)) {
-          item {
-            OutlinedButton({ walkIn = true }, Modifier.fillMaxWidth()) { Text(S.without) }
-          }
-          items(vendors.values.filter { it.name.contains(search, true) || it.phone.contains(search) }, key = { it.id }) { supplier ->
-            Surface(onClick = { choose(supplier.id, false, "") }, modifier = Modifier.fillMaxWidth(), color = androidx.compose.ui.graphics.Color.Transparent) {
-              Column(Modifier.padding(vertical = 12.dp)) {
-                Text(supplier.name, fontWeight = FontWeight.Bold)
-                if (supplier.phone.isNotBlank()) Text(supplier.phone, style = MaterialTheme.typography.bodySmall)
+      val c = Shop.colors
+      val filtered = vendors.values.filter { it.name.contains(search.trim(), true) || it.phone.contains(search.trim()) }
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (vendors.size > 5) OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(),
+          singleLine = true, placeholder = { Text(S.sellerSearch) })
+        if (filtered.isEmpty() && search.isNotBlank()) Text(StrStockDecisions.noMatches, color = c.muted)
+        if (filtered.isNotEmpty()) LazyVerticalGrid(
+          columns = GridCells.Adaptive(104.dp), modifier = Modifier.fillMaxWidth().heightIn(max = 342.dp).weight(1f, fill = false),
+          horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          items(filtered, key = { it.id }) { supplier ->
+            Surface(onClick = { choose(supplier.id, false, "") }, shape = RoundedCornerShape(14.dp),
+              color = c.surface, contentColor = c.text, border = BorderStroke(1.dp, c.fieldBorder)) {
+              Column(Modifier.heightIn(min = 88.dp).padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
+                Box(Modifier.size(30.dp).background(c.primaryTint, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                  Icon(Icons.Outlined.Storefront, null, Modifier.size(18.dp), tint = c.primary)
+                }
+                Text(supplier.name, minLines = 2, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium,
+                  textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = c.text)
+                if (supplier.phone.isNotBlank()) Text(ir.vil3ntec.tohid.LocaleText.phoneDisplay(supplier.phone),
+                  style = MaterialTheme.typography.labelSmall, color = c.muted)
               }
             }
-            HorizontalDivider()
           }
-          item {
-            TextButton({ choose(null, false, "") }, Modifier.fillMaxWidth()) { Text(S.unassign) }
-          }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalAlignment = Alignment.CenterVertically) {
+          OutlinedButton({ walkIn = true }, Modifier.weight(1f), contentPadding = PaddingValues(6.dp)) { Text(S.without) }
+          TextButton({ choose(null, false, "") }, Modifier.weight(1f), contentPadding = PaddingValues(6.dp)) { Text(S.unassign) }
         }
       }
     }, confirmButton = { Button(add) { Text(StrMoney.newSupplier) } },

@@ -2,6 +2,8 @@ package ir.vil3ntec.tohid.ui.screens
 
 import ir.vil3ntec.tohid.ui.v3.account.support.SubscriptionPass
 import ir.vil3ntec.tohid.core.report.SimpleAsk
+import ir.vil3ntec.tohid.ui.v3.account.support.chatAccent
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -68,8 +70,8 @@ internal fun AssistantChat(
       Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (!tips) question?.let { text ->
-          Text(text, color = Shop.colors.text, modifier = Modifier.align(Alignment.End)
-            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp)).padding(12.dp))
+          Text(text, textAlign = TextAlign.Start, color = Shop.colors.text, modifier = Modifier.align(Alignment.End)
+            .background(chatAccent(true).copy(alpha = .12f), RoundedCornerShape(16.dp)).padding(12.dp))
           SimpleAskPanel(d, true, Modifier.fillMaxWidth(), submitted = text, onReview = onReview)
         }
         if (!tips) preset?.let { template ->
@@ -102,7 +104,9 @@ internal fun AssistantChat(
           } else false
         },
         enabled = !busy, maxLines = 4, shape = RoundedCornerShape(18.dp),
-        placeholder = { Text(StrSimpleAsk.chatPrompt) },
+        textStyle = MaterialTheme.typography.bodyLarge.copy(textAlign = TextAlign.Start, color = Shop.colors.text),
+        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = chatAccent(true), cursorColor = chatAccent(true)),
+        placeholder = { Text(StrSimpleAsk.chatPrompt, textAlign = TextAlign.Start, color = chatAccent(true)) },
         trailingIcon = voice?.let { listen ->
           { IconButton(onClick = listen, enabled = !busy) { Icon(Icons.Filled.Mic, StrShellPages.voiceSearch) } }
         },

@@ -24,9 +24,20 @@ import androidx.compose.ui.unit.dp
  */
 enum class Screen { PHONE, TABLET, WIDE }
 
+// Rotation changes the space available for content, not the navigation model.
+internal fun layoutWidthDp(width: Int, shortest: Int, desktop: Boolean): Int =
+  if (desktop || shortest <= 0) width else minOf(width, shortest)
+
+@Composable
+internal fun layoutWidth(available: Dp): Dp {
+  val config = LocalConfiguration.current
+  return minOf(available, layoutWidthDp(config.screenWidthDp, config.smallestScreenWidthDp,
+    ir.vil3ntec.tohid.ui.Platform.DESKTOP).dp)
+}
+
 @Composable
 fun screenSize(): Screen {
-  val width = LocalConfiguration.current.screenWidthDp
+  val width = layoutWidth(Dp.Infinity).value
   return when {
     width >= 900 -> Screen.WIDE
     width >= 600 -> Screen.TABLET

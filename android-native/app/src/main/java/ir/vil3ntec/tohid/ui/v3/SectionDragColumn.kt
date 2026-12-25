@@ -36,6 +36,7 @@ internal fun SectionDragColumn(
   viewport: () -> ClosedFloatingPointRange<Float>,
   onHold: () -> Unit,
   onMove: (String, Int) -> Unit,
+  holdOnRelease: Boolean = false,
   row: @Composable (String, Modifier) -> Unit,
 ) {
   val density = LocalDensity.current
@@ -86,7 +87,7 @@ internal fun SectionDragColumn(
             // Pointer deltas use the same local transform for both positions, even as the card moves.
             var active = SectionDrag(slots, index, handleTop + press.position.y, scroll.value)
             drag = active
-            hold()
+            if (!holdOnRelease) hold()
             try {
               while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -98,6 +99,7 @@ internal fun SectionDragColumn(
                 if (!change.pressed) {
                   val target = active.target(scroll.value)
                   if (target != index) move(id, target)
+                  if (holdOnRelease) hold()
                   break
                 }
               }

@@ -2,19 +2,32 @@ package ir.vil3ntec.tohid.ui.v3.products
 
 import ir.vil3ntec.tohid.ui.v3.InvoiceRefs
 import ir.vil3ntec.tohid.ui.v3.InvoiceRefText
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.AddAPhoto
+import androidx.compose.material.icons.outlined.QrCode
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.LocalShipping
@@ -45,15 +58,9 @@ import ir.vil3ntec.tohid.qty
 import ir.vil3ntec.tohid.ui.screens.ProductListModel.Status
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
 import ir.vil3ntec.tohid.ui.theme.PhoneV3Roles
-import ir.vil3ntec.tohid.ui.theme.V3Space
 import ir.vil3ntec.tohid.ui.theme.V3Status
 import ir.vil3ntec.tohid.ui.v3.V3Card
-import ir.vil3ntec.tohid.ui.theme.V3Section
-import ir.vil3ntec.tohid.ui.v3.V3Summary
-import ir.vil3ntec.tohid.ui.v3.V3SummaryAction
-import ir.vil3ntec.tohid.ui.v3.summaryColors
 import androidx.compose.material.icons.outlined.Inventory2
-import ir.vil3ntec.tohid.ui.v3.V3Chevron
 import ir.vil3ntec.tohid.ui.v3.V3Divider
 import ir.vil3ntec.tohid.ui.v3.V3EmptyState
 import ir.vil3ntec.tohid.ui.v3.V3Hue
@@ -74,77 +81,87 @@ private fun statusPill(s: Status): Pair<V3Status, String> = when (s) {
   Status.ACTIVE -> V3Status.DELIVERED to StrProducts.statusOk
 }
 
-/** سرِ صفحه: عکسِ مربعِ ۲۴۰ (زدن ⇐ عکسِ کالا)، «دسته · واحد» و قرصِ وضعیت */
 @Composable
-internal fun ProductHero(p: Product, status: Status, onPhoto: () -> Unit) {
+internal fun ProductHero(p: Product, onPhoto: () -> Unit) {
   val c = PhoneV3.colors
-  Column(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-    DraftProductPhoto(
-      p.id, p.name,
-      Modifier.widthIn(max = 240.dp).fillMaxWidth(0.62f).aspectRatio(1f).v3Pressable(label = StrProducts.productPhoto, onClick = onPhoto),
-      radius = V3Space.featuredRadius,
-      force = true,
-    )
-    Spacer(Modifier.height(12.dp))
-    val line = listOf(p.category, p.unit).filter { it.isNotBlank() }.joinToString(" · ")
-    if (line.isNotEmpty()) Text(line, style = V3Type.subhead, color = c.inkMuted, textAlign = TextAlign.Center)
-    Spacer(Modifier.height(6.dp))
-    val (s, label) = statusPill(status)
-    V3StatusPill(s, label)
+  val image = rememberProductImage(p.id, force = true)
+  Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    if (image != null) Image(image.asImageBitmap(), contentDescription = StrProducts.productPhoto,
+      contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().heightIn(min = 132.dp, max = 228.dp)
+        .clip(RoundedCornerShape(18.dp)).v3Pressable(label = StrProducts.productPhoto, onClick = onPhoto))
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      if (image == null) {
+        Box(Modifier.size(58.dp).clip(RoundedCornerShape(16.dp)).background(c.tile)
+          .v3Pressable(label = StrProducts.productPhoto, onClick = onPhoto), contentAlignment = Alignment.Center) {
+          Icon(Icons.Outlined.AddAPhoto, contentDescription = StrProducts.productPhoto, tint = PhoneV3Roles.brandText(c))
+        }
+      }
+      Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val category = listOf(p.category, p.subcategory).filter(String::isNotBlank).joinToString(" · ")
+        if (category.isNotEmpty()) Text(category, style = V3Type.caption, color = PhoneV3Roles.brandText(c),
+          modifier = Modifier.background(c.tile, RoundedCornerShape(10.dp)).padding(horizontal = 9.dp, vertical = 3.dp))
+        Text(p.name, style = V3Type.headline, fontWeight = FontWeight.Bold, color = c.ink)
+        p.barcodes.firstOrNull { it.isNotBlank() }?.let { code ->
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Icon(Icons.Outlined.QrCode, null, Modifier.size(16.dp), tint = c.inkMuted)
+            Text(code, style = V3Type.footnote, color = c.inkMuted)
+          }
+        }
+      }
+    }
   }
 }
 
-/**
- *  خلاصهٔ سرِ جزئیاتِ کالا — کالبدِ یکسانِ صفحه (`claude/e-phone-p0`؛ جای کارتِ دست‌سازِ عددِ درشتِ `V3Type.largeTitle`): همان
- *  `V3Summary` ِ هر بخش با رنگِ انبار، وسط‌چین و تاشو (کلیدِ `products/item`). موجودیِ فعلی درشت؛ زیرش قیمتِ فروش | قیمتِ خرید و
- *  بهای میانگین (PRD-15)؛ «انبار» ⇐ انبارِ همین کالا (همان زدنِ پیشینِ عدد). وضعیت (تمام/کم) همان قرصِ سرِ صفحه ([ProductHero]).
- */
 @Composable
 internal fun FiguresCard(p: Product, f: ProductDetailModel.Figures, onStock: () -> Unit) {
+  val c = PhoneV3.colors
+  val (status, label) = statusPill(f.status)
+  val tone = PhoneV3Roles.status(c, status)
   val stock = rememberCountUp(f.stock)
-  val sale = rememberCountUp(p.salePrice)
-  val buy = rememberCountUp(p.purchasePrice)
-  val sc = summaryColors(V3Section.STOCK)
-  V3Summary(
-    label = StrProducts.stockNow,
-    value = qty(stock) + unitOf(p),
-    modifier = Modifier.padding(top = 16.dp),
-    actions = listOf(V3SummaryAction(Str.warehouse, Icons.Outlined.Inventory2, onStock)),
-    collapseKey = "products/item",
-    section = V3Section.STOCK,
-    extra = {
-      Spacer(Modifier.height(12.dp))
+  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    V3Card(Modifier.v3Pressable(label = Str.warehouse, onClick = onStock), padding = PaddingValues(14.dp)) {
+      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.size(40.dp).background(tone.bg, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+          Icon(Icons.Outlined.Inventory2, Str.warehouse, tint = tone.fg)
+        }
+        Column(Modifier.weight(1f)) {
+          Text(StrProducts.stockNow, style = V3Type.footnote, color = c.inkMuted)
+          Text(qty(stock) + unitOf(p), style = V3Type.headline, color = tone.fg)
+        }
+        V3StatusPill(status, label)
+      }
+    }
+    V3Card(padding = PaddingValues(10.dp)) {
       Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-        MoneyCell(StrProducts.salePrice, money(sale), Modifier.weight(1f))
-        Spacer(Modifier.width(1.dp).fillMaxHeight().background(sc.track))
-        MoneyCell(StrProducts.purchasePrice, money(buy), Modifier.weight(1f))
+        MoneyCell(StrProducts.salePrice, money(rememberCountUp(p.salePrice)), Modifier.weight(1f))
+        Spacer(Modifier.width(1.dp).fillMaxHeight().background(c.hairline))
+        MoneyCell(StrProducts.purchasePrice, money(rememberCountUp(p.purchasePrice)), Modifier.weight(1f))
       }
-      //  PRD-15: بهای میانگینِ موزون — فقط خواندنی (نه زدنی، نه کادر)؛ موجودیِ تمام‌شده یا پایهٔ نامعلوم ⇒ «تقریبی»
       f.avgCost?.let { a ->
-        Spacer(Modifier.height(10.dp))
-        Text(if (a.approximate) StrProducts.avgCostApprox else StrProducts.avgCost, style = V3Type.footnote, color = sc.label, maxLines = 1, textAlign = TextAlign.Center)
-        Text(a.unitCostMinor?.let { "${money(it / 100.0)} ؋" } ?: "—", style = V3Type.figure, color = sc.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-        Text(StrProducts.avgCostNote, style = V3Type.footnote, color = sc.label, textAlign = TextAlign.Center)
+        var expanded by remember(p.id) { mutableStateOf(false) }
+        V3Divider(start = 0.dp)
+        V3ListRow(if (a.approximate) StrProducts.avgCostApprox else StrProducts.avgCost, tile = false, minHeight = 44.dp,
+          onClick = { expanded = !expanded },
+          trailing = { Text(a.unitCostMinor?.let { "${money(it / 100.0)} ؋" } ?: "—", style = V3Type.callout, color = c.ink) })
+        if (expanded) Text(StrProducts.avgCostNote, style = V3Type.footnote, color = c.inkMuted, modifier = Modifier.padding(horizontal = 10.dp))
       }
-    },
-  )
-}
-
-/** یک خانهٔ قیمت درونِ خلاصه — رنگ‌های همان کارتِ بخش (`summaryColors`) */
-@Composable
-private fun MoneyCell(label: String, value: String, modifier: Modifier) {
-  val sc = summaryColors(V3Section.STOCK)
-  Column(modifier.padding(horizontal = 8.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-    Text(label, style = V3Type.footnote, color = sc.label, maxLines = 1, textAlign = TextAlign.Center)
-    Text("$value ؋", style = V3Type.figure, color = sc.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+    }
   }
 }
 
-/** سودِ هر واحد، سودِ موجودی، حداقلِ موجودی، فروخته‌شده و سودِ کسب‌شده */
+@Composable
+private fun MoneyCell(label: String, value: String, modifier: Modifier) {
+  val c = PhoneV3.colors
+  Column(modifier.padding(horizontal = 6.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Text(label, style = V3Type.footnote, color = c.inkMuted, textAlign = TextAlign.Center)
+    Text("$value ؋", style = V3Type.headline, color = c.ink, textAlign = TextAlign.Center)
+  }
+}
+
 @Composable
 internal fun ProfitCard(p: Product, f: ProductDetailModel.Figures) {
   val c = PhoneV3.colors
-  fun tone(v: Double) = if (v < 0) PhoneV3Roles.errorText(c) else PhoneV3Roles.brandText(c)
+  fun tone(v: Double) = if (v < 0) PhoneV3Roles.errorText(c) else PhoneV3Roles.status(c, V3Status.DELIVERED).fg
   V3Section(null) {
     Line(StrProducts.unitProfit(p.unit.ifBlank { StrProducts.unitWord }), "${money(f.unitProfit)} ؋", tone(f.unitProfit))
     V3Divider(start = 16.dp)

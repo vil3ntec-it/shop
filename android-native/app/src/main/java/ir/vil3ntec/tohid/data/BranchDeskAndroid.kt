@@ -27,6 +27,8 @@ import ir.vil3ntec.tohid.sync.v3.SyncV3Runner
  *  ⛔ حساب، دکان یا سرورِ دیگر ⇒ دفترِ شعبهٔ روی میز زیرِ نامِ همان شعبه بایگانی و میز «اصلیِ» صاحبِ تازه ([reset]).
  */
 object BranchDesk {
+  // Pause the optional UI and probes, preserving the active ledger partition and sync safeguards.
+  val featureEnabled: Boolean = false
   private const val PREFS = "tohid-ledger"
   private const val ID = "owner_branch_id"
   private const val NAME = "owner_branch_name"

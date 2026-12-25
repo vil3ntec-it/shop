@@ -92,6 +92,7 @@ class BranchesReportState(private val src: BranchesReportSource) {
 /** راهِ صفحه برای «گزارش‌ها»: با پرچمِ روشنِ سرور، کاربرِ صاحب و واردشده */
 @Composable
 internal fun rememberBranchesReportVisible(): Boolean {
+  if (!ir.vil3ntec.tohid.data.BranchDesk.featureEnabled) return false
   val api = onlineReportApi()
   LaunchedEffect(api) { if (api != null) BranchesReportLive.probe(BranchesReportRepository(api), todayIso()) }
   return api != null && BranchesReportLive.visible

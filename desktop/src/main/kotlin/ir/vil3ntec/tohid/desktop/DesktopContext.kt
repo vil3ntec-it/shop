@@ -103,8 +103,24 @@ object DesktopContext : Context() {
     runCatching { ProcessBuilder("xdg-open", uri).start(); true }.getOrDefault(false)
   }
 
-  private fun resolveRoot(): File =
-    rootFor(System.getProperty("os.name").orEmpty(), System.getProperty("user.home").orEmpty(), System::getenv)
+  private fun resolveRoot(): File {
+    val os = System.getProperty("os.name").orEmpty()
+    val home = System.getProperty("user.home").orEmpty()
+    val command = System.getProperty("sun.java.command").orEmpty()
+    // Direct JUnit/IDE launches do not inherit the Gradle test task's data directory.
+    val tests = command.startsWith("org.junit.") || command.contains("JUnitStarter") ||
+      DesktopContext::class.java.classLoader.getResource("ir/vil3ntec/tohid/desktop/RouteUiHarness.class") != null
+    return if (tests) testRoot(os, home, System::getenv) else rootFor(os, home, System::getenv)
+  }
+
+  internal fun testRoot(os: String, home: String, env: (String) -> String?): File {
+    val live = rootFor(os, home) { key -> if (key == "TOHID_DATA_DIR") null else env(key) }.canonicalFile.toPath()
+    val isolated = env("TOHID_DATA_DIR")?.takeIf { it.isNotBlank() }?.let(::File)
+      ?: java.nio.file.Files.createTempDirectory("shop-junit-").toFile()
+    val path = isolated.canonicalFile.toPath()
+    check(!path.startsWith(live) && !live.startsWith(path)) { "Test directory overlaps the installed shop" }
+    return isolated
+  }
 
   /**
    *  پوشهٔ دادهٔ هر سیستم — جدا تا آزمون ویندوز و مک را بی خودِ آن سیستم بسنجد. متغیرِ تهی همان «نیست»

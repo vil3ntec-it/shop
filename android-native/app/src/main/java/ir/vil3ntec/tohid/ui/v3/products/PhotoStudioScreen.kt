@@ -139,7 +139,7 @@ internal fun PhotoStudioScreen(source: Uri, onBack: () -> Unit, onSave: (Bitmap)
       return@V3Scaffold
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-      val wide = maxWidth >= 720.dp
+      val wide = ir.vil3ntec.tohid.ui.screens.layoutWidth(maxWidth) >= 720.dp
       val previewPane: @Composable (Modifier) -> Unit = { m ->
         Column(m) {
           PreviewCard(if (side == 0) before else preview, busy && side == 1)

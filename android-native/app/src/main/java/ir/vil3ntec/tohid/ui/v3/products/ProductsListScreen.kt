@@ -102,6 +102,7 @@ internal fun ProductsListScreen(
   catalogActions: List<V3MenuItem> = emptyList(),
   /** حالتِ انتخابِ آغازین (عکس‌های صفحه) */
   initialSelection: Set<String> = emptySet(),
+  onSoldOut: (() -> Unit)? = null,
 ) {
   val context = LocalContext.current
   val profile = ir.vil3ntec.tohid.data.BusinessProfile.of(ir.vil3ntec.tohid.data.BusinessDesks.type(context))
@@ -168,7 +169,7 @@ internal fun ProductsListScreen(
     //  جست‌وجو (اسکن و صدا درونِ کادر) از دکمهٔ نوار؛ فیلتر و مرتب‌سازی زیرِ عنوان؛ نما در سربرگ؛ «کالای تازه» تنها دکمهٔ شناور
     search = if (selecting) null else V3Search(query.text, { query = query.copy(text = it) }, profile.searchHint(StrProducts.searchHint), onScan = nav.scan, onVoice = voice),
     chips = if (!loaded || data.products.isEmpty()) null else ({
-      ProductsFilterRow(query, data.productCategories, counts, onQuery = { query = it }, onSort = { sortOpen = true }, modifier = Modifier.padding(start = 16.dp, end = 12.dp))
+      ProductsFilterRow(query, data.productCategories, counts, onSoldOut = if (selecting) null else onSoldOut, onQuery = { query = it }, onSort = { sortOpen = true }, modifier = Modifier.padding(start = 16.dp, end = 12.dp))
     }),
     fab = if (selecting) null else ({ expanded ->
       V3Fab(Icons.Outlined.Add, profile.newItem, expanded, onClick = nav.new)

@@ -103,7 +103,7 @@ internal fun RouteScope.rememberStockExtras(): List<V3MenuItem> {
   LaunchedEffect(Unit) { StockTransferFlag.refresh(context) }
   val stored = remember { StockTransferFlag.on(context) }
   val transfers = StockTransferFlag.visible.value ?: stored
-  val branchTransfers = ir.vil3ntec.tohid.ui.v3.branches.BranchLive.book != null
+  val branchTransfers = ir.vil3ntec.tohid.data.BranchDesk.featureEnabled && ir.vil3ntec.tohid.ui.v3.branches.BranchLive.book != null
   return StockExtras.of(flags.copy(imageChanges = imageChanges, transfers = transfers, branchTransfers = branchTransfers)).map { x ->
     when (x) {
       StockExtra.PLACES -> V3MenuItem(Icons.Outlined.SwapHoriz, StrReach.places) { nav.open(x.route) }

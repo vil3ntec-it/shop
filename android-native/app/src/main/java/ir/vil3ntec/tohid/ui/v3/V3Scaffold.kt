@@ -316,7 +316,7 @@ private fun DeskRouteBar(
 ) {
   val c = Desk.colors
   BoxWithConstraints(Modifier.fillMaxWidth().background(c.chrome)) {
-    val withLabels = maxWidth >= 810.dp
+    val withLabels = ir.vil3ntec.tohid.ui.screens.layoutWidth(maxWidth) >= 810.dp
     Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 12.dp, vertical = 4.dp),
       verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
       if (back != null) DeskIconButton(Icons.AutoMirrored.Filled.ArrowBack, Str.back, back)

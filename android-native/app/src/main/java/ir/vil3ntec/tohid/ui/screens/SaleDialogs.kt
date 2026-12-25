@@ -1,6 +1,6 @@
 package ir.vil3ntec.tohid.ui.screens
 
-import ir.vil3ntec.tohid.ui.v3.sales.checkout.idleReceipt
+import ir.vil3ntec.tohid.ui.v3.sales.checkout.SaleConfirmation
 import ir.vil3ntec.tohid.data.invoiceLabel
 import android.Manifest
 import android.content.pm.PackageManager
@@ -427,21 +427,29 @@ internal fun InvoiceDialog(
   onDismiss: () -> Unit,
   onMessage: (String) -> Unit,
   autoAdvance: Boolean,
+  startPrinting: Boolean = false,
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
-  var printer by remember { mutableStateOf(false) }
-
+  var printer by remember(sale.id) { mutableStateOf(startPrinting) }
+  var compact by remember(sale.id) { mutableStateOf(autoAdvance) }
   val items = remember(sale.id) { d.saleItems.filter { it.saleId == sale.id } }
   val stamped = remember { ir.vil3ntec.tohid.ui.PromoLive.stampOn(context) }
   val debtor = sale.debtorId?.let { id -> d.debtors.find { it.id == id } }
 
-  Dialog(onDismissRequest = onDismiss) {
+  if (compact) {
+    ir.vil3ntec.tohid.ui.v3.sales.checkout.ReceiptDialog(onDismiss) {
+      SaleConfirmation(sale, onPrint = { printer = true },
+        onSend = if (ir.vil3ntec.tohid.ui.Platform.DESKTOP) null else ({
+          scope.launch { ir.vil3ntec.tohid.print.PrintJob.shareSale(context, d, sale)?.let(onMessage) }
+        }), onNewSale = onDismiss, onDetails = { compact = false })
+    }
+  } else Dialog(onDismissRequest = onDismiss) {
     DialogEntry {
     Surface(
       color = Shop.colors.surfaceSolid,
       shape = RoundedCornerShape(Radius.lg),
-      modifier = Modifier.fillMaxWidth().then(if (autoAdvance && !printer) idleReceipt(sale.id, onDismiss) else Modifier),
+      modifier = Modifier.fillMaxWidth(),
     ) {
       Column(Modifier.padding(18.dp).verticalScroll(rememberScrollState())) {
         Text(

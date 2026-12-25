@@ -80,6 +80,7 @@ private const val REPROBE_MS = 10 * 60_000L
 /** میزبانِ «انتخابِ شعبه» — یک بار زیرِ `AppRoot` */
 @Composable
 fun BranchHost(store: ShopStore) {
+  if (!BranchDesk.featureEnabled) return
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   var tick by remember { mutableStateOf(0) }
@@ -153,7 +154,7 @@ fun BranchHost(store: ShopStore) {
 /** ردیفِ «شعبه» در «حسابِ من» — فقط با شعبه‌های روشن */
 @Composable
 fun BranchProfileCard(onOpen: (String) -> Unit) {
-  if (!BranchLive.visible) return
+  if (!BranchDesk.featureEnabled || !BranchLive.visible) return
   Spacer(Modifier.height(16.dp))
   //  ۶۵r: همان کارت و ردیفِ «بیشتر» که منوی «حساب من» دارد؛ رنگ همان ردیفِ «شعبه‌ها» در تنظیمات
   V3Card(padding = PaddingValues(vertical = 4.dp)) {

@@ -165,6 +165,11 @@ fun DeskSaleScreen(
   val quick = ir.vil3ntec.tohid.ui.components.pos.rememberQuickTill() // S03 (`TillGoodsPref.quickRegister`، خاموش ⇒ null و راهِ پیشین)
   var lastInvoice by remember { mutableStateOf<Pair<ShopData, String>?>(null) }
   var showInvoice by remember { mutableStateOf(false) }
+  var printNow by remember { mutableStateOf(false) }
+  var receiptChange by remember { mutableStateOf<Long?>(null) }
+  LaunchedEffect(cart, query, showInvoice) {
+    if (showInvoice || cart.isNotEmpty() || query.isNotBlank()) receiptChange = null
+  }
   //  تراشهٔ دستهٔ انتخابی: null = «همه»
   var category by remember { mutableStateOf<String?>(null) }
   var confirmClear by remember { mutableStateOf(false) }
@@ -555,8 +560,7 @@ fun DeskSaleScreen(
         val cartPageAtPayment = cartPage
         cartPage = false
         lastInvoice = r.data to r.saleId
-        val change = st?.change ?: 0L
-        toast(StrPos.saleRecorded(money(r.data.sales.last().finalTotal)) + (if (change > 0) " — " + StrPos.changeDue(money(ir.vil3ntec.tohid.data.PayFlow.major(change))) else "") + " — " + StrPos.f8Print)
+        receiptChange = st?.change ?: 0L
         if (!cartPageAtPayment) refocus()
       }
     } }
@@ -1176,9 +1180,24 @@ fun DeskSaleScreen(
     //  S17: موجودیِ هر محل با «محل‌های نگه‌داری» ِ همین دستگاه
     places = remember { ir.vil3ntec.tohid.data.StockPlacesPref.places(context) },
   )
+  // Keep focus on the till so the next scan and the reprint shortcut still work.
+  if (!showInvoice && !payOpen && cart.isEmpty() && query.isBlank()) receiptChange?.let { change ->
+    lastInvoice?.let { (snapshot, id) ->
+      snapshot.sales.find { it.id == id }?.let { sale ->
+        androidx.compose.ui.window.Popup(alignment = Alignment.Center, onDismissRequest = { receiptChange = null }) {
+          ir.vil3ntec.tohid.ui.v3.sales.checkout.SaleConfirmation(
+            sale, onPrint = { printNow = true; showInvoice = true }, onSend = null,
+            onNewSale = { receiptChange = null; refocus() }, onDetails = { showInvoice = true },
+            change = if (change > 0) StrPos.changeDue(money(ir.vil3ntec.tohid.data.PayFlow.major(change))) else null,
+          )
+        }
+      }
+    }
+  }
   if (showInvoice) lastInvoice?.let { (snap, id) ->
     snap.sales.find { it.id == id }?.let { sale ->
-      InvoiceDialog(d = snap, sale = sale, onDismiss = { showInvoice = false; refocus() }, onMessage = ::toast)
+      InvoiceDialog(d = snap, sale = sale, onDismiss = { showInvoice = false; printNow = false; refocus() },
+        onMessage = ::toast, autoAdvance = false, startPrinting = printNow)
     } ?: run { showInvoice = false }
   }
   if (returnMode) {

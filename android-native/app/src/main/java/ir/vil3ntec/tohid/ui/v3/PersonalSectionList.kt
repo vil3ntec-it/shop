@@ -70,7 +70,16 @@ internal fun <T> PersonalSectionList(
   LaunchedEffect(scrollToEnd, scroll.maxValue) {
     if (scrollToEnd && scroll.maxValue < Int.MAX_VALUE) scroll.scrollTo(scroll.maxValue)
   }
-  val deskTiles = (page == "more" || page == "admin") && ir.vil3ntec.tohid.ui.v3.nav.LocalDeskLayout.current && !editing
+  var chosenGroup by androidx.compose.runtime.saveable.rememberSaveable(prefKey) { mutableStateOf<String?>(null) }
+  if (page == "more" && !editing) {
+    MorePanels(modifier, groupIds.map(byGroup::getValue), saved, id, title, scrollToEnd, chosenGroup, { chosenGroup = it }, startEditing,
+      ::moveGroup, { ordered, key, to ->
+        saved = SectionOrder.move(saved, ordered, key, to)
+        prefs.edit().putString(prefKey, saved.joinToString("\n")).apply()
+      }, content)
+    return
+  }
+  val deskTiles = page == "admin" && ir.vil3ntec.tohid.ui.v3.nav.LocalDeskLayout.current && !editing
   var folded by androidx.compose.runtime.saveable.rememberSaveable(page) {
     mutableStateOf<List<String>>(if (deskTiles) groups.filter { it.title.isNotEmpty() && it.items.size >= 5 }.map { it.id } else emptyList())
   }
@@ -91,7 +100,7 @@ internal fun <T> PersonalSectionList(
         val top = it.positionInRoot().y
         bounds = top..(top + it.size.height)
       }.verticalScroll(scroll).padding(bottom = 16.dp)) {
-        SectionDragColumn(groupIds, { byGroup.getValue(it).title }, if (deskTiles) 12.dp else 20.dp, scroll, viewport, startEditing, ::moveGroup) { groupId, groupHandle ->
+        SectionDragColumn(groupIds, { byGroup.getValue(it).title }, if (deskTiles) 12.dp else 20.dp, scroll, viewport, startEditing, ::moveGroup, holdOnRelease = false) { groupId, groupHandle ->
           val group = byGroup.getValue(groupId)
           val entries = group.items.associateBy(id)
           val ordered = SectionOrder.visible(saved, entries.keys.toList())
@@ -120,7 +129,7 @@ internal fun <T> PersonalSectionList(
             }
             if (deskTiles) {
               if (expanded) DesktopSectionTiles(ordered, { title(entries.getValue(it)) }, startEditing, ::moveCard) { key -> content(entries.getValue(key)) }
-            } else SectionDragColumn(ordered, { title(entries.getValue(it)) }, 8.dp, scroll, viewport, startEditing, ::moveCard) { key, handle ->
+            } else SectionDragColumn(ordered, { title(entries.getValue(it)) }, 8.dp, scroll, viewport, startEditing, ::moveCard, holdOnRelease = false) { key, handle ->
               val entry = entries.getValue(key)
               V3Card(modifier = handle, padding = PaddingValues(0.dp)) {
                 MoveMenu(ordered, key, editing, ::moveCard) { open ->
@@ -221,6 +230,98 @@ private fun MoveMenu(ids: List<String>, id: String, editing: Boolean, move: (Str
           expanded = false
           move(id, target)
         })
+      }
+    }
+  }
+}
+
+// One scrollable group selector and a separate, independently scrollable panel on wide screens.
+// A narrow phone keeps the same groups stacked, with one surface per group.
+@Composable
+private fun <T> MorePanels(
+  modifier: Modifier, groups: List<PersonalGroup<T>>, saved: List<String>, id: (T) -> String,
+  title: (T) -> String, scrollToEnd: Boolean, selected: String?, choose: (String) -> Unit,
+  edit: () -> Unit, moveGroup: (String, Int) -> Unit,
+  moveItem: (List<String>, String, Int) -> Unit, content: @Composable (T) -> Unit,
+) {
+  if (groups.isEmpty()) return
+  val colors = ir.vil3ntec.tohid.ui.theme.Shop.colors
+  val ids = groups.map { it.id }
+  val active = groups.find { it.id == selected } ?: if (scrollToEnd) groups.last() else groups.first()
+  val scroll = rememberScrollState()
+  var bounds by remember { mutableStateOf(0f..0f) }
+  val viewport = { bounds }
+  val scrollArea = Modifier.onGloballyPositioned {
+    val top = it.positionInRoot().y
+    bounds = top..(top + it.size.height)
+  }.verticalScroll(scroll)
+  LaunchedEffect(scrollToEnd, scroll.maxValue) {
+    if (scrollToEnd && scroll.maxValue < Int.MAX_VALUE) scroll.scrollTo(scroll.maxValue)
+  }
+  @Composable fun rows(group: PersonalGroup<T>, state: androidx.compose.foundation.ScrollState, edges: () -> ClosedFloatingPointRange<Float>) {
+    val entries = group.items.associateBy(id)
+    val order = SectionOrder.visible(saved, entries.keys.toList())
+    SectionDragColumn(order, { title(entries.getValue(it)) }, 0.dp, state, edges, edit,
+      { key, to -> moveItem(order, key, to) }, holdOnRelease = true) { key, handle ->
+      Column(handle.fillMaxWidth()) {
+        if (key != order.first()) HorizontalDivider(Modifier.padding(start = 48.dp, end = 14.dp), color = colors.border)
+        content(entries.getValue(key))
+      }
+    }
+  }
+  BoxWithConstraints(modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 6.dp)) {
+    val byId = groups.associateBy { it.id }
+    if (ir.vil3ntec.tohid.ui.screens.layoutWidth(maxWidth) >= 620.dp) {
+      Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.width((this@BoxWithConstraints.maxWidth * .30f).coerceIn(196.dp, 310.dp)).then(scrollArea)) {
+          Row(Modifier.fillMaxWidth().padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(ir.vil3ntec.tohid.core.i18n.Str.more, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+              fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = colors.text)
+            IconButton(edit) { Icon(Icons.Outlined.SwapVert, StrStockDecisions.editOrder, tint = colors.muted) }
+          }
+          SectionDragColumn(ids, { byId.getValue(it).title }, 4.dp, scroll, viewport, edit, moveGroup, holdOnRelease = true) { key, handle ->
+            val group = byId.getValue(key)
+            val current = key == active.id
+            Surface(selected = current, onClick = { choose(key) }, modifier = handle.fillMaxWidth(),
+              color = if (current) colors.surface else androidx.compose.ui.graphics.Color.Transparent,
+              contentColor = if (current) colors.text else colors.muted,
+              border = if (current) androidx.compose.foundation.BorderStroke(1.dp, colors.border) else null,
+              shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) {
+              Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(group.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
+                  fontWeight = if (current) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium)
+                Text(group.items.size.toString(), color = if (current) colors.primary else colors.muted, style = MaterialTheme.typography.labelMedium)
+              }
+            }
+          }
+        }
+        key(active.id) {
+          val panelScroll = rememberScrollState()
+          var panelBounds by remember { mutableStateOf(0f..0f) }
+          V3Card(Modifier.weight(1f).fillMaxHeight(), padding = PaddingValues(vertical = 6.dp)) {
+            Column(Modifier.fillMaxWidth().onGloballyPositioned {
+              val top = it.positionInRoot().y
+              panelBounds = top..(top + it.size.height)
+            }.verticalScroll(panelScroll)) {
+              rows(active, panelScroll) { panelBounds }
+            }
+          }
+        }
+      }
+    } else {
+      Column(Modifier.fillMaxWidth().then(scrollArea).padding(bottom = 12.dp)) {
+        if (ir.vil3ntec.tohid.ui.v3.nav.LocalDeskLayout.current) {
+          IconButton(edit, Modifier.align(Alignment.End)) { Icon(Icons.Outlined.SwapVert, StrStockDecisions.editOrder, tint = colors.muted) }
+        }
+        SectionDragColumn(ids, { byId.getValue(it).title }, 14.dp, scroll, viewport, edit, moveGroup, holdOnRelease = true) { key, handle ->
+          val group = byId.getValue(key)
+          Column {
+            Text(group.title, handle.fillMaxWidth().semantics { heading() }.padding(horizontal = 4.dp, vertical = 6.dp),
+              style = MaterialTheme.typography.titleSmall, color = colors.text)
+            V3Card(padding = PaddingValues(vertical = 2.dp)) { rows(group, scroll, viewport) }
+          }
+        }
       }
     }
   }

@@ -42,6 +42,7 @@ object OtherBranchesStock {
 /** برای کارتِ قیمت‌پرسی: کالای [productId] (null ⇒ هیچ) ⇒ ردیف‌های شعبه‌های دیگر، پس از پاسخِ سرور */
 @Composable
 fun rememberOtherBranches(productId: String?): List<BranchStock.Qty> {
+  if (!BranchDesk.featureEnabled) return emptyList()
   val context = LocalContext.current
   val rows by produceState(emptyList<BranchStock.Qty>(), productId) {
     value = emptyList()

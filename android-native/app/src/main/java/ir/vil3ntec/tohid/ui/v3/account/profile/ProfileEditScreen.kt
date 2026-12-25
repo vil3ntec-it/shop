@@ -258,7 +258,7 @@ internal fun ProfileEditContent(
           DeskBrief(StrAccount.photoLocal, style = DeskType.caption, color = Desk.colors.inkSecondary)
         }
         BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
-          if (maxWidth >= 740.dp) {
+          if (ir.vil3ntec.tohid.ui.screens.layoutWidth(maxWidth) >= 740.dp) {
             Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)) {
               DeskCard(Modifier.width(238.dp).padding(top = 12.dp), padding = PaddingValues(10.dp)) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,

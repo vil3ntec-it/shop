@@ -251,9 +251,9 @@ class PayMethodsCheckoutUiTest {
     open()
     tapText(StrTillPay.received)
     val sale = awaitSale()
-    val message = StrSale.saleRecorded(ir.vil3ntec.tohid.money(sale.finalTotal))
-    rule.waitUntil(10_000) { has(message) }
-    rule.onAllNodes(hasText(message))[0].performTouchInput { click() }
+    val message = StrSale.saleRecorded(ir.vil3ntec.tohid.unitMoney(sale.finalTotal))
+    rule.waitUntil(10_000) { has(StrSale.recorded) }
+    rule.onAllNodes(hasContentDescription(message))[0].performTouchInput { click() }
     rule.mainClock.advanceTimeBy(6_000)
     rule.waitForIdle()
     assertEquals(sale.id, CheckoutSession.done?.saleId)
