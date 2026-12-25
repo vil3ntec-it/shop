@@ -70,7 +70,7 @@ internal fun BusinessPage(store: ShopStore, maintenance: Boolean = false, back: 
   var busy by remember { mutableStateOf(false) }
   var error by remember { mutableStateOf("") }
   val selected = LedgerOwner.currentShop(context)
-  val labels = linkedMapOf("retail" to StrBusiness.retail, "wholesale" to StrBusiness.wholesale, "mobile" to StrBusiness.mobile, "auto_parts" to StrBusiness.autoParts)
+  val labels = book.labels()
   val choices = labels.filterKeys { key -> book.visibleTypes?.contains(key) ?: book.workspaces.any { it.businessType == key } }
   LaunchedEffect(choices.keys, creating) { if (!creating && type !in choices) type = choices.keys.firstOrNull().orEmpty() }
   val desks = book.workspaces.filter { it.role == "owner" && it.businessType in choices && it.id !in book.unavailableIds }
@@ -107,6 +107,14 @@ internal fun BusinessPage(store: ShopStore, maintenance: Boolean = false, back: 
           TextButton(enabled = !busy && !checking, onClick = { refreshAttempt++ }) { Text(StrBusiness.refresh) }
         }
         if (guide && !creating) {
+          val blocked = when {
+            checking -> null
+            !reachable -> StrBusiness.offlineNew
+            !book.enabled -> StrBusiness.creationUnavailable
+            !canCreate -> StrBusiness.ownerOnly
+            else -> null
+          }
+          if (blocked != null && choices.keys.any { key -> desks.none { it.businessType == key } }) Text(blocked)
           choices.forEach { (key, label) ->
             val matches = desks.filter { it.businessType == key }
             val current = matches.any { it.id == selected }
@@ -114,11 +122,8 @@ internal fun BusinessPage(store: ShopStore, maintenance: Boolean = false, back: 
               matches.size > 1 -> StrBusiness.choose
               current -> StrBusiness.currentDesk
               matches.size == 1 -> matches.single().name
-              checking -> null
-              !reachable -> StrBusiness.offlineNew
-              !book.enabled -> StrBusiness.creationUnavailable
-              !canCreate -> StrBusiness.ownerOnly
-              else -> StrBusiness.newDesk
+              !checking && canCreate -> StrBusiness.newDesk
+              else -> null
             }
             val selectable = matches.size > 1 || (!current && (matches.isNotEmpty() || canCreate))
             BusinessTypeCard(key, label, current, hint, if (busy || !selectable) null else ({

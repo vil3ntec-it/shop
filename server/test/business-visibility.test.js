@@ -50,3 +50,42 @@ test('catalog changes affect only one type and never erase a shop or grant an un
   const after = (await h.get(p,{token:admin})).body.types;
   assert.deepEqual(before.filter(x=>x.business_type!=='mobile'),after.filter(x=>x.business_type!=='mobile'));
 });
+
+test('catalog delivers many new titles without leaking hidden types or mixing two shops', async () => {
+  const { register } = require('../scripts/register-business');
+  const owner = await h.newUser();
+  const token = owner.accessToken;
+  const base = (await h.post('/api/shop', { name:'Base' }, {token})).body.shop.id;
+  const read = async () => (await h.get('/api/shop/workspaces',{token})).body;
+  await assert.rejects(register('unknown.shop','Shop'));
+  await register('retail__bakery', 'Bakery');
+  await assert.rejects(register('retail__bakery', 'Not a bakery'));
+  assert.equal((await read()).typeTitles['retail__bakery'], undefined);
+  await h.query("UPDATE business_catalog SET stable='public' WHERE business_type='retail__bakery'");
+  for (let i=0; i<50; i++) {
+    await h.query("INSERT INTO business_catalog (business_type,title,stable) VALUES ($1,$2,'public')", ['wholesale__trade'+i, 'Trade '+i]);
+  }
+  const catalog = await read();
+  assert.equal(catalog.typeTitles['retail__bakery'], 'Bakery');
+  assert.equal(catalog.typeTitles['wholesale__trade49'], 'Trade 49');
+  const ids = [base];
+  for (const key of ['retail__bakery', 'wholesale__trade49']) {
+    const created = await h.post('/api/shop/workspaces',{name:key,requestId:'new-'+ids.length,businessType:key},{token});
+    assert.equal(created.status,201,JSON.stringify(created.body));
+    const { id, businessType } = created.body.workspace;
+    assert.equal(businessType,key);
+    ids.push(id);
+  }
+  assert.equal(new Set(ids).size, 3);
+  for (const id of ids) {
+    assert.equal((await h.post('/api/shop/active',{shopId:id},{token})).status,200);
+    const pushed = await h.api('POST','/api/sync/v1/push',{token,headers:{'X-App':'shop','X-Workspace-Id':id},
+      body:{device_id:'catalog-device',schema_version:2,ops:[{op_id:'op-'+id,table:'products',row_id:'same-code',type:'insert',ts:Date.now(),fields:{name:id,stock:11}}]}});
+    assert.equal(pushed.body.results?.[0]?.status,'applied',JSON.stringify(pushed.body));
+  }
+  for (const id of ids) {
+    assert.equal((await h.post('/api/shop/active',{shopId:id},{token})).status,200);
+    const pull = await h.api('GET','/api/sync/v1/pull?since=0&device_id=catalog-reader',{token,headers:{'X-App':'shop','X-Workspace-Id':id}});
+    assert.deepEqual(pull.body.ops.filter(op => op.row_id==='same-code').map(op => op.op_id),['op-'+id]);
+  }
+});

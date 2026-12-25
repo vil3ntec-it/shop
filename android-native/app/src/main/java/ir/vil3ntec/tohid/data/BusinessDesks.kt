@@ -21,7 +21,18 @@ data class BusinessDesk(val id: String, val name: String, val role: String, val 
 
 @Serializable
 data class BusinessBook(val enabled: Boolean = false, val workspaces: List<BusinessDesk> = emptyList(),
-  val canCreate: Boolean? = null, val visibleTypes: List<String>? = null, val unavailableIds: List<String> = emptyList())
+  val canCreate: Boolean? = null, val visibleTypes: List<String>? = null, val unavailableIds: List<String> = emptyList(),
+  val typeTitles: Map<String, String> = emptyMap()) {
+  fun labels(): Map<String, String> {
+    val labels = BusinessProfile.entries.associateTo(linkedMapOf()) { it.key to it.title }
+    for (key in visibleTypes.orEmpty()) {
+      if (key in labels || BusinessProfile.supported(key) == null) continue
+      val title = typeTitles[key]?.trim() ?: continue
+      if (title.length in 1..80 && title.none { it.isISOControl() }) labels[key] = title
+    }
+    return labels
+  }
+}
 
 object BusinessDesks {
   private val changes = Mutex()
@@ -57,7 +68,8 @@ object BusinessDesks {
     else -> false
   }
 
-  fun type(c: Context): String {
+  fun type(c: Context): String = BusinessProfile.of(catalogKey(c)).key
+  fun catalogKey(c: Context): String {
     val id = LedgerOwner.currentShop(c)
     if (!DataPartition.isAdditionalBusiness(id)) return "retail"
     return cached(c).workspaces.firstOrNull { it.id == id }?.businessType

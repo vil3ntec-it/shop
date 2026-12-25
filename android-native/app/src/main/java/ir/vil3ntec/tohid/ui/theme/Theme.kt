@@ -487,6 +487,7 @@ fun TohidTheme(
 
 /** Fixed contrast on product photos regardless of the surrounding light or dark catalogue. */
 internal object ProductPhotoColors {
+  val selected = Color(0xFF184AC5)
   val ink = Color(0xFF142038)
   val scrim = Color(0xFF17243B)
   val stock = Color(0xFFE0E9FA)
@@ -498,5 +499,16 @@ internal object ChatColors {
     if (dark) Color(0xFFC4B5FD) else Color(0xFF5B21B6)
   } else if (dark) Color(0xFF5EEAD4) else Color(0xFF00665F)
 
-  fun edge(bot: Boolean): Color = if (bot) Color(0xFF818CF8) else Color(0xFF0EA5B7)
+  data class Gradient(val start: Color, val middle: Color, val end: Color)
+
+  fun gradient(theme: ShopTheme, dark: Boolean): Gradient = when (theme) {
+    ShopTheme.SKY -> if (dark) Gradient(Color(0xFFA5B4FF), Color(0xFF75D8FA), Color(0xFFCEACFF))
+      else Gradient(Color(0xFF343FBA), Color(0xFF00769D), Color(0xFF7345B8))
+    ShopTheme.NAVY -> if (dark) Gradient(Color(0xFF75D4DB), Color(0xFF85BFFF), Color(0xFF7CE2BC))
+      else Gradient(Color(0xFF006875), Color(0xFF2359A5), Color(0xFF087352))
+    ShopTheme.IVORY -> if (dark) Gradient(Color(0xFFFFACAB), Color(0xFFFFCD83), Color(0xFFF7ACCA))
+      else Gradient(Color(0xFFA53934), Color(0xFF915B0F), Color(0xFF973D63))
+    ShopTheme.GRAPHITE -> if (dark) Gradient(Color(0xFFC0AEFF), Color(0xFFF3AFD4), Color(0xFF9AAFFA))
+      else Gradient(Color(0xFF6245A4), Color(0xFFAA3C74), Color(0xFF3D519C))
+  }
 }

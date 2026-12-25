@@ -19,9 +19,13 @@ function offered(row, audience) {
   return !audience.preview || row.stable === 'public' || mine || audience.enrolled;
 }
 
+async function visibleRows(audience) {
+  const rows = await many('SELECT business_type, title, stable, preview, private_user_id FROM business_catalog ORDER BY business_type');
+  return rows.filter(row => offered(row, audience));
+}
+
 async function list(audience) {
-  const rows = await many('SELECT business_type, stable, preview, private_user_id FROM business_catalog');
-  return rows.filter(row => offered(row, audience)).map(row => row.business_type);
+  return (await visibleRows(audience)).map(row => row.business_type);
 }
 
 async function requireType(client, type, audience) {
@@ -30,4 +34,4 @@ async function requireType(client, type, audience) {
   if (!offered(row, audience)) throw forbidden('این صنف فعلاً در دسترس نیست', 'business_unavailable');
 }
 
-module.exports = { audienceOf, list, requireType };
+module.exports = { audienceOf, list, visibleRows, requireType };

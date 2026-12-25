@@ -202,7 +202,7 @@ class BackupRestoreDrillTest {
     val root = java.nio.file.Files.createTempDirectory("desks").toFile()
     val folders = hashSetOf<File>()
     try {
-      for (type in listOf("retail", "mobile", "wholesale", "auto_parts", "mobile")) {
+      for (type in listOf("retail", "mobile", "wholesale", "auto_parts", "mobile", "retail__bakery", "retail__florist")) {
         val id = if (type == "retail") "shp_base" else "shp_w_" + folders.size
         val prefKey = "type:$owner:$id"
         LedgerOwner.remember(ctx, user, id)
@@ -227,7 +227,7 @@ class BackupRestoreDrillTest {
     LedgerOwner.remember(ctx, "u-a", "s-a")
     val store = seed()
     val original = ledger.readBytes()
-    for (type in listOf("mobile", "wholesale", "auto_parts")) {
+    for (type in listOf("mobile", "wholesale", "auto_parts", "retail__bakery")) {
       val bytes = ByteArrayOutputStream().also { out ->
         ZipOutputStream(out).use { z ->
           z.putNextEntry(ZipEntry(BackupStamp.ENTRY))

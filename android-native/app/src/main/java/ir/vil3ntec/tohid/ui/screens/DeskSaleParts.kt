@@ -11,7 +11,7 @@ import androidx.compose.foundation.Image
 import ir.vil3ntec.tohid.ui.theme.ProductPhotoColors
 import androidx.compose.ui.graphics.Brush
 import ir.vil3ntec.tohid.ui.components.pos.SaleCardCount
-import ir.vil3ntec.tohid.ui.components.pos.SalePricePill
+import ir.vil3ntec.tohid.ui.components.pos.SaleCardPrice
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.platform.LocalDensity
@@ -351,7 +351,7 @@ internal fun DeskCatalogGrid(
         Box(Modifier.fillMaxWidth().padding(2.dp).clip(shape)
           .background(if (photo != null) Color.White else if (inCart > 0) c.selected else c.surface)) {
           if (photo != null) Image(photo, null,
-            modifier = Modifier.fillMaxWidth().height(134.dp).padding(top = 24.dp),
+            modifier = Modifier.fillMaxWidth().height(134.dp).padding(top = 32.dp),
             contentScale = androidx.compose.ui.layout.ContentScale.Fit)
           Column(Modifier.fillMaxWidth()) {
             // Price is always leftmost. Wide prices can move controls to the next line.
@@ -359,10 +359,10 @@ internal fun DeskCatalogGrid(
               FlowRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp).heightIn(min = 34.dp),
                 horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
                 CompositionLocalProvider(LocalLayoutDirection provides dir) {
-                  SalePricePill("${money(price)} ؋", Modifier, compact = false,
-                    accent = if (photo != null) ink else c.ink, surface = if (photo != null) Color.White else c.surface,
+                  SaleCardPrice("${money(price)} ؋", Modifier,
+                    ink = if (photo != null) ink else c.ink,
                     desktop = true)
-                  if (inCart > 0) SaleCardCount(p.name, qty(inCart), c.action, c.actionText,
+                  if (inCart > 0) SaleCardCount(p.name, qty(inCart), if (photo != null) ProductPhotoColors.selected else c.brandInk,
                     onMinus = { cb.onMinus(p.id) }, onPlus = { cb.onAdd(p) })
                   else Icon(Icons.Rounded.Add, StrSale.addToCart, tint = c.actionText,
                     modifier = Modifier.background(c.action, DeskRadius.pillShape).padding(4.dp).size(DeskSize.glyph))

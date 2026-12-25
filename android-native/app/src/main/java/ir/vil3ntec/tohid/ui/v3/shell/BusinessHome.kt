@@ -36,12 +36,15 @@ internal fun BusinessDropdown(menu: BusinessMenu, expanded: Boolean, dismiss: ()
 internal fun RouteScope.BusinessHome(content: @Composable () -> Unit) {
   val type = BusinessDesks.type(LocalContext.current)
   if (type == "retail") { content(); return }
-  val (label, paths) = when (type) {
+  val (defaultLabel, paths) = when (type) {
     "wholesale" -> StrBusiness.wholesale to listOf(MoneyPaths.PURCHASE_ORDERS, StockPaths.PLACES, StockPaths.TRANSFERS, MoneyPaths.DEBTORS, OnlinePaths.ORDERS, OnlinePaths.DELIVERY)
     "mobile" -> StrBusiness.mobile to listOf(ProductsPaths.new(), ProductsPaths.LIST, MoneyPaths.DEBTORS, SalesPaths.SALE)
     "auto_parts" -> StrBusiness.autoParts to listOf(ProductsPaths.LIST, ProductsPaths.new(), StockPaths.PLACES)
     else -> { content(); return }
   }
+  val context = LocalContext.current
+  val key = BusinessDesks.catalogKey(context)
+  val label = BusinessDesks.cached(context).typeTitles[key]?.takeIf { key != type && it.length in 1..80 } ?: defaultLabel
   val profile = ir.vil3ntec.tohid.data.BusinessProfile.of(type)
   val options = (listOf(AccountPaths.BUSINESSES, ShellTargets.PROFILE) + paths).mapNotNull { path ->
     nav.resolve(path)?.takeIf { it.allowed(access) }?.let {

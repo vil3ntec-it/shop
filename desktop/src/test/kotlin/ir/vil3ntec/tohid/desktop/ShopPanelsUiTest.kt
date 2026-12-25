@@ -1,6 +1,10 @@
 package ir.vil3ntec.tohid.desktop
 
 import androidx.compose.foundation.layout.*
+import ir.vil3ntec.tohid.ui.components.pos.PhoneTile
+import ir.vil3ntec.tohid.ui.components.pos.PhoneCatalogItem
+import ir.vil3ntec.tohid.ui.components.pos.PhoneSaleText
+import ir.vil3ntec.tohid.ui.v3.stock.*
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
@@ -261,6 +265,43 @@ class ShopPanelsUiTest {
     }
     assertEquals("2", rows.last().quantityText)
     shot("cart")
+  }
+
+  @Test fun plainPricesStayLeftOfTheCountAndStockCardsOpen() {
+    for ((width, dark) in listOf(390 to false, 802 to false, 390 to true)) scene(width) {
+      val items = listOf(
+        PhoneCatalogItem("rice", "برنج", 380.0, "کیلو", 10.0, false, 4.0, true),
+        PhoneCatalogItem("tea", "چای", 320.0, "عدد", 19.0, false, 2.0, false),
+        PhoneCatalogItem("milk", "شیر", 75.0, "لیتر", 3.0, false, 0.0, true),
+      )
+      val rows = items.mapIndexed { index, it ->
+        StockRowUi(Product(it.id, it.name, unit = it.unit, salePrice = it.price), it.stock, 0.0,
+          if (index == 2) StockLevel.LOW else StockLevel.OK, false, null)
+      }
+      var opened = ""
+      showPanel(width, dark) {
+        CompositionLocalProvider(LocalDeskLayout provides false) {
+          Surface(Modifier.fillMaxSize(), color = Shop.colors.bg) {
+            Column {
+              Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items.forEach { item ->
+                  Box(Modifier.widthIn(max = 150.dp).weight(1f, fill = false)) { PhoneTile(item, {}, {}, {}) }
+                }
+              }
+              StockGrid(rows, null, StockListActions({ opened = it }, {}, {}, {}, {}, {}), PaddingValues(12.dp), false)
+            }
+          }
+        }
+      }
+      val price = onNode(hasText(PhoneSaleText.amount(380.0)), useUnmergedTree = true)
+      val count = onNode(hasContentDescription(StrSale.inCartQty("4")))
+      price.assertIsDisplayed()
+      count.assertIsDisplayed()
+      assertTrue(price.fetchSemanticsNode().boundsInRoot.right <= count.fetchSemanticsNode().boundsInRoot.left)
+      shot("cards-$width-" + if (dark) "dark" else "light")
+      onAllNodes(hasText("برنج") and hasClickAction()).onLast().performClick()
+      runOnIdle { assertEquals("rice", opened) }
+    }
   }
 
   @Test fun moreFitsBothWidths() {

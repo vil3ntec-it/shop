@@ -1,13 +1,7 @@
 package ir.vil3ntec.tohid.ui.v3.shell
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.drawscope.Stroke
-import ir.vil3ntec.tohid.ui.theme.ChatColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -44,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -98,40 +91,15 @@ internal fun DashboardChat(onOpen: (String) -> Unit, dashboardVisible: Boolean, 
     }
     val unread = enabled && dashboardVisible && data != null &&
       ir.vil3ntec.tohid.ui.v3.money.shoppingUnread(data)
-    val phase = remember { Animatable(1f) }
-    if (dashboardVisible && ir.vil3ntec.tohid.ui.screens.Motion.enabled) {
-      ir.vil3ntec.tohid.ui.v3.V3LiveEffect(robot, live = live) {
-        phase.snapTo(0f)
-        phase.animateTo(1f, MotionSpec.tweenOf(900))
-      }
-    }
+    val light = ir.vil3ntec.tohid.ui.v3.account.support.rememberChatLight(dashboardVisible, robot)
     androidx.compose.animation.Crossfade(targetState = robot, modifier = live.area,
       animationSpec = MotionSpec.tweenOf(180), label = "support-switch") { assistant ->
-      val accent = ir.vil3ntec.tohid.ui.v3.account.support.chatAccent(assistant)
-      val edge = ChatColors.edge(assistant)
+      val accent = light.icon(assistant)
       val label = if (assistant) ir.vil3ntec.tohid.core.i18n.StrSimpleAsk.assistant else ir.vil3ntec.tohid.core.i18n.Str.support
-      val glow = edge.copy(alpha = .48f)
       Box {
         Row(
           Modifier.widthIn(min = 106.dp, max = 132.dp).heightIn(min = 42.dp)
-            .shadow(6.dp, CircleShape, ambientColor = glow, spotColor = glow)
-            .clip(CircleShape).background(p.card)
-            .background(Brush.horizontalGradient(listOf(edge.copy(.13f), accent.copy(.04f))))
-            .drawWithCache {
-              val rim = Brush.sweepGradient(listOf(accent, edge, edge.copy(.32f), accent, p.card, edge, accent))
-              val radius = CornerRadius(size.height / 2f)
-              val stroke = Stroke(3.5.dp.toPx())
-              onDrawWithContent {
-                drawContent()
-                drawRoundRect(rim, cornerRadius = radius, style = stroke)
-                if (phase.value < 1f) {
-                  val x = phase.value * size.width * 1.8f - .4f * size.width
-                  val shine = Brush.horizontalGradient(listOf(edge.copy(0f), edge, p.card, edge, edge.copy(0f)),
-                    x - size.width * .24f, x + size.width * .24f)
-                  drawRoundRect(shine, cornerRadius = radius, style = stroke)
-                }
-              }
-            }
+            .then(light.rim(24.dp)).clip(CircleShape)
             .v3Pressable(label = label) { onOpen(if (assistant) "$support?mode=assistant" else support) }
             .padding(horizontal = 10.dp, vertical = 5.dp),
           verticalAlignment = Alignment.CenterVertically,
@@ -140,7 +108,7 @@ internal fun DashboardChat(onOpen: (String) -> Unit, dashboardVisible: Boolean, 
           Icon(if (assistant) Icons.Outlined.SmartToy else Icons.Outlined.SupportAgent,
             contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
           Text(label, style = v3Text(14, FontWeight.Bold, 20), color = accent, maxLines = 2,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).then(light.lettering()))
         }
         if (assistant && unread) Box(Modifier.align(Alignment.TopEnd)) { ir.vil3ntec.tohid.ui.v3.money.Dot() }
       }
