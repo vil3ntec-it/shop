@@ -221,9 +221,10 @@ class ScenarioS01DesktopTest {
     rule.waitUntil(60_000) { t.cart.lines.value.isEmpty() }
     println("S01 ledger write (20k items) → cart wiped: %.0f ms".format(Locale.ROOT, (System.nanoTime() - wrote) / 1e6))
     //  پیامِ ثبت با پولِ پس
-    rule.waitUntil(30_000) { t.snackbar.currentSnackbarData?.visuals?.message?.contains(StrPos.saleRecorded(money(total))) == true }
-    val msg = t.snackbar.currentSnackbarData!!.visuals.message
-    assertTrue(msg, msg.contains(StrPos.saleRecorded(money(total))) && msg.contains(StrPos.changeDue(money(1000 - total))))
+    // Payment is confirmed once in the compact receipt, including the amount to return.
+    rule.waitUntil(30_000) { shown(StrSale.recorded) }
+    assertTrue(shown(ir.vil3ntec.tohid.unitMoney(total) + " ؋"))
+    assertTrue(shown(StrPos.changeDue(money(1000 - total))))
     //  روی دیسک
     assertTrue(ShopStore(ctx).also { runBlocking { it.load() } }.data.value.sales.any { it.id == sale.id })
     //  رسید به چاپگرِ ۸۰ میلی‌متری رسید (ESC @ … و برشِ GS V)، بی خطا و بی کارِ مانده
