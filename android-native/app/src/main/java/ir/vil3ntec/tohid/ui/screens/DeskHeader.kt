@@ -142,6 +142,7 @@ fun DeskHeader(
           if (!tight && page.isNotEmpty()) Spacer(Modifier.width(42.dp))
         }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+          if (home && !narrow) ir.vil3ntec.tohid.ui.v3.shell.DashboardChat(onOpen, true, d)
           Bell(board, onOpen)
           //  OPS-06: «راهنما» ِ همین صفحه — همان متنِ تأییدشدهٔ F1 در برگه، بی اینترنت؛ صفحهٔ بی راهنمای آماده ⇒ هیچ دکمه
           val guide = if (home) null else ir.vil3ntec.tohid.core.guide.ScreenGuides.forScreen(ir.vil3ntec.tohid.ui.AppNav.screen.value)
@@ -187,6 +188,7 @@ fun DeskHeader(
           HeaderIcon(Icons.AutoMirrored.Rounded.ManageSearch, StrNav.searchPlaceholder, shortcut = "Ctrl+K", onClick = onSearch)
           DeskStatusBar(d, true)
           Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { ir.vil3ntec.tohid.ui.UpdateChip() }
+          if (home) ir.vil3ntec.tohid.ui.v3.shell.DashboardChat(onOpen, true, d)
           if (!onSale && !home) HeaderIcon(Icons.Filled.Add, StrShell.newSale) { onOpen("sale") }
         }
       }

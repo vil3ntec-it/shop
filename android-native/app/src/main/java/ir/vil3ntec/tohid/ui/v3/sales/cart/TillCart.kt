@@ -163,9 +163,14 @@ internal fun TillCartRow(row: CartSummary.Row, onMinus: () -> Unit, onPlus: () -
     V3ProductThumb(row.id, row.name, size = 40.dp, shape = CircleShape)
     Column(Modifier.weight(1f)) {
       Text(row.name, style = V3Type.body.copy(fontWeight = FontWeight.SemiBold), color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-      val unit = if (row.unit.isNotBlank()) " / ${row.unit}" else ""
+      val price = PhoneSaleText.amount(row.unitPrice)
+      val detail = when {
+        row.unit.isBlank() -> price
+        row.quantityText.length <= 9 -> "$price / ${row.unit}"
+        else -> "${row.quantityText} × $price"
+      }
       val custom = if (row.custom && !row.free) " · ${StrSale.manualPriceTag}" else ""
-      Text(PhoneSaleText.amount(row.unitPrice) + unit + custom, style = V3Type.footnote, color = c.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      Text(detail + custom, style = V3Type.footnote, color = c.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
       Text(
@@ -182,7 +187,7 @@ internal fun TillCartRow(row: CartSummary.Row, onMinus: () -> Unit, onPlus: () -
 internal fun TillStepper(row: CartSummary.Row, onMinus: () -> Unit, onPlus: () -> Unit, onEdit: () -> Unit) {
   val c = PhoneV3.colors
   TillQtyStepper(
-    qty = qty(row.quantity),
+    qty = row.quantityText.takeIf { it.length <= 9 } ?: qty(row.quantity),
     minusIcon = Icons.Outlined.Remove,
     minusLabel = if (row.lastStep) StrSale.removeNamed(row.name) else StrSale.oneLess(row.name),
     minusTint = if (row.lastStep) PhoneV3Roles.errorText(c) else c.ink,

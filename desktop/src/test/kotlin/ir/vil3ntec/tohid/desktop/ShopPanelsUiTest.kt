@@ -214,19 +214,71 @@ class ShopPanelsUiTest {
     showPanel(390, false) { V3RoutePreview("home", store, dark = false) }
     waitUntil(timeoutMillis = 12_000) { onAllNodes(hasContentDescription(StrKit.notifications)).fetchSemanticsNodes().isNotEmpty() }
     assertEquals(0, onAllNodes(hasContentDescription(StrKit.guide)).fetchSemanticsNodes().size)
+    onNode(hasText(Str.support) or hasText(StrSimpleAsk.assistant)).assertIsDisplayed()
     shot("home")
   }
 
+  @Test fun dashboardLabelsOpenTheDisplayedDestination() = scene(802) {
+    val destinations = mutableListOf<String>()
+    val before = SimpleAskPref.on(DesktopContext)
+    try {
+      SimpleAskPref.set(DesktopContext, true)
+      showPanel(802, true) {
+        Surface(Modifier.fillMaxSize(), color = Shop.colors.bg) {
+          Row(Modifier.padding(12.dp)) {
+            ir.vil3ntec.tohid.ui.v3.shell.DashboardChat({ destinations.add(it) }, true, ShopData())
+          }
+        }
+      }
+      onNode(hasText(Str.support)).assertIsDisplayed().performClick()
+      mainClock.advanceTimeBy(5400)
+      onNode(hasText(StrSimpleAsk.assistant)).assertIsDisplayed().performClick()
+      val support = ir.vil3ntec.tohid.ui.v3.account.AccountPaths.SUPPORT
+      assertEquals(listOf(support, "$support?mode=assistant"), destinations)
+      shot("assistant")
+    } finally {
+      SimpleAskPref.set(DesktopContext, before)
+    }
+  }
+
+  @Test fun cartKeepsMeasuredQuantityWithItsUnit() = scene(360) {
+    val lines = listOf("کیلو" to 10.0, "گرم" to 250.0, "لیتر" to 1.5, "" to 2.0)
+    val products = lines.mapIndexed { index, (unit, _) ->
+      Product(index.toString(), listOf("برنج", "چای", "شیر", "نان")[index], unit = unit, salePrice = 20.0)
+    }
+    val rows = ir.vil3ntec.tohid.ui.components.pos.CartSummary.rows(
+      lines.mapIndexed { index, (_, count) -> SalesEngine.CartLine(index.toString(), count) }, products)
+    assertEquals(200.0, rows.first().lineTotal, 0.0)
+    showPanel(360, false) {
+      Surface(Modifier.fillMaxSize(), color = Shop.colors.surface) {
+        Column(Modifier.padding(12.dp)) {
+          rows.forEach { ir.vil3ntec.tohid.ui.v3.sales.cart.TillCartRow(it, {}, {}, {}) }
+        }
+      }
+    }
+    for (expected in listOf("10 کیلو", "250 گرم", "1.5 لیتر")) {
+      onNode(hasText(expected, substring = true)).assertIsDisplayed()
+    }
+    assertEquals("2", rows.last().quantityText)
+    shot("cart")
+  }
+
   @Test fun moreFitsBothWidths() {
-    for (width in listOf(390, 1024)) scene(width) {
+    for (width in listOf(390, 802, 1024)) scene(width) {
       showPanel(width, false) {
         Surface(Modifier.fillMaxSize(), color = Shop.colors.bg) {
-          CompositionLocalProvider(LocalDeskLayout provides (width > 600)) {
-            DeskMoreScreen(ShopData()) {}
+          CompositionLocalProvider(LocalDeskLayout provides (width > 900)) {
+            if (width > 900) DeskMoreScreen(ShopData()) {}
+            else ir.vil3ntec.tohid.ui.screens.PhoneMoreScreen(ShopData()) {}
           }
         }
       }
       waitUntil(timeoutMillis = 10_000) { onAllNodes(hasClickAction()).fetchSemanticsNodes().size > 2 }
+      if (width <= 900) {
+        val groups = ir.vil3ntec.tohid.ui.screens.MoreLayout.groups(true, false, 0, false)
+        for (g in groups.take(2)) onNode(hasText(g.title)).assertExists()
+        assertEquals(1, onAllNodes(hasText(Str.more)).fetchSemanticsNodes().size)
+      }
       shot("more-$width")
     }
   }
