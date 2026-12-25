@@ -101,6 +101,28 @@ router.delete('/plans/:code/discount', requireSuperAdmin, async (req, res, next)
    کد وی‌آی‌پی
    ========================================================== */
 
+router.get('/profile-links', async (req, res, next) => {
+  try {
+    const links = JSON.parse(await plans.getConfig('shop_profile_links', '{}'));
+    res.json({ links });
+  } catch (err) { next(err); }
+});
+
+router.put('/profile-links', requireSuperAdmin, async (req, res, next) => {
+  let links;
+  try {
+    links = require('../lib/profile-links').profileLinks(req.body?.links);
+  } catch {
+    return next(badRequest('نشانی صفحه یا کانال را با https وارد کنید', 'invalid_profile_link'));
+  }
+  try {
+    await plans.setConfig('shop_profile_links', JSON.stringify(links));
+    await audit.log({ actorType: 'admin', userId: req.admin.id, action: 'admin.profile_links_updated',
+      targetType: 'app_config', targetId: 'shop_profile_links', detail: { networks: Object.keys(links) } });
+    res.json({ links });
+  } catch (err) { next(err); }
+});
+
 router.get('/vip-codes', async (req, res, next) => {
   try {
     res.json({

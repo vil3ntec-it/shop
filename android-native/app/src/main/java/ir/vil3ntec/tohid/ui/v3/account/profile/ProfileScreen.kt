@@ -148,6 +148,7 @@ internal fun ProfileContent(
         }
         //  شعبه درونِ یک دکان (فازِ ۲): شعبهٔ جاری و راهِ «شعبه‌ها» — فقط با شعبه‌های روشن
         ir.vil3ntec.tohid.ui.v3.branches.BranchProfileCard(onOpen)
+        ProfileNetworks()
         modes?.invoke()
         val sessionActions = ui.menu.filter { it.danger }
         if (sessionActions.isNotEmpty()) {
