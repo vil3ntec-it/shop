@@ -67,7 +67,7 @@ router.get('/workspaces', async (req, res) => {
   const rows = await shops.membershipsOf(req.user.id);
   const types = await catalog.visibleRows(await catalog.audienceOf(req, rows));
   const visibleTypes = types.map(t => t.business_type);
-  const typeTitles = Object.fromEntries(types.filter(t => t.business_type.includes('.')).map(t => [t.business_type, t.title]));
+  const typeTitles = Object.fromEntries(types.filter(t => t.business_type.includes('__')).map(t => [t.business_type, t.title]));
   const visible = rows.filter(m => visibleTypes.includes(m.business_type));
   res.set('Cache-Control', 'private, no-store');
   res.json({ enabled: config.businessWorkspaces, visibleTypes, typeTitles, canCreate: rows.some(m => m.role === 'owner'), unavailableIds: rows.filter(m => !visibleTypes.includes(m.business_type)).map(m => m.shop_id), workspaces: visible.map(m => ({ id: m.shop_id, name: m.shop_name, role: m.role, businessType: m.business_type })) });

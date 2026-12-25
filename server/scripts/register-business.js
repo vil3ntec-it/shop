@@ -5,9 +5,9 @@
 const { one, closeDb } = require('../src/db');
 
 async function register(key, title) {
-  if (!/^(retail|wholesale|mobile|auto_parts)\.[a-z][a-z0-9_-]{0,47}$/.test(key) ||
+  if (!/^(retail|wholesale|mobile|auto_parts)__[a-z][a-z0-9_]{0,47}$/.test(key) ||
       !title?.trim() || title.trim().length > 80 || /[\x00-\x1F\x7F-\x9F\u202A-\u202E\u2066-\u2069]/.test(title)) {
-    throw new Error('Expected a supported template.slug and a title of 1–80 characters');
+    throw new Error('Expected a supported template__slug and a title of 1–80 characters');
   }
   const row = await one(
     "INSERT INTO business_catalog (business_type,title,stable,preview) VALUES ($1,$2,'hidden','hidden') ON CONFLICT DO NOTHING RETURNING business_type",

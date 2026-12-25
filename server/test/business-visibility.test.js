@@ -58,18 +58,18 @@ test('catalog delivers many new titles without leaking hidden types or mixing tw
   const base = (await h.post('/api/shop', { name:'Base' }, {token})).body.shop.id;
   const read = async () => (await h.get('/api/shop/workspaces',{token})).body;
   await assert.rejects(register('unknown.shop','Shop'));
-  await register('retail.bakery', 'Bakery');
-  await assert.rejects(register('retail.bakery', 'Not a bakery'));
-  assert.equal((await read()).typeTitles['retail.bakery'], undefined);
-  await h.query("UPDATE business_catalog SET stable='public' WHERE business_type='retail.bakery'");
+  await register('retail__bakery', 'Bakery');
+  await assert.rejects(register('retail__bakery', 'Not a bakery'));
+  assert.equal((await read()).typeTitles['retail__bakery'], undefined);
+  await h.query("UPDATE business_catalog SET stable='public' WHERE business_type='retail__bakery'");
   for (let i=0; i<50; i++) {
-    await h.query("INSERT INTO business_catalog (business_type,title,stable) VALUES ($1,$2,'public')", ['wholesale.trade'+i, 'Trade '+i]);
+    await h.query("INSERT INTO business_catalog (business_type,title,stable) VALUES ($1,$2,'public')", ['wholesale__trade'+i, 'Trade '+i]);
   }
   const catalog = await read();
-  assert.equal(catalog.typeTitles['retail.bakery'], 'Bakery');
-  assert.equal(catalog.typeTitles['wholesale.trade49'], 'Trade 49');
+  assert.equal(catalog.typeTitles['retail__bakery'], 'Bakery');
+  assert.equal(catalog.typeTitles['wholesale__trade49'], 'Trade 49');
   const ids = [base];
-  for (const key of ['retail.bakery', 'wholesale.trade49']) {
+  for (const key of ['retail__bakery', 'wholesale__trade49']) {
     const created = await h.post('/api/shop/workspaces',{name:key,requestId:'new-'+ids.length,businessType:key},{token});
     assert.equal(created.status,201,JSON.stringify(created.body));
     const { id, businessType } = created.body.workspace;
