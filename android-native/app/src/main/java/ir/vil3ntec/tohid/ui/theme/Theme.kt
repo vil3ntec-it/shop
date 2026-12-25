@@ -492,3 +492,11 @@ internal object ProductPhotoColors {
   val stock = Color(0xFFE0E9FA)
   val soldOut = Color(0xFFFFB8B8)
 }
+
+internal object ChatColors {
+  fun text(bot: Boolean, dark: Boolean): Color = if (bot) {
+    if (dark) Color(0xFFC4B5FD) else Color(0xFF5B21B6)
+  } else if (dark) Color(0xFF5EEAD4) else Color(0xFF00665F)
+
+  fun edge(bot: Boolean): Color = if (bot) Color(0xFF818CF8) else Color(0xFF0EA5B7)
+}

@@ -86,14 +86,14 @@ internal fun ProductHero(p: Product, onPhoto: () -> Unit) {
   val c = PhoneV3.colors
   val image = rememberProductImage(p.id, force = true)
   Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    if (image != null) Image(image.asImageBitmap(), contentDescription = null,
+    if (image != null) Image(image.asImageBitmap(), contentDescription = StrProducts.productPhoto,
       contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().heightIn(min = 132.dp, max = 228.dp)
         .clip(RoundedCornerShape(18.dp)).v3Pressable(label = StrProducts.productPhoto, onClick = onPhoto))
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       if (image == null) {
         Box(Modifier.size(58.dp).clip(RoundedCornerShape(16.dp)).background(c.tile)
           .v3Pressable(label = StrProducts.productPhoto, onClick = onPhoto), contentAlignment = Alignment.Center) {
-          Icon(Icons.Outlined.AddAPhoto, null, tint = PhoneV3Roles.brandText(c))
+          Icon(Icons.Outlined.AddAPhoto, contentDescription = StrProducts.productPhoto, tint = PhoneV3Roles.brandText(c))
         }
       }
       Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {

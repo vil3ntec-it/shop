@@ -2,6 +2,7 @@ package ir.vil3ntec.tohid.ui.v3.account.support
 
 import ir.vil3ntec.tohid.data.ChatSubscription.Reply
 import ir.vil3ntec.tohid.data.ChatSubscription
+import ir.vil3ntec.tohid.ui.theme.ChatColors
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.selection.selectable
@@ -389,10 +390,7 @@ internal fun RouteScope.SupportRoute() {
 
 @Composable
 internal fun chatAccent(bot: Boolean): Color {
-  val dark = PhoneV3.colors.source.isDark
-  return if (bot) {
-    if (dark) Color(0xFFC4B5FD) else Color(0xFF5B21B6)
-  } else if (dark) Color(0xFF5EEAD4) else Color(0xFF00665F)
+  return ChatColors.text(bot, PhoneV3.colors.source.isDark)
 }
 
 @Composable
@@ -404,7 +402,7 @@ internal fun SupportModes(assistant: Boolean, enabled: Boolean, select: (Boolean
     for (bot in listOf(false, true)) {
       val active = bot == assistant
       val accent = chatAccent(bot)
-      val companion = if (bot) Color(0xFF818CF8) else Color(0xFF0EA5B7)
+      val companion = ChatColors.edge(bot)
       val entrance = remember(active) { Animatable(if (active && ir.vil3ntec.tohid.ui.screens.Motion.enabled) 0f else 1f) }
       androidx.compose.runtime.LaunchedEffect(active) {
         if (active) entrance.animateTo(1f, MotionSpec.tweenOf(300))

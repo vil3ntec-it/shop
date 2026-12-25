@@ -76,15 +76,15 @@ class LookGuardTest {
    */
   private val dashboard = mapOf(
     "ui/v3/shell/HomeAccents.kt" to "661f1bb3f069b39a",
-    "ui/v3/shell/HomeDrawerCard.kt" to "b4303d41d19693ca", // #1179 · grouped stock badge on the existing assistant button
+    "ui/v3/shell/HomeDrawerCard.kt" to "80396c65fce6611a", // #1181 · single alert entry and support shortcut
     "ui/v3/shell/HomeHero.kt" to "7d387b698015fed9",
     "ui/v3/shell/HomeHeroAndroid.kt" to "f334fb683a01ddec", // #1133: گاوصندوق و مجوزهای دکان فعال
     "ui/v3/shell/HomeHeroCard.kt" to "43269da3434da45e", //  #1088: انتخاب ارز گاوصندوق
     "ui/v3/shell/HomeSalesCard.kt" to "4ba6b745c8b4805b",
-    "ui/v3/shell/HomeScreen.kt" to "7fe20c16f875885d", // #1179 · grouped stock badge on the existing assistant button
+    "ui/v3/shell/HomeScreen.kt" to "015a740e5950e0b1", // #1181 · single alert entry and support shortcut
     "ui/v3/shell/HomeShortcuts.kt" to "9504bb261baccee1", // پیوند پشتیبانی و نمایش بخش‌های مجاز
     "ui/v3/shell/HomeTiles.kt" to "8b1a8dd019fea541",
-    "ui/v3/shell/HomeToday.kt" to "56d3f8fc29e5085a",
+    "ui/v3/shell/HomeToday.kt" to "2dde636da1131e76", // #1181 · single alert entry and support shortcut
     "ui/v3/shell/HomeTrend.kt" to "57d139695c46830d",
     //  ۶۳k (خواستهٔ صاحب‌کار «هشدارِ انقضا»): فقط ورودیِ کاشیِ هشدار — «منقضی‌شده» جدا از «نزدیکِ انقضا» با نامِ کالا؛ ظاهرِ خانه همان
     "ui/v3/shell/HomeView.kt" to "291f24da8341bb79", // #1154: defer cash and license work, no change to layout

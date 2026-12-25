@@ -76,11 +76,12 @@ class PageAnatomyGuardTest {
     val stale = largeTypeAllowed.keys.filter { !File(main, it).isFile || !text(it).contains("V3Type.largeTitle") }
     assertTrue("استثنای کهنه: $stale", stale.isEmpty())
     //  جزئیاتِ کالا و انبار: عددِ موجودی خلاصهٔ کیت است (رنگِ انبار، تاشو)، نه کارتِ دست‌ساز
-    for (f in listOf("ui/v3/products/ProductDetailParts.kt", "ui/v3/stock/StockItemScreen.kt")) {
-      val t = text(f)
-      assertTrue("$f: V3Summary", t.contains("V3Summary("))
-      assertTrue("$f: رنگِ انبار", t.contains("section = V3Section.STOCK"))
-    }
+    val stock = text("ui/v3/stock/StockItemScreen.kt")
+    assertTrue(stock.contains("V3Summary(") && stock.contains("section = V3Section.STOCK"))
+    val product = text("ui/v3/products/ProductDetailParts.kt").substringAfter("fun FiguresCard(").substringBefore("private fun MoneyCell")
+    assertTrue("Compact stock and price cards", product.contains("V3Card(") && product.contains("StrProducts.stockNow") &&
+      product.contains("PhoneV3Roles.status(c, status)") && product.contains("V3StatusPill(status, label)") &&
+      product.contains("StrProducts.salePrice") && product.contains("StrProducts.purchasePrice"))
   }
 
   @Test fun `کادرِ بزرگِ گرادیانی فقط در خانه`() {
