@@ -163,9 +163,9 @@ class Syncer(
     if (license != null) {
       // مجوز پیش از ذخیره بررسی می‌شود تا مجوزِ خراب ذخیره نشود
       val key = state.publicKey
-      if (key != null &&
-        License.verify(license, key, state.deviceUid, state.accountId) is License.Verdict.Valid
-      ) {
+      val valid = key?.let { License.verify(license, it, state.deviceUid, state.accountId) }
+      if (valid is License.Verdict.Valid) {
+        state.licenseNow(valid.payload.issuedAt)
         verified = true
         state.license = license
         state.serverDenied = null
@@ -189,7 +189,7 @@ class Syncer(
       val reason = body["reason"]
         ?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
         .orEmpty()
-      if (reason == "no_subscription" || reason == "no_shop" || reason == "device_revoked" || reason == DeviceCap.DENIED_DEVICE_LIMIT) {
+      if (reason == "expired" || reason == "no_subscription" || reason == "no_shop" || reason == "device_revoked" || reason == DeviceCap.DENIED_DEVICE_LIMIT) {
         state.license = null
         state.serverDenied = reason
         state.deviceCapOver = null

@@ -203,20 +203,21 @@ class SyncStore(context: Context) {
     get() = prefs.getLong(REV, 0)
     set(v) = prefs.edit().putLong(REV, v).apply()
 
-  /**
-   *  بالاترین ساعتی که تا حالا دیده‌ایم.
-   *
-   *  ساعتِ گوشی دستِ کاربر است و عقب بردنش یک راهِ ساده برای تمام نشدنِ
-   *  اشتراک بود. این عدد فقط جلو می‌رود؛ اگر ساعتِ گوشی از آن **عقب‌تر**
-   *  بیفتد، معلوم است دست خورده.
-   */
-  val clockSeen: Long
-    get() = prefs.getLong(CLOCK, 0)
-
-  internal fun advanceLicenseClock(now: Long): Long = synchronized(clockLock) {
-    val previous = clockSeen
-    if (now > previous) prefs.edit().putLong(CLOCK, now).apply()
-    maxOf(previous, now)
+  internal fun licenseNow(signedIssue: Long? = null): Long = synchronized(clockLock) {
+    val oldBoot = prefs.getLong(CLOCK_BOOT, -2L)
+    val tick = LicenseTimer.sample(app, oldBoot)
+    val prior = prefs.getLong(CLOCK_TICK, -1L)
+    val seen = prefs.getLong(CLOCK, 0L)
+    val next = if (prior < 0L || (signedIssue != null && !prefs.getBoolean(CLOCK_AUTH, false))) {
+      val epoch = signedIssue ?: tick.network ?: maxOf(seen, System.currentTimeMillis())
+      LicenseTime(epoch, tick.elapsed, tick.boot)
+    } else LicenseTime(seen, prior, oldBoot).advance(tick, signedIssue)
+    if (prior < 0L || oldBoot != tick.boot || tick.elapsed < prior ||
+        tick.elapsed - prior >= 30_000 || signedIssue != null) {
+      prefs.edit().putLong(CLOCK, next.epoch).putLong(CLOCK_TICK, tick.elapsed)
+        .putLong(CLOCK_BOOT, tick.boot).apply { if (signedIssue != null) putBoolean(CLOCK_AUTH, true) }.apply()
+    }
+    next.epoch
   }
 
   var lastSyncAt: Long
@@ -360,5 +361,8 @@ class SyncStore(context: Context) {
     const val REV = "rev"
     const val LAST_SYNC = "last_sync"
     const val CLOCK = "clock_seen"
+    const val CLOCK_TICK = "clock_tick"
+    const val CLOCK_AUTH = "clock_auth"
+    const val CLOCK_BOOT = "clock_boot"
   }
 }

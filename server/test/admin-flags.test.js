@@ -64,7 +64,6 @@ const PARITY = [
   ['shop.debt_minor', (s) => L('receipt-profile').debtMinorFor(s)],
   ['shop.doc_chain', flagAt('lib/doc-chain.js', 'FLAG', 'shop.doc_chain')],
   ['shop.device_cap', flagAt('routes/license.js', 'STRICT_CAP_FLAG', 'shop.device_cap')],
-  ['shop.license_offline_30d', flagAt('routes/license.js', 'OFFLINE_FLAG', 'shop.license_offline_30d')],
   ['shop.price_cap', (s) => L('price-cap').on(ctx(s))],
   ['shop.promo_uses', flagAt('routes/shop-promos.js', 'USES_FLAG', 'shop.promo_uses')],
   ['shop.promo_expiry', flagAt('routes/shop-promos.js', 'EXPIRY_FLAG', 'shop.promo_expiry')],
@@ -117,7 +116,7 @@ const putFlag = (scope, key, value) => h.put('/api/admin/flags', { scope, key, v
 test('کاتالوگ: هر ردیفِ تازه همان پیش‌فرضِ کد است؛ نوشتنِ پیش‌فرض بی‌اثر، مقدارِ دیگر اثردار', async () => {
   const { KNOWN } = require('../src/routes/admin-flags');
   assert.equal(new Set(PARITY.map((p) => p[0])).size, PARITY.length, 'کلیدِ تکراری در جدول');
-  assert.equal(PARITY.length, 58);   //  «فقط ایمیل» (۱۴۰۵/۰۸/۲۳): `auth.phone_add_code` با درِ کدِ شماره رفت؛ +۱ `shop.purchase_ocr` (PUR-12/AI-10)
+  assert.equal(PARITY.length, 57);   // Shop licenses now run to term without an opt-in.
   for (const [key, read, other, needs = []] of PARITY) {
     const k = KNOWN.find((x) => x.key === key);
     assert.ok(k, `${key}: در کاتالوگ نیست`);

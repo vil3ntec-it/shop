@@ -307,6 +307,7 @@
 
 | دسته | کلیدها (`tohid-policy` مگر گفته شود) | پیش‌فرض و دلیل |
 |---|---|---|
+| **مالِ دستگاه** — شبکه‌های اجتماعی | `public-profile-links` | آخرین نشانی‌های عمومی مرکز فرمان برای نمایش آفلاین. از تنظیمات عمومی سرور به‌روز می‌شود و در پشتیبان دکان جایی ندارد. |
 | **مالِ دستگاه** — لیست‌ها | `shopping_lists_v1` | برنامهٔ خرید و نشان خواندن یادآوری، جدا برای هر دکان، کاربر و حالت آموزشی. فاکتورهای تأییدشده در دفتر اصلی می‌مانند و با آن پشتیبان‌گیری و همگام می‌شوند. |
 | **مالِ دکان** — پول و صندوق | `cash_rounding`، `auto_fees`، `checkout_block_zero_total`، `checkout_customer_from_minor`، `line_pricing`، `line_price_direction`، `free_line_cap_minor`، `pay_v2`، `credit_gate`، `block_expired`، `blind_count`، `pay_fix`، `till_receive`، `quick_register`، `unit_sale`، `whole_packs`، `price_lists`، `customer_prices`، `gift_cards`، `layaway`، `quotes`، `special_orders`، `safe_book`، `fx_tender`، `fx_rates`، `purchase_fx`، `pay_methods_off` | دو صندوقِ یک دکان دو گردکردن یا دو سقفِ قیمت ندارند؛ پیش‌فرضِ هر کلید همان پیش‌فرضِ کد (همه‌جا یکی) |
 | **مالِ دکان** — برگشت، کالا، انبار | `returns_v2`، `return_limit`، `return_reasons`، `return_blocked`، `return_window_days`، `expiry_approval`، `expiry_near_days`، `count_blind`، `stock_places`، `stock_repack`، `stock_bom` | قاعدهٔ برگشت و تاریخ باید روی هر صندوق یکی باشد |

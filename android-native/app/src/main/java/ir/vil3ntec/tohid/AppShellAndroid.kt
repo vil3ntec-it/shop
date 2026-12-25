@@ -136,6 +136,7 @@ fun AppShell(context: Context, store: ShopStore, onShopShown: (suspend () -> Uni
   LaunchedEffect(Unit) { ShopDayChoice.keepHolidaysFresh(context) }
   //  POS-04: فهرستِ مرکزیِ مترادفِ جست‌وجوی صندوق، همان روزی یک بار
   LaunchedEffect(Unit) { TillSynonyms.keepFresh(context) }
+  LaunchedEffect(Unit) { ir.vil3ntec.tohid.ui.v3.account.profile.ProfileLinks.keepFresh(context) }
 
   //  حالتِ برنامه (دکان / پیک) — انتخابِ کاربر؛ نصبِ پیشین همان رفتارِ امروز
   val chosen = ModeState.chosen.value

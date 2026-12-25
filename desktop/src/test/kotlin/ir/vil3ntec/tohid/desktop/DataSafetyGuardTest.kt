@@ -345,6 +345,7 @@ class DataSafetyGuardTest {
       "tohid-ui", "tohid-shell", "tohid-devices", "tohid-location", "tohid-location-ping", "tohid-visit-ping",
       "tohid-otp", "tohid-watch", "tohid_preview", "tohid-debtor-detail", "tohid-stock", "tohid-stock-transfer",
       //  `CloudSettingsRestore`: نشانِ «یک بار برای این حساب@دکان روی همین دستگاه» (claude/no-data-loss)
+      "public-profile-links", // Public server configuration, cached per device
       "shopping_lists_v1",
       "tohid-settings-restore",
       //  سایه و cursor ِ همگام‌سازیِ تنظیماتِ دکان (`ShopSettingsSync`) — خودِ تنظیم‌ها در `SHOP_PREFS`

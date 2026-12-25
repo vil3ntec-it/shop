@@ -133,6 +133,7 @@ fun main() {
     LaunchedEffect(Unit) { ir.vil3ntec.tohid.ShopDayChoice.keepHolidaysFresh(context) }
     //  POS-04: فهرستِ مرکزیِ مترادفِ جست‌وجوی صندوق، همان روزی یک بار
     LaunchedEffect(Unit) { ir.vil3ntec.tohid.TillSynonyms.keepFresh(context) }
+    LaunchedEffect(Unit) { ir.vil3ntec.tohid.ui.v3.account.profile.ProfileLinks.keepFresh(context) }
     var zoom by remember { mutableFloatStateOf(prefs.getFloat("desktop_zoom", 1f).coerceIn(0.7f, 1.8f)) }
     fun setZoom(z: Float) { zoom = z.coerceIn(0.7f, 1.8f); prefs.edit().putFloat("desktop_zoom", zoom).apply() }
 

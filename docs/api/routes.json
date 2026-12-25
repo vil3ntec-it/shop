@@ -20,17 +20,17 @@
     "shape": "extracted | empty | unresolved — شکلِ درخواست/پاسخ تقریبی است: فیلدی که به تابعِ کمکی می‌رود دیده نمی‌شود"
   },
   "counts": {
-    "routes": 1054,
+    "routes": 1056,
     "byAuth": {
       "none-detected": 202,
-      "admin": 305,
+      "admin": 307,
       "inline": 2,
       "user": 502,
       "device": 42,
       "optional": 1
     },
     "byShape": {
-      "extracted": 692,
+      "extracted": 694,
       "empty": 360,
       "unresolved": 2
     }
@@ -198,6 +198,8 @@
     {"method":"PUT","path":"/api/admin/plans/:code/discount","area":"admin","source":"server/src/routes/admin-platform.js","auth":"admin","guards":["requireAdmin","requireSuperAdmin"],"params":["code"],"query":["app"],"body":["app","label","percent","price","until"],"response":{"statuses":[200],"keys":["plan"]},"errors":["400 bad_discount","400 bad_until","404 not_found"],"shape":"extracted"},
     {"method":"GET","path":"/api/admin/plans/:code/price-history","area":"admin","source":"server/src/routes/admin-sales.js","auth":"admin","guards":["requireAdmin"],"params":["code"],"query":["app"],"body":[],"response":{"statuses":[200],"keys":["history"]},"errors":[],"shape":"extracted"},
     {"method":"GET","path":"/api/admin/price-history","area":"admin","source":"server/src/routes/admin-sales.js","auth":"admin","guards":["requireAdmin"],"params":[],"query":["app","plan"],"body":[],"response":{"statuses":[200],"keys":["history"]},"errors":[],"shape":"extracted"},
+    {"method":"GET","path":"/api/admin/profile-links","area":"admin","source":"server/src/routes/admin-platform.js","auth":"admin","guards":["requireAdmin"],"params":[],"query":[],"body":[],"response":{"statuses":[200],"keys":["links"]},"errors":[],"shape":"extracted"},
+    {"method":"PUT","path":"/api/admin/profile-links","area":"admin","source":"server/src/routes/admin-platform.js","auth":"admin","guards":["requireAdmin","requireSuperAdmin"],"params":[],"query":[],"body":["links"],"response":{"statuses":[200],"keys":["links"]},"errors":["400 invalid_profile_link"],"shape":"extracted"},
     {"method":"GET","path":"/api/admin/pump/features","area":"admin","source":"server/src/routes/admin-pump.js","auth":"admin","guards":["requireAdmin"],"params":[],"query":[],"body":[],"response":{"statuses":[200],"keys":["features"]},"errors":[],"shape":"extracted"},
     {"method":"DELETE","path":"/api/admin/pump/live-config","area":"admin","source":"server/src/routes/admin-pump.js","auth":"admin","guards":["requireAdmin","requireSuperAdmin"],"params":[],"query":[],"body":[],"response":{"statuses":[200],"keys":["...","ok"]},"errors":[],"shape":"extracted"},
     {"method":"GET","path":"/api/admin/pump/live-config","area":"admin","source":"server/src/routes/admin-pump.js","auth":"admin","guards":["requireAdmin"],"params":[],"query":["scope"],"body":[],"response":{"statuses":[200],"keys":[]},"errors":[],"shape":"extracted"},
@@ -383,7 +385,7 @@
     {"method":"POST","path":"/api/billing/request","area":"billing","source":"server/src/app.js","auth":"user","guards":["requireUser","optionalShop"],"params":[],"query":[],"body":["note","plan","planCode"],"response":{"statuses":[201,403],"keys":["error","request"]},"errors":[],"shape":"extracted"},
     {"method":"GET","path":"/api/billing/status","area":"billing","source":"server/src/app.js","auth":"user","guards":["requireUser","optionalShop"],"params":[],"query":[],"body":[],"response":{"statuses":[200],"keys":["active","catalog","daysLeft","endsAt","features","graceEndsAt","phase","plan","serverTime","shop","source","startsAt","status","trial"]},"errors":[],"shape":"extracted"},
     {"method":"GET","path":"/api/calendar/holidays","area":"calendar","source":"server/src/routes/calendar.js","auth":"none-detected","guards":["rateLimit({ max: 120, windowMs: 60 * 1000, keyPrefix: 'calendar-ip' })"],"params":[],"query":["from","to"],"body":[],"response":{"statuses":[200,304],"keys":["holidays","updatedAt","version"]},"errors":[],"shape":"extracted"},
-    {"method":"GET","path":"/api/config","area":"config","source":"server/src/app.js","auth":"none-detected","guards":[],"params":[],"query":[],"body":[],"response":{"statuses":[200],"keys":["googleClientId","otpEnabled","pumpChatVapid","registrationOpen","serverTime","termsVersion","vipCodes","visitPing","whatsapp"]},"errors":[],"shape":"extracted"},
+    {"method":"GET","path":"/api/config","area":"config","source":"server/src/app.js","auth":"none-detected","guards":[],"params":[],"query":[],"body":[],"response":{"statuses":[200],"keys":["googleClientId","otpEnabled","profileLinks","pumpChatVapid","registrationOpen","serverTime","termsVersion","vipCodes","visitPing","whatsapp"]},"errors":[],"shape":"extracted"},
     {"method":"GET","path":"/api/config/server","area":"config","source":"server/src/routes/server-info.js","auth":"none-detected","guards":[],"params":[],"query":[],"body":[],"response":{"statuses":[200],"keys":[]},"errors":[],"shape":"empty"},
     {"method":"GET","path":"/api/config/store-update","area":"config","source":"server/src/routes/store-update.js","auth":"none-detected","guards":[],"params":[],"query":[],"body":[],"response":{"statuses":[],"keys":[]},"errors":[],"shape":"empty"},
     {"method":"POST","path":"/api/courier/events","area":"courier","source":"server/src/routes/courier.js","auth":"user","guards":["allowCourierScope","requireUser","requireShop"],"params":[],"query":[],"body":[],"response":{"statuses":[200],"keys":[]},"errors":[],"shape":"empty"},

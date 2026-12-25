@@ -373,8 +373,8 @@ class Offline30DaysDesktopTest {
       assertEquals("روزِ $d شاگرد می‌نویسد", "true", ent.str("multiDevice"))
       //  ۳) رازِ دستگاهِ شاگرد (`auth.staff_session_guard`) عمرِ زمانی ندارد
       assertEquals("روزِ $d رازِ دستگاهِ شاگرد", "true", c.str("staffKeyLive"))
-      //  ۴) مجوزِ اشتراکِ دستگاه: پرچمِ خاموش ⇒ روزِ ۱۱ به بعد EXPIRED (VipGate «فروش» و «قرض‌داران» را می‌بندد)؛ با پرچم ⇒ ACTIVE
-      assertEquals("روزِ $d مجوزِ ده‌روزه", License.State.EXPIRED, License.status(lic10, publicKey, A.deviceId, now, A.userId).state)
+      // The legacy flag no longer shortens the subscription.
+      assertEquals("روزِ $d", License.State.ACTIVE, License.status(lic10, publicKey, A.deviceId, now, A.userId).state)
       assertEquals("روزِ $d مجوزِ کامپیوتر", License.State.ACTIVE, License.status(licA, publicKey, A.deviceId, now, A.userId).state)
       assertEquals("روزِ $d مجوزِ گوشی", License.State.ACTIVE, License.status(licB, publicKey, B.deviceId, now, B.userId).state)
       //  ۵) کدِ آفلاینِ ۳۰ روزه: درست تا پایانِ همان ۳۰ روزِ خریده‌شده
@@ -386,7 +386,7 @@ class Offline30DaysDesktopTest {
       assertEquals("روزِ $d برگه روی سرور", "null", srv["verdict"].toString())
       //  ۷) برگه، فاکتورِ نگه‌داشته، پشتیبان و نسخه‌های خودکارِ خودِ دستگاه
       val local = localRules(A, clock, d, shopId, firstHeld, heldA, snapDir, ledgerFile)
-      expiry += "روزِ $d: access=false refresh=true sub=${ent.str("source")}/${ent.str("phase")} staffKey=true lic10=EXPIRED lic35=ACTIVE " +
+      expiry += "روزِ $d: access=false refresh=true sub=${ent.str("source")}/${ent.str("phase")} staffKey=true default=ACTIVE legacyFlag=ACTIVE " +
         "offlineCode=${if (oc is OfflineCode.Verdict.Ok) "ok" else (oc as OfflineCode.Verdict.Bad).reason} $local"
     }
 

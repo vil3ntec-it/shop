@@ -30,14 +30,7 @@ object LicenseGuard {
    */
   fun warm(): Int = changes.intValue
 
-  /**
-   *  ساعتی که می‌شود به آن تکیه کرد.
-   *
-   *  بالاترین ساعتی که تا حالا دیده‌ایم ذخیره می‌شود. اگر ساعتِ گوشی از
-   *  آن عقب‌تر بیفتد، همان عددِ بالاتر ملاک است — وگرنه عقب بردنِ ساعتِ
-   *  گوشی، مجوزِ تمام‌شده را دوباره معتبر می‌کرد.
-   */
-  fun trustedNow(state: SyncStore): Long = state.advanceLicenseClock(System.currentTimeMillis())
+  fun trustedNow(state: SyncStore): Long = state.licenseNow()
 
   fun status(context: Context, state: SyncStore): License.Status {
     // فایلِ دست‌کاری‌شده اشتراک نمی‌گیرد
@@ -80,6 +73,7 @@ object LicenseGuard {
         issuedAt = p.issuedAt, notBefore = p.issuedAt, expiresAt = ends, subscriptionEndsAt = ends,
         features = emptyList(), core = emptyList(), plan = "offline", planTitle = p.planTitle,
       ),
+      evaluatedAt = trustedNow(state),
     )
   }
 

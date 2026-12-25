@@ -50,12 +50,23 @@ fun VipGate(
   //  «حساب دارد یا نه» یک بار پرسیده می‌شود، نه با هر بار کشیده شدنِ صفحه
   val signedIn = remember { ir.vil3ntec.tohid.data.repo.Backend.tokens(context).signedIn }
   val status = remember(enforcing, LicenseGuard.changes.intValue, SubscriptionPulse.at) { LicenseGuard.status(context, state) }
+  // A screen left open must recheck the signed boundary even with no network.
+  val deadline = status.payload?.let { minOf(it.subscriptionEndsAt, it.expiresAt) }
+  ir.vil3ntec.tohid.ui.v3.V3LiveEffect(enforcing, deadline, status.state) {
+    if (enforcing && deadline != null && status.state == License.State.ACTIVE) {
+      while (true) {
+        val remaining = deadline - LicenseGuard.trustedNow(state)
+        if (remaining <= 0) break
+        kotlinx.coroutines.delay(minOf(remaining, 60_000L))
+      }
+      LicenseGuard.changed()
+    }
+  }
   val open = when {
     !enforcing -> true
     //  کدِ آفلاینِ همین کامپیوتر — بی اینترنت و حتی پیش از ساختنِ حساب
     !signedIn -> status.state == License.State.ACTIVE && LicenseGuard.offline(context, state) != null
     status.state == License.State.ACTIVE -> true
-    status.state == License.State.GRACE -> true
     //  حساب دارد ولی سرور هنوز مجوزی نداده — شرحش سرِ `LOCKING`؛ اما اگر
     //  سرور صریحاً گفته «اشتراکی نیست»، دیگر «هنوز» نیست و قفل است
     status.state == License.State.NONE -> state.serverDenied == null
