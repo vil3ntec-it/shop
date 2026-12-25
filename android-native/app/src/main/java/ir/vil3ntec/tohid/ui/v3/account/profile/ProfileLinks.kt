@@ -25,6 +25,7 @@ import ir.vil3ntec.tohid.core.net.ApiEndpoints
 import ir.vil3ntec.tohid.core.net.ApiJson
 import ir.vil3ntec.tohid.data.repo.Backend
 import ir.vil3ntec.tohid.ui.v3.V3Section
+import ir.vil3ntec.tohid.ui.theme.ProfileNetworkColors
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
 
@@ -35,10 +36,10 @@ private class Network(val key: String, val name: String, val color: Color, path:
 }
 
 private val networks = listOf(
-  Network("youtube", "YouTube", Color(0xFFE31826), "M22.8 6.4Q22.4 4.3 20.3 4Q12 3 3.7 4Q1.6 4.3 1.2 6.4Q0.3 12 1.2 17.6Q1.6 19.7 3.7 20Q12 21 20.3 20Q22.4 19.7 22.8 17.6Q23.7 12 22.8 6.4ZM10 8L17 12L10 16Z", setOf("youtube.com", "www.youtube.com", "m.youtube.com")),
-  Network("instagram", "Instagram", Color(0xFFC62876), "M8 1H16Q23 1 23 8V16Q23 23 16 23H8Q1 23 1 16V8Q1 1 8 1ZM8 3H16Q21 3 21 8V16Q21 21 16 21H8Q3 21 3 16V8Q3 3 8 3ZM12 6.4A5.6 5.6 0 1 0 12 17.6A5.6 5.6 0 1 0 12 6.4ZM12 8.5A3.5 3.5 0 1 0 12 15.5A3.5 3.5 0 1 0 12 8.5ZM18 4.8A1.3 1.3 0 1 0 18 7.4A1.3 1.3 0 1 0 18 4.8Z", setOf("instagram.com", "www.instagram.com")),
-  Network("telegram", "Telegram", Color(0xFF1687C4), "M1 11L21 3Q23 2 22.5 4.5L19 20Q18.7 22 17 21L11 16L8 19L8.5 14L19 6L6 13.5L1 12Q0 11.5 1 11Z", setOf("t.me", "telegram.me")),
-  Network("tiktok", "TikTok", Color(0xFF151922), "M13 1H17Q17.6 6 22 6V10Q19 10 17 8.5V16A7 7 0 1 1 10.5 9V13A3.1 3.1 0 1 0 13 16Z", setOf("www.tiktok.com", "tiktok.com")),
+  Network("youtube", "YouTube", ProfileNetworkColors.youtube, "M22.8 6.4Q22.4 4.3 20.3 4Q12 3 3.7 4Q1.6 4.3 1.2 6.4Q0.3 12 1.2 17.6Q1.6 19.7 3.7 20Q12 21 20.3 20Q22.4 19.7 22.8 17.6Q23.7 12 22.8 6.4ZM10 8L17 12L10 16Z", setOf("youtube.com", "www.youtube.com", "m.youtube.com")),
+  Network("instagram", "Instagram", ProfileNetworkColors.instagram, "M8 1H16Q23 1 23 8V16Q23 23 16 23H8Q1 23 1 16V8Q1 1 8 1ZM8 3H16Q21 3 21 8V16Q21 21 16 21H8Q3 21 3 16V8Q3 3 8 3ZM12 6.4A5.6 5.6 0 1 0 12 17.6A5.6 5.6 0 1 0 12 6.4ZM12 8.5A3.5 3.5 0 1 0 12 15.5A3.5 3.5 0 1 0 12 8.5ZM18 4.8A1.3 1.3 0 1 0 18 7.4A1.3 1.3 0 1 0 18 4.8Z", setOf("instagram.com", "www.instagram.com")),
+  Network("telegram", "Telegram", ProfileNetworkColors.telegram, "M1 11L21 3Q23 2 22.5 4.5L19 20Q18.7 22 17 21L11 16L8 19L8.5 14L19 6L6 13.5L1 12Q0 11.5 1 11Z", setOf("t.me", "telegram.me")),
+  Network("tiktok", "TikTok", ProfileNetworkColors.tiktok, "M13 1H17Q17.6 6 22 6V10Q19 10 17 8.5V16A7 7 0 1 1 10.5 9V13A3.1 3.1 0 1 0 13 16Z", setOf("www.tiktok.com", "tiktok.com")),
 )
 
 internal object ProfileLinks {
@@ -90,7 +91,19 @@ internal object ProfileLinks {
 
   suspend fun keepFresh(context: Context) {
     load(context)
-    while (true) delay(if (refresh(context)) 900_000L else 60_000L)
+    var online = Backend.isOnline(context)
+    var waitTicks = 0
+    while (true) {
+      val connected = Backend.isOnline(context)
+      // Retry after an offline launch, a network transition or a missed refresh.
+      // Connectivity hints can be stale, so they never block a public fetch.
+      if ((connected && !online) || waitTicks <= 0) {
+        waitTicks = if (refresh(context)) 90 else 6
+      }
+      online = connected
+      delay(10_000L)
+      waitTicks--
+    }
   }
 }
 
@@ -112,7 +125,7 @@ internal fun ProfileNetworks() {
         Column(Modifier.weight(1f).clickable {
           failed = runCatching { opener.openUri(url) }.exceptionOrNull()?.let { url }
         }.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-          Icon(n.icon, null, Modifier.size(38.dp).background(Color.White, RoundedCornerShape(11.dp)).padding(6.dp), tint = n.color)
+          Icon(n.icon, null, Modifier.size(38.dp).background(ProfileNetworkColors.tile, RoundedCornerShape(11.dp)).padding(6.dp), tint = n.color)
           Text(n.name, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
       }
