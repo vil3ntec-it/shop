@@ -148,7 +148,6 @@ internal fun ProfileContent(
         }
         //  شعبه درونِ یک دکان (فازِ ۲): شعبهٔ جاری و راهِ «شعبه‌ها» — فقط با شعبه‌های روشن
         ir.vil3ntec.tohid.ui.v3.branches.BranchProfileCard(onOpen)
-        ProfileNetworks()
         modes?.invoke()
         val sessionActions = ui.menu.filter { it.danger }
         if (sessionActions.isNotEmpty()) {
@@ -216,6 +215,7 @@ internal fun RouteScope.ProfileRoute() {
   )
   //  پوسته جای نوارِ پایین را خودش نگه می‌دارد (`ShellFrame`) — دوباره‌شمردنش ۸۰dp ِ خالی می‌گذاشت
   ProfileContent(ui, if (ir.vil3ntec.tohid.ui.Platform.DESKTOP) 0.dp else bottomReserve, onOpen = { nav.open(it) }, modes = {
+    ProfileNetworks()
     if (signedIn && !store.training) BusinessSelectorRow { nav.open(AccountPaths.BUSINESSES) }
     if (!LocalDeskLayout.current) ModeSwitcher()
   })
