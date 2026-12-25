@@ -54,6 +54,7 @@ object License {
     val state: State,
     val payload: Payload? = null,
     val reason: String? = null,
+    val evaluatedAt: Long? = null,
   ) {
     val features: List<String> get() = if (state == State.ACTIVE || state == State.GRACE) payload?.features.orEmpty() else emptyList()
 
@@ -63,7 +64,7 @@ object License {
      *  بالا گرد می‌شود: نیم‌روزِ باقی‌مانده «یک روز» است، نه «صفر روز».
      *  کسی که «صفر روز» ببیند فکر می‌کند همین حالا تمام شده.
      */
-    fun daysLeft(now: Long = System.currentTimeMillis()): Int {
+    fun daysLeft(now: Long = evaluatedAt ?: System.currentTimeMillis()): Int {
       val ends = payload?.subscriptionEndsAt ?: return 0
       if (ends <= 0) return 0
       val ms = ends - now
@@ -170,9 +171,8 @@ object License {
         val p = v.payload
         when {
           now < p.notBefore -> Status(State.PENDING, p, "not_started")
-          now > p.expiresAt -> Status(State.EXPIRED, p, "expired")
-          now > p.subscriptionEndsAt -> Status(State.GRACE, p)
-          else -> Status(State.ACTIVE, p)
+          now >= p.expiresAt || now >= p.subscriptionEndsAt -> Status(State.EXPIRED, p, "expired", now)
+          else -> Status(State.ACTIVE, p, evaluatedAt = now)
         }
       }
     }

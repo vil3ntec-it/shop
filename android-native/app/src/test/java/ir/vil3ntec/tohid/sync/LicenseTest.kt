@@ -208,12 +208,14 @@ class LicenseTest {
     assertEquals(License.State.ACTIVE, active.state)
     assertEquals(listOf("sync", "multi_device"), active.features)
 
-    // اشتراک تمام شده ولی هنوز در مهلت — کار می‌کند
-    val grace = License.status(
-      token(payload(subEnds = now - day, exp = now + 3 * day)), publicKeySpki, device, now,
-    )
-    assertEquals(License.State.GRACE, grace.state)
-    assertEquals(listOf("sync", "multi_device"), grace.features)
+    // A legacy grant with billing grace must stop at the signed term too.
+    val grant = token(payload(subEnds = now, exp = now + 3 * day))
+    assertEquals(License.State.ACTIVE, License.status(grant, publicKeySpki, device, now - 1).state)
+    for (at in listOf(now, now + day)) {
+      val ended = License.status(grant, publicKeySpki, device, at)
+      assertEquals(License.State.EXPIRED, ended.state)
+      assertTrue(ended.features.isEmpty())
+    }
 
     // مهلت هم تمام شده — قابلیت‌ها بسته می‌شوند
     val expired = License.status(

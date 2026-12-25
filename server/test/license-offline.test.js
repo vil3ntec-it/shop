@@ -1,18 +1,5 @@
 'use strict';
-/**
- * SYN-01 / D-05 — مجوزِ اشتراکِ دکان و «۳۰ روز بی اینترنت».
- *
- * دستگاهِ بی اینترنت مجوزش را تازه نمی‌کند و برنامه (`License.status` ⇐ `LicenseGuard` ⇐ `VipGate`) پس از `exp` ِ مجوز
- * «فروش» و «قرض‌داران» را می‌بندد. مجوز ده روز عمر داشت ⇒ روزِ یازدهمِ قطعی دکانِ پول‌داده نمی‌فروخت
- * (`desktop/…/offline/Offline30DaysDesktopTest`). با پرچمِ `shop.license_offline_30d` (پیش‌فرض خاموش) ۳۵ روز —
- * و هرگز دیرتر از پایانِ اشتراک و مهلتش.
- *
- *   ۱) پرچمِ خاموش ⇒ همان ده روز (رفتارِ امروز، بایت‌به‌بایت همان قاعده)
- *   ۲) پرچمِ روشن ⇒ ۳۵ روز؛ روزهای ۲۹، ۳۰ و ۳۱ ِ پس از صدور هنوز معتبر
- *   ۳) پرچمِ روشن، اشتراکِ کوتاه ⇒ سقف همان پایانِ مهلتِ اشتراک (هیچ روزِ مجانی)
- *   ۴) پرچمِ روشن، دورهٔ آزمایشی ⇒ سقف همان پایانِ آزمایشی
- *   ۵) `license.issue` بی `ttlMs` (پمپ و هر صدازنندهٔ دیگر) ⇒ همان ده روز
- */
+// Shop grants follow the signed subscription term regardless of legacy settings.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const h = require('./helpers');
@@ -54,39 +41,26 @@ async function licenseOf(token, uid) {
   return payloadOf(r.body.license);
 }
 
-test('پرچمِ خاموش: مجوزِ دکانِ پول‌داده همان ده روز — روزِ ۱۱ ِ بی اینترنت منقضی', async () => {
-  const s = await shop('ده‌روزه');
-  await paid(s.shopId, 120);
-  const p = await licenseOf(s.u.accessToken, 'OFF30-A');
-  assert.equal(p.exp - p.iat, 10 * DAY);
-  assert.ok(p.sub_ends > p.iat + 100 * DAY, 'اشتراک ماه‌ها مانده است');
-  //  همان سنجهٔ برنامه (`License.status`: now > exp ⇒ EXPIRED)
-  for (const day of [29, 30, 31]) assert.ok(p.iat + day * DAY > p.exp, `روزِ ${day}: مجوز منقضی (رفتارِ امروز)`);
+test('paid shop works through the entire term, with either legacy flag', async () => {
+  const s = await shop('سالانه');
+  await paid(s.shopId, 365);
+  for (const on of [false, true]) {
+    await flag(s.shopId, on);
+    const p = await licenseOf(s.u.accessToken, 'YEAR');
+    assert.ok(p.sub_ends > p.iat + 364 * DAY);
+    assert.equal(p.exp, p.sub_ends);
+  }
 });
 
-test('پرچمِ روشن: ۳۵ روز — روزهای ۲۹، ۳۰ و ۳۱ معتبر؛ دیرتر از اشتراک هرگز', async () => {
-  const s = await shop('سی‌روزه');
-  await paid(s.shopId, 120);
-  await flag(s.shopId, true);
-  const p = await licenseOf(s.u.accessToken, 'OFF30-B');
-  assert.equal(p.exp - p.iat, 35 * DAY);
-  for (const day of [29, 30, 31]) assert.ok(p.iat + day * DAY < p.exp, `روزِ ${day}: مجوز هنوز معتبر`);
-  assert.ok(p.exp <= p.sub_ends, 'مجوز از خودِ اشتراک دیرتر تمام نمی‌شود');
-
-  //  خاموش کردن ⇒ مجوزِ بعدی همان ده روز
-  await flag(s.shopId, false);
-  const q = await licenseOf(s.u.accessToken, 'OFF30-B');
-  assert.equal(q.exp - q.iat, 10 * DAY);
-});
-
-test('پرچمِ روشن، اشتراکِ ۲۰ روزه با ۳ روز مهلت ⇒ سقف همان پایانِ مهلت، نه ۳۵ روز', async () => {
+test('no offline extension into the billing grace period', async () => {
   const s = await shop('کوتاه');
   await paid(s.shopId, 20, 3);
-  await flag(s.shopId, true);
-  const p = await licenseOf(s.u.accessToken, 'OFF30-C');
-  const graceEnd = p.sub_ends + 3 * DAY;
-  assert.ok(Math.abs(p.exp - graceEnd) <= 1000, `exp=${p.exp} graceEnd=${graceEnd}`);
-  assert.ok(p.exp - p.iat < 35 * DAY);
+  const p = await licenseOf(s.u.accessToken, 'SHORT');
+  assert.equal(p.exp, p.sub_ends);
+  await h.query('UPDATE subscriptions SET ends_at=$1 WHERE shop_id=$2', [Date.now()-1000, s.shopId]);
+  const r = await h.post('/api/license/sync', { device: { uid: 'SHORT' } }, { token: s.u.accessToken });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.license, null);
 });
 
 test('پرچمِ روشن، دورهٔ آزمایشی ⇒ سقف همان پایانِ آزمایشی', async () => {
