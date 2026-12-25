@@ -22,7 +22,7 @@ import ir.vil3ntec.tohid.ui.theme.Shop
  *  S28b — نوارِ قرمزِ ساعتِ دستگاه (MASTER-SPEC بخشِ ۳.۸.۱ بندِ ۸، قاعده در `core/sync/ClockSkew`).
  *
  *  ⛔ فقط با Sync v3 ِ همین دستگاه (`SyncChoice`، تنظیمِ هر دستگاه، پیش‌فرض v1): اختلافِ ساعت از پاسخِ سرور
- *  (`V3Status.clockOffsetMs`) و «بالاترین زمانِ دیده‌شده» (`SyncStore.clockSeen`). v1 (پیش‌فرض) ⇒ هیچ.
+ *  (`V3Status.clockOffsetMs`) و «بالاترین زمانِ دیده‌شده» (`SyncStore.licenseNow()`). v1 (پیش‌فرض) ⇒ هیچ.
  *  سند جابه‌جا نمی‌شود: با همان ساعتِ دستگاه ثبت می‌شود و «تاریخِ تصحیح‌شده» را سرور کنارش می‌گذارد.
  */
 @Composable
@@ -31,7 +31,7 @@ fun clockSkewText(): String? {
   val v3 = remember { runCatching { ir.vil3ntec.tohid.sync.v3.SyncChoice.isV3(context) }.getOrDefault(false) }
   if (!v3) return null
   val status by ir.vil3ntec.tohid.sync.v3.SyncV3Runner.of(context).status.collectAsState()
-  val seen = remember(status) { runCatching { ir.vil3ntec.tohid.sync.SyncStore(context).clockSeen }.getOrDefault(0L) }
+  val seen = remember(status) { runCatching { ir.vil3ntec.tohid.sync.SyncStore(context).licenseNow() }.getOrDefault(0L) }
   val offset = status?.takeIf { it.initialized }?.clockOffsetMs
   val level = ClockSkew.level(offset, System.currentTimeMillis(), seen)
   if (!ClockSkew.red(level)) return null
