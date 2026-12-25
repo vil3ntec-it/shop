@@ -487,6 +487,7 @@ fun TohidTheme(
 
 /** Fixed contrast on product photos regardless of the surrounding light or dark catalogue. */
 internal object ProductPhotoColors {
+  val selected = Color(0xFF184AC5)
   val ink = Color(0xFF142038)
   val scrim = Color(0xFF17243B)
   val stock = Color(0xFFE0E9FA)
@@ -498,5 +499,7 @@ internal object ChatColors {
     if (dark) Color(0xFFC4B5FD) else Color(0xFF5B21B6)
   } else if (dark) Color(0xFF5EEAD4) else Color(0xFF00665F)
 
-  fun edge(bot: Boolean): Color = if (bot) Color(0xFF818CF8) else Color(0xFF0EA5B7)
+  val rim = listOf(Color(0xFF2476FF), Color(0xFF8842F5), Color(0xFFFF3150), Color(0xFFFF801B), Color(0xFFFFCD20))
+  val lightInk = listOf(Color(0xFF004FB8), Color(0xFF661ABC), Color(0xFFB31542), Color(0xFF9D4100))
+  val darkInk = listOf(Color(0xFF8ED9FF), Color(0xFFD5B7FF), Color(0xFFFFA6B6), Color(0xFFFFD36E))
 }

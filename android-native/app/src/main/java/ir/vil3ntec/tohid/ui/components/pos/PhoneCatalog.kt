@@ -1,6 +1,7 @@
 package ir.vil3ntec.tohid.ui.components.pos
 
 import ir.vil3ntec.tohid.core.i18n.StrKit
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.RowScope
 import ir.vil3ntec.tohid.core.i18n.StrSale
 import androidx.compose.animation.core.Animatable
@@ -71,6 +72,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.ui.AbsoluteAlignment
 import ir.vil3ntec.tohid.ui.theme.ProductPhotoColors
+import ir.vil3ntec.tohid.ui.theme.PhoneV3Roles
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.layout.absolutePadding
@@ -615,21 +617,20 @@ fun PhoneTile(
     val count = qty(item.inCart)
     Box(Modifier.fillMaxWidth().background(if (photo) Color.White else tint)) {
       if (photo && image != null) {
-        Image(image, null, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 41.dp).height(84.dp),
+        Image(image, null, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 41.dp).height(74.dp),
           contentScale = ContentScale.Fit)
       }
       Column(Modifier.fillMaxWidth()) {
         BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(horizontal = 4.dp, vertical = 3.dp)) {
           val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-          val badge = if (chosen) maxOf(32.dp, 12.dp + 9.dp * count.length * scale) else 0.dp
-          val stacked = chosen && maxWidth < badge + (10.dp + 8.dp * priceText.length) * scale
-          SalePricePill(priceText, Modifier.align(AbsoluteAlignment.TopLeft)
-            .absolutePadding(right = if (stacked) 0.dp else badge, top = if (stacked) 34.dp else 0.dp),
-            compact = chosen && !stacked, accent = if (photo) ProductPhotoColors.ink else v.ink,
-            surface = if (photo) Color.White else v.card)
-          if (chosen) SaleCardCount(item.name, count, v.cart, v.onCart,
+          val countWidth = if (chosen) maxOf(32.dp, 8.dp + 7.dp * count.length * scale).coerceAtMost(maxWidth) else 0.dp
+          val stacked = chosen && maxWidth < countWidth + (6.dp + 6.6.dp * priceText.length) * scale
+          SaleCardPrice(priceText, Modifier.align(AbsoluteAlignment.TopLeft)
+            .absolutePadding(right = if (stacked) 0.dp else countWidth, top = if (stacked) 29.dp else 0.dp),
+            ink = if (photo) ProductPhotoColors.ink else v.ink)
+          if (chosen) SaleCardCount(item.name, count, if (photo) ProductPhotoColors.selected else PhoneV3Roles.brandText(v),
             onMinus = { onMinus(item) }, onPlus = { onTap(item) },
-            modifier = Modifier.align(AbsoluteAlignment.TopRight).width(badge))
+            modifier = Modifier.align(AbsoluteAlignment.TopRight).width(countWidth))
         }
         if (photoGrid) {
           Box(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
@@ -663,35 +664,19 @@ fun PhoneTile(
 
 /** Price stays at the physical left in both reading directions. Never ellipsize a monetary value. */
 @Composable
-internal fun SalePricePill(
-  priceText: String,
-  modifier: Modifier,
-  compact: Boolean,
-  accent: Color,
-  surface: Color,
-  desktop: Boolean = false,
-) {
-  val size = when {
-    desktop -> 16
-    compact && priceText.length > 5 -> 13
-    priceText.length <= 7 -> 15
-    else -> PhoneSaleText.priceSp(priceText)
-  }
-  Text(priceText, modifier.background(surface.copy(alpha = .96f), CircleShape)
-    .border(1.dp, accent.copy(alpha = .12f), CircleShape)
-    .padding(horizontal = if (compact || priceText.length > 7) 4.dp else 7.dp, vertical = 3.dp),
-    color = accent, fontSize = size.sp, lineHeight = (size + 4).sp, fontWeight = FontWeight.Bold,
+internal fun SaleCardPrice(priceText: String, modifier: Modifier, ink: Color, desktop: Boolean = false) {
+  val size = if (desktop) 13 else 12
+  Text(priceText, modifier.padding(horizontal = 3.dp).heightIn(min = 32.dp)
+    .wrapContentHeight(Alignment.CenterVertically),
+    color = ink, fontSize = size.sp, lineHeight = (size + 3).sp, fontWeight = FontWeight.SemiBold,
     autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = size.sp, stepSize = 1.sp),
-    softWrap = priceText.length > 11,
-    textAlign = TextAlign.Center)
+    textAlign = TextAlign.Left)
 }
 
-/** Keep quantity controls off the photo until the cashier requests them. */
 @Composable
 internal fun SaleCardCount(
   name: String,
   count: String,
-  background: Color,
   ink: Color,
   onMinus: () -> Unit,
   onPlus: () -> Unit,
@@ -701,14 +686,13 @@ internal fun SaleCardCount(
   val label = StrSale.inCartQty(count)
   Box(modifier) {
     Box(
-      Modifier.clip(CircleShape).background(background)
-        .clickable(role = Role.Button, onClickLabel = label) { expanded.value = true }
+      Modifier.clickable(role = Role.Button, onClickLabel = label) { expanded.value = true }
         .semantics { contentDescription = label }
-        .widthIn(min = 32.dp).heightIn(min = 32.dp).padding(horizontal = 5.dp),
-      contentAlignment = Alignment.Center,
+        .widthIn(min = 32.dp).heightIn(min = 32.dp).padding(horizontal = 4.dp),
+      contentAlignment = AbsoluteAlignment.CenterRight,
     ) {
-      Text(count, color = ink, fontWeight = FontWeight.Bold, fontSize = 14.sp,
-        autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp, stepSize = 1.sp), maxLines = 1, textAlign = TextAlign.Center)
+      Text(count, color = ink, fontWeight = FontWeight.Bold, fontSize = 12.sp,
+        autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 12.sp, stepSize = 1.sp), maxLines = 1, textAlign = TextAlign.Center)
     }
     if (expanded.value) {
       DropdownMenu(expanded = true, onDismissRequest = { expanded.value = false }) {

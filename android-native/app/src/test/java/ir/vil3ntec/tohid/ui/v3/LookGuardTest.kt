@@ -76,7 +76,7 @@ class LookGuardTest {
    */
   private val dashboard = mapOf(
     "ui/v3/shell/HomeAccents.kt" to "661f1bb3f069b39a",
-    "ui/v3/shell/HomeDrawerCard.kt" to "aeb6fe64179b41db", // Dashboard support label and moving rim
+    "ui/v3/shell/HomeDrawerCard.kt" to "c252dc77d5e6eccd", // Neutral dashboard chat with a lit rim
     "ui/v3/shell/HomeHero.kt" to "7d387b698015fed9",
     "ui/v3/shell/HomeHeroAndroid.kt" to "f334fb683a01ddec", // #1133: گاوصندوق و مجوزهای دکان فعال
     "ui/v3/shell/HomeHeroCard.kt" to "43269da3434da45e", //  #1088: انتخاب ارز گاوصندوق

@@ -153,12 +153,15 @@ internal fun ProductTile(
   leading: (@Composable () -> Unit)? = null, action: (@Composable () -> Unit)? = null,
 ) {
   val paper = managementPaper
+  val stock = leading != null || action != null
+  val edge = if (stock) androidx.compose.foundation.BorderStroke(1.4.dp,
+    androidx.compose.ui.graphics.lerp(tint, managementInk, .20f)) else null
   var details by remember { mutableStateOf(false) }
   // The swipe container already clips its corners. A second round clip exposes the action underneath.
   if (inDesktopWorkspace) {
     val c = Desk.colors
     Surface(modifier, shape = DeskRadius.cardShape, color = c.surface,
-      shadowElevation = 2.dp, border = androidx.compose.foundation.BorderStroke(1.dp, c.panelEdge)) {
+      shadowElevation = 2.dp, border = edge ?: androidx.compose.foundation.BorderStroke(1.dp, c.panelEdge)) {
       Column(Modifier.fillMaxWidth().deskClickable(label = row.product.name, shape = DeskRadius.cardShape, onClick = open)
         .padding(horizontal = 13.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -179,8 +182,8 @@ internal fun ProductTile(
         if (row.extra.isNotEmpty()) ir.vil3ntec.tohid.ui.desk.DeskButton(StrMoney.details, { details = true })
       }
     }
-  } else Surface(modifier = modifier, shape = if (leading != null) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(16.dp), shadowElevation = 1.dp,
-    color = tint.copy(alpha = if (paper == Color.White) .075f else .15f).compositeOver(paper)) {
+  } else Surface(modifier = modifier, shape = RoundedCornerShape(16.dp), shadowElevation = 1.dp, border = edge,
+    color = if (stock) paper else tint.copy(alpha = if (paper == Color.White) .075f else .15f).compositeOver(paper)) {
     Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = row.product.name, onClick = open)
       .heightIn(min = 104.dp).padding(horizontal = 9.dp, vertical = 12.dp),
       horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -192,7 +195,7 @@ internal fun ProductTile(
       Text(row.value, style = V3Type.headline, color = managementInk, textAlign = TextAlign.Center)
       if (row.detail.isNotBlank()) {
         Spacer(Modifier.height(7.dp))
-        HorizontalDivider(color = tint.copy(alpha = .18f))
+        HorizontalDivider(color = tint.copy(alpha = if (stock) .4f else .18f))
         Spacer(Modifier.height(6.dp))
         Text(row.detail, style = V3Type.footnote, color = managementMuted, textAlign = TextAlign.Center,
           minLines = if (leading != null) 2 else 1)
