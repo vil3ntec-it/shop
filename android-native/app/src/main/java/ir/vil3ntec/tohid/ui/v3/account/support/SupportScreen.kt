@@ -3,6 +3,16 @@ package ir.vil3ntec.tohid.ui.v3.account.support
 import ir.vil3ntec.tohid.data.ChatSubscription.Reply
 import ir.vil3ntec.tohid.data.ChatSubscription
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.outlined.SmartToy
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +23,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -125,7 +136,7 @@ internal fun SupportContent(
   ) { pad ->
     Column(Modifier.fillMaxSize()) {
       switchMode?.invoke()
-      Text(StrAccount.supportSubtitle, style = V3Type.footnote, color = c.inkMuted, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), textAlign = TextAlign.Center)
+      Text(StrAccount.supportSubtitle, style = V3Type.footnote, color = chatAccent(false), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), textAlign = TextAlign.Start)
       ui.error?.let { Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { V3Message(V3Tone.ERROR, it) } }
       ui.ask?.let { a ->
         val tone = when (a.state) {
@@ -201,10 +212,10 @@ private fun Bubble(b: SupportModel.Item.Bubble, modifier: Modifier, activation: 
   Row(modifier.fillMaxWidth(), horizontalArrangement = if (b.kind == SupportModel.Kind.MINE) Arrangement.End else Arrangement.Start) {
     Column(Modifier.widthIn(max = 300.dp).clip(shape).background(bg).border(1.dp, edge, shape).padding(horizontal = 12.dp, vertical = 9.dp)) {
       b.sender?.let {
-        Text(it, style = V3Type.caption, color = if (b.kind == SupportModel.Kind.SYSTEM) warn.fg else PhoneV3Roles.brandText(c))
+        Text(it, style = V3Type.caption, color = if (b.kind == SupportModel.Kind.SYSTEM) warn.fg else chatAccent(false), fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(2.dp))
       }
-      Text(b.body, style = V3Type.body, color = c.ink)
+      Text(b.body, style = V3Type.body, color = c.ink, textAlign = TextAlign.Start)
       Spacer(Modifier.height(2.dp))
       Text(b.time, style = V3Type.caption, color = c.inkMuted, modifier = Modifier.align(Alignment.End))
     }
@@ -229,15 +240,15 @@ internal fun DraftComposer(value: String, onValueChange: (String) -> Unit, canSe
         value = value,
         onValueChange = onValueChange,
         maxLines = 4,
-        textStyle = V3Type.body.copy(color = c.ink),
-        cursorBrush = SolidColor(PhoneV3Roles.focus(c)),
+        textStyle = V3Type.body.copy(color = c.ink, textAlign = TextAlign.Start),
+        cursorBrush = SolidColor(chatAccent(false)),
         modifier = Modifier.weight(1f).semantics { contentDescription = StrAccount.messageHint },
         decorationBox = { inner ->
           Box(
-            Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(shape).background(PhoneV3Roles.inputFill(c)).border(1.dp, PhoneV3Roles.inputBorder(c), shape).padding(horizontal = 16.dp, vertical = 11.dp),
+            Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(shape).background(PhoneV3Roles.inputFill(c)).border(1.dp, if (value.isNotEmpty()) chatAccent(false) else PhoneV3Roles.inputBorder(c), shape).padding(horizontal = 16.dp, vertical = 11.dp),
             contentAlignment = Alignment.CenterStart,
           ) {
-            if (value.isEmpty()) Text(StrAccount.messageHint, style = V3Type.body, color = c.inkMuted)
+            if (value.isEmpty()) Text(StrAccount.messageHint, style = V3Type.body, color = chatAccent(false), textAlign = TextAlign.Start)
             inner()
           }
         },
@@ -289,10 +300,7 @@ internal fun RouteScope.SupportRoute() {
   var checking by remember { mutableStateOf<String?>(null) }
   val responses = remember { androidx.compose.runtime.mutableStateMapOf<String, Reply>() }
   val switchMode: @Composable () -> Unit = {
-    if (allowed) ir.vil3ntec.tohid.ui.v3.V3Segmented(
-      listOf(Str.support, StrSimpleAsk.assistant), if (assistant) 1 else 0,
-      { if (pending == null && checking == null) assistant = it == 1 }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-    )
+    if (allowed) SupportModes(assistant, pending == null && checking == null) { assistant = it }
   }
   if (allowed && assistant) {
     V3Scaffold(title = StrSimpleAsk.assistant, onBack = backOrNull, largeTitle = false) { pad ->
@@ -377,4 +385,47 @@ internal fun RouteScope.SupportRoute() {
     },
     onRetryAsk = pendingAsk?.let { p -> { if (askUi?.state == SupportAskModel.State.FAILED) scope.launch { sendAsk(p) } } },
   )
+}
+
+@Composable
+internal fun chatAccent(bot: Boolean): Color {
+  val dark = PhoneV3.colors.source.isDark
+  return if (bot) {
+    if (dark) Color(0xFFC4B5FD) else Color(0xFF5B21B6)
+  } else if (dark) Color(0xFF5EEAD4) else Color(0xFF00665F)
+}
+
+@Composable
+internal fun SupportModes(assistant: Boolean, enabled: Boolean, select: (Boolean) -> Unit) {
+  val c = PhoneV3.colors
+  val shape = RoundedCornerShape(16.dp)
+  Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp).selectableGroup()
+    .height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    for (bot in listOf(false, true)) {
+      val active = bot == assistant
+      val accent = chatAccent(bot)
+      val companion = if (bot) Color(0xFF818CF8) else Color(0xFF0EA5B7)
+      val entrance = remember(active) { Animatable(if (active && ir.vil3ntec.tohid.ui.screens.Motion.enabled) 0f else 1f) }
+      androidx.compose.runtime.LaunchedEffect(active) {
+        if (active) entrance.animateTo(1f, MotionSpec.tweenOf(300))
+      }
+      val edge = Brush.linearGradient(if (active) listOf(accent, companion, accent) else listOf(c.hairline, c.hairline))
+      val glow = companion.copy(alpha = .65f)
+      Row(
+        Modifier.weight(1f).fillMaxHeight().heightIn(min = 46.dp)
+          .shadow(if (active) 7.dp else 0.dp, shape, ambientColor = glow, spotColor = glow)
+          .clip(shape).background(c.card).background(accent.copy(alpha = if (active) .11f else 0f))
+          .border(if (active) 1.5.dp else 1.dp, edge, shape)
+          .selectable(active, enabled = enabled, role = Role.Tab) { select(bot) }.padding(horizontal = 6.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+      ) {
+        Icon(if (bot) Icons.Outlined.SmartToy else Icons.Outlined.SupportAgent, null,
+          Modifier.size(20.dp).graphicsLayer { rotationZ = -12f * (1f - entrance.value) }, tint = accent)
+        Text(if (bot) StrSimpleAsk.assistant else Str.support,
+          modifier = Modifier.graphicsLayer { alpha = .65f + .35f * entrance.value; translationY = 5.dp.toPx() * (1f - entrance.value) },
+          style = V3Type.callout, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+          color = if (active) accent else c.ink, textAlign = TextAlign.Center)
+      }
+    }
+  }
 }

@@ -14,18 +14,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
+import ir.vil3ntec.tohid.data.invoiceLabel
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,17 +37,30 @@ import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.core.i18n.StrSale
 import ir.vil3ntec.tohid.data.Sale
 import ir.vil3ntec.tohid.data.ShopData
-import ir.vil3ntec.tohid.ui.theme.PhoneV3
-import ir.vil3ntec.tohid.ui.theme.V3ButtonKind
-import ir.vil3ntec.tohid.ui.v3.V3Button
 import ir.vil3ntec.tohid.ui.v3.V3SuccessCheck
-import ir.vil3ntec.tohid.ui.v3.V3Type
 import ir.vil3ntec.tohid.ui.v3.sales.history.ReceiptCard
 
-/**
- *  برگهٔ تسویه پس از ثبت: تیکِ موفقیت (لرزش را `CheckoutRoute` زده)، «فروش ثبت شد» با مبلغ،
- *  رسیدِ همان دفترِ لحظهٔ ثبت، و «چاپ» ⇐ `sales/{id}/print`، «فرستادن» (گوشی) و «فروشِ تازه».
- */
+@Composable
+internal fun ReceiptDialog(close: () -> Unit, content: @Composable () -> Unit) {
+  val sheets = ir.vil3ntec.tohid.ui.v3.V3Depth.sheets
+  val layer = remember { sheets.intValue + 1 }
+  androidx.compose.runtime.DisposableEffect(Unit) {
+    sheets.intValue++
+    onDispose { sheets.intValue-- }
+  }
+  androidx.compose.ui.window.Dialog(onDismissRequest = close,
+    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+    Box(Modifier.padding(16.dp)) {
+      androidx.compose.runtime.CompositionLocalProvider(
+        ir.vil3ntec.tohid.ui.v3.LocalV3Layer provides layer,
+        ir.vil3ntec.tohid.ui.v3.art.LocalArtLayer provides ir.vil3ntec.tohid.ui.v3.art.LocalArtLayer.current + 1,
+        content = content,
+      )
+    }
+  }
+}
+
+/** A completed sale stays compact until the cashier opens the actual invoice. */
 @Composable
 fun CheckoutReceipt(
   d: ShopData,
@@ -58,34 +71,63 @@ fun CheckoutReceipt(
   onNewSale: () -> Unit,
   autoAdvance: Boolean = false,
 ) {
-  val c = PhoneV3.colors
-  var reviewing by remember(sale.id) { mutableStateOf(false) }
-  val advance = if (autoAdvance && !reviewing) idleReceipt(sale.id, onNewSale) else Modifier
-  Column(Modifier.fillMaxWidth().then(advance)) {
-    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-      V3SuccessCheck(visible = true, haptic = false)
-      Spacer(Modifier.height(10.dp))
-      Text(
-        StrSale.saleRecorded(ir.vil3ntec.tohid.money(sale.finalTotal)),
-        style = V3Type.title,
-        color = c.ink,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-      )
-      Spacer(Modifier.height(16.dp))
-      ReceiptCard(d, sale, storeName)
-      Spacer(Modifier.height(16.dp))
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      V3Button(StrSale.print, { reviewing = true; onPrint() }, Modifier.weight(1f), icon = Icons.Outlined.Print)
-      if (onSend != null) V3Button(StrSale.send, { reviewing = true; onSend() }, Modifier.weight(1f), kind = V3ButtonKind.SECONDARY, icon = Icons.Outlined.Share)
-    }
-    Spacer(Modifier.height(10.dp))
-    V3Button(StrSale.newSale, onNewSale, Modifier.fillMaxWidth(), kind = V3ButtonKind.NEUTRAL)
+  var details by remember(sale.id) { mutableStateOf(false) }
+  SaleConfirmation(sale, onPrint, onSend, onNewSale, { details = !details }, autoAdvance) {
+    if (details) ReceiptCard(d, sale, storeName)
   }
 }
 
-/** Only a freshly posted sale opts in. Reading or using the receipt keeps it open. */
+@Composable
+internal fun SaleConfirmation(
+  sale: Sale, onPrint: () -> Unit, onSend: (() -> Unit)?, onNewSale: () -> Unit,
+  onDetails: () -> Unit, autoAdvance: Boolean = true, change: String? = null,
+  content: @Composable () -> Unit = {},
+) {
+  val c = ir.vil3ntec.tohid.ui.theme.Shop.colors
+  var reviewing by remember(sale.id) { mutableStateOf(false) }
+  val advance = if (autoAdvance && !reviewing) idleReceipt(sale.id, onNewSale) else Modifier
+  Surface(Modifier.widthIn(max = 364.dp).fillMaxWidth().then(advance),
+    color = c.surface, contentColor = c.text, shape = RoundedCornerShape(24.dp),
+    border = androidx.compose.foundation.BorderStroke(1.dp, c.border)) {
+    Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp).verticalScroll(rememberScrollState()),
+      horizontalAlignment = Alignment.CenterHorizontally) {
+      V3SuccessCheck(visible = true, size = 48.dp, haptic = false)
+      Spacer(Modifier.height(6.dp))
+      Text(StrSale.recorded, style = MaterialTheme.typography.titleMedium, color = c.text)
+      val amount = ir.vil3ntec.tohid.unitMoney(sale.finalTotal)
+      val announcement = StrSale.saleRecorded(amount)
+      Text("$amount ؋", color = c.text, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
+        textAlign = TextAlign.Center, modifier = Modifier.semantics {
+          liveRegion = LiveRegionMode.Polite
+          contentDescription = announcement
+        })
+      val balance = if (sale.remaining > 0) StrSale.remaining + " " + ir.vil3ntec.tohid.unitMoney(sale.remaining) + " ؋" else change
+      if (!balance.isNullOrBlank()) Text(balance, color = if (sale.remaining > 0) c.warning else c.success,
+        style = MaterialTheme.typography.titleSmall)
+      TextButton({ reviewing = true; onDetails() }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+        Text(sale.invoiceLabel()?.let { StrSale.saleInvoiceNo(it) } ?: StrSale.viewInvoice, color = c.muted,
+          style = MaterialTheme.typography.bodyMedium)
+        Icon(Icons.Outlined.KeyboardArrowDown, StrSale.viewInvoice, Modifier.size(18.dp), tint = c.muted)
+      }
+      content()
+      HorizontalDivider(color = c.border)
+      Spacer(Modifier.height(8.dp))
+      FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        itemVerticalAlignment = Alignment.CenterVertically) {
+        if (onSend != null) IconButton({ reviewing = true; onSend() }) {
+          Icon(Icons.Outlined.Share, StrSale.send, tint = c.primary, modifier = Modifier.size(20.dp))
+        }
+        TextButton({ reviewing = true; onPrint() }) {
+          Icon(Icons.Outlined.Print, null, Modifier.size(18.dp))
+          Spacer(Modifier.width(5.dp))
+          Text(StrSale.print)
+        }
+        Button(onNewSale, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) { Text(StrSale.newSale) }
+      }
+    }
+  }
+}
+
 @Composable
 internal fun idleReceipt(saleId: String, advance: () -> Unit): Modifier {
   val latest by rememberUpdatedState(advance)

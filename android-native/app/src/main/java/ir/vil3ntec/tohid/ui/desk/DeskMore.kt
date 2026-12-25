@@ -1,13 +1,6 @@
 package ir.vil3ntec.tohid.ui.desk
 
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.Text
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -15,7 +8,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import ir.vil3ntec.tohid.ui.v3.PersonalGroup
 import ir.vil3ntec.tohid.ui.v3.PersonalSectionList
 import ir.vil3ntec.tohid.core.i18n.I18n
-import ir.vil3ntec.tohid.core.i18n.StrDeskOff
 import ir.vil3ntec.tohid.data.ShopData
 import ir.vil3ntec.tohid.ui.screens.DeliveryGate
 import ir.vil3ntec.tohid.ui.screens.MoreLayout
@@ -40,22 +32,9 @@ fun DeskMoreScreen(d: ShopData, onOpen: (String) -> Unit) {
   }
 
   PersonalSectionList("more", sections.map { PersonalGroup(it.id, it.title, it.cards) }, { it.id }, { it.title }, Modifier.background(c.app)) { card ->
-    val tone = DeskHues.tone(card.id)
-    Row(
-      Modifier.fillMaxWidth().deskCard(c)
-        .deskClickable(label = card.title, enabled = !card.off) { onOpen(card.route) }
-        .heightIn(min = 54.dp).padding(DeskSpace.x3),
-      verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3),
-    ) {
-      Box(Modifier.size(34.dp).clip(DeskRadius.pillShape).background(if (card.off) c.surfaceAlt else tone.tile),
-        contentAlignment = Alignment.Center) {
-        androidx.compose.material3.Icon(deskIcon(card.id), null, Modifier.size(DeskSize.glyph), tint = if (card.off) c.icon else tone.ink)
-      }
-      DeskBrief(card.title, Modifier.weight(1f), style = DeskType.bodyStrong, color = if (card.off) c.inkSecondary else c.ink)
-      (if (card.off) StrDeskOff.badge else card.badge)?.let {
-        DeskBrief(it, Modifier.background(tone.tile, DeskRadius.pillShape).padding(horizontal = 8.dp, vertical = 2.dp), style = DeskType.label, color = tone.ink)
-      }
-    }
+    ir.vil3ntec.tohid.ui.screens.MoreRow(
+      MoreLayout.Item(card.id, card.title, card.route, card.badge, card.icon ?: deskIcon(card.id), available = !card.off)
+    ) { onOpen(card.route) }
   }
 }
 

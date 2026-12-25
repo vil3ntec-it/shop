@@ -7,6 +7,8 @@ package ir.vil3ntec.tohid.core.i18n
  */
 @Suppress("unused")
 object StrProducts {
+  val details get() = t("جزئیات کالا", "Product details", "د توکي جزئیات")
+  val description get() = t("توضیحات", "Description", "تشریح")
 
   // فهرست
   val listTitle: String get() = t("کالاها", "Products", "توکي")

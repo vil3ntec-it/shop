@@ -220,7 +220,7 @@ internal fun ShoppingEditor(
     if (rows.isNotEmpty()) {
       BoxWithConstraints(Modifier.fillMaxWidth()) {
         val available = maxWidth
-        val wide = available >= 650.dp
+        val wide = ir.vil3ntec.tohid.ui.screens.layoutWidth(available) >= 650.dp
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), itemVerticalAlignment = Alignment.CenterVertically) {
           Row(Modifier.widthIn(max = if (wide) available - 326.dp else available), verticalAlignment = Alignment.CenterVertically) {
             val targets = selected.ifEmpty { shown }

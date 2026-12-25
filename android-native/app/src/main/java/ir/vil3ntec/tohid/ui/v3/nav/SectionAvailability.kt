@@ -18,6 +18,7 @@ data class SectionAvailability(val states: Map<String, String> = emptyMap()) {
   private fun state(path: String): String? {
     val route = V3Modules.table.canonical(path).substringBefore('?')
     val section = route.substringBefore('/')
+    if (route == "reports/branches" && states["branches"] == "hidden") return "hidden"
     val value = states[section]
     return if (value == "disabled" && section in setOf("orders", "storefront")) "hidden" else value
   }
@@ -71,5 +72,9 @@ internal fun rememberSectionAvailability(context: Context, signedIn: Boolean, ac
       }
     }
   }
-  return current
+  return remember(current) { current.forApplication() }
 }
+
+internal fun SectionAvailability.forApplication(): SectionAvailability =
+  if (ir.vil3ntec.tohid.data.BranchDesk.featureEnabled) this
+  else copy(states = states + ("branches" to "hidden"))

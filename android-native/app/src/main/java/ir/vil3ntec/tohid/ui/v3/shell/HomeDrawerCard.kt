@@ -19,7 +19,6 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.SupportAgent
 import androidx.compose.material.icons.outlined.SmartToy
@@ -37,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -54,8 +54,6 @@ import ir.vil3ntec.tohid.ui.screens.MotionSpec
 import ir.vil3ntec.tohid.ui.screens.v3Text
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
 import ir.vil3ntec.tohid.ui.theme.Shop
-import ir.vil3ntec.tohid.ui.v3.LocalV3Guide
-import ir.vil3ntec.tohid.ui.v3.V3GuideSheet
 import ir.vil3ntec.tohid.ui.v3.V3HeroCard
 import ir.vil3ntec.tohid.ui.v3.V3HeroChip
 import ir.vil3ntec.tohid.ui.v3.rememberCountUp
@@ -112,33 +110,25 @@ internal fun HomeHeader(view: HomeView, onOpen: (String) -> Unit, modifier: Modi
       val unread = enabled && dashboardVisible && data != null &&
         ir.vil3ntec.tohid.ui.v3.money.shoppingUnread(data)
       androidx.compose.animation.Crossfade(targetState = robot, modifier = live.area,
-        animationSpec = androidx.compose.animation.core.tween(180), label = "support-switch") { assistant ->
+        animationSpec = MotionSpec.tweenOf(180), label = "support-switch") { assistant ->
+        val accent = ir.vil3ntec.tohid.ui.v3.account.support.chatAccent(assistant)
+        val label = if (assistant) ir.vil3ntec.tohid.core.i18n.StrSimpleAsk.assistant else ir.vil3ntec.tohid.core.i18n.Str.support
+        val glow = accent.copy(alpha = .5f)
         Box {
-        ir.vil3ntec.tohid.ui.v3.V3IconButton(
-          if (assistant) Icons.Outlined.SmartToy else Icons.Outlined.SupportAgent,
-          if (assistant) ir.vil3ntec.tohid.core.i18n.StrSimpleAsk.assistant else ir.vil3ntec.tohid.core.i18n.Str.support,
-          size = 42.dp,
-        ) { onOpen(if (assistant) "$support?mode=assistant" else support) }
-        if (assistant && unread) {
-          Box(Modifier.align(Alignment.TopEnd)) { ir.vil3ntec.tohid.ui.v3.money.Dot() }
-        }
+          Box(Modifier.size(42.dp).shadow(5.dp, CircleShape, ambientColor = glow, spotColor = glow)
+            .clip(CircleShape).background(p.card).background(accent.copy(alpha = .08f))
+            .border(1.dp, accent.copy(alpha = .6f), CircleShape)
+            .v3Pressable(label = label) { onOpen(if (assistant) "$support?mode=assistant" else support) },
+            contentAlignment = Alignment.Center) {
+            Icon(if (assistant) Icons.Outlined.SmartToy else Icons.Outlined.SupportAgent,
+              contentDescription = label, tint = accent, modifier = Modifier.size(22.dp))
+          }
+          if (assistant && unread) Box(Modifier.align(Alignment.TopEnd)) { ir.vil3ntec.tohid.ui.v3.money.Dot() }
         }
       }
       Spacer(Modifier.width(8.dp))
     }
     //  OPS-06: «راهنما» ِ خانه (همان راهنمای F1 ِ کامپیوتر، بی اینترنت) — فقط وقتی راهنمای آماده هست
-    LocalV3Guide.current?.let { g ->
-      var open by remember { mutableStateOf(false) }
-      Box(
-        Modifier.v3Pressable(label = StrKit.guide, scale = 0.92f) { open = true }
-          .size(42.dp).clip(CircleShape).background(p.card).border(1.dp, p.hairline, CircleShape),
-        contentAlignment = Alignment.Center,
-      ) {
-        Icon(Icons.AutoMirrored.Outlined.HelpOutline, contentDescription = StrKit.guide, tint = p.ink, modifier = Modifier.size(22.dp))
-      }
-      Spacer(Modifier.width(8.dp))
-      if (open) V3GuideSheet(g) { open = false }
-    }
     Box(
       Modifier.v3Pressable(label = StrKit.notifications, scale = 0.92f) { onOpen(ShellTargets.notifications()) }
         .size(42.dp).clip(CircleShape).background(p.card).border(1.dp, p.hairline, CircleShape),

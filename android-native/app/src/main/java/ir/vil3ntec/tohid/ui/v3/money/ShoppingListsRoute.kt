@@ -174,9 +174,9 @@ private fun ListsHome(plans: List<ShoppingPlan>, data: ShopData, modifier: Modif
   LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
     item {
       Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(S.create, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(S.create, Modifier.weight(1f), color = c.text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Box {
-          IconButton({ manual = true }) { Icon(Icons.Outlined.Add, S.tools) }
+          IconButton({ manual = true }) { Icon(Icons.Outlined.Add, S.tools, tint = c.primary) }
           DropdownMenu(manual, { manual = false }) {
             for (source in listOf("FREE", "CATALOG_ALL")) {
               DropdownMenuItem(text = { Text(sourceTitle(source)) }, onClick = { manual = false; open(MoneyPaths.lists(source)) })
@@ -204,7 +204,7 @@ private fun ListsHome(plans: List<ShoppingPlan>, data: ShopData, modifier: Modif
         }
       }
     }
-    if (rows.isNotEmpty()) item { Text(S.saved, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+    if (rows.isNotEmpty()) item { Text(S.saved, Modifier.padding(top = 12.dp), color = c.text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
     items(rows, key = { it.first.id }) { (plan, state) ->
       OutlinedCard(onClick = { open(MoneyPaths.lists(plan = plan.id)) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {

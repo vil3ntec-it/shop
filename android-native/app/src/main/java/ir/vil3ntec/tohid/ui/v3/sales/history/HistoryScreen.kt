@@ -167,7 +167,7 @@ fun HistoryScreen(
       book == null -> V3Skeleton(rows = 6, modifier = Modifier.padding(16.dp))
       query.search.isNotBlank() -> SearchResults(d, ctx, query, padding, shopTag)
       else -> BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth >= TWO_PANE_MIN) TwoPane(book, ctx, query, padding, drawer, reviews, money, banner)
+        if (ir.vil3ntec.tohid.ui.screens.layoutWidth(maxWidth) >= TWO_PANE_MIN) TwoPane(book, ctx, query, padding, drawer, reviews, money, banner)
         else PhoneList(book, ctx, query, padding, drawer, reviews, money, banner)
       }
     }

@@ -87,7 +87,6 @@ import ir.vil3ntec.tohid.money
 import ir.vil3ntec.tohid.plain
 import ir.vil3ntec.tohid.qty
 import ir.vil3ntec.tohid.ui.AppNav
-import ir.vil3ntec.tohid.ui.screens.HomeAlerts
 import ir.vil3ntec.tohid.ui.v3.RowWhen
 import ir.vil3ntec.tohid.ui.theme.tabular
 import ir.vil3ntec.tohid.ui.v3.V3EmptyState
@@ -120,7 +119,6 @@ fun DeskDashboard(d: ShopData, onOpen: (String) -> Unit) {
   val nums = remember(d, today) { DashboardNumbers.of(d, today) }
   val trend = remember(d, today) { HomeTrend.of(d.sales, today, nowMs()) }
   val profitSeries = remember(d, today, view.canSeeMoney) { if (view.canSeeMoney) DeskDashModel.profitSeries(d, today, HomeTrend.DAYS) else emptyList() }
-  val pressing = HomeAlerts.pressing(view.alerts)
 
   BoxWithConstraints(Modifier.fillMaxSize().background(c.app), contentAlignment = Alignment.TopCenter) {
     val wide = maxWidth >= 770.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
@@ -133,18 +131,13 @@ fun DeskDashboard(d: ShopData, onOpen: (String) -> Unit) {
       verticalArrangement = Arrangement.spacedBy(DeskSpace.gap),
     ) {
       //  ── ۱: عددهای کلیدی ──
-      var alertsOpen by remember { mutableStateOf(false) }
       FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         Text(Str.today + "  ·  " + ir.vil3ntec.tohid.formatDate(today), style = DeskType.bodyStrong, color = c.inkSecondary)
-        if (pressing.isNotEmpty()) {
-          DeskDisclosure(StrHome.urgentNow + "  ·  " + plain(pressing.size), alertsOpen, { alertsOpen = it })
-        }
         Spacer(Modifier.weight(1f))
         ir.vil3ntec.tohid.ui.v3.money.ShoppingBadge(d, onOpen)
         QuickActions(onOpen)
       }
-      if (alertsOpen && pressing.isNotEmpty()) UrgentCard(pressing, onOpen)
       val kpis = kpiCards(view, nums, trend, profitSeries)
       val targets = listOf(
         if (view.canSeeMoney) AnalyticsPaths.REPORTS else ShellTargets.HISTORY,
@@ -559,33 +552,6 @@ private fun QuickActions(onOpen: (String) -> Unit) {
   }
 }
 
-@Composable
-private fun UrgentCard(alerts: List<HomeAlerts.Alert>, onOpen: (String) -> Unit) {
-  val c = Desk.colors
-  DeskCard(
-    Modifier.fillMaxWidth(),
-    title = StrHome.urgentNow,
-    action = { DeskLink(Str.all, onClick = { onOpen(ShellTargets.notifications()) }) },
-  ) {
-    Column(verticalArrangement = Arrangement.spacedBy(DeskSpace.x1)) {
-      alerts.take(4).forEach { a ->
-        Row(
-          Modifier.fillMaxWidth().heightIn(min = 44.dp).deskClickable(label = a.title) { onOpen(a.route) }.padding(horizontal = DeskSpace.x2, vertical = 6.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Box(Modifier.size(8.dp).clip(DeskRadius.pillShape).background(if (a.urgent) c.negative else c.attention))
-          Spacer(Modifier.width(DeskSpace.x3))
-          Column(Modifier.weight(1f)) {
-            Text(a.title, style = DeskType.bodyStrong, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (a.body.isNotBlank()) Text(a.body, style = DeskType.secondary, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-          }
-          Spacer(Modifier.width(DeskSpace.x2))
-          DeskLink(a.action, onClick = { onOpen(a.actionRoute) })
-        }
-      }
-    }
-  }
-}
 
 /* ═══════════════════════════════ مدل ═══════════════════════════════ */
 

@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +58,7 @@ internal fun ProductsFilterRow(
   query: ProductsListModel.Query,
   categories: List<String>,
   counts: Map<F, Int>,
+  onSoldOut: (() -> Unit)? = null,
   onQuery: (ProductsListModel.Query) -> Unit,
   onSort: () -> Unit,
   modifier: Modifier = Modifier,
@@ -65,6 +67,11 @@ internal fun ProductsFilterRow(
   Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
     V3ChipRow(Modifier.weight(1f), contentPadding = PaddingValues(start = 0.dp, end = 8.dp)) {
       V3Chip(Str.all, selected = query.category == null && query.filter == F.ALL, onClick = { onQuery(query.copy(category = null, filter = F.ALL)) })
+      if (onSoldOut != null) {
+        V3Chip(ir.vil3ntec.tohid.core.i18n.StrShoppingLists.title + " · " + ir.vil3ntec.tohid.core.i18n.StrShoppingLists.out,
+          selected = false, count = counts[F.OUT], onClick = onSoldOut,
+          icon = androidx.compose.material.icons.Icons.Outlined.ShoppingCart)
+      }
       categories.forEach { cat ->
         V3Chip(cat, selected = query.category == cat, onClick = { onQuery(query.copy(category = if (query.category == cat) null else cat)) })
       }

@@ -75,7 +75,7 @@ fun PhoneMoreScreen(
 @Composable
 internal fun MoreRow(item: MoreLayout.Item, onClick: () -> Unit) {
   V3NavRow(
-    title = item.label, icon = item.icon, hue = item.hue, value = item.value,
+    title = item.label, icon = item.icon, hue = null, value = item.value,
     help = if (item.available) null else ir.vil3ntec.tohid.core.i18n.StrReceipt.sectionUnavailable,
     chevron = item.available, onClick = onClick.takeIf { item.available },
   )

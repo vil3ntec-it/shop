@@ -88,7 +88,8 @@ internal fun ProductDetailScreen(
   val phoneLink = Platform.DESKTOP || PhoneScanner.listenCode.value != null
 
   V3Scaffold(
-    title = product.name,
+    title = StrProducts.details,
+    largeTitle = false,
     onBack = nav.back,
     actions = listOf(V3Action(Icons.Outlined.Edit, StrProducts.edit, onClick = nav.edit)),
     overflow = listOfNotNull(
@@ -100,7 +101,9 @@ internal fun ProductDetailScreen(
   ) { pad ->
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = pad.calculateBottomPadding())) {
       //  ورودِ پلکانیِ بخش‌ها (بارِ اول)؛ عددها با شمارنده
-      Box(Modifier.v3Stagger(stagger, "hero", 0)) { ProductHero(product, figures.status, onPhoto = nav.photo) }
+      Box(Modifier.v3Stagger(stagger, "hero", 0)) { ProductHero(product, onPhoto = nav.photo) }
+      Box(Modifier.v3Stagger(stagger, "figures", 1)) { FiguresCard(product, figures, onStock = nav.stock) }
+      Box(Modifier.v3Stagger(stagger, "profit", 2)) { ProfitCard(product, figures) }
       val type = ir.vil3ntec.tohid.data.BusinessDesks.type(context)
       if (type != "retail") {
         val details = remember(type, product) { ir.vil3ntec.tohid.data.BusinessProducts.existing(product, type).filterValues { it.isNotBlank() } }
@@ -112,12 +115,13 @@ internal fun ProductDetailScreen(
           }
         }
       }
-      photoExtra()
-      Spacer(Modifier.height(8.dp))
-      Box(Modifier.v3Stagger(stagger, "figures", 1)) { FiguresCard(product, figures, onStock = nav.stock) }
-      Box(Modifier.v3Stagger(stagger, "profit", 2)) { ProfitCard(product, figures) }
+      if (product.notes.isNotBlank()) ir.vil3ntec.tohid.ui.v3.V3Section(null) {
+        ir.vil3ntec.tohid.ui.v3.V3ListRow(StrProducts.description, subtitle = product.notes,
+          subtitleLines = Int.MAX_VALUE, tile = false, chevron = false)
+      }
       storefront()
       Box(Modifier.v3Stagger(stagger, "moves", 3)) { MovesSection(product, moves, moveCount, onAll = nav.movements) }
+      photoExtra()
       if (history.isNotEmpty()) Box(Modifier.v3Stagger(stagger, "history", 4)) { HistorySection(history) }
       Spacer(Modifier.height(8.dp))
     }

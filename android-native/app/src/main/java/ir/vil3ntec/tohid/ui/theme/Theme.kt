@@ -447,7 +447,10 @@ fun TohidTheme(
   val scheme = remember(target) { materialScheme(target) }
     .copy(background = colors.background, surface = colors.surface, onSurface = colors.textPrimary, onBackground = colors.textPrimary)
 
-  CompositionLocalProvider(LocalShopColors provides colors) {
+  CompositionLocalProvider(
+    LocalShopColors provides colors,
+    androidx.compose.material3.LocalContentColor provides colors.textPrimary,
+  ) {
     // متن روی تبلت بزرگ‌تر می‌شود. یک جا حساب می‌شود و همهٔ صفحه‌ها را
     // می‌گیرد؛ وگرنه باید سربرگِ هر صفحه را جدا بزرگ می‌کردیم و یکی‌شان
     // جا می‌ماند — همان که جا مانده بود.

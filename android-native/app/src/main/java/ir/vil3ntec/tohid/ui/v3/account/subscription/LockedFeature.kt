@@ -91,7 +91,7 @@ internal fun LockedFeature(label: String, signedIn: Boolean, serverDenied: Strin
   V3PageFrame(title = label, onBack = { if (nav?.back() != true) open("dashboard") }, scroll = false) {
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
       val scroll = rememberScrollState()
-      if (maxWidth >= 600.dp) {
+      if (ir.vil3ntec.tohid.ui.screens.layoutWidth(maxWidth) >= 600.dp) {
         val inset = (maxHeight * .1f).coerceIn(12.dp, 64.dp)
         Column(Modifier.widthIn(max = 940.dp).fillMaxWidth().verticalScroll(scroll).padding(vertical = inset)) {
           V3Card(padding = PaddingValues(24.dp)) {

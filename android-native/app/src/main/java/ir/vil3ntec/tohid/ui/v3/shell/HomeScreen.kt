@@ -58,7 +58,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.data.ShopData
-import ir.vil3ntec.tohid.ui.screens.HomeAlerts
 import ir.vil3ntec.tohid.ui.screens.MotionSpec
 import ir.vil3ntec.tohid.ui.screens.PhoneStatsPage
 import ir.vil3ntec.tohid.ui.screens.PullCard
@@ -107,7 +106,7 @@ fun HomeScreen(d: ShopData, onOpen: (String) -> Unit, bottomReserve: Dp, shot: H
   val view = (if (shot.big) live.big() else live).let { v -> shot.alerts?.let { v.copy(alerts = it, bellDot = it.any { a -> a.urgent }) } ?: v }
   val pages = if (view.canSeeMoney) 2 else 1
   BoxWithConstraints(Modifier.fillMaxSize().background(PhoneV3.colors.bg)) {
-    if (maxWidth >= TABLET_SPLIT && !LocalDeskLayout.current) {
+    if (ir.vil3ntec.tohid.ui.screens.layoutWidth(maxWidth) >= TABLET_SPLIT && !LocalDeskLayout.current) {
       HomeTablet(d, view, onOpen, bottomReserve, pages, shot)
       return@BoxWithConstraints
     }
@@ -339,11 +338,6 @@ private fun HomePage(
       HomeShortcuts(onOpen, Modifier.v3Stagger(stagger, "shortcuts", 2), orders)
       Spacer(Modifier.height(BLOCK))
       HomeToday(d, purchases = view.canSeeMoney, onOpen = onOpen, modifier = Modifier.v3Stagger(stagger, "today", 3))
-      val pressing = HomeAlerts.pressing(view.alerts)
-      if (pressing.isNotEmpty()) {
-        Spacer(Modifier.height(BLOCK))
-        HomeUrgent(pressing, onOpen, Modifier.v3Stagger(stagger, "urgent", 4))
-      }
       Spacer(Modifier.height(bottomReserve + navBottom + BLOCK + if (saleFab) FAB_ROOM else 0.dp))
     }
     //  کاشیِ «فروشِ تازه» جایش را به سفارش‌ها داد و نوار هم راهِ صندوق ندارد ⇒ دکمهٔ شناورِ «فروشِ تازه»

@@ -125,7 +125,7 @@ internal fun DebtorLedgerScreen(
 
   //  دو ستون فقط وقتی جا هست (کامپیوتر، تبلت) — پنجرهٔ باریک همان چیدمانِ گوشی
   BoxWithConstraints(Modifier.fillMaxSize()) {
-    val twoPane = wide && maxWidth >= WIDE_MIN
+    val twoPane = wide && ir.vil3ntec.tohid.ui.screens.layoutWidth(maxWidth) >= WIDE_MIN
     V3Scaffold(
       title = account.debtor.name.ifBlank { StrMoney.debtor },
       onBack = actions.onBack,

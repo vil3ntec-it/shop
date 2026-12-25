@@ -1,11 +1,19 @@
 package ir.vil3ntec.tohid.ui.v3.money
 
 import androidx.compose.foundation.layout.widthIn
+import ir.vil3ntec.tohid.core.i18n.StrA11y
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import ir.vil3ntec.tohid.core.i18n.StrA11y
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -17,7 +25,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -29,10 +36,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.NorthEast
 import androidx.compose.material.icons.outlined.SouthWest
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -90,34 +94,35 @@ internal fun LedgerRow(
   val source = remember { MutableInteractionSource() }
   val down by source.collectIsPressedAsState()
   val press by animateFloatAsState(if (down && Motion.enabled) 0.97f else 1f, MotionSpec.press(), label = "ledgerPress")
-  @Suppress("DEPRECATION")
-  val swipe = rememberSwipeToDismissBoxState(
-    confirmValueChange = { value ->
-      if (value == SwipeToDismissBoxValue.EndToStart && onDelete != null) {
-        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        onDelete()
-        true
-      } else false
-    },
-  )
-  SwipeToDismissBox(
-    state = swipe,
-    modifier = modifier,
-    enableDismissFromStartToEnd = false,
-    enableDismissFromEndToStart = onDelete != null,
-    backgroundContent = {
-      Box(Modifier.fillMaxSize().clip(shape).background(c.tile).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterEnd) {
-        //  فقط نما: صفحه‌خوان «حذف» را کارِ سفارشیِ خودِ ردیف می‌شنود، نه نوشتهٔ جدای زیرِ آن
-        Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = LedgerTone.OWE.ink(), modifier = Modifier.size(20.dp))
-      }
-    },
-  ) {
+  // This gesture requests confirmation. The row stays in the book until the store removes it.
+  val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 1f else -1f
+  val limit = with(LocalDensity.current) { 52.dp.toPx() }
+  val delete by rememberUpdatedState(onDelete)
+  var reveal by remember(direction, limit, onDelete != null) { mutableFloatStateOf(0f) }
+  val gesture = if (onDelete == null) Modifier else Modifier.pointerInput(direction, limit) {
+    detectHorizontalDragGestures(
+      onDragCancel = { reveal = 0f },
+      onDragEnd = {
+        val confirm = reveal >= limit * .75f
+        reveal = 0f
+        if (confirm) {
+          haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+          delete?.invoke()
+        }
+      },
+    ) { _, delta -> reveal = (reveal + delta * direction).coerceIn(0f, limit) }
+  }
+  Box(modifier.fillMaxWidth().clip(shape).then(gesture)) {
+    if (reveal > 0f) {
+      Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = LedgerTone.OWE.ink(),
+        modifier = Modifier.align(Alignment.CenterEnd).padding(horizontal = 16.dp).size(20.dp))
+    }
     Row(
       Modifier
         .fillMaxWidth()
         //  کمینه همان ۴۶dp ِ یک‌خطی؛ نوشتهٔ درشتِ دستگاه ردیف را می‌بالاند، نمی‌بُرد
         .heightIn(min = 46.dp)
-        .graphicsLayer { scaleX = press; scaleY = press }
+        .graphicsLayer { translationX = reveal * direction; scaleX = press; scaleY = press }
         .clip(shape)
         .background(tone.wash())
         .combinedClickable(

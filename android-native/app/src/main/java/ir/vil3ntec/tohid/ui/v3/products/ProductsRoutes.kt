@@ -74,13 +74,18 @@ val ProductsModule = AppModule(
   routes = listOf(
     V3Route(ProductsPaths.LIST, RouteKind.TAB, { StrProducts.listTitle }, chrome = Chrome.OWN) {
       val menu = catalogImportActions()
+      val soldOut: (() -> Unit)? = if (ir.vil3ntec.tohid.ui.v3.money.canShopLists()) {
+        { nav.open(ir.vil3ntec.tohid.ui.v3.money.MoneyPaths.lists("CATALOG_OUT")) }
+      } else null
       if (desk) DeskProductsScreen(
+        onSoldOut = soldOut,
         store = store, d = data, snackbar = snackbar,
         onOpenWarehouse = { id -> nav.open(if (id == null) StockPaths.LIST else StockPaths.item(id)) },
         onOpenProduct = { id -> nav.open(ProductsPaths.item(id)) },
         onNewProduct = { barcode -> nav.open(ProductsPaths.new(barcode)) },
         catalogActions = menu,
       ) else ProductsListScreen(
+        onSoldOut = soldOut,
         store = store, data = data, toasts = toasts,
         initial = ProductsListModel.fromArgs(args.query("q"), args.query("category"), args.query("filter"), args.query("sort")),
         nav = listNav(),

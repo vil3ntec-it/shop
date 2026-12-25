@@ -297,7 +297,7 @@ fun V3ListRow(
         .heightIn(min = minH)
         .background(when {
           selected == true -> PhoneV3Palette.selected(c)
-          preferences -> Desk.colors.surface
+          preferences || (desk && nav) -> Desk.colors.surface
           desk -> Desk.colors.mist
           else -> c.card
         })
