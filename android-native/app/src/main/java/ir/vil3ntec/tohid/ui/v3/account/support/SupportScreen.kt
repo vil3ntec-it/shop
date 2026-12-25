@@ -4,12 +4,10 @@ import ir.vil3ntec.tohid.data.ChatSubscription.Reply
 import ir.vil3ntec.tohid.data.ChatSubscription
 import ir.vil3ntec.tohid.ui.theme.ChatColors
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.background
@@ -399,12 +397,8 @@ internal fun SupportModes(assistant: Boolean, enabled: Boolean, select: (Boolean
     .height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     for (bot in listOf(false, true)) {
       val active = bot == assistant
-      val accent = chatAccent(bot)
       val light = rememberChatLight(active, bot)
-      val entrance = remember(active) { Animatable(if (active && ir.vil3ntec.tohid.ui.screens.Motion.enabled) 0f else 1f) }
-      androidx.compose.runtime.LaunchedEffect(active) {
-        if (active) entrance.animateTo(1f, MotionSpec.tweenOf(300))
-      }
+      val accent = light.icon(bot)
       Row(
         Modifier.weight(1f).fillMaxHeight().heightIn(min = 46.dp)
           .then(if (active) light.rim(16.dp) else Modifier.border(1.dp, c.hairline, shape))
@@ -413,9 +407,9 @@ internal fun SupportModes(assistant: Boolean, enabled: Boolean, select: (Boolean
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
       ) {
         Icon(if (bot) Icons.Outlined.SmartToy else Icons.Outlined.SupportAgent, null,
-          Modifier.size(20.dp).graphicsLayer { rotationZ = -12f * (1f - entrance.value) }, tint = accent)
+          Modifier.size(20.dp), tint = accent)
         Text(if (bot) StrSimpleAsk.assistant else Str.support,
-          modifier = Modifier.then(if (active) light.lettering() else Modifier).graphicsLayer { alpha = .65f + .35f * entrance.value; translationY = 5.dp.toPx() * (1f - entrance.value) },
+          modifier = if (active) light.lettering() else Modifier,
           style = V3Type.callout, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
           color = if (active) accent else c.ink, textAlign = TextAlign.Center)
       }

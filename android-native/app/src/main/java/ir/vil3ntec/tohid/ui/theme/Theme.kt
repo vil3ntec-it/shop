@@ -499,7 +499,16 @@ internal object ChatColors {
     if (dark) Color(0xFFC4B5FD) else Color(0xFF5B21B6)
   } else if (dark) Color(0xFF5EEAD4) else Color(0xFF00665F)
 
-  val rim = listOf(Color(0xFF2476FF), Color(0xFF8842F5), Color(0xFFFF3150), Color(0xFFFF801B), Color(0xFFFFCD20))
-  val lightInk = listOf(Color(0xFF004FB8), Color(0xFF661ABC), Color(0xFFB31542), Color(0xFF9D4100))
-  val darkInk = listOf(Color(0xFF8ED9FF), Color(0xFFD5B7FF), Color(0xFFFFA6B6), Color(0xFFFFD36E))
+  data class Gradient(val start: Color, val middle: Color, val end: Color)
+
+  fun gradient(theme: ShopTheme, dark: Boolean): Gradient = when (theme) {
+    ShopTheme.SKY -> if (dark) Gradient(Color(0xFFA5B4FF), Color(0xFF75D8FA), Color(0xFFCEACFF))
+      else Gradient(Color(0xFF343FBA), Color(0xFF00769D), Color(0xFF7345B8))
+    ShopTheme.NAVY -> if (dark) Gradient(Color(0xFF75D4DB), Color(0xFF85BFFF), Color(0xFF7CE2BC))
+      else Gradient(Color(0xFF006875), Color(0xFF2359A5), Color(0xFF087352))
+    ShopTheme.IVORY -> if (dark) Gradient(Color(0xFFFFACAB), Color(0xFFFFCD83), Color(0xFFF7ACCA))
+      else Gradient(Color(0xFFA53934), Color(0xFF915B0F), Color(0xFF973D63))
+    ShopTheme.GRAPHITE -> if (dark) Gradient(Color(0xFFC0AEFF), Color(0xFFF3AFD4), Color(0xFF9AAFFA))
+      else Gradient(Color(0xFF6245A4), Color(0xFFAA3C74), Color(0xFF3D519C))
+  }
 }

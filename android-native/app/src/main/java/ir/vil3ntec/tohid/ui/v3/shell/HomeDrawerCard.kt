@@ -94,7 +94,7 @@ internal fun DashboardChat(onOpen: (String) -> Unit, dashboardVisible: Boolean, 
     val light = ir.vil3ntec.tohid.ui.v3.account.support.rememberChatLight(dashboardVisible, robot)
     androidx.compose.animation.Crossfade(targetState = robot, modifier = live.area,
       animationSpec = MotionSpec.tweenOf(180), label = "support-switch") { assistant ->
-      val accent = ir.vil3ntec.tohid.ui.v3.account.support.chatAccent(assistant)
+      val accent = light.icon(assistant)
       val label = if (assistant) ir.vil3ntec.tohid.core.i18n.StrSimpleAsk.assistant else ir.vil3ntec.tohid.core.i18n.Str.support
       Box {
         Row(
