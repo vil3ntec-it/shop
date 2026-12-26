@@ -16,7 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,7 +61,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonNull
 import ir.vil3ntec.tohid.core.model.ShopDeviceDto
-import ir.vil3ntec.tohid.core.model.ShopPermsDto
+import ir.vil3ntec.tohid.ui.v3.account.team.MemberModel.permLabel
 import ir.vil3ntec.tohid.data.repo.ShopRepository
 import ir.vil3ntec.tohid.plain
 import ir.vil3ntec.tohid.ui.theme.Shop
@@ -81,23 +80,6 @@ import kotlinx.serialization.json.buildJsonObject
  *  اجرا می‌شوند (سقف و «نیازمند تأیید» با برگهٔ امضاشده، STF-02/03).
  */
 
-private fun permLabel(key: String): String = when (key) {
-  "settings.write" -> StrAccount.permSettings
-  "audit.view" -> StrAccount.permAudit
-  "reports.money" -> StrAccount.permMoney
-  "sales.discount" -> Str.discount
-  "sales.cancel" -> StrSetupPages.permVoid
-  "returns.create" -> StrSetupPages.permReturns
-  "sales.credit" -> StrAccount.permCredit
-  "sales.price" -> StrAccount.permPrice
-  "sales.free_line" -> StrAccount.permFreeLine // POS-10، تصمیمِ ۱-۱۱ (۲)
-  "customers.credit_limit" -> StrAccount.permCreditLimit // CRM-03
-  "sales.pay_fix" -> ir.vil3ntec.tohid.core.i18n.StrPayFix.menu // POS-40
-  "shift.report" -> ir.vil3ntec.tohid.core.i18n.StrShiftReview.permReports
-  "safe.move" -> StrSetupPages.permSafe
-  else -> key
-}
-
 /** نشانِ قرصی‌شکلِ وضعیت: نقطه + متن، هر دو به رنگِ وضعیت */
 @Composable
 private fun StatePill(text: String, tint: Color) {
@@ -112,75 +94,6 @@ private fun StatePill(text: String, tint: Color) {
     Spacer(Modifier.width(6.dp))
     Text(text, style = MaterialTheme.typography.labelSmall, color = tint)
   }
-}
-
-/** مجوزهای هر کارمند — فقط صاحب دکان تغییر می‌دهد */
-@Composable
-fun MemberPermsSection(shops: ShopRepository, canEdit: Boolean, snackbar: SnackbarHostState) {
-  val scope = rememberCoroutineScope()
-  var page by remember { mutableStateOf<ShopPermsDto?>(null) }
-  var busy by remember { mutableStateOf(false) }
-
-  suspend fun load() { shops.permissions().onSuccess { page = it.shop } }
-  LaunchedEffect(Unit) { load() }
-
-  val p = page ?: return
-  val editable = p.catalog.filter { it.edit != "none" }
-  //  پیک (DLV-01) لایهٔ مجوز ندارد: توکنش جز درِ پیک جایی را باز نمی‌کند
-  val staff = p.members.filter { it.role != "owner" && it.role != "courier" }
-  if (editable.isEmpty() || staff.isEmpty()) return
-
-  SectionTitle(StrAccount.permsTitle)
-  Panel {
-    Text(
-      StrAccount.permsHelper,
-      style = MaterialTheme.typography.labelSmall,
-      color = Shop.colors.muted2,
-    )
-    staff.forEachIndexed { i, m ->
-      if (i > 0) HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Shop.colors.muted2.copy(alpha = 0.2f))
-      Text(m.name.ifBlank { StrAccount.staffMember }, style = MaterialTheme.typography.titleSmall, color = Shop.colors.text)
-      editable.forEach { entry ->
-        //  کلیدِ restrict که نقش اصلاً ندارد، چیزی برای تغییر ندارد
-        val roleDefault = entry.defaults[m.role] ?: "deny"
-        //  «نیازمند تأیید» حتی برای نقشی که پیش‌فرضش «ممنوع» است معنا دارد
-        if (entry.edit == "restrict" && roleDefault != "allow" && !entry.approvable) return@forEach
-        if (entry.approvable) {
-          ApprovableRow(m, entry, roleDefault, enabled = canEdit && !busy) { layer ->
-            busy = true
-            scope.launch {
-              shops.setMemberPerms(m.id, layer)
-                .onSuccess { load() }
-                .onFailure { snackbar.showSnackbar(it.userMessage) }
-              busy = false
-            }
-          }
-          return@forEach
-        }
-        val on = m.effective[entry.key]?.mode == "allow"
-        Row(
-          Modifier.fillMaxWidth().padding(vertical = 2.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Text(permLabel(entry.key), style = MaterialTheme.typography.bodyMedium, color = Shop.colors.text, modifier = Modifier.weight(1f))
-          Switch(
-            checked = on,
-            enabled = canEdit && !busy,
-            onCheckedChange = { want ->
-              busy = true
-              scope.launch {
-                shops.setMemberPerms(m.id, withMode(m, entry.key, if (want) "allow" else "deny"))
-                  .onSuccess { load() }
-                  .onFailure { snackbar.showSnackbar(it.userMessage) }
-                busy = false
-              }
-            },
-          )
-        }
-      }
-    }
-  }
-  Spacer(Modifier.height(18.dp))
 }
 
 /** لایهٔ فعلیِ کارمند با یک کلیدِ عوض‌شده — بقیه (و سقف‌های همین کلید) دست نمی‌خورند */
@@ -206,7 +119,7 @@ private fun withCaps(m: MemberPermsDto, key: String, caps: Map<String, Double?>)
  *  «با تأیید» و «ممنوع» — و سقفِ عددی برای «مجاز» (STF-02/03).
  */
 @Composable
-private fun ApprovableRow(
+internal fun ApprovableRow(
   m: MemberPermsDto,
   entry: CatalogEntryDto,
   roleDefault: String,
@@ -216,15 +129,23 @@ private fun ApprovableRow(
   val state = m.effective[entry.key]
   val mode = state?.mode ?: roleDefault
   var editCaps by remember { mutableStateOf(false) }
-  Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-    Text(permLabel(entry.key), style = MaterialTheme.typography.bodyMedium, color = Shop.colors.text)
+  Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+    Text(permLabel(entry.key), style = ir.vil3ntec.tohid.ui.v3.V3Type.headline, color = ir.vil3ntec.tohid.ui.theme.PhoneV3.colors.ink)
     Spacer(Modifier.height(4.dp))
     val options = buildList {
       if (roleDefault == "allow") add("allow" to StrSalePages.tillGoodsPartOk)
       add("approve" to StrSetupPages.withManagerOk)
       add("deny" to StrSetupPages.denied)
     }
-    SegmentedChoice(options = options, selected = mode, onSelect = { if (enabled && it != mode) onSave(withMode(m, entry.key, it)) })
+    ir.vil3ntec.tohid.ui.v3.V3Segmented(
+      options = options.map { it.second },
+      selected = options.indexOfFirst { it.first == mode }.let { if (it < 0) options.lastIndex else it },
+      enabled = enabled,
+      onSelect = { index ->
+        val choice = options[index].first
+        if (enabled && choice != mode) onSave(withMode(m, entry.key, choice))
+      },
+    )
     if (mode == "allow" && entry.caps.isNotEmpty()) {
       Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         val caps = state?.caps.orEmpty()

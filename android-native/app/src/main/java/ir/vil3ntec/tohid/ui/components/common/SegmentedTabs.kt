@@ -58,7 +58,10 @@ fun <T> SegmentedTabs(
         Modifier
           .heightIn(min = minH)
           .then(if (on) Modifier.segmentSelected(c) else Modifier.clip(SegmentInnerShape))
-          .selectable(selected = on, role = Role.Tab) { onSelect(t.id) }
+          .selectable(
+              interactionSource = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+              indication = null,
+              selected = on, role = Role.Tab) { onSelect(t.id) }
           .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
       ) {

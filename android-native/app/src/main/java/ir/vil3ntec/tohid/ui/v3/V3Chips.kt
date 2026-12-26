@@ -197,6 +197,7 @@ fun V3Segmented(
   selected: Int,
   onSelect: (Int) -> Unit,
   modifier: Modifier = Modifier,
+  enabled: Boolean = true,
 ) {
   val c = PhoneV3.colors
   val desk = inDesktopWorkspace
@@ -229,7 +230,11 @@ fun V3Segmented(
           Modifier
             .weight(1f)
             .fillMaxHeight()
-            .selectable(selected = on, role = Role.Tab, onClick = { onSelect(i) }),
+            .selectable(
+              interactionSource = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+              indication = null,
+              selected = on, enabled = enabled, role = Role.Tab, onClick = { onSelect(i) },
+            ),
           contentAlignment = Alignment.Center,
         ) {
           Text(label, style = if (desk) DeskType.bodyStrong else v3Text(14, if (on) FontWeight.SemiBold else FontWeight.Medium, 20), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)

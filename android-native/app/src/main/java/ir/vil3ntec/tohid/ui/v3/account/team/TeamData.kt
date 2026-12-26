@@ -50,11 +50,15 @@ internal class TeamData {
 
   fun member(id: String): MemberDto? = members.firstOrNull { it.id == id }
 
+  suspend fun refreshCodes(shops: ShopRepository) {
+    codes = shops.staffCodes().onFailure { error = it.userMessage }.valueOrNull().orEmpty()
+  }
+
   suspend fun reload(shops: ShopRepository, isOwner: Boolean) {
     shops.members()
       .onSuccess { page -> members = page.members; maxMembers = page.maxMembers; error = null }
       .onFailure { error = it.userMessage }
-    shops.staffCodes().onSuccess { codes = it }
+    refreshCodes(shops)
     //  کدِ ثابت جدا خوانده می‌شود؛ سرورِ قدیمی این مسیر را ندارد و نبودنش بقیه را خراب نمی‌کند
     shops.standingState().let { (code, off) -> standing = code; standingOff = off }
     courierAllowed = isOwner && shops.courierInviteAllowed()

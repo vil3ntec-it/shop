@@ -38,16 +38,18 @@ class TeamModelTest {
   }
 
   @Test
-  fun `کدها — شمارِ استفاده، بی‌شمار، باطل پایین`() {
+  fun `کدها — شمارِ استفاده، بی‌شمار و حذف کدهای غیرقابل استفاده`() {
     val rows = TeamModel.codeRows(listOf(
       StaffCodeDto(id = "a", hint = "AB", role = "staff", maxUses = 5, usedCount = 5),
       StaffCodeDto(id = "b", hint = "CD", role = "manager", maxUses = 0),
       StaffCodeDto(id = "c", hint = "EF", role = "staff", maxUses = 3, usedCount = 2),
     ))
-    assertEquals(listOf("b", "c", "a"), rows.map { it.id })
+    assertEquals(listOf("b", "c"), rows.map { it.id })
     assertEquals("CD••••", rows[0].hint); assertEquals("بی‌شمار", rows[0].uses); assertEquals("همیشه", rows[0].expiry)
     assertEquals("2 از 3 بار", rows[1].uses)
-    assertTrue(rows[2].dead)
+    val timed = StaffCodeDto(id = "timed", expiresAt = 500L)
+    assertEquals("timed", TeamModel.codeRows(listOf(timed), 499L).single().id)
+    assertTrue(TeamModel.codeRows(listOf(timed, StaffCodeDto(status = "revoked")), 500L).isEmpty())
     assertTrue(TeamModel.dead(StaffCodeDto(status = "revoked")))
   }
 
@@ -72,6 +74,23 @@ class TeamModelTest {
     assertEquals(NewCodeModel.Request("courier", 1, 3), NewCodeModel.request("courier", "9", "0"))
     assertEquals(NewCodeModel.Request("courier", 1, 7), NewCodeModel.request("courier", "1", "7"))
     assertEquals(NewCodeModel.Request("courier", 1, 3), NewCodeModel.request("courier", "1", "8"))
+  }
+
+  @Test
+  fun staffApprovalRespectsRoleAndCaps() {
+    val approval = CatalogEntryDto("sales.cancel", edit = "restrict", approvable = true, defaults = mapOf("staff" to "deny"))
+    val contact = CatalogEntryDto("customers.contact", edit = "full", defaults = mapOf("staff" to "allow"))
+    val drawer = approval.copy(key = "drawer.open")
+    val member = MemberPermsDto(id = "2", role = "staff", layer = buildJsonObject {
+      put("customers.credit_limit", buildJsonObject { put("caps", buildJsonObject { put("maxAmount", JsonPrimitive(500)) }) })
+    })
+    val rows = MemberModel.permRows(ShopPermsDto(catalog = listOf(approval, contact, drawer)), member)
+    assertEquals(listOf("sales.cancel", "customers.contact", "drawer.open"), rows.map { it.key })
+    assertEquals("deny", rows.first().roleDefault)
+    assertTrue(rows[1].on)
+    assertTrue(rows.all { it.label != it.key })
+    val updated = MemberModel.withMode(member, "customers.credit_limit", false)
+    assertEquals("500", updated["customers.credit_limit"]!!.jsonObject["caps"]!!.jsonObject["maxAmount"]!!.jsonPrimitive.content)
   }
 
   private val catalog = listOf(

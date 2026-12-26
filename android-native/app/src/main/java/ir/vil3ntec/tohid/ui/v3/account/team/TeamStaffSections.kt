@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import ir.vil3ntec.tohid.data.repo.ShopRepository
 import ir.vil3ntec.tohid.ui.screens.ApproverSetupSection
 import ir.vil3ntec.tohid.ui.screens.DevicesSection
-import ir.vil3ntec.tohid.ui.screens.MemberPermsSection
 import ir.vil3ntec.tohid.ui.screens.StaffScopeSection
 import ir.vil3ntec.tohid.ui.v3.nav.RouteScope
 
@@ -17,7 +16,6 @@ internal fun RouteScope.TeamStaffSections(shops: ShopRepository, isOwner: Boolea
   ApproverSetupSection(shops, snackbar = snackbar)
   //  STF-01: نقش‌های سفارشی (پرچمِ `shop.custom_roles`؛ بی آن هیچ نمی‌کشد)
   CustomRolesSection(shops, isOwner)
-  MemberPermsSection(shops, canEdit = isOwner, snackbar = snackbar)
   StaffScopeSection(shops, canEdit = isOwner, snackbar = snackbar)
   DevicesSection(shops, canEdit = isOwner, snackbar = snackbar)
 }
