@@ -496,7 +496,9 @@ object StrAccount {
   // قفلِ بخشِ پولی
   fun lockedNeedAccount(label: Any): String = t("برای «${asIs(label)}» باید حساب بسازید", "“$label” needs an account", "«$label» حساب غواړي")
   fun lockedNeedPlan(label: Any): String = t("«${asIs(label)}» با اشتراک باز می‌شود", "“$label” opens with a subscription", "«$label» په ګډون پرانیستل کېږي")
-  val lockedAccountBody: String get() = t("برای استفاده از برنامه حساب بسازید. حساب‌های واجد شرایط ۱۴ روز آزمایشی دارند و در این مدت می‌توانند ۱۰ سند نسیه ثبت کنند.", "Create an account to use the app. Eligible accounts get a 14-day trial with up to 10 credit entries.", "د اپ د کارولو لپاره حساب جوړ کړئ. وړ حسابونه ۱۴ ورځې ازمایښتي موده لري او په دې موده کې تر ۱۰ پورې د پور سندونه ثبتولی شي.")
+  // Keep the offline invitation aligned with plans.TRIAL_DEFAULT.shop.
+  const val DEFAULT_TRIAL_DAYS = 7
+  val lockedAccountBody: String get() = t("برای استفاده از برنامه حساب بسازید. حساب‌های واجد شرایط ${asIs(DEFAULT_TRIAL_DAYS)} روز آزمایشی دارند و در این مدت می‌توانند ۱۰ سند نسیه ثبت کنند.", "Create an account to use the app. Eligible accounts get a $DEFAULT_TRIAL_DAYS-day trial with up to 10 credit entries.", "د اپ د کارولو لپاره حساب جوړ کړئ. وړ حسابونه $DEFAULT_TRIAL_DAYS ورځې ازمایښتي موده لري او په دې موده کې تر ۱۰ پورې د پور سندونه ثبتولی شي.")
   val lockedPlanBody: String get() = t("در بخش اشتراک و قیمت‌ها، طرحی را انتخاب کنید که این امکان را دارد.", "Choose a plan that includes this feature in Plans and pricing.", "په ګډون او بیو کې داسې پلان وټاکئ چې دا ځانګړنه ولري.")
   //  O-09: اشتراک هست ولی جای دستگاه نیست (`device_limit`) — راه «دستگاه‌ها» است، نه خریدِ اشتراک
   fun lockedDeviceFull(label: Any): String = t("«${asIs(label)}» روی این دستگاه بسته است", "“$label” is closed on this device", "«$label» په دې وسیله تړل شوی")

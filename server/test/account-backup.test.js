@@ -63,7 +63,7 @@ async function pumpDevice(uid, days = 90) {
 }
 
 /*
- *  ⚠️ دورهٔ آزمایشی پیش‌فرض ۱۴ روز است، پس **هر حسابِ تازه‌ای**
+ *  ⚠️ دورهٔ آزمایشی پیش‌فرض ۷ روز است، پس **هر حسابِ تازه‌ای**
  *  `source: 'trial'` است و پلهٔ پولی می‌گیرد. برای سنجیدنِ پلهٔ رایگان
  *  باید همان لحظه بسته شود — و بعد برگردد، وگرنه آزمون‌های بعدی
  *  ناخواسته روی پلهٔ رایگان می‌دوند.
@@ -73,7 +73,7 @@ async function pumpDevice(uid, days = 90) {
  */
 const plans = require('../src/lib/plans');
 const noTrial = () => plans.setConfig('trial_days', '0');
-const withTrial = () => plans.setConfig('trial_days', '14');
+const withTrial = () => plans.setConfig('trial_days', plans.TRIAL_DEFAULT.shop);
 
 /** بافرِ تکرارشونده به اندازهٔ دلخواه — تا اندازه‌ها واقعاً سنجیده شوند. */
 const blob = (n, fill = 0x41) => Buffer.alloc(n, fill);

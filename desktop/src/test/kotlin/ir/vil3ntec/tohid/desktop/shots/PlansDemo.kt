@@ -8,7 +8,7 @@ import ir.vil3ntec.tohid.ui.v3.account.subscription.PlansModel
 import ir.vil3ntec.tohid.ui.v3.account.subscription.PlansUi
 
 /**
- *  «اشتراک و قیمت‌ها» برای گزارشِ کشیدن، با دادهٔ نمونهٔ عکس‌ها و دعوتِ ۱۴ روزه.
+ *  «اشتراک و قیمت‌ها» برای گزارشِ کشیدن، با دادهٔ نمونهٔ عکس‌ها و دعوتِ هفت روزه.
  */
 internal object PlansDemo {
   @Composable
@@ -16,7 +16,7 @@ internal object PlansDemo {
     val options = demoPlanOptions
     PlansContent(
       PlansUi(
-        state = PlansModel.state(null, 0, 0, null, false, 0, false, 14, 7),
+        state = PlansModel.state(null, 0, 0, null, false, 0, false, 7, 7),
         options = options,
         picked = PlansModel.pick(options, chosen),
         currency = I18n.currencyWord(I18n.lang),

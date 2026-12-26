@@ -12,8 +12,7 @@
  *   • تنها پیش‌فرض: `plans.TRIAL_DEFAULT` — همان که کاشته می‌شود
  *   • تنها خواننده: `plans.trialDaysOf(app)`
  *
- * D-03 (گرفته‌شده ۱۴۰۵/۰۸/۱۳، OWNER-DECISIONS): دکان ۱۴ روز، پمپ ۳۰ روز. مهاجرتِ ۲۱۴ عددِ کاشته‌شدهٔ
- * پیشین (۷) را ۱۴ می‌کند و عددی را که پنلِ مدیر گذاشته دست نمی‌زند (آزمونِ ۴).
+ * دورهٔ دکان هفت روز و پمپ سی روز است. آزمون چهارم رفتار تاریخی مهاجرت ۲۱۴ را می‌سنجد.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -30,8 +29,8 @@ test.after(async () => { await h.stop(); });
 test('F0-13 ۱) یک پیش‌فرض: آن‌چه کاشته می‌شود همان پشتوانهٔ trialDaysOf است', () => {
   assert.equal(plans.DEFAULT_CONFIG.trial_days, plans.TRIAL_DEFAULT.shop);
   assert.equal(plans.DEFAULT_CONFIG.pump_trial_days, plans.TRIAL_DEFAULT.pump);
-  //  ⛔ D-03: دکان چهارده روز، پمپ یک ماه
-  assert.equal(plans.TRIAL_DEFAULT.shop, '14');
+  //  ⛔ دکان هفت روز، پمپ یک ماه
+  assert.equal(plans.TRIAL_DEFAULT.shop, '7');
   assert.equal(plans.TRIAL_DEFAULT.pump, '30');
 });
 
@@ -55,7 +54,7 @@ test('F0-13 ۳) همهٔ پاسخ‌ها یک عدد می‌گویند — با 
   const u = await h.newUser('آزمایشی-یک-منبع');
 
   //  نصبِ عادی: ردیف کاشته شده است
-  for (const [app, days] of [['shop', 14], ['pump', 30]]) {
+  for (const [app, days] of [['shop', 7], ['pump', 30]]) {
     const s = await shown(app, u.accessToken);
     for (const [where, n] of Object.entries(s)) assert.equal(n, days, `${app} ${where}: ${JSON.stringify(s)}`);
   }
@@ -63,7 +62,7 @@ test('F0-13 ۳) همهٔ پاسخ‌ها یک عدد می‌گویند — با 
   //  ردیف نیست (پاک شده): هیچ مسیری نباید «۰» یا عددِ دیگری بگوید
   await query(`DELETE FROM app_config WHERE key IN ('trial_days','pump_trial_days')`);
   try {
-    for (const [app, days] of [['shop', 14], ['pump', 30]]) {
+    for (const [app, days] of [['shop', 7], ['pump', 30]]) {
       const s = await shown(app, u.accessToken);
       for (const [where, n] of Object.entries(s)) assert.equal(n, days, `${app} ${where}: ${JSON.stringify(s)}`);
     }
@@ -102,7 +101,7 @@ test('F0-13 ۴) مهاجرتِ ۲۱۴ (D-03): فقط ۷ ِ کاشته‌شده �
     await query(`DELETE FROM app_config WHERE key='trial_days'`);
     await query(up);
     assert.equal(await value('trial_days'), null, 'ردیفی نساخت؛ پیش‌فرض همان TRIAL_DEFAULT');
-    assert.equal(await plans.trialDaysOf('shop'), 14);
+    assert.equal(await plans.trialDaysOf('shop'), 7);
 
     await plans.setConfig('trial_days', '14');
     const mark = await one("SELECT * FROM schema_migrations WHERE version='214_shop_trial_14_days.sql'");

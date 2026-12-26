@@ -149,8 +149,7 @@ object PlansModel {
       body = if (serverTrial) StrAccount.trialBody else StrAccount.activeBody,
     )
     else -> {
-      //  D-03 (۱۴۰۵/۰۸/۱۳): سرور عدد نگفت (آفلاین) ⇒ همان پیش‌فرضِ سرور، `plans.TRIAL_DEFAULT.shop`
-      val n = if (trialDays > 0) trialDays else 14
+      val n = if (trialDays > 0) trialDays else StrAccount.DEFAULT_TRIAL_DAYS
       StateCard(V3Tone.INFO, StrAccount.trialInviteTitle(n), StrAccount.trialInviteBody(n))
     }
   }
