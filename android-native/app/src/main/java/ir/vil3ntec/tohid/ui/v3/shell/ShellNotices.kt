@@ -20,6 +20,8 @@ import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,6 +45,10 @@ import ir.vil3ntec.tohid.core.i18n.StrUpdate
 import ir.vil3ntec.tohid.core.i18n.StrSettings
 import ir.vil3ntec.tohid.core.platform.StoreChannel
 import ir.vil3ntec.tohid.sync.v1.SoftLock
+import ir.vil3ntec.tohid.sync.v1.SyncStateV1
+import ir.vil3ntec.tohid.sync.v1.SyncV1Engine
+import ir.vil3ntec.tohid.sync.v1.rememberSyncV1Status
+import ir.vil3ntec.tohid.ui.v3.V3LiveEffect
 import ir.vil3ntec.tohid.ui.AppNav
 import ir.vil3ntec.tohid.ui.Platform
 import ir.vil3ntec.tohid.ui.screens.v3Text
@@ -57,6 +63,29 @@ import ir.vil3ntec.tohid.update.UpdateManager
 
 private fun openRoute(nav: ir.vil3ntec.tohid.ui.v3.nav.V3Nav?, route: String) {
   if (nav != null) nav.open(route) else AppNav.go(route)
+}
+
+/** One dismissible reminder per gap between successful syncs. Never gates a sale. */
+@Composable
+internal fun OfflineSyncReminder(host: SnackbarHostState) {
+  val context = LocalContext.current
+  val lastOk = rememberSyncV1Status(context)?.lastOkAt ?: return
+  val engine = SyncV1Engine.peek() ?: return
+  val state = engine.state
+  val message = StrHome.offlineSyncReminder
+  val close = Str.close
+  V3LiveEffect(state, lastOk, message) {
+    // Sync timestamps use wall time. This timer never changes the license clock.
+    val since = state.reminderSince(lastOk, System.currentTimeMillis()) ?: return@V3LiveEffect
+    while (true) {
+      val remaining = SyncStateV1.reminderDelay(since, System.currentTimeMillis())
+      if (remaining == 0L) break
+      kotlinx.coroutines.delay(minOf(remaining, 3_600_000L))
+    }
+    if (engine.state !== state || engine.status.value.lastOkAt != lastOk) return@V3LiveEffect
+    host.showSnackbar(message, actionLabel = close, duration = SnackbarDuration.Long)
+    state.reminderShown(since)
+  }
 }
 
 /**

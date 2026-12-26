@@ -21,6 +21,9 @@ class SyncStateV1(context: Context, private val accountKey: String) : V1Restore.
   companion object {
     private const val ACCOUNT = "account_id"
 
+    internal fun reminderDelay(since: Long, now: Long): Long =
+      (14L * 86_400_000L - (now - since).coerceAtLeast(0L)).coerceAtLeast(0L)
+
     /**
      *  شناسهٔ حسابی که همین حالا وارد است.
      *
@@ -76,6 +79,20 @@ class SyncStateV1(context: Context, private val accountKey: String) : V1Restore.
   var lastOkAt: Long
     get() = prefs.getLong(k("lastOkAt"), 0)
     set(v) = prefs.edit().putLong(k("lastOkAt"), v).apply()
+
+  // The status comes from the active sync protocol (v1 or v3). Until the first
+  // acknowledgment, start counting at first use, even across app restarts.
+  internal fun reminderSince(acknowledgedAt: Long, now: Long): Long? {
+    val since = if (acknowledgedAt > 0) acknowledgedAt else {
+      val key = k("reminderStart")
+      prefs.getLong(key, 0).takeIf { it > 0 } ?: now.also { prefs.edit().putLong(key, it).apply() }
+    }
+    return since.takeUnless { it == prefs.getLong(k("reminderShown"), 0) }
+  }
+
+  internal fun reminderShown(since: Long) {
+    prefs.edit().putLong(k("reminderShown"), since).apply()
+  }
 
   var lastPushAt: Long
     get() = prefs.getLong(k("lastPushAt"), 0)
@@ -226,6 +243,7 @@ class SyncStateV1(context: Context, private val accountKey: String) : V1Restore.
     store.reset()
     prefs.edit()
       .remove(k("cursor")).remove(k("shadow")).remove(k("lastOkAt"))
+      .remove(k("reminderStart")).remove(k("reminderShown"))
       .remove(k("lastPushAt")).remove(k("lastPullAt")).remove(k("lastError")).remove(k("lastErrorCode"))
       .remove(k("lastErrorStatus")).remove(k("holding")).remove(k("upgrade")).remove(k("serverSchema"))
       .remove(k("snapshotAt")).remove(k("legacyOpsUpTo"))
