@@ -97,6 +97,10 @@ fun AuthGate(store: ShopStore, mode: String? = null, onClose: (() -> Unit)? = nu
 /** همهٔ گام‌ها، بی حالتِ خودشان — برنامه و عکس‌ها هر دو همین را می‌کشند */
 @Composable
 internal fun AuthFlow(ui: AuthUi, env: AuthEnv, act: AuthActions, onClose: (() -> Unit)?) {
+  if (ui.step == AuthStep.COURIER && !ir.vil3ntec.tohid.core.nav.AppModes.courierEnabled) {
+    androidx.compose.runtime.LaunchedEffect(Unit) { act.edit { it.backFromCourier() } }
+    return
+  }
   val back = ui.back()
   //  برگشتِ گوشی/«Esc» ِ کامپیوتر: یک پله؛ در ریشه کارِ صدازننده. صفحهٔ پیک برگشتِ خودش را دارد.
   BackHandler(enabled = ui.step != AuthStep.COURIER && (back != null || onClose != null) && !env.done && !ui.busy) {

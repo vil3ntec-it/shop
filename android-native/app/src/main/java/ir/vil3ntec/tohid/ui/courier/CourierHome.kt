@@ -149,6 +149,31 @@ fun CourierHome(onSignedOut: () -> Unit) {
   val snackbar = remember { SnackbarHostState() }
   val store = remember(context) { CourierStore(context) }
 
+  val signOut: () -> Unit = {
+    scope.launch {
+      runCatching { Backend.auth(context).signOut() }
+      CourierTrackPlatform.sync(context, false)
+      store.wipe()
+      ir.vil3ntec.tohid.data.ShopRole.forget(context)
+      onSignedOut()
+    }
+  }
+  if (!ir.vil3ntec.tohid.core.nav.AppModes.courierEnabled) {
+    LaunchedEffect(context) { CourierTrackPlatform.sync(context, false) }
+    var confirm by remember { mutableStateOf(false) }
+    val colors = PhoneV3.colors
+    Column(
+      Modifier.fillMaxSize().background(colors.bg).padding(24.dp),
+      verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      Text(StrCourierApp.paused, style = courierText(17.sp, FontWeight.Bold), color = colors.ink, textAlign = TextAlign.Center)
+      ir.vil3ntec.tohid.ui.v3.V3TextButton(StrCourierApp.signOut, { confirm = true })
+    }
+    if (confirm) SignOutSheet(store.queue().size + store.photos().size, { confirm = false }, signOut)
+    return
+  }
+
   var queue by remember { mutableStateOf(store.queue()) }
   var active by remember { mutableStateOf(store.cards("active")) }
   var done by remember { mutableStateOf(store.cards("done")) }
@@ -268,15 +293,7 @@ fun CourierHome(onSignedOut: () -> Unit) {
     onCallCustomer = { c ->   //  DLV-02: شماره همین لحظه از سرور ⇐ شماره‌گیر؛ نشد ⇒ نوارِ پیام
       if (!calling) { calling = true; scope.launch { val text = try { callCustomerFrom(context, c) } finally { calling = false }; text?.let { snackbar.showSnackbar(it) } } }
     },
-    onSignOut = {
-      scope.launch {
-        runCatching { Backend.auth(context).signOut() }
-        CourierTrackPlatform.sync(context, false)   //  DLV-16: خروج ⇒ هیچ موقعیتی
-        store.wipe()
-        ir.vil3ntec.tohid.data.ShopRole.forget(context)
-        onSignedOut()
-      }
-    },
+    onSignOut = signOut,
   )
 }
 

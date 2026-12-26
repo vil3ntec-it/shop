@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
  */
 @Composable
 fun ModeSwitcher(modifier: Modifier = Modifier) {
+  if (!ir.vil3ntec.tohid.core.nav.AppModes.courierEnabled) return
   val context = LocalContext.current
   val c = PhoneV3.colors
   val current = ModeState.current(context)

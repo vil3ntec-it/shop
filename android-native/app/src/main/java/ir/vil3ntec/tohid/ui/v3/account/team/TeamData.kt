@@ -61,7 +61,7 @@ internal class TeamData {
     refreshCodes(shops)
     //  کدِ ثابت جدا خوانده می‌شود؛ سرورِ قدیمی این مسیر را ندارد و نبودنش بقیه را خراب نمی‌کند
     shops.standingState().let { (code, off) -> standing = code; standingOff = off }
-    courierAllowed = isOwner && shops.courierInviteAllowed()
+    courierAllowed = ir.vil3ntec.tohid.core.nav.AppModes.courierEnabled && isOwner && shops.courierInviteAllowed()
     shops.permissions().onSuccess { perms = it.shop }
     shops.devicePage().onSuccess { devices = it.devices; replay = it.replay }
     scope = shops.staffScopeMembers()

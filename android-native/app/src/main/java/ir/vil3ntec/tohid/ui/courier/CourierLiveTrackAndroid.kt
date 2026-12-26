@@ -38,13 +38,15 @@ internal object CourierTrack {
 
   /** مأموریت‌هایی که اکنون موقعیت می‌خواهند — از کارت‌ها و صفِ نگه‌داشتهٔ گوشی (سرویس پس از بسته شدنِ صفحه هم همین را می‌خواند) */
   fun targets(context: Context): List<LiveTrack.Target> {
+    if (!ir.vil3ntec.tohid.core.nav.AppModes.courierEnabled) return emptyList()
     val store = CourierStore(context)
     return LiveTrack.targets(store.cards("active"), store.queue())
   }
 
   /** سرویس روشن بماند؟ اجازهٔ موقعیت و رضایتِ پیک (S94) هست و دست‌کم یک مأموریت «در راه» موقعیت می‌خواهد */
   fun wanted(context: Context): Boolean =
-    DeviceLocation.granted(context) && CourierStore(context).locationConsent.mayShare && targets(context).isNotEmpty()
+    ir.vil3ntec.tohid.core.nav.AppModes.courierEnabled &&
+      DeviceLocation.granted(context) && CourierStore(context).locationConsent.mayShare && targets(context).isNotEmpty()
 
   /** پاسخِ درِ سرور ⇒ نتیجهٔ یک فرستادن (`LiveTrack.Sent`)؛ کدِ خطا همان کدِ سرور/شبکه */
   fun sentOf(r: ApiResult<Boolean>): LiveTrack.Sent = when (r) {

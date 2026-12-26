@@ -25,6 +25,17 @@ data class ModeFacts(
 )
 
 object AppModes {
+  // Temporary release switch. Keep courier accounts isolated from shop access while paused.
+  val courierEnabled = false
+
+  fun entryScreen(welcomed: Boolean, chosen: AppMode?, resolved: AppMode): String = when {
+    welcomed -> resolved.id
+    courierEnabled && chosen == null -> "choose"
+    else -> "welcome"
+  }
+
+  fun acceptsLink(mode: AppMode): Boolean = mode != AppMode.COURIER || courierEnabled
+
   /** حالت‌های این کاربر، به ترتیبِ نمایش؛ کسی که پیک نیست همیشه «دکان» را دارد */
   fun available(f: ModeFacts): List<AppMode> = buildList {
     if (f.shopMember || !f.courier) add(AppMode.SHOP)

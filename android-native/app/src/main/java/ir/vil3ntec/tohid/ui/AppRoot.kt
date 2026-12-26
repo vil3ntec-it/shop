@@ -122,6 +122,15 @@ fun AppRoot(
    *  (`TrainingFrame`). شاخهٔ جدا ⇒ هر `remember` (سبد، فاکتورِ باز، فیلترها) از نو ساخته می‌شود و هیچ حالتِ
    *  صفحه‌ای میانِ دو دفتر جابه‌جا نمی‌شود. خاموش (پیش‌فرض) ⇒ همان `AppRootActive(store)` ِ امروز.
    */
+  if (!ir.vil3ntec.tohid.core.nav.AppModes.courierEnabled) {
+    val role = ir.vil3ntec.tohid.data.ShopRole
+    val courier by role.courierMode.collectAsState()
+    val context = LocalContext.current
+    if (courier || remember(context, courier) { role.isCourier(context) }) {
+      ir.vil3ntec.tohid.ui.courier.CourierHome(onSignedOut = {})
+      return
+    }
+  }
   val training by ir.vil3ntec.tohid.data.TrainingLedger.store.collectAsState()
   val inTraining = training
   val businessRevision by ir.vil3ntec.tohid.data.BusinessDesks.revision.collectAsState()
