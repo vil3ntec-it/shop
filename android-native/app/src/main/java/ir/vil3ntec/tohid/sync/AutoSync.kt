@@ -254,8 +254,7 @@ object AutoSync {
         rejectionNote = if (done.rejected.isEmpty()) null else conflictNote(done.rejected)
         retrying?.cancel()
         retrying = null
-        //  مجوزِ اشتراک هم همین‌جا تازه می‌شود؛ عمرش ده روز است و اگر
-        //  کاربر هیچ‌وقت دستی نزند، بی‌سروصدا تمام می‌شد
+        // تمدید یا تغییر اشتراک در اتصال بعدی دریافت می‌شود.
         runCatching { Syncer(store, state, app).refreshLicense(android.os.Build.MODEL ?: "گوشی") }  // داده: نامِ دستگاه برای سرور
       }
       .onFailure { failure ->

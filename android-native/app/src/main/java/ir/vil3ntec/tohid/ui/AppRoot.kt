@@ -426,6 +426,9 @@ private fun AppRootActive(
   //  نوارِ پایینِ گوشی قابلِ تنظیم است (`NavLayouts`): هر چه در نوار نشسته «تب» است
   val phoneNav = !wide
   val canManage = ir.vil3ntec.tohid.data.ShopRole.canOpenSettings(context)
+  if (loaded && navigationActive && !store.training && (hasAccount || !syncState.offlineCode.isNullOrBlank())) {
+    ir.vil3ntec.tohid.ui.v3.shell.OfflineSyncReminder(snackbar)
+  }
   val navUser = runCatching { syncState.accountId }.getOrDefault("")
   val availability = ir.vil3ntec.tohid.ui.v3.nav.rememberSectionAvailability(
     context, hasAccount, navUser, ir.vil3ntec.tohid.data.ShopRole.shopId(context), navigationActive,

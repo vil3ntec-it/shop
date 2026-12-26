@@ -142,6 +142,19 @@ class LicenseTest {
 
   /* ------------------------------ ردها ------------------------------ */
 
+  @Test fun fullTermWorksOfflineRegardlessOfReminderAndStopsAtTheSignedEnd() {
+    val day = 86_400_000L
+    val end = now + 365 * day
+    val signed = token(payload(exp = end, subEnds = end))
+    for (days in listOf(10, 14, 35, 90, 364)) {
+      val status = License.status(signed, publicKeySpki, device, now + days * day, "acc-1")
+      assertEquals(License.State.ACTIVE, status.state)
+      assertTrue("sync" in status.features)
+      assertEquals(null, ir.vil3ntec.tohid.sync.v1.SoftLock.decide(status.state, cacheEnded = true))
+    }
+    assertEquals(License.State.EXPIRED, License.status(signed, publicKeySpki, device, end, "acc-1").state)
+  }
+
   @Test fun missingIdentityDoesNotGrantFeatures() {
     for (invalid in listOf(JsonObject(payload() - "sub"), JsonObject(payload() + ("sub" to JsonPrimitive(" "))))) {
       val status = License.status(token(invalid), publicKeySpki, device, now, "acc-1")
