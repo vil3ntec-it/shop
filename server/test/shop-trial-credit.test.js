@@ -16,10 +16,10 @@ test('account trial starts at registration and counts a credit invoice once acro
   const shop = (await h.post('/api/shop', { name: 'Trial' }, { token })).body.shop;
   const ent = (await h.get('/api/shop', { token })).body.entitlement;
   assert.equal(ent.trial.endsAt, created + 7 * DAY);
-  const row = await one('SELECT created_at, trial_started_at FROM shops WHERE id=$1', [shop.id]);
+  const trialShop = await one('SELECT created_at, trial_started_at FROM shops WHERE id=$1', [shop.id]);
   const { trialState } = require('../src/lib/entitlement');
-  assert.equal((await trialState(row, ent.trial.endsAt - 1)).active, true);
-  assert.equal((await trialState(row, ent.trial.endsAt)).active, false);
+  assert.equal((await trialState(trialShop, ent.trial.endsAt - 1)).active, true);
+  assert.equal((await trialState(trialShop, ent.trial.endsAt)).active, false);
   const add = documents => h.post('/api/license/trial-credit', { documents }, { token });
   const credit = i => ({ table: 'transactions', id: 'tx-' + i, debtorId: 'debtor-one', type: 'give', amount: 12 });
   const sale = { table: 'sales', id: 'sale-one', debtorId: 'debtor-one', debtGiven: 12 };
