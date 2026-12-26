@@ -101,7 +101,8 @@ object StrSale {
   val salesList: String get() = t("فهرستِ فروش‌ها", "Sales list", "د پلورونو لړلیک")
   val newCart: String get() = t("سبدِ تازه", "New cart", "نوې ټوکرۍ")
   val keysLine: String get() = t("Enter افزودن · ↑↓ ردیف · + − تعداد · Delete حذف · F3 قیمت/تعداد · F4 قلمِ آزاد · F2 مشتری · F9 ثبت · F8 چاپِ آخر · Esc پاک", "Enter add · ↑↓ row · + − qty · Delete remove · F3 price/qty · F4 custom item · F2 customer · F9 record · F8 print last · Esc clear", "Enter اضافه · ↑↓ کرښه · + − شمېر · Delete لرې کول · F3 بیه/شمېر · F4 آزاد توکی · F2 پیرودونکی · F9 ثبت · F8 وروستی چاپ · Esc پاکول")
-  val newCartQ: String get() = t("سبدِ تازه؟", "New cart?", "نوې ټوکرۍ؟")
+  val cancelCart: String get() = t("لغو سبد", "Cancel cart", "ټوکرۍ لغوه کړئ")
+  val newCartQ: String get() = t("سبد فعلی لغو شود؟", "Cancel the current cart?", "اوسنۍ ټوکرۍ لغوه شي؟")
   fun clearCartWarn(n: Any): String = t("${asIs(n)} ردیفِ این سبد پاک می‌شود و فروشی ثبت نمی‌شود.", "The $n ${pl(n, "row", "rows")} in this cart will be cleared and no sale will be recorded.", "د دې ټوکرۍ $n ${pl(n, "کرښه", "کرښې")} پاکېږي او هېڅ پلور نه ثبتېږي.")
   val clearIt: String get() = t("پاک شود", "Clear", "پاک دې شي")
 

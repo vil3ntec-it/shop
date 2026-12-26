@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.data.BarcodeMatch
 import ir.vil3ntec.tohid.data.CartStore
+import ir.vil3ntec.tohid.ui.components.common.ViewModePref
 import ir.vil3ntec.tohid.data.DiscountGate
 import ir.vil3ntec.tohid.data.SalePost
 import ir.vil3ntec.tohid.data.Product
@@ -172,7 +173,14 @@ fun DeskSaleScreen(
   }
   //  تراشهٔ دستهٔ انتخابی: null = «همه»
   var category by remember { mutableStateOf<String?>(null) }
-  var confirmClear by remember { mutableStateOf(false) }
+  var confirmClear by remember(cartStore) { mutableStateOf<ir.vil3ntec.tohid.data.SaleDraft?>(null) }
+  val categoryPrefs = remember(context) {
+    ViewModePref.Store.of(context.getSharedPreferences(ViewModePref.PREFS, android.content.Context.MODE_PRIVATE))
+  }
+  val categoryKey = remember(context) {
+    ViewModePref.key(ir.vil3ntec.tohid.sync.SyncStore(context).accountId, "desk.sale.categories")
+  }
+  var showCategories by remember(categoryKey) { mutableStateOf(categoryPrefs.get(categoryKey) != "hidden") }
   val view = rememberViewMode("sale", ScreenKind.SALE) // نمای کارتی/جدولی — ترجیحِ همین کاربر روی همین دستگاه (§۱٫۵)
   val shotView = PosShot.view.value
   LaunchedEffect(shotView) { if (shotView != null) { view.set(shotView); PosShot.view.value = null } }
@@ -659,7 +667,7 @@ fun DeskSaleScreen(
             .focusRequester(searchFocus)
             .onPreviewKeyEvent { e ->
               if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-              if (ir.vil3ntec.tohid.ui.components.pos.PosMoreKeysPrefs.field(moreKeys, e, query.isEmpty(), cart.isEmpty()) != null) { confirmClear = true; return@onPreviewKeyEvent true }
+              if (ir.vil3ntec.tohid.ui.components.pos.PosMoreKeysPrefs.field(moreKeys, e, query.isEmpty(), cart.isEmpty()) != null) { if (!posting) confirmClear = cartStore.snapshot(); return@onPreviewKeyEvent true }
               when (PosKeys.field(keyName(e.key), e.isPrimaryModifier, query.isEmpty(), matches.isNotEmpty(), selected != null)) {
                 PosAction.SUBMIT -> { submit(); true }
                 PosAction.HINT_DOWN -> { hint = (hint + 1).coerceAtMost(matches.size - 1); true }
@@ -692,11 +700,12 @@ fun DeskSaleScreen(
         )
       }
       BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-        val sideCategories = term.isEmpty() && categories.size > 1 && maxWidth >= 990.dp &&
+        val categoriesVisible = showCategories && term.isEmpty() && categories.size > 1
+        val sideCategories = categoriesVisible && maxWidth >= 820.dp &&
           androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.2f && !touch
         Column(Modifier.fillMaxSize()) {
-          if (!sideCategories && term.isEmpty()) {
-            DeskCategoryChips(categories, category, tone, onSelect = { category = it; refocus() })
+          if (categoriesVisible && !sideCategories) {
+            DeskCategoryChips(categories, category, touch, onSelect = { category = it; refocus() })
             Spacer(Modifier.height(DeskSpace.x2))
           }
           Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
@@ -757,7 +766,6 @@ fun DeskSaleScreen(
             deliverOpen = true
           }
         }
-        DeskCartAction(StrPos.emptyCart, Icons.Filled.DeleteOutline, if (moreKeys) KeyMap.SALE_CLEAR.hint else null, enabled = cart.isNotEmpty()) { confirmClear = true }
         Box(Modifier.widthIn(max = 200.dp)) { ir.vil3ntec.tohid.ui.components.pos.InvoiceNoteButton(cartStore.note.collectAsState().value, cart.isNotEmpty()) { cartStore.setNote(it).also { refocus() } } }
         ir.vil3ntec.tohid.ui.components.pos.LineSellerButton(cart.isNotEmpty()) { lineSellerFor = selected; lineSellerOpen = true } // POS-23 (Shift+F2)
       },
@@ -934,8 +942,16 @@ fun DeskSaleScreen(
         BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
           val horizontal = maxWidth >= 920.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.15f
           val tools: @Composable () -> Unit = {
-            DeskTillToolbar(cartPage, { cartPage = it }, cart.size, totals.finalTotal + rounding, commands, cartToolsOpen,
+            DeskTillToolbar(cartPage, { cartPage = it }, cart.size, totals.finalTotal + rounding, commands, toolsOpen = cartToolsOpen,
               onCalculator = if (sideCart) null else calculator?.let { { calculation = TillCalculation() } },
+              onCancelCart = if (cart.isNotEmpty() && !posting) ({ confirmClear = cartStore.snapshot() }) else null,
+              showCategories = showCategories,
+              onCategories = if (!cartPage && categories.size > 1 && term.isEmpty()) ({ visible ->
+                showCategories = visible
+                if (!visible) category = null
+                categoryPrefs.put(categoryKey, if (visible) "visible" else "hidden")
+                refocus()
+              }) else null,
               showSummary = !sideCart) { cartToolsOpen = it }
           }
           if (horizontal) {
@@ -971,12 +987,28 @@ fun DeskSaleScreen(
 
   //  خالی کردنِ سبد کارِ پاک‌کننده است ⇐ تأیید، با فوکوسِ پیش‌فرض روی «انصراف» (۵.۱ بند ۱۱)
   //  کامپیوتر (`claude/e-desk-d3c`): پنجرهٔ `ui/desk` — کارِ پاک‌کننده سرخ و فوکوسِ آغاز روی «انصراف» در خودِ `DeskDialog`
-  if (confirmClear) {
+  confirmClear?.let { pending ->
     ir.vil3ntec.tohid.ui.desk.DeskDialog(
-      title = StrSale.newCartQ, onDismiss = { confirmClear = false; refocus() },
-      confirm = ir.vil3ntec.tohid.ui.desk.DeskDialogAction(StrSale.clearIt, danger = true) { cartStore.clear(); selected = null; confirmClear = false; refocus() },
-      dismiss = ir.vil3ntec.tohid.ui.desk.DeskDialogAction(Str.cancel) { confirmClear = false; refocus() },
-    ) { ir.vil3ntec.tohid.ui.desk.DeskDialogText(StrSale.clearCartWarn(cart.size)) }
+      title = StrSale.newCartQ, onDismiss = { confirmClear = null; refocus() },
+      confirm = ir.vil3ntec.tohid.ui.desk.DeskDialogAction(StrSale.clearIt, danger = true) {
+        confirmClear = null
+        if (cartStore.cancelCurrent(pending)) {
+          selected = null
+          discountText = ""
+          discountAmount = false
+          paidText = ""
+          payment = SalesEngine.Payment.CASH
+          invoiceSeller = ""
+          approval = null
+          capSlips = emptyMap()
+          payOpen = false
+          cartPage = false
+          query = ""
+        } else toast(StrPos.cartChangedRetry)
+        refocus()
+      },
+      dismiss = ir.vil3ntec.tohid.ui.desk.DeskDialogAction(Str.cancel) { confirmClear = null; refocus() },
+    ) { ir.vil3ntec.tohid.ui.desk.DeskDialogText(StrSale.clearCartWarn(pending.lines.size)) }
   }
 
   //  POS-38: سفارشِ ارسال از همین سبد (با تخفیفِ خودکار، `priced`)؛ پس از ثبت سبد خالی — هیچ فروشی این‌جا نیست

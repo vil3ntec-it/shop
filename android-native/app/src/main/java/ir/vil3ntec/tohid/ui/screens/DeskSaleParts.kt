@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -97,7 +98,6 @@ import ir.vil3ntec.tohid.ui.desk.DeskBadge
 import ir.vil3ntec.tohid.ui.desk.DeskBadgeKind
 import ir.vil3ntec.tohid.ui.desk.DeskButton
 import ir.vil3ntec.tohid.ui.desk.DeskButtonKind
-import ir.vil3ntec.tohid.ui.desk.DeskChip
 import ir.vil3ntec.tohid.ui.desk.DeskChipRow
 import ir.vil3ntec.tohid.ui.desk.DeskColumn
 import ir.vil3ntec.tohid.ui.desk.DeskDivider
@@ -140,37 +140,36 @@ internal fun DeskViewToggle(state: ViewModeState, onDone: () -> Unit) {
   )
 }
 
-/** دسته‌ها: «همه» و دسته‌های دکان با شمارِ کالای فعال — تراشهٔ آرام، انتخاب‌شده به رنگِ بخش */
+/** Use one text-only filter in both the rail and the narrow catalog row. */
 @Composable
-internal fun DeskCategoryRail(categories: List<PosCategory>, selected: String?, onSelect: (String?) -> Unit) {
+private fun DeskCategoryText(cat: PosCategory, active: Boolean, touch: Boolean, modifier: Modifier, onSelect: (String?) -> Unit) {
   val c = Desk.colors
-  Column(Modifier.width(176.dp).heightIn(max = 600.dp).deskCard(c).padding(8.dp)) {
-    Text(ir.vil3ntec.tohid.core.i18n.StrGrid.category, Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-      style = DeskType.sectionTitle, color = c.ink)
-    DeskDivider(Modifier.padding(bottom = 6.dp))
-    Column(Modifier.selectableGroup().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-      categories.forEach { cat ->
-        val active = selected == cat.name
-        val fg = if (active) c.actionText else c.ink
-        Row(
-          Modifier.fillMaxWidth().heightIn(min = 38.dp)
-            .deskClickable(label = cat.label, shape = DeskRadius.controlShape, selected = active, selectedFill = c.action) { onSelect(cat.name) }
-            .semantics { this.selected = active }
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-          verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          DeskBrief(cat.label, Modifier.weight(1f), style = DeskType.bodyStrong, color = fg)
-          Text(ir.vil3ntec.tohid.plain(cat.count), style = DeskType.label, color = fg)
-        }
-      }
-    }
+  Box(
+    modifier.heightIn(min = if (touch) 44.dp else 30.dp)
+      .deskClickable(label = cat.label, shape = DeskRadius.controlShape, selected = active, selectedFill = c.action) { onSelect(cat.name) }
+      .semantics { selected = active }
+      .padding(horizontal = 8.dp, vertical = 3.dp),
+    contentAlignment = Alignment.CenterStart,
+  ) {
+    DeskBrief(cat.label, Modifier, style = DeskType.label, color = if (active) c.actionText else c.ink)
   }
 }
 
 @Composable
-internal fun DeskCategoryChips(categories: List<PosCategory>, selected: String?, tone: DeskHue, onSelect: (String?) -> Unit, modifier: Modifier = Modifier) {
-  DeskChipRow(modifier.selectableGroup()) {
-    categories.forEach { cat -> DeskChip(cat.label, selected = cat.name == selected, onClick = { onSelect(cat.name) }, tone = tone, count = cat.count) }
+internal fun DeskCategoryRail(categories: List<PosCategory>, selected: String?, onSelect: (String?) -> Unit) {
+  Column(
+    Modifier.width(120.dp).fillMaxHeight().deskCard(Desk.colors).padding(4.dp)
+      .selectableGroup().verticalScroll(rememberScrollState()),
+    verticalArrangement = Arrangement.spacedBy(2.dp),
+  ) {
+    categories.forEach { cat -> DeskCategoryText(cat, selected == cat.name, false, Modifier.fillMaxWidth(), onSelect) }
+  }
+}
+
+@Composable
+internal fun DeskCategoryChips(categories: List<PosCategory>, selected: String?, touch: Boolean, onSelect: (String?) -> Unit) {
+  DeskChipRow(Modifier.selectableGroup()) {
+    categories.forEach { cat -> DeskCategoryText(cat, selected == cat.name, touch, Modifier.widthIn(max = 150.dp), onSelect) }
   }
 }
 
@@ -320,8 +319,8 @@ internal fun DeskCatalogGrid(
     state = state,
     modifier = modifier,
     contentPadding = PaddingValues(DeskSpace.x1),
-    horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2),
-    verticalArrangement = Arrangement.spacedBy(DeskSpace.x2),
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
+    verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
     gridItemsIndexed(items, key = { _, p -> p.id }) { i, p ->
       val on = i == highlight
@@ -332,7 +331,7 @@ internal fun DeskCatalogGrid(
         append(p.name); append(Str.listSep + " "); append(money(price)); append(" " + Str.afghani)
         if (inCart > 0) { append(Str.listSep + " " + StrPos.inCartColon + " "); append(qty(inCart)) }
       }
-      val shape = androidx.compose.foundation.shape.RoundedCornerShape(15.dp)
+      val shape = androidx.compose.foundation.shape.RoundedCornerShape(11.dp)
       val edge = when {
         inCart > 0 -> c.brand
         on -> c.focus
@@ -351,12 +350,12 @@ internal fun DeskCatalogGrid(
         Box(Modifier.fillMaxWidth().padding(2.dp).clip(shape)
           .background(if (photo != null) Color.White else if (inCart > 0) c.selected else c.surface)) {
           if (photo != null) Image(photo, null,
-            modifier = Modifier.fillMaxWidth().height(134.dp).padding(top = 32.dp),
+            modifier = Modifier.fillMaxWidth().height(100.dp).padding(top = 30.dp),
             contentScale = androidx.compose.ui.layout.ContentScale.Fit)
           Column(Modifier.fillMaxWidth()) {
             // Price is always leftmost. Wide prices can move controls to the next line.
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-              FlowRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp).heightIn(min = 34.dp),
+              FlowRow(Modifier.fillMaxWidth().padding(horizontal = 3.dp).heightIn(min = 32.dp),
                 horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
                 CompositionLocalProvider(LocalLayoutDirection provides dir) {
                   SaleCardPrice("${money(price)} ؋", Modifier,
@@ -369,12 +368,12 @@ internal fun DeskCatalogGrid(
                 }
               }
             }
-            if (photoGrid) Box(Modifier.fillMaxWidth().height(82.dp), contentAlignment = Alignment.Center) {
-              if (photo == null) ProductThumb(p.id, p.name, 42.dp, false, tintKey = p.category)
+            if (photoGrid) Box(Modifier.fillMaxWidth().height(58.dp), contentAlignment = Alignment.Center) {
+              if (photo == null) ProductThumb(p.id, p.name, 34.dp, false, tintKey = p.category)
             }
             Column(Modifier.fillMaxWidth().then(if (photo != null) Modifier.background(Brush.verticalGradient(
               0f to Color.Transparent, .32f to ink.copy(alpha = .92f), 1f to ink,
-            )) else Modifier).padding(start = 8.dp, end = 8.dp, top = if (photoGrid) 16.dp else 4.dp, bottom = 6.dp)) {
+            )) else Modifier).padding(start = 6.dp, end = 6.dp, top = if (photoGrid) 10.dp else 1.dp, bottom = 4.dp)) {
               DeskBrief(p.name, Modifier.fillMaxWidth(), style = DeskType.bodyStrong.copy(fontSize = 13.sp),
                 color = if (photo != null) Color.White else c.ink)
               DeskBrief(deskStockText(p, stock), Modifier.fillMaxWidth(), style = DeskType.secondary,

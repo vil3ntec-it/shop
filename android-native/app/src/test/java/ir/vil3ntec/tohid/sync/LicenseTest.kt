@@ -142,6 +142,23 @@ class LicenseTest {
 
   /* ------------------------------ ردها ------------------------------ */
 
+  @Test fun missingIdentityDoesNotGrantFeatures() {
+    for (invalid in listOf(JsonObject(payload() - "sub"), JsonObject(payload() + ("sub" to JsonPrimitive(" "))))) {
+      val status = License.status(token(invalid), publicKeySpki, device, now, "acc-1")
+      assertEquals("account_mismatch", status.reason)
+      assertTrue(status.features.isEmpty())
+    }
+    assertEquals("device_mismatch", reasonOf(token(payload(duid = "")), uid = ""))
+  }
+
+  @Test fun requiredDatesMustBeIntegerMilliseconds() {
+    for (field in listOf("iat", "nbf", "exp", "sub_ends")) {
+      assertEquals("dates", reasonOf(token(JsonObject(payload() - field))))
+      assertEquals("dates", reasonOf(token(JsonObject(payload() + (field to JsonPrimitive("unknown"))))))
+    }
+    assertEquals("format", reasonOf("x".repeat(65537)))
+  }
+
   private fun reasonOf(t: String, key: String = publicKeySpki, uid: String = device): String {
     val v = License.verify(t, key, uid)
     assertTrue("انتظار می‌رفت رد شود", v is License.Verdict.Invalid)

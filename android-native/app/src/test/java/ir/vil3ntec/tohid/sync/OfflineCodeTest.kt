@@ -45,6 +45,7 @@ class OfflineCodeTest {
   }
 
   @Test fun accountBound() {
+    assertEquals(OfflineCode.Verdict.Bad("account"), OfflineCode.verify(permAcct, key, fp, "", now))
     assertEquals("ab47387f", OfflineCode.accountTag("user_abc").joinToString("") { "%02x".format(it.toInt() and 0xFF) })
     assertTrue(OfflineCode.verify(permAcct, key, fp, "user_abc", now * 3) is OfflineCode.Verdict.Ok)
     assertEquals(OfflineCode.Verdict.Bad("account"), OfflineCode.verify(permAcct, key, fp, "user_zzz", now))

@@ -24,6 +24,30 @@ class CartStoreLineVoidDesktopTest {
   @After fun after() { CartStore.awaitWrites(); draft.delete() }
 
   @Test
+  fun cancelOnlyTheReviewedDraft() = runBlocking<Unit> {
+    val cart = CartStore(DesktopContext)
+    val rice = SalesEngine.CartLine("p1", 2.0)
+    assertTrue(cart.set(listOf(rice)))
+    val first = cart.snapshot()
+    assertTrue(cart.set(listOf(rice.copy(quantity = 3.0))))
+    assertTrue(!cart.cancelCurrent(first))
+    assertEquals(3.0, cart.lines.value.single().quantity, 0.0)
+    assertTrue(cart.clear())
+    assertTrue(cart.set(listOf(rice)))
+    assertTrue(!cart.cancelCurrent(first))
+    assertTrue(cart.setDebtor("customer"))
+    assertTrue(cart.setNote("note"))
+    val next = cart.snapshot()
+    cart.freeze(true)
+    assertTrue(!cart.cancelCurrent(next))
+    cart.freeze(false)
+    assertTrue(cart.cancelCurrent(next))
+    assertTrue(cart.lines.value.isEmpty())
+    assertTrue(cart.debtorId.value == null && cart.note.value == null)
+    assertTrue(!cart.cancelCurrent(next))
+  }
+
+  @Test
   fun `فقط حذفِ کاربر و با کلیدِ همان فاکتور`() = runBlocking<Unit> {
     val cart = CartStore(DesktopContext)
     val heard = mutableListOf<Pair<List<String>, String?>>()

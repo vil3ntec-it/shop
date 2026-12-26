@@ -118,7 +118,7 @@ private fun CartCountBadge(count: Int) {
 }
 
 @Composable
-internal fun TillCartHeader(count: Int, menu: TillMenu, onMore: () -> Unit, modifier: Modifier = Modifier) {
+internal fun TillCartHeader(count: Int, menu: TillMenu, onMore: () -> Unit, onCancelCart: (() -> Unit)?, modifier: Modifier = Modifier) {
   val c = PhoneV3.colors
   Row(
     modifier.fillMaxWidth().padding(top = 3.dp, bottom = 12.dp),
@@ -128,6 +128,9 @@ internal fun TillCartHeader(count: Int, menu: TillMenu, onMore: () -> Unit, modi
     Column(Modifier.weight(1f)) {
       Text(StrSale.cart, style = V3Type.title, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
       Text(StrSale.linesCount(plain(count)), style = V3Type.footnote, color = c.inkMuted, maxLines = 1)
+    }
+    if (onCancelCart != null && count > 0) {
+      ir.vil3ntec.tohid.ui.v3.V3TextButton(StrSale.cancelCart, onCancelCart, danger = true)
     }
     TillMoreButton(menu, onMore)
   }

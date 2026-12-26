@@ -74,7 +74,7 @@ import kotlin.math.abs
  *  دکمه‌های پایین سفید، خیلی مسخره شده») در پنجرهٔ واقعیِ Compose — `SaleRoute` با ابزارهای واقعیِ سبد درونِ همان قراردادِ پوسته:
  *   • حالتِ تمرکز: نوارِ شناورِ برنامه نیست، برگشتِ سربرگ کار می‌کند و نوارِ سبد تنها چیزِ پایین است؛
  *   • نوار و برگهٔ سبد رنگِ سطحِ تم را دارند (روز روشن، شب سطحِ برآمدهٔ تیره) — نه تختهٔ سیاه؛
- *   • سبدِ باز پیش‌فرض دست‌بالا ۵ چیزِ زدنی (جدا از قلم‌ها) دارد و هیچ‌کدام از ابزارها رویش نیست؛
+ *   • سبدِ باز پیش‌فرض دست‌بالا ۵ چیزِ زدنی (جدا از قلم‌ها و لغو سبد) دارد و هیچ‌کدام از ابزارها رویش نیست؛
  *   • هر ابزاری که روشن است در «…» هست و همان پنجره را باز می‌کند؛ ابزارِ خاموش و فهرستِ خالی هیچ ردیفی ندارند.
  */
 @OptIn(ExperimentalTestApi::class)
@@ -160,6 +160,21 @@ class SaleFocusUiTest {
     click(hasText("#${plain(1)} · ${StrPos.invoice}") and hasClickAction())
     rule.waitUntil(10_000) { cart.lines.value == three && !has(waiting) }
     assertEquals(key, cart.snapshot().key)
+  }
+
+  @Test fun cancelOnPhoneOnlyClearsAfterConfirmation() {
+    show(three, dark = true)
+    val before = cart.snapshot()
+    click(openCart)
+    val cancel = hasText(StrSale.cancelCart) and hasClickAction()
+    click(cancel)
+    assertTrue(has(hasText(StrSale.newCartQ)))
+    click(hasText(ir.vil3ntec.tohid.core.i18n.StrKit.cancel) and hasClickAction())
+    assertEquals(before.key, cart.snapshot().key)
+    assertEquals(three, cart.lines.value)
+    click(cancel)
+    click(hasText(StrSale.clearIt) and hasClickAction())
+    rule.waitUntil(10_000) { cart.lines.value.isEmpty() && !has(hasTestTag(TillSpec.SHEET_TAG)) }
   }
 
   private val openCart = SemanticsMatcher("باز کردنِ سبد") { it.config.getOrNull(SemanticsActions.OnClick)?.label == StrSale.openCart }
@@ -258,14 +273,16 @@ class SaleFocusUiTest {
   }
 
   @Test
-  fun `سبدِ باز پیش‌فرض دست‌بالا پنج چیزِ زدنی دارد و هیچ ابزاری رویش نیست`() {
+  fun `سبدِ باز یک لغو و حداکثر پنج کار اصلی دارد و ابزارهای بیشتر پنهان‌اند`() {
     useWholesaleWorkspace()
     TillShellHarness.allTools()
     show(three)
     click(openCart)
     assertTrue(has(hasTestTag(TillSpec.SHEET_TAG)))
     assertEquals("سه قلم با −/+", 3, nodes(hasTestTag(TillSpec.ROW_TAG)).size)
-    val primary = nodes(hasClickAction() and inSheet and !hasAnyAncestor(hasTestTag(TillSpec.ROW_TAG)) and !hasTestTag(TillSpec.ROW_TAG) and !hasContentDescription(StrSale.closeCart))
+    val cancelCart = hasText(StrSale.cancelCart) and hasClickAction() and inSheet
+    assertEquals(1, nodes(cancelCart).size)
+    val primary = nodes(hasClickAction() and inSheet and !cancelCart and !hasAnyAncestor(hasTestTag(TillSpec.ROW_TAG)) and !hasTestTag(TillSpec.ROW_TAG) and !hasContentDescription(StrSale.closeCart))
     assertTrue("چیزهای اصلیِ برگه: ${primary.size}", primary.size <= 5)
     assertTrue("«…»", has(more))
     assertTrue("مشتری در یک خط", has(hasText(StrSale.walkIn) and inSheet))

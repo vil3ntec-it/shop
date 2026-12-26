@@ -98,7 +98,6 @@ object OfflineCode {
    *  سنجشِ کامل، بی اینترنت.
    *
    *  @param accountId حسابِ واردشده؛ خالی ⇒ فقط کدی که به هیچ حسابی بسته نیست
-   *    یا هر کد (وقتی هنوز حسابی نیست، بعداً سرور می‌سنجد)
    */
   fun verify(code: String, publicKeySpki: String?, fingerprint: String, accountId: String, now: Long): Verdict {
     val p = parse(code) ?: return Verdict.Bad("format")
@@ -114,7 +113,9 @@ object OfflineCode {
     if (!ok) return Verdict.Bad("signature")
     if (!machineOf(fingerprint).copyOfRange(0, 8).contentEquals(p.machine)) return Verdict.Bad("computer")
     val bound = p.account.any { it.toInt() != 0 }
-    if (bound && accountId.isNotBlank() && !accountTag(accountId).contentEquals(p.account)) return Verdict.Bad("account")
+    if (bound && (accountId.isBlank() || !accountTag(accountId).contentEquals(p.account))) {
+      return Verdict.Bad("account")
+    }
     if (now < p.issuedAt) return Verdict.Bad("not_started")
     if (!p.permanent && now >= p.endsAt) return Verdict.Bad("expired")
     return Verdict.Ok(p)
