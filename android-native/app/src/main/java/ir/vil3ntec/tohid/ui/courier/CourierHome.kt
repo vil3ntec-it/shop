@@ -170,7 +170,7 @@ fun CourierHome(onSignedOut: () -> Unit) {
       Text(StrCourierApp.paused, style = courierText(17.sp, FontWeight.Bold), color = colors.ink, textAlign = TextAlign.Center)
       ir.vil3ntec.tohid.ui.v3.V3TextButton(StrCourierApp.signOut, { confirm = true })
     }
-    if (confirm) SignOutSheet(store.queue().size + store.photos().size, { confirm = false }, signOut)
+    if (confirm) SignOutSheet(store.queue().pending.size + store.photos().size, { confirm = false }, signOut)
     return
   }
 
