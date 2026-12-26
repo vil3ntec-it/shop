@@ -2,9 +2,7 @@ package ir.vil3ntec.tohid.sync
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import java.security.KeyFactory
 import java.security.Signature
 import java.security.spec.X509EncodedKeySpec
@@ -90,8 +88,9 @@ object License {
     deviceUid: String,
     accountId: String = "",
   ): Verdict {
-    val parts = token.split('.')
-    if (parts.size != 3) return Verdict.Invalid("format")
+    if (token.length > 65536) return Verdict.Invalid("format")
+    val parts = token.split('.', limit = 4)
+    if (parts.size != 3 || parts[2].length != 86) return Verdict.Invalid("format")
 
     val header: JsonObject
     val payload: JsonObject
@@ -123,7 +122,7 @@ object License {
     // امضا درست است؛ حالا ببینیم مالِ همین برنامه و همین دستگاه است
     if (payload.text("iss") != ISSUER) return Verdict.Invalid("issuer")
     if (payload.text("aud") != AUDIENCE) return Verdict.Invalid("audience")
-    if (payload.text("duid") != deviceUid) return Verdict.Invalid("device_mismatch")
+    if (deviceUid.isBlank() || payload.text("duid") != deviceUid) return Verdict.Invalid("device_mismatch")
     /*
      *  و مالِ همین حساب.
      *
@@ -132,18 +131,19 @@ object License {
      *  مجوزِ احمد برای او هم معتبر بود و اشتراکِ پولی مجانی به دستش
      *  می‌رسید. `sub` از اول داخلِ مجوز بود؛ فقط خوانده نمی‌شد.
      */
-    if (accountId.isNotBlank() && payload.text("sub").let { it.isNotBlank() && it != accountId }) {
+    val subject = payload.text("sub")
+    if (subject.isBlank() || (accountId.isNotBlank() && subject != accountId)) {
       return Verdict.Invalid("account_mismatch")
     }
 
     return Verdict.Valid(
       Payload(
         deviceUid = payload.text("duid"),
-        accountId = payload.text("sub"),
-        issuedAt = payload.number("iat"),
-        notBefore = payload.number("nbf"),
-        expiresAt = payload.number("exp"),
-        subscriptionEndsAt = payload.number("sub_ends"),
+        accountId = subject,
+        issuedAt = payload.number("iat") ?: return Verdict.Invalid("dates"),
+        notBefore = payload.number("nbf") ?: return Verdict.Invalid("dates"),
+        expiresAt = payload.number("exp") ?: return Verdict.Invalid("dates"),
+        subscriptionEndsAt = payload.number("sub_ends") ?: return Verdict.Invalid("dates"),
         features = payload.list("feat"),
         core = payload.list("core"),
         plan = payload.text("plan").ifBlank { null },
@@ -185,14 +185,14 @@ object License {
    * پوستهٔ خالی است و هر متدش خطا می‌دهد، پس بررسیِ مجوز — که مهم‌ترین
    * چیز برای سنجیدن است — اصلاً قابلِ آزمودن نمی‌شد.
    */
-  private val parser = Json { ignoreUnknownKeys = true; isLenient = true }
+  private val parser = Json { ignoreUnknownKeys = true }
 
   private fun JsonObject.text(key: String): String =
     (this[key] as? kotlinx.serialization.json.JsonPrimitive)
-      ?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.content.orEmpty()
+      ?.takeIf { it.isString }?.content.orEmpty()
 
-  private fun JsonObject.number(key: String): Long =
-    (this[key] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.toLong() ?: 0L
+  private fun JsonObject.number(key: String): Long? =
+    (this[key] as? kotlinx.serialization.json.JsonPrimitive)?.takeUnless { it.isString }?.content?.toLongOrNull()?.takeIf { it > 0L }
 
   private fun JsonObject.list(key: String): List<String> =
     (this[key] as? kotlinx.serialization.json.JsonArray)

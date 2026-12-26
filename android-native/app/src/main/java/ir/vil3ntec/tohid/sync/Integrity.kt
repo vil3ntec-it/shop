@@ -39,17 +39,16 @@ object Integrity {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         val info = pm.getPackageInfo(name, PackageManager.GET_SIGNING_CERTIFICATES)
         val signing = info.signingInfo ?: return ""
-        //  امضای **فعلی**: تاریخچه از قدیم به تازه است ⇒ آخرین (پس از چرخشِ v3 همان کلیدِ تازه؛ بی چرخش یگانه همان)
-        if (signing.hasMultipleSigners()) signing.apkContentsSigners
-        else (signing.signingCertificateHistory ?: return "").reversedArray()
+        // Only the current signer is relevant, even after key rotation.
+        signing.apkContentsSigners
       } else {
         @Suppress("DEPRECATION")
         pm.getPackageInfo(name, PackageManager.GET_SIGNATURES).signatures ?: return ""
       }
 
-    val first = certificates.firstOrNull() ?: return ""
+    val current = certificates.singleOrNull() ?: return ""
     MessageDigest.getInstance("SHA-256")
-      .digest(first.toByteArray())
+      .digest(current.toByteArray())
       .joinToString("") { "%02x".format(it) }
   }.getOrDefault("")
 

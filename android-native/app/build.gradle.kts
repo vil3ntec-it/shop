@@ -241,6 +241,7 @@ android {
 
   val requireSigning = tasks.register("requireDistributionSigning") {
     doLast {
+      require(signingAllowed.isNotBlank()) { "No trusted Android distribution certificate" }
       require(unsignedBazaar || signingFingerprint.isNotEmpty()) {
         "An external Android signing key, password and alias are required for packaging."
       }

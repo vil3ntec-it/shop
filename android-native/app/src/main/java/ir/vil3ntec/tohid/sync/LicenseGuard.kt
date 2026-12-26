@@ -46,7 +46,7 @@ object LicenseGuard {
     )
     if (online.state == License.State.ACTIVE) return online
     //  مجوزِ سرور نیست یا تمام شده ⇒ کدِ آفلاینِ همین کامپیوتر، اگر زده شده
-    return offline(context, state) ?: online
+    return verifiedOffline(context, state) ?: online
   }
 
   /* ── کدِ اشتراکِ آفلاین ─────────────────────────────────────────── */
@@ -62,7 +62,10 @@ object LicenseGuard {
     )
 
   /** وضعیتِ «فعال» از کدِ آفلاینِ ذخیره‌شده، یا null */
-  fun offline(context: Context, state: SyncStore): License.Status? {
+  fun offline(context: Context, state: SyncStore): License.Status? =
+    if (Integrity.isGenuine(context)) verifiedOffline(context, state) else null
+
+  private fun verifiedOffline(context: Context, state: SyncStore): License.Status? {
     val code = state.offlineCode ?: return null
     val p = (check(context, state, code) as? OfflineCode.Verdict.Ok)?.code ?: return null
     val ends = if (p.permanent) p.issuedAt + 50L * 365 * 86_400_000L else p.endsAt
@@ -84,6 +87,7 @@ object LicenseGuard {
    *  دیگری جایگزین شده) دوباره پذیرفته نمی‌شود.
    */
   fun applyOffline(context: Context, state: SyncStore, raw: String): String? {
+    if (!Integrity.isGenuine(context)) return OfflineCode.reasonText("rejected")
     val v = check(context, state, raw)
     if (v is OfflineCode.Verdict.Bad) return OfflineCode.reasonText(v.reason)
     val p = (v as OfflineCode.Verdict.Ok).code
