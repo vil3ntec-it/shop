@@ -27,6 +27,9 @@ import androidx.compose.material.icons.outlined.PersonRemove
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -106,7 +109,7 @@ internal fun TeamContent(
         Modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState())
           .padding(start = 16.dp, end = 16.dp, bottom = pad.calculateBottomPadding() + 72.dp),
       ) {
-        Text(StrAccount.teamIntro, style = V3Type.footnote, color = c.inkMuted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
+        Text(if (signedIn && isOwner) StrAccount.memberPermissionsHint else StrAccount.teamIntro, style = V3Type.footnote, color = c.inkMuted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
         when {
           !signedIn -> V3EmptyState(Icons.Outlined.Groups, StrAccount.signInFirst, body = StrAccount.teamSignInBody, action = Str.signIn, onAction = actions.signIn)
           !team.loaded -> { Spacer(Modifier.height(16.dp)); V3Skeleton(rows = 4) }
@@ -125,19 +128,27 @@ internal fun TeamContent(
                 }
               }
             }
-            V3Section(StrAccount.joinCodes) {
-              val rows = TeamModel.codeRows(team.codes)
-              if (rows.isEmpty()) Note(StrAccount.noCodes)
+            val codes = team.codes
+            val clock by produceState(System.currentTimeMillis(), codes) {
+              while (true) {
+                val now = System.currentTimeMillis()
+                value = now
+                val next = codes.filterNot { TeamModel.dead(it, now) }.mapNotNull { it.expiresAt }.filter { it > now }.minOrNull() ?: break
+                delay((next - now).coerceAtMost(60_000L))
+              }
+            }
+            val rows = TeamModel.codeRows(codes, clock)
+            if (rows.isNotEmpty()) V3Section(StrAccount.joinCodes) {
               rows.forEachIndexed { i, code ->
                 if (i > 0) V3Divider(start = 64.dp)
                 V3ListRow(
-                  title = code.hint + if (code.dead) " " + StrAccount.revokedMark else "",
+                  title = code.hint,
                   subtitle = "${code.role} · ${code.uses} · ${code.expiry}",
                   icon = Icons.Outlined.Key,
-                  hue = if (code.dead) null else V3Hue.BRAND,
+                  hue = V3Hue.BRAND,
                   chevron = false,
                   modifier = Modifier.v3Stagger(stagger, "c" + code.id, i + team.members.size),
-                  endActions = if (code.dead) emptyList() else listOf(V3SwipeAction(Icons.Outlined.Block, StrAccount.revoke, V3ButtonKind.DANGER) { actions.revoke(code.id) }),
+                  endActions = listOf(V3SwipeAction(Icons.Outlined.Block, StrAccount.revoke, V3ButtonKind.DANGER) { actions.revoke(code.id) }),
                 )
               }
             }

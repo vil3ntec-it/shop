@@ -7,8 +7,7 @@ import ir.vil3ntec.tohid.ui.v3.account.AccountFormat
 
 /**
  *  حالتِ خالصِ صفحهٔ «کارمندان» (آزمون: `TeamModelTest`) — همان قاعده‌های صفحهٔ
- *  پیشین: صاحب دکان برداشتنی نیست (دکان بی‌صاحب نمی‌ماند)، کدِ خرج‌شده یا باطل
- *  «(باطل)» است و دیگر باطل‌کردنی نیست، سقفِ اعضا فقط وقتی سرور گفته باشد.
+ *  پیشین: صاحب دکان برداشتنی نیست (دکان بی‌صاحب نمی‌ماند)، فقط کدهای قابل استفاده نمایش داده می‌شوند، سقفِ اعضا فقط وقتی سرور گفته باشد.
  */
 object TeamModel {
 
@@ -42,9 +41,11 @@ object TeamModel {
     )
   }
 
-  data class CodeRow(val id: String, val hint: String, val role: String, val uses: String, val expiry: String, val dead: Boolean)
+  data class CodeRow(val id: String, val hint: String, val role: String, val uses: String, val expiry: String)
 
-  fun dead(c: StaffCodeDto): Boolean = c.status != "active" || (c.maxUses > 0 && c.usedCount >= c.maxUses)
+  fun dead(c: StaffCodeDto, now: Long = System.currentTimeMillis()): Boolean =
+    c.status != "active" || (c.maxUses > 0 && c.usedCount >= c.maxUses) ||
+      (c.expiresAt?.let { it > 0 && it <= now } == true)
 
   fun codeRow(c: StaffCodeDto): CodeRow = CodeRow(
     id = c.id,
@@ -52,11 +53,10 @@ object TeamModel {
     role = AccountFormat.teamRole(c.role),
     uses = if (c.maxUses > 0) StrAccount.usesOf(c.usedCount, c.maxUses) else StrAccount.unlimited,
     expiry = c.expiresAt?.takeIf { it > 0 }?.let { StrAccount.validUntil(AccountFormat.date(it)) } ?: StrAccount.validAlways,
-    dead = dead(c),
   )
 
-  /** کدِ زنده اول، باطل‌ها پایین */
-  fun codeRows(codes: List<StaffCodeDto>): List<CodeRow> = codes.map(::codeRow).sortedBy { it.dead }
+  fun codeRows(codes: List<StaffCodeDto>, now: Long = System.currentTimeMillis()): List<CodeRow> =
+    codes.filterNot { dead(it, now) }.map(::codeRow)
 
   /** نامِ کارمند برای عنوانِ «برداشتنِ X؟» */
   fun removeName(m: MemberDto?): String = m?.name?.trim()?.ifBlank { null } ?: StrAccount.thisMember

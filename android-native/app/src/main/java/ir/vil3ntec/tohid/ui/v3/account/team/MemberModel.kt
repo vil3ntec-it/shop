@@ -1,6 +1,7 @@
 package ir.vil3ntec.tohid.ui.v3.account.team
 
 import ir.vil3ntec.tohid.core.i18n.StrAccount
+import ir.vil3ntec.tohid.core.model.CatalogEntryDto
 import ir.vil3ntec.tohid.core.model.MemberDto
 import ir.vil3ntec.tohid.core.model.MemberPermsDto
 import ir.vil3ntec.tohid.core.model.ShopDeviceDto
@@ -23,7 +24,10 @@ object MemberModel {
 
   fun permLabel(key: String): String = CustomRoleModel.permLabel(key)
 
-  data class PermRow(val key: String, val label: String, val on: Boolean)
+  data class PermRow(val entry: CatalogEntryDto, val roleDefault: String, val on: Boolean) {
+    val key get() = entry.key
+    val label get() = permLabel(key)
+  }
 
   /** لایهٔ مجوزِ همین عضو (با شناسهٔ عضویت، وگرنه کاربر) */
   fun permsOf(page: ShopPermsDto?, member: MemberDto): MemberPermsDto? =
@@ -32,17 +36,20 @@ object MemberModel {
   /** کلیدهایی که برای این عضو معنا دارند — کلیدِ restrict که نقش اصلاً ندارد چیزی برای تغییر ندارد */
   fun permRows(page: ShopPermsDto?, m: MemberPermsDto?): List<PermRow> {
     if (page == null || m == null || m.role == "owner" || m.role == "courier") return emptyList()
-    return page.catalog.filter { it.edit != "none" }.mapNotNull { entry ->
+    return page.catalog.filter { it.edit == "full" || it.edit == "restrict" }.mapNotNull { entry ->
       val roleDefault = entry.defaults[m.role] ?: "deny"
-      if (entry.edit == "restrict" && roleDefault != "allow") null
-      else PermRow(entry.key, permLabel(entry.key), m.effective[entry.key]?.mode == "allow")
+      if (entry.edit == "restrict" && roleDefault != "allow" && !entry.approvable) null
+      else PermRow(entry, roleDefault, (m.effective[entry.key]?.mode ?: roleDefault) == "allow")
     }
   }
 
   /** لایهٔ فعلیِ عضو با یک کلیدِ عوض‌شده — بقیه دست نمی‌خورند */
   fun withMode(m: MemberPermsDto, key: String, on: Boolean): JsonObject = buildJsonObject {
     m.layer.forEach { (k, v) -> if (k != key) put(k, v) }
-    put(key, buildJsonObject { put("mode", JsonPrimitive(if (on) "allow" else "deny")) })
+    put(key, buildJsonObject {
+      (m.layer[key] as? JsonObject)?.get("caps")?.let { put("caps", it) }
+      put("mode", JsonPrimitive(if (on) "allow" else "deny"))
+    })
   }
 
   fun devicesOf(all: List<ShopDeviceDto>?, member: MemberDto): List<ShopDeviceDto> =

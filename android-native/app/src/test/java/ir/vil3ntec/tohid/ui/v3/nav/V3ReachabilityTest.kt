@@ -78,7 +78,7 @@ class V3ReachabilityTest {
     Feature("دوربینِ راهنما", "products/{id}/photo/guided", "ir.vil3ntec.tohid.scan.GuidedCaptureDialog"),
     //  ── کارمندان و مدیریت ──
     Feature("STF تأییدکننده‌ها", "team", s("ApproverSetupSection")),
-    Feature("STF مجوزِ کارمندان", "team", s("MemberPermsSection")),
+    Feature("STF مجوزِ کارمندان", "team/members/{id}", s("ApprovableRow")),
     Feature("STF دامنهٔ کارمند", "team", s("StaffScopeSection")),
     Feature("STF دستگاه‌های کارمندان", "team", s("DevicesSection")),
     Feature("STF-07/08 ساعتِ کار و پورسانت", "admin/staff-time", s("StaffTimeHub")),

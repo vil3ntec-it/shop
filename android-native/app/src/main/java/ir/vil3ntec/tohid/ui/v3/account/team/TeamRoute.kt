@@ -63,7 +63,12 @@ internal fun RouteScope.TeamRoute() {
     rotating = true
     TeamSession.scope.launch {
       shops.rotateStandingCode()
-        .onSuccess { team.standing = it.code; team.standingOff = false; toasts.show(StrAccount.codeRotated, V3Tone.SUCCESS) }
+        .onSuccess {
+          team.standing = it.code
+          team.standingOff = false
+          toasts.show(StrAccount.codeRotated, V3Tone.SUCCESS)
+          team.refreshCodes(shops)
+        }
         .onFailure { team.error = it.userMessage }
       rotating = false
     }
@@ -86,7 +91,12 @@ internal fun RouteScope.TeamRoute() {
       revoke = { id ->
         TeamSession.scope.launch {
           shops.revokeStaffCode(id)
-            .onSuccess { toasts.show(StrAccount.codeRevoked, V3Tone.SUCCESS); team.reload(shops, owner) }
+            .onSuccess {
+              team.codes = team.codes.filterNot { it.id == id }
+              team.fresh = null
+              toasts.show(StrAccount.codeRevoked, V3Tone.SUCCESS)
+              team.refreshCodes(shops)
+            }
             .onFailure { toasts.show(it.userMessage, V3Tone.ERROR) }
         }
       },
@@ -108,7 +118,12 @@ internal fun RouteScope.TeamRoute() {
       onConfirm = {
         TeamSession.scope.launch {
           shops.disableStandingCode()
-            .onSuccess { team.standing = ""; team.standingOff = true; toasts.show(StrAccount.codeDisabled, V3Tone.SUCCESS) }
+            .onSuccess {
+              team.standing = ""
+              team.standingOff = true
+              toasts.show(StrAccount.codeDisabled, V3Tone.SUCCESS)
+              team.refreshCodes(shops)
+            }
             .onFailure { toasts.show(it.userMessage, V3Tone.ERROR) }
         }
       },

@@ -185,6 +185,7 @@ object StrAccount {
 
   // کارمندان
   val teamIntro: String get() = t("کسانی که با شما روی همین دکان کار می‌کنند. هر کدام حساب خودش را دارد و کارهایش در سابقهٔ عملیات به نامِ خودش ثبت می‌شود.", "People who work on this shop with you. Each has their own account, and their work is logged under their own name.", "هغه کسان چې له تاسو سره په همدې دوکان کار کوي. هر یو خپل حساب لري او کارونه یې د هغه په نوم ثبتېږي.")
+  val memberPermissionsHint: String get() = t("برای تنظیم دسترسی‌ها، نام کارمند را بزنید.", "Select an employee to manage their permissions.", "د اجازو د ټاکلو لپاره د کارکوونکي نوم وټاکئ.")
   val signInFirst: String get() = t("اول وارد حساب شوید", "Sign in first", "لومړی حساب ته ننوځئ")
   val teamSignInBody: String get() = td("کارمندان روی سرور نگه داشته می‌شوند تا روی هر گوشی یکی باشند. بدون حساب، چیزی برای نشان دادن نیست.", "Staff are kept on the server so every phone sees the same list. Without an account there's nothing to show.", "کارکوونکي په سرور ساتل کېږي څو په هر تلیفون یو شان وي. بې حسابه د ښودلو لپاره څه نشته.", "Staff are kept on the server so every device sees the same list. Without an account there's nothing to show.", "کارکوونکي په سرور ساتل کېږي څو په هره وسیله یو شان وي. بې حسابه د ښودلو لپاره څه نشته.")
   val shopCode: String get() = t("کد دکان شما", "Your shop code", "ستاسو د دوکان کوډ")
@@ -242,7 +243,7 @@ object StrAccount {
 
   // صفحهٔ هر کارمند: مجوز و دستگاه
   val permsTitle: String get() = t("مجوزِ کارمندان", "Staff permissions", "د کارکوونکو اجازې")
-  val permsHelper: String get() = t("هر کلید فقط می‌تواند کمتر از نقش بدهد؛ «عددهای مالی» فقط نمایش است و داده روی دستگاه هست.", "Each switch can only give less than the role; “money figures” only hides the view — the data is still on the device.", "هره کیلي یوازې له رول کمه ورکولای شي؛ «مالي شمېرې» یوازې ښودنه ده او معلومات په وسیله کې شته.")
+  val permsHelper: String get() = t("گزینه‌ها به نقش کارمند بستگی دارند. پنهان کردن ارقام مالی فقط نمایش آن‌ها را محدود می‌کند و داده‌ها روی دستگاه می‌مانند.", "Options depend on the employee’s role. Hiding financial figures only affects their display. The data stays on the device.", "شته اجازې د کارکوونکي په رول پورې تړلې دي. د مالي شمېرو پټول یوازې د هغو ښودل محدودوي او معلومات په وسیله کې پاتې کېږي.")
   val permsOwnerOnly: String get() = t("فقط صاحب دکان این کلیدها را عوض می‌کند.", "Only the shop owner can change these switches.", "یوازې د دوکان خاوند دا کیلي بدلولای شي.")
   //  STF-06: محدودهٔ مکانِ کارمند
   val scopeTitle: String get() = t("مکان‌های مجاز", "Allowed locations", "اجازه لرونکي ځایونه")

@@ -55,11 +55,13 @@ import ir.vil3ntec.tohid.ui.v3.nav.RouteScope
 import ir.vil3ntec.tohid.ui.v3.rememberV3Stagger
 import ir.vil3ntec.tohid.ui.v3.v3Stagger
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import ir.vil3ntec.tohid.ui.screens.ApprovableRow
 
 /** کارهای صفحهٔ یک کارمند */
 internal class MemberActions(
   val back: (() -> Unit)?,
-  val toggle: (key: String, on: Boolean) -> Unit,
+  val savePermissions: (memberId: String, changes: JsonObject) -> Unit,
   val block: (deviceId: String) -> Unit,
   val unblock: (deviceId: String) -> Unit,
   val remove: () -> Unit,
@@ -127,11 +129,21 @@ internal fun MemberContent(
               CustomRoleRow(team, permsOf, canEdit && !busy, actions.customRole)
             }
             val perms = MemberModel.permRows(team.perms, permsOf)
-            if (perms.isNotEmpty()) {
+            if (permsOf != null && perms.isNotEmpty()) {
               V3Section(StrAccount.permsTitle, footer = if (canEdit) StrAccount.permsHelper else StrAccount.permsOwnerOnly) {
                 perms.forEachIndexed { i, p ->
                   if (i > 0) V3Divider(start = 16.dp)
-                  V3ToggleRow(p.label, p.on, { actions.toggle(p.key, it) }, enabled = canEdit && !busy, modifier = Modifier.v3Stagger(stagger, p.key, i))
+                  androidx.compose.runtime.key(permsOf.id, p.key) {
+                    if (p.entry.approvable) {
+                      ApprovableRow(permsOf, p.entry, p.roleDefault, canEdit && !busy) { layer ->
+                        actions.savePermissions(permsOf.id, layer)
+                      }
+                    } else {
+                      V3ToggleRow(p.label, p.on, { on ->
+                        actions.savePermissions(permsOf.id, MemberModel.withMode(permsOf, p.key, on))
+                      }, enabled = canEdit && !busy, modifier = Modifier.v3Stagger(stagger, p.key, i))
+                    }
+                  }
                 }
               }
             }
@@ -269,15 +281,21 @@ internal fun RouteScope.MemberRoute(id: String) {
     team, member, canEdit, busy,
     MemberActions(
       back = backOrNull,
-      toggle = { key, on ->
-        val layer = member?.let { MemberModel.permsOf(team.perms, it) }
-        if (layer != null) {
+      savePermissions = { memberId, changes ->
+        val current = member?.let { MemberModel.permsOf(team.perms, it) }
+        if (canEdit && !busy && current?.id == memberId) {
           busy = true
           TeamSession.scope.launch {
-            shops.setMemberPerms(layer.id, MemberModel.withMode(layer, key, on))
-              .onSuccess { shops.permissions().onSuccess { team.perms = it.shop } }
-              .onFailure { toasts.show(it.userMessage, V3Tone.ERROR) }
-            busy = false
+            try {
+              shops.setMemberPerms(memberId, changes)
+                .onSuccess {
+                  shops.permissions().onSuccess { team.perms = it.shop }
+                    .onFailure { team.perms = null; toasts.show(it.userMessage, V3Tone.ERROR) }
+                }
+                .onFailure { toasts.show(it.userMessage, V3Tone.ERROR) }
+            } finally {
+              busy = false
+            }
           }
         }
       },

@@ -53,6 +53,7 @@ object CustomRoleModel {
     "sales.pay_fix" -> StrPayFix.menu // POS-40: سرور با پرچمِ `shop.sync.pay_fix` در v3 و v1 می‌سنجد
     "returns.create" -> StrSetupPages.permReturns
     "shift.report" -> StrShiftReview.permReports
+    "drawer.open" -> ir.vil3ntec.tohid.core.i18n.StrDevicePages.openDrawer
     "safe.move" -> StrSetupPages.permSafe
     else -> key
   }
