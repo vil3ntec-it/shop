@@ -88,7 +88,7 @@ class PlansCardsUiTest {
           val picked = PlansModel.pick(options, chosen)
           PlansContent(
             PlansUi(
-              state = PlansModel.state(null, 0, 0, null, false, 0, false, 14, 7),
+              state = PlansModel.state(null, 0, 0, null, false, 0, false, 7, 7),
               options = options, picked = picked, currency = cur, signedIn = true, salesNumber = "0700123456", storeBuild = false,
             ),
             PlansActions(back = null, pick = { chosen = it }, buy = { picked?.let { bought += it.code } }, open = { opened += it }, whatsapp = {}),
