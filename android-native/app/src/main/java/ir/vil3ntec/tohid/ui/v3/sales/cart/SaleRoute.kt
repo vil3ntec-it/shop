@@ -127,7 +127,25 @@ fun RouteScope.SaleRoute() {
   val priceCheckOn = remember { ir.vil3ntec.tohid.ui.components.pos.PosPriceCheckPrefs.load(context); ir.vil3ntec.tohid.ui.components.pos.PosPriceCheckPrefs.on.value }
   var listMode by remember { mutableStateOf(mode.list()) }
 
+  var discard by remember(cart) { mutableStateOf<ir.vil3ntec.tohid.data.SaleDraft?>(null) }
+  val posting by cart.posting.collectAsState()
+  discard?.let { pending ->
+    ir.vil3ntec.tohid.ui.v3.V3ConfirmSheet(
+      title = StrSale.newCartQ,
+      message = StrSale.clearCartWarn(pending.lines.size),
+      confirm = StrSale.cancelCart,
+      onDismiss = { discard = null },
+      onConfirm = {
+        discard = null
+        if (cart.cancelCurrent(pending)) {
+          if (HeldSession.kept?.first == pending.key) HeldSession.kept = null
+          CheckoutSession.reset()
+        } else toasts.show(ir.vil3ntec.tohid.core.i18n.StrPos.cartChangedRetry, V3Tone.WARNING)
+      },
+    )
+  }
   SaleScreen(
+    onCancelCart = if (posting || lines.isEmpty()) null else ({ discard = cart.snapshot() }),
     d = data,
     cart = lines,
     total = total,

@@ -116,6 +116,7 @@ fun SaleScreen(
   visual: VisualSearchHandle? = null,
   /** POS-12: «فاکتورِ تازه» در «…» ِ سبد (نوارِ فاکتورها پنهان است)؛ `null` ⇒ بی ردیف */
   onNewInvoice: (() -> Unit)? = null,
+  onCancelCart: (() -> Unit)? = null,
 ) {
   var search by rememberSaveable { mutableStateOf(start.search) }
   var picked by rememberSaveable { mutableStateOf<String?>(null) }
@@ -195,7 +196,7 @@ fun SaleScreen(
         )
       },
       sheet = {
-        TillCartHeader(rows.size, tillMenu, onMore = { more = true })
+        TillCartHeader(rows.size, tillMenu, onMore = { more = true }, onCancelCart = onCancelCart)
         heldStrip?.let { strip -> Box(Modifier.fillMaxWidth().padding(bottom = 8.dp)) { strip() } }
         val debtor = debtorId?.let { id -> d.debtors.find { it.id == id } }
         val off = CartSummary.manualDiscount(cart, d.products)

@@ -39,6 +39,7 @@ internal val calculatorTitle: String get() = ir.vil3ntec.tohid.core.i18n.StrSale
 
 @Composable
 internal fun DeskTillToolbar(cartPage: Boolean, switch: (Boolean) -> Unit, count: Int, amount: Double, menu: TillMenu,
+  onCancelCart: (() -> Unit)?, showCategories: Boolean, onCategories: ((Boolean) -> Unit)?,
   toolsOpen: Boolean, onCalculator: (() -> Unit)?, showSummary: Boolean = true, onToolsChange: (Boolean) -> Unit,
 ) {
   val c = Desk.colors
@@ -53,6 +54,8 @@ internal fun DeskTillToolbar(cartPage: Boolean, switch: (Boolean) -> Unit, count
     DeskButton(Str.products, { switch(false) }, icon = deskIcon("products"), kind = if (cartPage) secondary else primary)
     DeskButton(StrSale.cart + "  ·  " + ir.vil3ntec.tohid.plain(count), { switch(true) },
       icon = Icons.Rounded.ShoppingCartCheckout, kind = if (cartPage) primary else secondary)
+    if (onCancelCart != null) DeskButton(StrSale.cancelCart, onCancelCart, kind = DeskButtonKind.DANGER)
+    if (onCategories != null) DeskDisclosure(StrSale.categories, showCategories, onCategories)
     if (onCalculator != null) DeskButton(calculatorTitle, onCalculator, icon = Icons.Outlined.Calculate)
     if (cartPage) {
       DeskDisclosure(ir.vil3ntec.tohid.core.i18n.StrA11y.moreActions, toolsOpen, onToolsChange)

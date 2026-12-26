@@ -361,9 +361,9 @@ fun PosEmpty(title: String, hint: String, modifier: Modifier = Modifier) {
   }
 }
 
-/** پهنای کمینهٔ کارت: پنجرهٔ پهن ⇒ کارتِ درشت‌تر تا کاتالوگ پر شود نه خالی */
+/** Desktop catalog. Keep touch targets generous and leave room for long amounts. */
 fun posCardMin(catalogWidth: Dp, touch: Boolean): Dp = when {
-  catalogWidth >= 1200.dp -> 200.dp
-  touch -> 180.dp
-  else -> 156.dp
+  touch -> 148.dp
+  catalogWidth >= 1000.dp -> 128.dp
+  else -> 118.dp
 }

@@ -225,6 +225,13 @@ class CartStore(context: Context) : HeldCart {
     _coupons.value = emptyList()
   }
 
+  /** Only discard the invoice the cashier reviewed, even if an identical one was recalled. */
+  fun cancelCurrent(expected: SaleDraft): Boolean {
+    if (busy || frozen || recovering || expected.key == null || expected.lines.isEmpty()) return false
+    if (snapshot().copy(savedAt = expected.savedAt) != expected) return false
+    return clear()
+  }
+
   fun clear(): Boolean = drop(byUser = true)
 
   private fun drop(byUser: Boolean): Boolean {

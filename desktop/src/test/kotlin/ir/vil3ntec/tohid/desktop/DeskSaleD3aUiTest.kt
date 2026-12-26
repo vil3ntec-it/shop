@@ -82,6 +82,16 @@ import java.io.File
  */
 @OptIn(ExperimentalTestApi::class)
 class DeskSaleD3aUiTest {
+  @Test fun desktopCardGridFitsMoreItemsWithoutReducingTouchTargets() {
+    fun columns(width: Int, touch: Boolean = false): Int {
+      val min = ir.vil3ntec.tohid.ui.components.pos.posCardMin(width.dp, touch).value
+      return ((width - 8 + 6) / (min + 6)).toInt()
+    }
+    assertEquals(6, columns(800))
+    assertEquals(9, columns(1280))
+    assertEquals(5, columns(800, touch = true))
+  }
+
   @Test fun phoneCardsFitTheAvailableWidthAndRespectLargerText() {
     fun count(width: Int, scale: Float = 1f) = ir.vil3ntec.tohid.ui.components.pos.phoneProductColumns(width.dp, scale)
     assertEquals(3, count(320))
@@ -424,6 +434,15 @@ class DeskSaleD3aUiTest {
     assertTrue(t.cart.set(listOf(SalesEngine.CartLine(milk.id, 2.0))))
     rule.waitForIdle()
     scanBox()
+    val filters = clickLabel(StrSale.categories)
+    assertEquals(1, count(clickLabel(StrSale.cancelCart)))
+    tap(clickLabel(milk.category))
+    assertEquals(1, count(clickLabel(StrSale.addToCart)))
+    tap(filters)
+    assertEquals(0, count(clickLabel(milk.category)))
+    assertEquals(3, count(clickLabel(StrSale.addToCart)))
+    tap(filters)
+    assertEquals(1, count(clickLabel(milk.category)))
     //  نمای جدول/کارت، دسته‌ها و نوارِ کلیدها
     val shortcuts = clickLabel(ir.vil3ntec.tohid.core.i18n.StrShell.keyboardShortcuts)
     assertTrue(!shown(StrDeskWork.keyFreeItem))
@@ -435,9 +454,9 @@ class DeskSaleD3aUiTest {
     //  دکمه‌های سبد، مشتری، روش‌ها، ثبت و چاپ — هر کدام با نامِ دسترسی و زدنی
     //  e-paystep: «ثبت فروش» ⇒ «پرداخت ‹مبلغ›» (گامِ پرداخت)؛ «نقدی | نسیه» ⇒ کاشی‌های همهٔ روش‌ها
     val tools = clickLabel(ir.vil3ntec.tohid.core.i18n.StrA11y.moreActions)
-    assertEquals(0, count(clickLabel(StrPos.emptyCart)))
+    assertEquals(1, count(clickLabel(StrSale.cancelCart)))
     tap(tools)
-    for (label in listOf(StrSale.freeItemAlt, StrPos.emptyCart, StrTillPay.payAmount("${ir.vil3ntec.tohid.money(2 * 45.0)} ؋"), StrPos.printLastInvoice, StrSale.oneMore(milk.name), StrSale.oneLess(milk.name), StrSale.editQtyPrice)) {
+    for (label in listOf(StrSale.freeItemAlt, StrSale.cancelCart, StrTillPay.payAmount("${ir.vil3ntec.tohid.money(2 * 45.0)} ؋"), StrPos.printLastInvoice, StrSale.oneMore(milk.name), StrSale.oneLess(milk.name), StrSale.editQtyPrice)) {
       assertTrue("«$label» زدنی نیست", count(clickLabel(label)) > 0)
     }
     assertTrue(shown(StrTillPay.tileCash) && shown(StrTillPay.tileCredit))
@@ -452,7 +471,7 @@ class DeskSaleD3aUiTest {
     tap(hasText(Str.tableView) and hasClickAction())
     openCart()
     //  قلمِ آزاد ⇒ پنجرهٔ خودش
-    assertEquals(0, count(clickLabel(StrPos.emptyCart)))
+    assertEquals(1, count(clickLabel(StrSale.cancelCart)))
     tap(tools)
     tap(clickLabel(StrSale.freeItemAlt))
     assertTrue(shown(StrSale.freeItem))
@@ -471,8 +490,11 @@ class DeskSaleD3aUiTest {
     rule.onNode(hasText(StrPos.cancelEsc) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
     rule.waitForIdle()
     //  خالی کردنِ سبد ⇒ پرسشِ تأیید
-    tap(clickLabel(StrPos.emptyCart))
+    tap(clickLabel(StrSale.cancelCart))
     assertTrue(shown(StrSale.newCartQ))
+    rule.onAllNodes(hasText(Str.cancel) and hasClickAction())[0].performClick()
+    rule.waitForIdle()
+    assertEquals(setOf(milk.id, tea.id), t.cart.lines.value.map { it.productId }.toSet())
   }
 
   @Test fun `کاتالوگِ ۲۰ هزار کالا تنبل کشیده می‌شود`() {
