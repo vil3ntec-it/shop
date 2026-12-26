@@ -117,10 +117,8 @@ class CoreFlowsE2EIosTest {
 
       e.step("01-launch", "بالا آمدن تا صفحهٔ ورود") {
         e.pump(1_500)
-        e.waitFor(Find.text(StrKit.modeTitle), StrKit.modeTitle, 30_000)
-        e.shot("01a-mode")
-        e.tap(Find.button(StrKit.modeShop), StrKit.modeShop)
-        e.tap(Find.button(StrKit.continueLabel) and isEnabled(), StrKit.continueLabel)
+        e.waitFor(Find.button(StrAuth.continueEmail), StrAuth.continueEmail, 30_000)
+        e.shot("01a-welcome")
         e.tap(Find.button(StrAuth.continueEmail) and isEnabled(), StrAuth.continueEmail)
         e.waitFor(Find.field(StrAuth.email), StrAuth.email)
         e.waitFor(Find.button(Str.signIn), Str.signIn)

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.*
 import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.core.nav.AppMode
+import ir.vil3ntec.tohid.core.nav.AppModes
 import ir.vil3ntec.tohid.core.nav.DeepLinks
 import ir.vil3ntec.tohid.data.ShopStore
 import ir.vil3ntec.tohid.ui.AppRoot
@@ -82,6 +83,7 @@ object AppStart {
    */
   fun openLink(context: Context, url: String?) {
     val link = DeepLinks.parse(url) ?: return
+    if (!AppModes.acceptsLink(link.mode)) return
     ModeState.pendingLink.value = link
     if (link.mode in ModeState.available(context) && ModeState.chosen.value != link.mode) {
       ModeState.choose(context, link.mode)
@@ -148,11 +150,7 @@ fun AppShell(context: Context, store: ShopStore, onShopShown: (suspend () -> Uni
     entered = false
   }
   val mode = remember(chosen, courier, welcomed) { ModeState.current(context) }
-  val screen = when {
-    !welcomed && chosen == null -> "choose"
-    !welcomed -> "welcome"
-    else -> mode.id
-  }
+  val screen = AppModes.entryScreen(welcomed, chosen, mode)
 
   TohidTheme(theme) {
     // زبانِ صفحه و جهتش: فارسی و پشتو راست‌به‌چپ (پیش‌فرض، مثلِ پیش)، انگلیسی چپ‌به‌راست

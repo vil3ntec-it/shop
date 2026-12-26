@@ -9,6 +9,8 @@ import ir.vil3ntec.tohid.core.courier.CourierInputText
  */
 @Suppress("unused")
 object StrCourierApp {
+  val paused: String get() = t("خدمات پیک فعلاً غیرفعال است", "Courier service is temporarily unavailable", "د رسولو خدمت اوس مهال بند دی")
+
 
   // ── وضعیتِ هر مأموریت (برچسبِ کوتاه) ──
   val stRequested: String get() = t("تازه", "New", "نوې")

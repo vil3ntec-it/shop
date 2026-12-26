@@ -113,6 +113,10 @@ internal fun RouteScope.NewCodeRoute() {
   val shops = remember { Backend.shop(context) }
   val team = TeamSession.data
   var role by rememberSaveable { mutableStateOf(NewCodeModel.STAFF) }
+  if (role == NewCodeModel.COURIER && !ir.vil3ntec.tohid.core.nav.AppModes.courierEnabled) {
+    androidx.compose.runtime.LaunchedEffect(Unit) { role = NewCodeModel.STAFF }
+    return
+  }
   var uses by rememberSaveable { mutableStateOf("1") }
   var days by rememberSaveable { mutableStateOf("7") }
   var busy by remember { mutableStateOf(false) }

@@ -29,7 +29,9 @@ internal fun JoinStep(ui: AuthUi, env: AuthEnv, act: AuthActions, onBack: (() ->
       title = StrAuth.joinShop,
       subtitle = StrAuth.staffCodeNote,
       onBack = onBack,
-      footer = { GateLink(StrAuth.courierJoin, { act.edit { it.openCourier() } }) },
+      footer = if (ir.vil3ntec.tohid.core.nav.AppModes.courierEnabled) {
+        { GateLink(StrAuth.courierJoin, { act.edit { it.openCourier() } }) }
+      } else null,
     ) {
       V3TextField(
         ui.name, { v -> act.edit { it.copy(name = v, error = null) } }, StrAuth.yourName,

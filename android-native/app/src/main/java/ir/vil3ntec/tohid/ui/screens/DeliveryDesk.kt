@@ -23,7 +23,7 @@ import ir.vil3ntec.tohid.ui.theme.Shop
  */
 object DeliveryGate {
   val config = mutableStateOf<DeskConfig?>(null)
-  val visible: Boolean get() = config.value?.let { it.readable && it.perms.view } == true
+  val visible: Boolean get() = ir.vil3ntec.tohid.core.nav.AppModes.courierEnabled && config.value?.let { it.readable && it.perms.view } == true
 
   @Volatile private var repo: DeliveryRepository? = null
 
@@ -31,7 +31,7 @@ object DeliveryGate {
     repo ?: synchronized(this) { repo ?: DeliveryRepository(Backend.api(context)).also { repo = it } }
 
   suspend fun refresh(context: Context) {
-    if (!Backend.isReady(context)) { config.value = null; return }
+    if (!ir.vil3ntec.tohid.core.nav.AppModes.courierEnabled || !Backend.isReady(context)) { config.value = null; return }
     when (val r = repository(context).config()) {
       is ApiResult.Success -> config.value = r.value.takeIf { it.readable && it.perms.view }
       is ApiResult.Failure -> if (!r.error.retryable) config.value = null

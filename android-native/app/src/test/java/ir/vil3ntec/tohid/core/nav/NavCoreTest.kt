@@ -8,6 +8,17 @@ import org.junit.Test
 
 /** موتورِ خالصِ مسیر: الگو، پشتهٔ برگشت، پیوندها و حالت‌های برنامه */
 class NavCoreTest {
+  @Test fun pausedCourierSkipsPickerAndNeverTurnsACourierIntoAShop() {
+    assertFalse(AppModes.courierEnabled)
+    assertFalse(AppModes.acceptsLink(AppMode.COURIER))
+    assertTrue(AppModes.acceptsLink(AppMode.SHOP))
+    for (saved in listOf(null, AppMode.SHOP, AppMode.COURIER)) {
+      assertEquals("welcome", AppModes.entryScreen(false, saved, AppMode.SHOP))
+      assertEquals("shop", AppModes.entryScreen(true, saved, AppMode.SHOP))
+      assertEquals("courier", AppModes.entryScreen(true, saved, AppMode.COURIER))
+    }
+  }
+
 
   @Test
   fun `الگو پارامتر و پرسش را می‌گیرد و بخشِ ثابت باید عیناً برابر باشد`() {
