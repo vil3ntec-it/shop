@@ -990,7 +990,7 @@ fun DeskSaleScreen(
   confirmClear?.let { pending ->
     ir.vil3ntec.tohid.ui.desk.DeskDialog(
       title = StrSale.newCartQ, onDismiss = { confirmClear = null; refocus() },
-      confirm = ir.vil3ntec.tohid.ui.desk.DeskDialogAction(StrSale.cancelCart, danger = true) {
+      confirm = ir.vil3ntec.tohid.ui.desk.DeskDialogAction(StrSale.clearIt, danger = true) {
         confirmClear = null
         if (cartStore.cancelCurrent(pending)) {
           selected = null

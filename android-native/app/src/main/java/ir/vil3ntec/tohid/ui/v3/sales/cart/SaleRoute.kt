@@ -133,7 +133,7 @@ fun RouteScope.SaleRoute() {
     ir.vil3ntec.tohid.ui.v3.V3ConfirmSheet(
       title = StrSale.newCartQ,
       message = StrSale.clearCartWarn(pending.lines.size),
-      confirm = StrSale.cancelCart,
+      confirm = StrSale.clearIt,
       onDismiss = { discard = null },
       onConfirm = {
         discard = null

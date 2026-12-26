@@ -495,6 +495,11 @@ class DeskSaleD3aUiTest {
     rule.onAllNodes(hasText(Str.cancel) and hasClickAction())[0].performClick()
     rule.waitForIdle()
     assertEquals(setOf(milk.id, tea.id), t.cart.lines.value.map { it.productId }.toSet())
+    tap(clickLabel(StrSale.cancelCart))
+    rule.onAllNodes(hasText(StrSale.clearIt) and hasClickAction())[0].performClick()
+    rule.waitForIdle()
+    assertTrue(t.cart.lines.value.isEmpty())
+    assertEquals(0, count(clickLabel(StrSale.cancelCart)))
   }
 
   @Test fun `کاتالوگِ ۲۰ هزار کالا تنبل کشیده می‌شود`() {

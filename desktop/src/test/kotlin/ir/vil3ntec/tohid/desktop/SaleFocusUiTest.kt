@@ -162,6 +162,21 @@ class SaleFocusUiTest {
     assertEquals(key, cart.snapshot().key)
   }
 
+  @Test fun cancelOnPhoneOnlyClearsAfterConfirmation() {
+    show(three, dark = true)
+    val before = cart.snapshot()
+    click(openCart)
+    val cancel = hasText(StrSale.cancelCart) and hasClickAction()
+    click(cancel)
+    assertTrue(has(hasText(StrSale.newCartQ)))
+    click(hasText(ir.vil3ntec.tohid.core.i18n.StrKit.cancel) and hasClickAction())
+    assertEquals(before.key, cart.snapshot().key)
+    assertEquals(three, cart.lines.value)
+    click(cancel)
+    click(hasText(StrSale.clearIt) and hasClickAction())
+    rule.waitUntil(10_000) { cart.lines.value.isEmpty() && !has(hasTestTag(TillSpec.SHEET_TAG)) }
+  }
+
   private val openCart = SemanticsMatcher("باز کردنِ سبد") { it.config.getOrNull(SemanticsActions.OnClick)?.label == StrSale.openCart }
   private val inSheet = hasAnyAncestor(hasTestTag(TillSpec.SHEET_TAG))
   private val more = hasContentDescription(StrSale.cartMore) and hasClickAction()
