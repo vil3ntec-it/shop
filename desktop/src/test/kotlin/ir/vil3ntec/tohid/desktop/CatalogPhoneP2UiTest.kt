@@ -240,35 +240,6 @@ class CatalogPhoneP2UiTest {
     assertTrue("بلندیِ کاشیِ تنها: ${dp(cell.height)}dp", dp(cell.height) <= 160f)
   }
 
-  @Test fun customerPointsLiveInTheCardDialogNotBelowTransactions() {
-    val cards = ir.vil3ntec.tohid.data.CustomerCardPref
-    val points = ir.vil3ntec.tohid.data.LoyaltyPref
-    val beforeCards = cards.on(ctx)
-    val beforePoints = points.on(ctx)
-    val drawer = ctx.getSharedPreferences("tohid-debtor-detail", 0)
-    val wasOpen = drawer.getBoolean("drawer-open", false)
-    val label = ir.vil3ntec.tohid.core.i18n.StrCustomerCard.cardAndPoints
-    val empty = ir.vil3ntec.tohid.core.i18n.StrLoyalty.empty
-    try {
-      cards.setOn(ctx, true)
-      points.set(ctx, true)
-      drawer.edit().putBoolean("drawer-open", false).commit()
-      phone("debtors/r1", ShopData(debtors = listOf(ir.vil3ntec.tohid.data.Debtor(id = "r1", name = "سمیع"))))
-      assertEquals(0, count(label))
-      assertEquals(0, count(empty))
-      click(ir.vil3ntec.tohid.core.i18n.StrMoney.actionsAndInfo)
-      rule.waitUntil(10_000) { count(label) > 0 }
-      assertEquals(0, count(empty))
-      click(label)
-      rule.waitUntil(10_000) { count(empty) > 0 }
-      assertTrue(count(ir.vil3ntec.tohid.core.i18n.StrCustomerCard.generate) > 0)
-    } finally {
-      cards.setOn(ctx, beforeCards)
-      points.set(ctx, beforePoints)
-      drawer.edit().putBoolean("drawer-open", wasOpen).commit()
-    }
-  }
-
   @Test fun compactCardsSwitchRemovesAndRestoresThePhotoSlot() {
     val prefs = ir.vil3ntec.tohid.ui.screens.PhotoPrefs
     prefs.load(ctx)

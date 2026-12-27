@@ -270,6 +270,44 @@ class DebtorRowsE65qUiTest {
     var olderSales = 0
   }
 
+  @Test fun customerPointsLiveInTheCardDialogNotBelowTransactions() {
+    val ctx = DesktopContext
+    val cards = ir.vil3ntec.tohid.data.CustomerCardPref
+    val points = ir.vil3ntec.tohid.data.LoyaltyPref
+    val beforeCards = cards.on(ctx)
+    val beforePoints = points.on(ctx)
+    val drawer = ctx.getSharedPreferences("tohid-debtor-detail", 0)
+    val wasOpen = drawer.getBoolean("drawer-open", false)
+    val label = ir.vil3ntec.tohid.core.i18n.StrCustomerCard.cardAndPoints
+    val empty = ir.vil3ntec.tohid.core.i18n.StrLoyalty.empty
+    try {
+      cards.setOn(ctx, true)
+      points.set(ctx, true)
+      drawer.edit().putBoolean("drawer-open", false).commit()
+      val store = RouteUiHarness.loadedStore(file)
+      show {
+        DebtorLedgerScreen("q-d", file, wide = false, drawerOpen = false,
+          actions = DebtorLedgerActions(onBack = null, onCompose = {}, onEdit = {}, onDelete = {},
+            onOpenTx = {}, onDeleteTx = {}, onOpenSale = {}, onOlderSales = {}),
+          customerCard = { ir.vil3ntec.tohid.ui.screens.CustomerCardButton(store, file, "q-d", {}) },
+        )
+      }
+      rule.waitUntil(10_000) { count(StrMoney.actionsAndInfo) > 0 }
+      assertEquals(0, count(label))
+      assertEquals(0, count(empty))
+      click(StrMoney.actionsAndInfo)
+      rule.waitUntil(10_000) { count(label) > 0 }
+      assertEquals(0, count(empty))
+      click(label)
+      rule.waitUntil(10_000) { count(empty) > 0 }
+      assertTrue(count(ir.vil3ntec.tohid.core.i18n.StrCustomerCard.generate) > 0)
+    } finally {
+      cards.setOn(ctx, beforeCards)
+      points.set(ctx, beforePoints)
+      drawer.edit().putBoolean("drawer-open", wasOpen).commit()
+    }
+  }
+
   private fun showLedger(opened: Opened, links: Boolean = true, drawerOpen: Boolean = false) = show {
     val actions = DebtorLedgerActions(
       onBack = null, onCompose = {}, onEdit = {}, onDelete = {}, onOpenTx = { opened.rows += it }, onDeleteTx = {},
