@@ -9,6 +9,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoveToInbox
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import ir.vil3ntec.tohid.ui.screens.PhotoPrefs
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
@@ -54,9 +56,15 @@ internal fun StockGrid(
   rows: List<StockRowUi>, selectedId: String?, actions: StockListActions, padding: PaddingValues,
   desktop: Boolean, footer: (@Composable () -> Unit)? = null,
 ) {
+  PhotoPrefs.load(androidx.compose.ui.platform.LocalContext.current)
+  val photos = PhotoPrefs.cardPhotos && remember(rows) { rows.any { it.product.photo } }
   val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
   LazyVerticalGrid(
-    columns = GridCells.Adaptive((if (desktop) 218.dp else 138.dp) * scale),
+    columns = GridCells.Adaptive((when {
+      desktop -> if (photos) 218.dp else 190.dp
+      photos -> 138.dp
+      else -> 116.dp
+    }) * scale),
     modifier = (if (desktop) Modifier.widthIn(max = 340.dp * rows.size.coerceIn(1, 8)) else Modifier).fillMaxSize().testTag(StockListSpec.LIST_TAG),
     contentPadding = padding, verticalArrangement = Arrangement.spacedBy(9.dp),
     horizontalArrangement = Arrangement.spacedBy(9.dp),
@@ -73,10 +81,17 @@ internal fun StockGrid(
       val tile = Modifier.testTag(StockListSpec.TILE_TAG)
       val open = { actions.open(id) }
       val entry = { actions.entry(id) }
+      val thumbnail: @Composable () -> Unit = {
+        if (photos) {
+          V3ProductThumb(id, row.product.name, size = 36.dp)
+          Spacer(Modifier.height(5.dp))
+        }
+      }
       if (desktop) {
         val on = id == selectedId
         val highlight = if (on) Modifier.border(2.dp, ManagementPalette.blue, shape) else Modifier
         ProductTile(stockCard(row), tint, open, tile.then(highlight).semantics { selected = on },
+          leading = if (photos) thumbnail else null,
           action = { DeskButton(StrStock.swipeEntry, entry, kind = DeskButtonKind.SECONDARY) })
       } else {
         V3Swipeable(
@@ -84,10 +99,7 @@ internal fun StockGrid(
           listOf(V3SwipeAction(Icons.Outlined.Tune, StrStock.swipeAdjust, V3ButtonKind.NEUTRAL) { actions.adjust(id) }),
           tile.clip(shape),
         ) {
-          ProductTile(stockCard(row), tint, open, leading = {
-            V3ProductThumb(id, row.product.name, size = 36.dp)
-            Spacer(Modifier.height(5.dp))
-          })
+          ProductTile(stockCard(row), tint, open, leading = thumbnail)
         }
       }
     }

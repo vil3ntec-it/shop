@@ -44,13 +44,23 @@ import kotlinx.coroutines.withContext
  */
 object PhotoPrefs {
   val show = androidx.compose.runtime.mutableStateOf(true)
+  private val compact = androidx.compose.runtime.mutableStateOf(ir.vil3ntec.tohid.ui.Platform.DESKTOP)
+  val cardPhotos: Boolean get() = show.value && !compact.value
   private var loaded = false
   fun load(context: android.content.Context) {
     if (loaded) return
     loaded = true
-    show.value = context.getSharedPreferences("tohid-ui", 0).getBoolean("show_photos", true)
+    val prefs = context.getSharedPreferences("tohid-ui", 0)
+    show.value = prefs.getBoolean("show_photos", true)
+    compact.value = prefs.getBoolean("compact_product_cards", ir.vil3ntec.tohid.ui.Platform.DESKTOP)
+  }
+  fun setCompact(context: android.content.Context, value: Boolean) {
+    load(context)
+    compact.value = value
+    context.getSharedPreferences("tohid-ui", 0).edit().putBoolean("compact_product_cards", value).apply()
   }
   fun set(context: android.content.Context, value: Boolean) {
+    load(context)
     show.value = value
     context.getSharedPreferences("tohid-ui", 0).edit().putBoolean("show_photos", value).apply()
   }

@@ -103,6 +103,12 @@ class DeskPayTilesUiTest {
         }
       }
     }
+    // Restoring a draft now keeps the catalog and receipt visible. Expand its existing details for tender-specific tests.
+    val details = ir.vil3ntec.tohid.core.i18n.StrMoney.details
+    val compact = ir.vil3ntec.tohid.core.i18n.StrSale.openCart
+    rule.waitUntil(15_000) { has(details) || has(compact) }
+    assertTrue(store.data.value.sales.isEmpty())
+    tap((hasText(details) or hasText(compact)) and hasClickAction())
     rule.waitUntil(15_000) { has(StrTillPay.tileCash) }
   }
 

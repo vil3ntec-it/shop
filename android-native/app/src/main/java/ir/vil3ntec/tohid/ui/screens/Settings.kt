@@ -429,6 +429,18 @@ fun SettingsScreen(
             selected = theme.name,
             onSelect = { onTheme(ThemeChoice.valueOf(it)) },
           )
+          PhotoPrefs.load(context)
+          if (!PhotoPrefs.show.value) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Text(StrSettings.showPhotosOnThisDevice, Modifier.weight(1f))
+              Switch(checked = false, onCheckedChange = { PhotoPrefs.set(context, it) })
+            }
+          }
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(StrSettings.compactCards, Modifier.weight(1f))
+            Switch(checked = !PhotoPrefs.cardPhotos, enabled = PhotoPrefs.show.value,
+              onCheckedChange = { PhotoPrefs.setCompact(context, it) })
+          }
           Spacer(Modifier.height(14.dp))
           Text(
             StrSettings.reduceMotionNote,

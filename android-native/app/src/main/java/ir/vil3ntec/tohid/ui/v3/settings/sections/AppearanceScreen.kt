@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Animation
+import androidx.compose.material.icons.outlined.Image
+import ir.vil3ntec.tohid.ui.screens.PhotoPrefs
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -68,6 +70,23 @@ internal fun RouteScope.AppearanceScreen(onBack: (() -> Unit)?) {
         ThemePaletteRow(options, selected = ThemeStore.theme.id, onPick = { ThemeStore.set(context, ShopTheme.of(it)) })
       }
       SettingsNote(StrSettings.themeOnDevice)
+    }
+    item(key = "product-cards") {
+      PhotoPrefs.load(context)
+      V3Section(null) {
+        if (!PhotoPrefs.show.value) {
+          V3ToggleRow(StrSettings.showPhotosOnThisDevice, checked = false,
+            onCheckedChange = { PhotoPrefs.set(context, it) }, icon = Icons.Outlined.Image)
+        }
+        V3ToggleRow(
+          StrSettings.compactCards,
+          checked = !PhotoPrefs.cardPhotos,
+          onCheckedChange = { PhotoPrefs.setCompact(context, it) },
+          subtitle = StrSettings.compactCardsHint,
+          icon = Icons.Outlined.Image,
+          enabled = PhotoPrefs.show.value,
+        )
+      }
     }
     item(key = "motion") {
       val full = Motion.choice == "full"

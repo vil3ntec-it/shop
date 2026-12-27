@@ -112,6 +112,7 @@ fun DeskProductsScreen(
 ) {
   val scope = rememberCoroutineScope()
   val context = LocalContext.current
+  PhotoPrefs.load(context)
   fun toast(t: String) { scope.launch { snackbar.showSnackbar(t) } }
 
   var search by remember { mutableStateOf("") }
@@ -329,7 +330,7 @@ fun DeskProductsScreen(
               onToggle = toggle,
               onOpen = { openId = it },
               bottomSpace = if (selected.isNotEmpty()) 72.dp else 0.dp,
-              photos = PhotoPrefs.show.value,
+              photos = PhotoPrefs.cardPhotos,
             )
           }
           if (selected.isNotEmpty()) {

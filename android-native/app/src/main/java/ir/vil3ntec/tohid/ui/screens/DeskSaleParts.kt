@@ -7,9 +7,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.foundation.Image
-import ir.vil3ntec.tohid.ui.theme.ProductPhotoColors
-import androidx.compose.ui.graphics.Brush
 import ir.vil3ntec.tohid.ui.components.pos.SaleCardCount
 import ir.vil3ntec.tohid.ui.components.pos.SaleCardPrice
 import androidx.compose.ui.unit.sp
@@ -140,7 +137,7 @@ internal fun DeskViewToggle(state: ViewModeState, onDone: () -> Unit) {
   )
 }
 
-/** Use one text-only filter in both the rail and the narrow catalog row. */
+/** A single text-only category strip above the catalog at every desktop width. */
 @Composable
 private fun DeskCategoryText(cat: PosCategory, active: Boolean, touch: Boolean, modifier: Modifier, onSelect: (String?) -> Unit) {
   val c = Desk.colors
@@ -152,17 +149,6 @@ private fun DeskCategoryText(cat: PosCategory, active: Boolean, touch: Boolean, 
     contentAlignment = Alignment.CenterStart,
   ) {
     DeskBrief(cat.label, Modifier, style = DeskType.label, color = if (active) c.actionText else c.ink)
-  }
-}
-
-@Composable
-internal fun DeskCategoryRail(categories: List<PosCategory>, selected: String?, onSelect: (String?) -> Unit) {
-  Column(
-    Modifier.width(120.dp).fillMaxHeight().deskCard(Desk.colors).padding(4.dp)
-      .selectableGroup().verticalScroll(rememberScrollState()),
-    verticalArrangement = Arrangement.spacedBy(2.dp),
-  ) {
-    categories.forEach { cat -> DeskCategoryText(cat, selected == cat.name, false, Modifier.fillMaxWidth(), onSelect) }
   }
 }
 
@@ -299,12 +285,13 @@ internal fun DeskCatalogTable(
 internal fun DeskCatalogGrid(
   items: List<Product>,
   highlight: Int,
-  showPhotos: Boolean,
   cb: PosProductCallbacks,
   state: LazyGridState,
   minCell: Dp,
   modifier: Modifier = Modifier,
+  showPhotos: Boolean = false,
 ) {
+  val photoGrid = showPhotos && remember(items) { items.any { it.photo } }
   LaunchedEffect(highlight, items) {
     //  برجسته دیده می‌ماند؛ فهرستِ تازه فقط اگر از سر رفته بود به سر برمی‌گردد (بارِ نخست منتظرِ چیدمان نمی‌ماند)
     runCatching {
@@ -313,7 +300,6 @@ internal fun DeskCatalogGrid(
     }
   }
   val c = Desk.colors
-  val photoGrid = showPhotos && remember(items) { items.any { it.photo } }
   LazyVerticalGrid(
     columns = GridCells.Adaptive(minSize = minCell),
     state = state,
@@ -343,46 +329,36 @@ internal fun DeskCatalogGrid(
           .semantics { selected = on; contentDescription = label }
           .deskClickable(label = StrSale.addToCart, shape = shape, onClick = { cb.onAdd(p) }),
       ) {
-        val photo = if (photoGrid) ir.vil3ntec.tohid.ui.components.pos.rememberProductImage(p.id, p.photo) else null
-        val ink = ProductPhotoColors.ink
         val out = stock <= 0 && p.stockless != true
         val dir = LocalLayoutDirection.current
-        Box(Modifier.fillMaxWidth().padding(2.dp).clip(shape)
-          .background(if (photo != null) Color.White else if (inCart > 0) c.selected else c.surface)) {
-          if (photo != null) Image(photo, null,
-            modifier = Modifier.fillMaxWidth().height(134.dp).padding(top = 32.dp),
-            contentScale = androidx.compose.ui.layout.ContentScale.Fit)
-          Column(Modifier.fillMaxWidth()) {
-            // Price is always leftmost. Wide prices can move controls to the next line.
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-              FlowRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp).heightIn(min = 34.dp),
-                horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
-                CompositionLocalProvider(LocalLayoutDirection provides dir) {
-                  SaleCardPrice("${money(price)} ؋", Modifier,
-                    ink = if (photo != null) ink else c.ink,
-                    desktop = true)
-                  if (inCart > 0) SaleCardCount(p.name, qty(inCart), if (photo != null) ProductPhotoColors.selected else c.brandInk,
-                    onMinus = { cb.onMinus(p.id) }, onPlus = { cb.onAdd(p) })
-                  else Icon(Icons.Rounded.Add, StrSale.addToCart, tint = c.actionText,
-                    modifier = Modifier.background(c.action, DeskRadius.pillShape).padding(4.dp).size(DeskSize.glyph))
-                }
+        Column(Modifier.fillMaxWidth().padding(2.dp).clip(shape)
+          .background(if (inCart > 0) c.selected else c.surface)) {
+          // Price is always leftmost. Wide prices can move controls to the next line.
+          CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp).heightIn(min = 34.dp),
+              horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+              CompositionLocalProvider(LocalLayoutDirection provides dir) {
+                SaleCardPrice("${money(price)} ؋", Modifier,
+                  ink = c.ink,
+                  desktop = true)
+                if (inCart > 0) SaleCardCount(p.name, qty(inCart), c.brandInk,
+                  onMinus = { cb.onMinus(p.id) }, onPlus = { cb.onAdd(p) })
+                else Icon(Icons.Rounded.Add, StrSale.addToCart, tint = c.actionText,
+                  modifier = Modifier.background(c.action, DeskRadius.pillShape).padding(4.dp).size(DeskSize.glyph))
               }
             }
-            if (photoGrid) Box(Modifier.fillMaxWidth().height(82.dp), contentAlignment = Alignment.Center) {
-              if (photo == null) ProductThumb(p.id, p.name, 42.dp, false, tintKey = p.category)
+          }
+          if (photoGrid) {
+            val image = ir.vil3ntec.tohid.ui.components.pos.rememberProductImage(p.id, p.photo)
+            Box(Modifier.fillMaxWidth().height(60.dp), contentAlignment = Alignment.Center) {
+              if (image != null) androidx.compose.foundation.Image(image, null,
+                modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
             }
-            Column(Modifier.fillMaxWidth().then(if (photo != null) Modifier.background(Brush.verticalGradient(
-              0f to Color.Transparent, .32f to ink.copy(alpha = .92f), 1f to ink,
-            )) else Modifier).padding(start = 8.dp, end = 8.dp, top = if (photoGrid) 16.dp else 4.dp, bottom = 6.dp)) {
-              DeskBrief(p.name, Modifier.fillMaxWidth(), style = DeskType.bodyStrong.copy(fontSize = 13.sp),
-                color = if (photo != null) Color.White else c.ink)
-              DeskBrief(deskStockText(p, stock), Modifier.fillMaxWidth(), style = DeskType.secondary,
-                color = when {
-                  photo != null -> if (out) ProductPhotoColors.soldOut else ProductPhotoColors.stock
-                  out -> c.negative
-                  else -> c.inkSecondary
-                })
-            }
+          }
+          Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 6.dp)) {
+            DeskBrief(p.name, Modifier.fillMaxWidth(), style = DeskType.bodyStrong.copy(fontSize = 13.sp), color = c.ink)
+            DeskBrief(deskStockText(p, stock), Modifier.fillMaxWidth(), style = DeskType.secondary,
+              color = if (out) c.negative else c.inkSecondary)
           }
         }
       }
@@ -449,6 +425,8 @@ internal fun DeskReceiptPanel(
   showPhotos: Boolean,
   calculator: TillCalculator?,
   onEdit: (String) -> Unit,
+  onDetails: () -> Unit,
+  canCheckout: Boolean,
   onCheckout: () -> Unit,
   onFocusBack: () -> Unit,
   modifier: Modifier = Modifier,
@@ -512,8 +490,11 @@ internal fun DeskReceiptPanel(
       DeskBrief(StrSale.payable, Modifier.weight(1f), style = DeskType.label, color = c.inkSecondary)
       DeskBrief(money(amount) + " ؋", Modifier.weight(1f), style = DeskType.kpiSmall, color = c.brandInk, textAlign = TextAlign.End)
     }
-    DeskButton(ir.vil3ntec.tohid.core.i18n.StrTillPay.payTitle, onCheckout, Modifier.fillMaxWidth(),
-      kind = DeskButtonKind.PRIMARY, icon = Icons.Outlined.Payments, enabled = lines.isNotEmpty())
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
+      DeskButton(ir.vil3ntec.tohid.core.i18n.StrMoney.details, onDetails)
+      DeskButton(ir.vil3ntec.tohid.core.i18n.StrTillPay.payTitle, onCheckout, Modifier.weight(1f),
+        kind = DeskButtonKind.PRIMARY, icon = Icons.Outlined.Payments, enabled = canCheckout && lines.isNotEmpty())
+    }
   }
 }
 

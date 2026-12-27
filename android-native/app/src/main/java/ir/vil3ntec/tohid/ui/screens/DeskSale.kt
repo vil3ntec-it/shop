@@ -128,7 +128,7 @@ fun DeskSaleScreen(
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val cart by cartStore.lines.collectAsState()
-  var cartPage by remember { mutableStateOf(cart.isNotEmpty()) }
+  var cartPage by remember { mutableStateOf(false) }
   var focusDiscount by remember { mutableStateOf(false) }
   val cartFocus = remember { FocusRequester() }
   var cartToolsOpen by remember(cartPage) { mutableStateOf(false) }
@@ -699,39 +699,30 @@ fun DeskSaleScreen(
           style = DeskType.label, color = dc.inkSecondary,
         )
       }
+      if (showCategories && term.isEmpty() && categories.size > 1) {
+        DeskCategoryChips(categories, category, touch, onSelect = { category = it; refocus() })
+        Spacer(Modifier.height(DeskSpace.x2))
+      }
       BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-        val categoriesVisible = showCategories && term.isEmpty() && categories.size > 1
-        val sideCategories = categoriesVisible && maxWidth >= 820.dp &&
-          androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.2f && !touch
-        Column(Modifier.fillMaxSize()) {
-          if (categoriesVisible && !sideCategories) {
-            DeskCategoryChips(categories, category, touch, onSelect = { category = it; refocus() })
-            Spacer(Modifier.height(DeskSpace.x2))
-          }
-          Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
-            if (sideCategories) DeskCategoryRail(categories, category, { category = it; refocus() })
-            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
-              val highlight = if (term.isNotEmpty()) hint else -1
-              when {
-                shown.isEmpty() && term.isNotEmpty() -> DeskCatalogEmpty(
-                  StrSale.noMatch(term),
-                  StrSale.noMatchHint,
-                  tone,
-                )
-                shown.isEmpty() -> DeskCatalogEmpty(
-                  StrSale.nothingToSell,
-                  if (d.products.none { it.active }) StrSale.addItemsHint else StrSale.noActiveInCategory,
-                  tone,
-                )
-                view.mode == ViewMode.TABLE -> DeskCatalogTable(shown, highlight, showPhotos, productCb, tableState, Modifier.fillMaxSize())
-                else -> DeskCatalogGrid(
-                  shown, highlight, showPhotos, productCb, gridState,
-                  minCell = posCardMin(maxWidth, touch = touch),
-                  modifier = Modifier.fillMaxSize(),
-                )
-              }
-            }
-          }
+        val highlight = if (term.isNotEmpty()) hint else -1
+        when {
+          shown.isEmpty() && term.isNotEmpty() -> DeskCatalogEmpty(
+            StrSale.noMatch(term),
+            StrSale.noMatchHint,
+            tone,
+          )
+          shown.isEmpty() -> DeskCatalogEmpty(
+            StrSale.nothingToSell,
+            if (d.products.none { it.active }) StrSale.addItemsHint else StrSale.noActiveInCategory,
+            tone,
+          )
+          view.mode == ViewMode.TABLE -> DeskCatalogTable(shown, highlight, showPhotos, productCb, tableState, Modifier.fillMaxSize())
+          else -> DeskCatalogGrid(
+            shown, highlight, productCb, gridState,
+            minCell = posCardMin(maxWidth, touch = touch),
+            showPhotos = PhotoPrefs.cardPhotos,
+            modifier = Modifier.fillMaxSize(),
+          )
         }
       }
       //  POS-31: کشیدنِ انگشت در Compose Desktop اسکرول نمی‌کند ⇒ دکمهٔ صفحه (فقط کامپیوترِ لمسی)
@@ -935,14 +926,14 @@ fun DeskSaleScreen(
       ir.vil3ntec.tohid.ui.components.pos.PriceListAtPos(cartStore, d, cart, cartDebtorId, toggles = priceListToggles)
     }
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-      val sideCart = !cartPage && view.mode == ViewMode.CARD && maxWidth >= 920.dp &&
+      val sideCart = !cartPage && maxWidth >= 920.dp &&
         maxHeight >= 400.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f
       val receiptWidth = (maxWidth * .28f).coerceIn(288.dp, 380.dp)
       Column(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
           val horizontal = maxWidth >= 920.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.15f
           val tools: @Composable () -> Unit = {
-            DeskTillToolbar(cartPage, { cartPage = it }, cart.size, totals.finalTotal + rounding, commands, toolsOpen = cartToolsOpen,
+            DeskTillToolbar(cartPage, { cartPage = it }, totals.finalTotal + rounding, commands, toolsOpen = cartToolsOpen,
               onCalculator = if (sideCart) null else calculator?.let { { calculation = TillCalculation() } },
               onCancelCart = if (cart.isNotEmpty() && !posting) ({ confirmClear = cartStore.snapshot() }) else null,
               showCategories = showCategories,
@@ -975,7 +966,10 @@ fun DeskSaleScreen(
               lines = lineViews, selected = selected, amount = totals.finalTotal + rounding,
               showPhotos = showPhotos, calculator = calculator,
               onEdit = { selected = it; editLine = it },
-              onCheckout = { cartPage = true }, onFocusBack = ::refocus,
+              onDetails = { cartPage = true },
+              canCheckout = !posting && deskCredit == null,
+              onCheckout = { if (cart.isNotEmpty() && !posting && deskCredit == null) payOpen = true },
+              onFocusBack = ::refocus,
               modifier = Modifier.width(receiptWidth).fillMaxHeight(),
             )
             Catalogue(Modifier.weight(1f).fillMaxHeight())

@@ -43,6 +43,8 @@ object StrSettings {
   val dark: String get() = t("تیره", "Dark", "تیاره")
   val likePhone: String get() = td("مثل گوشی", "Like the phone", "د موبایل په څېر", "Like the system", "د سیستم په څېر")
   val reduceMotionNote: String get() = td("اگر گوشی «کاهش حرکت» یا حالت ذخیرهٔ باتری روشن باشد، انیمیشن‌ها خاموش می‌شوند. با این کلید همیشه روشن می‌مانند.", "If the phone has “Reduce motion” or battery saver on, animations are turned off. With this switch they always stay on.", "که په موبایل کې «حرکت کمول» یا د بیټرۍ د سپما حالت روښانه وي، انیمیشنونه بندېږي. په دې کلي سره تل روښانه پاتې کېږي.", "If the system has “Reduce motion” on, animations are turned off. With this switch they always stay on.", "که سیستم «حرکت کمول» روښانه کړی وي، انیمیشنونه بندېږي. په دې کلي سره تل روښانه پاتې کېږي.")
+  val compactCards: String get() = t("کارت‌های فشرده بدون عکس", "Compact cards without photos", "له انځورونو پرته کوچني کارتونه")
+  val compactCardsHint: String get() = t("در فروش، کالاها و گدام روی این دستگاه", "For sales, products and stock on this device", "په دې وسیله د پلور، توکو او ګودام لپاره")
   val animationsOn: String get() = t("انیمیشن روشن", "Animations on", "انیمیشن روښانه")
   val likePhoneSetting: String get() = td("مثل تنظیم گوشی", "Follow the phone setting", "د موبایل د امستنې په څېر", "Follow the system setting", "د سیستم د امستنې په څېر")
 

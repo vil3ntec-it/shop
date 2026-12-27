@@ -96,14 +96,15 @@ class DeskSaleD3aUiTest {
   }
 
   @Test fun desktopSaleFitsSevenOriginalCardsAcrossAn880dpCatalog() {
-    val products = (1..8).map { Product(id = "tea$it", name = "Tea $it", unit = "box", salePrice = 320.0) }
+    val showPhotos = androidx.compose.runtime.mutableStateOf(false)
+    val products = (1..8).map { Product(id = "tea$it", name = "Tea $it", unit = "box", salePrice = 320.0, photo = it == 1) }
     val cb = PosProductCallbacks(stockOf = { 20.0 }, qtyOf = { 0.0 }, onAdd = {}, onMinus = {})
     rule.setContent {
       CompositionLocalProvider(LocalContext provides DesktopContext) {
         TohidTheme(ThemeChoice.LIGHT) {
-          DeskCatalogGrid(products, -1, false, cb, androidx.compose.foundation.lazy.grid.rememberLazyGridState(),
+          DeskCatalogGrid(products, -1, cb, androidx.compose.foundation.lazy.grid.rememberLazyGridState(),
             ir.vil3ntec.tohid.ui.components.pos.posCardMin(880.dp, touch = false),
-            Modifier.requiredWidth(880.dp).height(400.dp))
+            Modifier.requiredWidth(880.dp).height(400.dp), showPhotos = showPhotos.value)
         }
       }
     }
@@ -111,6 +112,14 @@ class DeskSaleD3aUiTest {
     fun top(i: Int) = rule.onNode(hasText("Tea $i"), useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y
     assertEquals(top(1), top(7))
     assertTrue(top(8) > top(7))
+    val compactHeight = top(8) - top(1)
+    assertTrue(compactHeight / rule.density.density < 120f)
+    rule.runOnIdle { showPhotos.value = true }
+    rule.waitForIdle()
+    assertTrue(top(8) - top(1) > compactHeight + 40 * rule.density.density)
+    rule.runOnIdle { showPhotos.value = false }
+    rule.waitForIdle()
+    assertEquals(compactHeight, top(8) - top(1), 1f)
   }
 
   @Test fun phoneCardsFitTheAvailableWidthAndRespectLargerText() {
@@ -214,7 +223,7 @@ class DeskSaleD3aUiTest {
     assertEquals(2, count(hasText(full)))
   }
 
-  private fun open(d: ShopData, memory: Boolean = false): Till {
+  private fun open(d: ShopData, memory: Boolean = false, width: Int? = null): Till {
     val store = if (memory) RouteUiHarness.loadedStore(d)
     else ShopStore(ctx).also { runBlocking { it.load() } }.also { assertTrue(runBlocking { it.save(d) }) }
     val t = Till(store, CartStore(ctx), SnackbarHostState())
@@ -226,7 +235,9 @@ class DeskSaleD3aUiTest {
       ) {
         TohidTheme(ThemeChoice.LIGHT) {
           val live by t.store.data.collectAsState()
-          DeskSaleScreen(store = t.store, cartStore = t.cart, d = live, snackbar = t.snackbar) {}
+          androidx.compose.foundation.layout.Box(if (width == null) Modifier else Modifier.requiredWidth(width.dp)) {
+            DeskSaleScreen(store = t.store, cartStore = t.cart, d = live, snackbar = t.snackbar) {}
+          }
         }
       }
     }
@@ -255,10 +266,37 @@ class DeskSaleD3aUiTest {
     rule.waitForIdle()
   }
 
-  private fun openCart() = tap(SemanticsMatcher("cart switch") { it.config.getOrNull(SemanticsActions.OnClick)?.label?.startsWith(StrSale.cart + "  ·") == true })
+  private fun openCart() {
+    val details = clickLabel(ir.vil3ntec.tohid.core.i18n.StrMoney.details)
+    tap(if (count(details) > 0) details else clickLabel(StrSale.openCart))
+  }
   private fun openCatalogue() = tap(clickLabel(Str.products))
 
   private fun shown(text: String) = rule.onAllNodes(hasText(text, substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+  @Test fun wideCatalogHasOneReceiptAndGoesStraightToPaymentWithoutPosting() {
+    val t = open(shop(), width = 1340)
+    val scan = scanBox()
+    scan.performTextInput(milk.barcodes.single())
+    scan.performKeyInput { pressKey(Key.Enter) }
+    rule.waitForIdle()
+    for (view in listOf(Str.cardView, Str.tableView)) {
+      tap(hasText(view) and hasClickAction())
+      val filters = listOf(Str.all, milk.category, tea.category).map {
+        rule.onAllNodes(clickLabel(it), useUnmergedTree = true)[0].fetchSemanticsNode().positionInRoot.y
+      }
+      assertTrue(filters.max() - filters.min() < 2f)
+      assertEquals(0, count(clickLabel(StrSale.openCart)))
+      assertEquals(0, count(clickLabel(Str.products)))
+      assertEquals(1, count(clickLabel(StrTillPay.payTitle)))
+      assertEquals(1, count(clickLabel(ir.vil3ntec.tohid.core.i18n.StrMoney.details)))
+      assertEquals(1, count(clickLabel(StrSale.cancelCart)))
+    }
+    tap(clickLabel(StrTillPay.payTitle))
+    rule.waitUntil(10_000) { shown(StrTillPay.tileCash) }
+    assertEquals(listOf(milk.id), t.cart.lines.value.map { it.productId })
+    assertTrue(t.store.data.value.sales.isEmpty())
+  }
 
   @Test fun pairedCardSelectionDoesNotChargeAndExactCashStartsAnotherSale() {
     val old = roles.getString("owner_shop_id", null)
@@ -544,7 +582,7 @@ class DeskSaleD3aUiTest {
         TohidTheme(ThemeChoice.LIGHT) {
           androidx.compose.foundation.layout.Column {
             androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.height(androidx.compose.ui.unit.Dp(240f))) {
-              DeskCatalogGrid(d.products, -1, false, cb, androidx.compose.foundation.lazy.grid.rememberLazyGridState(), androidx.compose.ui.unit.Dp(160f))
+              DeskCatalogGrid(d.products, -1, cb, androidx.compose.foundation.lazy.grid.rememberLazyGridState(), androidx.compose.ui.unit.Dp(160f))
             }
             androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.height(androidx.compose.ui.unit.Dp(240f))) {
               DeskCatalogTable(d.products, -1, false, cb, androidx.compose.foundation.lazy.rememberLazyListState())
