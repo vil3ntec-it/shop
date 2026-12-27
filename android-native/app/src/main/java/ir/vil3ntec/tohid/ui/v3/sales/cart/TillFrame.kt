@@ -220,7 +220,9 @@ fun TillFrame(
       }
     }
 
-    Box(Modifier.fillMaxSize().clipToBounds().then(swipe)) {
+    // Only a drag starting on the bottom bar may open the cart. The catalog
+    // keeps its gesture even when it reaches the end of its scroll range.
+    Box(Modifier.fillMaxSize().clipToBounds().then(if (showing) swipe else Modifier)) {
       val p = progress.value
       val paneShape = RoundedCornerShape(bottomStart = PhoneV3.sheetRadius, bottomEnd = PhoneV3.sheetRadius)
       Box(
@@ -239,7 +241,7 @@ fun TillFrame(
           Modifier.align(Alignment.BottomCenter).graphicsLayer {
             translationY = (TillSpec.BAR_SPACE - barSpace).toPx()
             alpha = (1f - 4f * p).coerceIn(0f, 1f)
-          },
+          }.then(if (showing) Modifier else swipe),
         )
         if (p > 0.001f && sheetHeight > 0.dp) {
           //  با ضربه روی بخش باقی‌ماندهٔ صفحه، سبد بسته می‌شود.

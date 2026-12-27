@@ -124,12 +124,12 @@ class SaleFocusUiTest {
     TillShellHarness.reset()
   }
 
-  private fun show(lines: List<CartLine>, dark: Boolean = false) {
+  private fun show(lines: List<CartLine>, dark: Boolean = false, shop: ShopData = data) {
     cart = CartStore(ctx)
     cart.clear()
     if (lines.isNotEmpty()) assertTrue(cart.set(lines))
     nav = TillShellHarness.nav()
-    val store = RouteUiHarness.loadedStore(data)
+    val store = RouteUiHarness.loadedStore(shop)
     rule.setContent {
       CompositionLocalProvider(
         LocalContext provides DesktopContext,
@@ -205,12 +205,18 @@ class SaleFocusUiTest {
   }
 
   @Test
-  fun `کشیدن از وسط کالاها سبد را باز و کشیدن روی ردیف آن را می‌بندد`() {
+  fun `کشیدن از نوار پایین سبد را باز و کشیدن روی ردیف آن را می‌بندد`() {
     show(three)
     val catalog = hasTestTag(TillSpec.CATALOG_TAG)
     val openSheet = hasTestTag(TillSpec.SHEET_TAG)
     val closed = nodes(catalog).single().boundsInRoot.bottom
-    val start = nodes(catalog).single().boundsInRoot.center
+    // A short catalog with no scroll range must not hand the gesture to the cart either.
+    val middle = nodes(catalog).single().boundsInRoot.center
+    rule.onRoot().performTouchInput { swipe(middle, middle - Offset(0f, height * 0.32f), durationMillis = 320) }
+    rule.mainClock.advanceTimeBy(1500)
+    rule.waitForIdle()
+    assertFalse(has(openSheet))
+    val start = nodes(hasTestTag(TillSpec.BAR_TAG)).single().boundsInRoot.center
     val rootHeight = rule.onRoot().fetchSemanticsNode().boundsInRoot.height
 
     rule.onRoot().performTouchInput {
@@ -237,6 +243,29 @@ class SaleFocusUiTest {
     assertFalse("کشیدن به پایین سبد را می‌بندد", has(openSheet))
     assertEquals("صفحه فروش به جایش برمی‌گردد", closed, nodes(catalog).single().boundsInRoot.bottom, 1f)
     assertEquals("کشیدن تعداد قلم را عوض نمی‌کند", three, cart.lines.value)
+  }
+
+  @Test
+  fun scrollingProductsWithItemsInCartKeepsTheSheetClosed() {
+    val extra = (1..100).map { Product("extra-$it", "Item $it", "خوراکی", "عدد", salePrice = 15.0) }
+    show(three, dark = true, shop = data.copy(
+      products = data.products + extra,
+      warehouseEntries = data.warehouseEntries + extra.map { WarehouseEntry(id = "w-" + it.id, productId = it.id, units = 20.0) },
+    ))
+    val grid = hasAnyAncestor(hasTestTag(TillSpec.CATALOG_TAG)) and
+      SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+    fun offset() = nodes(grid).single().config[SemanticsProperties.VerticalScrollAxisRange].value()
+    val start = nodes(grid).single().boundsInRoot.center
+    val travel = Offset(0f, nodes(grid).single().boundsInRoot.height * 0.4f)
+    val before = offset()
+    rule.onRoot().performTouchInput { swipe(start, start - travel, durationMillis = 360) }
+    rule.mainClock.advanceTimeBy(1500)
+    rule.waitForIdle()
+    assertFalse(has(hasTestTag(TillSpec.SHEET_TAG)))
+    assertTrue(offset() > before)
+    assertEquals(three, cart.lines.value)
+    click(openCart)
+    assertTrue(has(hasTestTag(TillSpec.SHEET_TAG)))
   }
 
   @Test
