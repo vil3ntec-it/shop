@@ -699,39 +699,29 @@ fun DeskSaleScreen(
           style = DeskType.label, color = dc.inkSecondary,
         )
       }
+      if (showCategories && term.isEmpty() && categories.size > 1) {
+        DeskCategoryChips(categories, category, touch, onSelect = { category = it; refocus() })
+        Spacer(Modifier.height(DeskSpace.x2))
+      }
       BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-        val categoriesVisible = showCategories && term.isEmpty() && categories.size > 1
-        val sideCategories = categoriesVisible && maxWidth >= 820.dp &&
-          androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.2f && !touch
-        Column(Modifier.fillMaxSize()) {
-          if (categoriesVisible && !sideCategories) {
-            DeskCategoryChips(categories, category, touch, onSelect = { category = it; refocus() })
-            Spacer(Modifier.height(DeskSpace.x2))
-          }
-          Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
-            if (sideCategories) DeskCategoryRail(categories, category, { category = it; refocus() })
-            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
-              val highlight = if (term.isNotEmpty()) hint else -1
-              when {
-                shown.isEmpty() && term.isNotEmpty() -> DeskCatalogEmpty(
-                  StrSale.noMatch(term),
-                  StrSale.noMatchHint,
-                  tone,
-                )
-                shown.isEmpty() -> DeskCatalogEmpty(
-                  StrSale.nothingToSell,
-                  if (d.products.none { it.active }) StrSale.addItemsHint else StrSale.noActiveInCategory,
-                  tone,
-                )
-                view.mode == ViewMode.TABLE -> DeskCatalogTable(shown, highlight, showPhotos, productCb, tableState, Modifier.fillMaxSize())
-                else -> DeskCatalogGrid(
-                  shown, highlight, showPhotos, productCb, gridState,
-                  minCell = posCardMin(maxWidth, touch = touch),
-                  modifier = Modifier.fillMaxSize(),
-                )
-              }
-            }
-          }
+        val highlight = if (term.isNotEmpty()) hint else -1
+        when {
+          shown.isEmpty() && term.isNotEmpty() -> DeskCatalogEmpty(
+            StrSale.noMatch(term),
+            StrSale.noMatchHint,
+            tone,
+          )
+          shown.isEmpty() -> DeskCatalogEmpty(
+            StrSale.nothingToSell,
+            if (d.products.none { it.active }) StrSale.addItemsHint else StrSale.noActiveInCategory,
+            tone,
+          )
+          view.mode == ViewMode.TABLE -> DeskCatalogTable(shown, highlight, showPhotos, productCb, tableState, Modifier.fillMaxSize())
+          else -> DeskCatalogGrid(
+            shown, highlight, productCb, gridState,
+            minCell = posCardMin(maxWidth, touch = touch),
+            modifier = Modifier.fillMaxSize(),
+          )
         }
       }
       //  POS-31: کشیدنِ انگشت در Compose Desktop اسکرول نمی‌کند ⇒ دکمهٔ صفحه (فقط کامپیوترِ لمسی)

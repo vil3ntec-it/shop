@@ -96,12 +96,12 @@ class DeskSaleD3aUiTest {
   }
 
   @Test fun desktopSaleFitsSevenOriginalCardsAcrossAn880dpCatalog() {
-    val products = (1..8).map { Product(id = "tea$it", name = "Tea $it", unit = "box", salePrice = 320.0) }
+    val products = (1..8).map { Product(id = "tea$it", name = "Tea $it", unit = "box", salePrice = 320.0, photo = it == 1) }
     val cb = PosProductCallbacks(stockOf = { 20.0 }, qtyOf = { 0.0 }, onAdd = {}, onMinus = {})
     rule.setContent {
       CompositionLocalProvider(LocalContext provides DesktopContext) {
         TohidTheme(ThemeChoice.LIGHT) {
-          DeskCatalogGrid(products, -1, false, cb, androidx.compose.foundation.lazy.grid.rememberLazyGridState(),
+          DeskCatalogGrid(products, -1, cb, androidx.compose.foundation.lazy.grid.rememberLazyGridState(),
             ir.vil3ntec.tohid.ui.components.pos.posCardMin(880.dp, touch = false),
             Modifier.requiredWidth(880.dp).height(400.dp))
         }
@@ -111,6 +111,7 @@ class DeskSaleD3aUiTest {
     fun top(i: Int) = rule.onNode(hasText("Tea $i"), useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y
     assertEquals(top(1), top(7))
     assertTrue(top(8) > top(7))
+    assertTrue((top(8) - top(1)) / rule.density.density < 120f)
   }
 
   @Test fun phoneCardsFitTheAvailableWidthAndRespectLargerText() {
@@ -273,6 +274,10 @@ class DeskSaleD3aUiTest {
     rule.waitForIdle()
     for (view in listOf(Str.cardView, Str.tableView)) {
       tap(hasText(view) and hasClickAction())
+      val filters = listOf(Str.all, milk.category, tea.category).map {
+        rule.onAllNodes(clickLabel(it), useUnmergedTree = true)[0].fetchSemanticsNode().positionInRoot.y
+      }
+      assertTrue(filters.max() - filters.min() < 2f)
       assertEquals(0, count(clickLabel(StrSale.openCart)))
       assertEquals(0, count(clickLabel(Str.products)))
       assertEquals(1, count(clickLabel(StrTillPay.payTitle)))
@@ -569,7 +574,7 @@ class DeskSaleD3aUiTest {
         TohidTheme(ThemeChoice.LIGHT) {
           androidx.compose.foundation.layout.Column {
             androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.height(androidx.compose.ui.unit.Dp(240f))) {
-              DeskCatalogGrid(d.products, -1, false, cb, androidx.compose.foundation.lazy.grid.rememberLazyGridState(), androidx.compose.ui.unit.Dp(160f))
+              DeskCatalogGrid(d.products, -1, cb, androidx.compose.foundation.lazy.grid.rememberLazyGridState(), androidx.compose.ui.unit.Dp(160f))
             }
             androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.height(androidx.compose.ui.unit.Dp(240f))) {
               DeskCatalogTable(d.products, -1, false, cb, androidx.compose.foundation.lazy.rememberLazyListState())
