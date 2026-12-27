@@ -319,8 +319,8 @@ internal fun DeskCatalogGrid(
     state = state,
     modifier = modifier,
     contentPadding = PaddingValues(DeskSpace.x1),
-    horizontalArrangement = Arrangement.spacedBy(6.dp),
-    verticalArrangement = Arrangement.spacedBy(6.dp),
+    horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2),
+    verticalArrangement = Arrangement.spacedBy(DeskSpace.x2),
   ) {
     gridItemsIndexed(items, key = { _, p -> p.id }) { i, p ->
       val on = i == highlight
@@ -331,7 +331,7 @@ internal fun DeskCatalogGrid(
         append(p.name); append(Str.listSep + " "); append(money(price)); append(" " + Str.afghani)
         if (inCart > 0) { append(Str.listSep + " " + StrPos.inCartColon + " "); append(qty(inCart)) }
       }
-      val shape = androidx.compose.foundation.shape.RoundedCornerShape(11.dp)
+      val shape = androidx.compose.foundation.shape.RoundedCornerShape(15.dp)
       val edge = when {
         inCart > 0 -> c.brand
         on -> c.focus
@@ -350,12 +350,12 @@ internal fun DeskCatalogGrid(
         Box(Modifier.fillMaxWidth().padding(2.dp).clip(shape)
           .background(if (photo != null) Color.White else if (inCart > 0) c.selected else c.surface)) {
           if (photo != null) Image(photo, null,
-            modifier = Modifier.fillMaxWidth().height(100.dp).padding(top = 30.dp),
+            modifier = Modifier.fillMaxWidth().height(134.dp).padding(top = 32.dp),
             contentScale = androidx.compose.ui.layout.ContentScale.Fit)
           Column(Modifier.fillMaxWidth()) {
             // Price is always leftmost. Wide prices can move controls to the next line.
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-              FlowRow(Modifier.fillMaxWidth().padding(horizontal = 3.dp).heightIn(min = 32.dp),
+              FlowRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp).heightIn(min = 34.dp),
                 horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
                 CompositionLocalProvider(LocalLayoutDirection provides dir) {
                   SaleCardPrice("${money(price)} ؋", Modifier,
@@ -368,12 +368,12 @@ internal fun DeskCatalogGrid(
                 }
               }
             }
-            if (photoGrid) Box(Modifier.fillMaxWidth().height(58.dp), contentAlignment = Alignment.Center) {
-              if (photo == null) ProductThumb(p.id, p.name, 34.dp, false, tintKey = p.category)
+            if (photoGrid) Box(Modifier.fillMaxWidth().height(82.dp), contentAlignment = Alignment.Center) {
+              if (photo == null) ProductThumb(p.id, p.name, 42.dp, false, tintKey = p.category)
             }
             Column(Modifier.fillMaxWidth().then(if (photo != null) Modifier.background(Brush.verticalGradient(
               0f to Color.Transparent, .32f to ink.copy(alpha = .92f), 1f to ink,
-            )) else Modifier).padding(start = 6.dp, end = 6.dp, top = if (photoGrid) 10.dp else 1.dp, bottom = 4.dp)) {
+            )) else Modifier).padding(start = 8.dp, end = 8.dp, top = if (photoGrid) 16.dp else 4.dp, bottom = 6.dp)) {
               DeskBrief(p.name, Modifier.fillMaxWidth(), style = DeskType.bodyStrong.copy(fontSize = 13.sp),
                 color = if (photo != null) Color.White else c.ink)
               DeskBrief(deskStockText(p, stock), Modifier.fillMaxWidth(), style = DeskType.secondary,
