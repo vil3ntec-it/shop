@@ -2,6 +2,13 @@ package ir.vil3ntec.tohid.scan
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.os.SystemClock
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraMetadata
@@ -317,7 +324,7 @@ fun CameraScanner(
   //  و این فقط **نشانه** است، نه تصمیم: تصمیم را `LightPilot` می‌گیرد
   var flashOn by remember { mutableStateOf(false) }
 
-  val executor: ExecutorService = remember { Executors.newSingleThreadExecutor() }
+  val executor: ExecutorService = remember(lifecycleOwner) { Executors.newSingleThreadExecutor() }
   val previewView = remember {
     PreviewView(context).apply {
       scaleType = PreviewView.ScaleType.FILL_CENTER
@@ -328,16 +335,6 @@ fun CameraScanner(
   //  زدنِ انگشت روی تصویر هم به همین یکی برسد.
   val pilot = remember { FocusPilot() }
 
-  /*
-   *  چراغِ خودکار.
-   *
-   *  بیرونِ `DisposableEffect` ساخته می‌شود تا دکمهٔ روی تصویر هم به
-   *  همین یکی برسد — و آن دکمه دیگر «چراغ» نیست، «کنار برو» است.
-   *
-   *  `onLit` نشانهٔ روی صفحه را تازه می‌کند. از رشتهٔ تحلیل صدا زده
-   *  می‌شود، پس نوشتنِ حالتِ Compose از آنجا لازم است و بی‌خطر است:
-   *  `mutableStateOf` خودش نوشتنِ از رشتهٔ دیگر را به فریمِ بعدی می‌رساند.
-   */
   val lamp = remember {
     LightPilot { on ->
       pilot.torch(on)
@@ -345,12 +342,41 @@ fun CameraScanner(
     }
   }
 
-  DisposableEffect(Unit) {
+  DisposableEffect(lifecycleOwner) {
+    val main = ContextCompat.getMainExecutor(context)
+    var disposed = false
+    var running = false
+    var lux: Float? = null
+    val sensors = context.getSystemService(SensorManager::class.java)
+    val light = sensors?.getDefaultSensor(Sensor.TYPE_LIGHT)
+    val listener = object : SensorEventListener {
+      override fun onSensorChanged(event: SensorEvent) {
+        if (running) lux = event.values.firstOrNull()
+      }
+      override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
+    }
+    val lifecycle = LifecycleEventObserver { _, event ->
+      when (event) {
+        Lifecycle.Event.ON_START -> {
+          running = true
+          if (sensors != null && light != null) sensors.registerListener(listener, light, SensorManager.SENSOR_DELAY_NORMAL)
+        }
+        Lifecycle.Event.ON_STOP -> {
+          running = false
+          sensors?.unregisterListener(listener)
+          lux = null
+          lamp.close()
+        }
+        else -> Unit
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(lifecycle)
     var provider: ProcessCameraProvider? = null
     var scanner: MlKitScanner? = null
 
     val future = ProcessCameraProvider.getInstance(context)
     future.addListener({
+      if (disposed) return@addListener
       val cameraProvider = runCatching { future.get() }.getOrNull()
       if (cameraProvider == null) {
         latestStatus("دوربین در دسترس نیست", true)
@@ -495,7 +521,7 @@ fun CameraScanner(
           val frameH = proxy.height
           val rotation = proxy.imageInfo.rotationDegrees
 
-          val now = System.currentTimeMillis()
+          val now = SystemClock.elapsedRealtime()
           val look = runCatching {
             val plane = media.planes[0]
             FrameLook.measure(
@@ -507,7 +533,10 @@ fun CameraScanner(
               roi = pilot.roi(),
             )
           }.getOrDefault(Look.NOTHING)
-          lamp.onFrame(look, now)
+          // Serialize automatic changes, manual taps and disposal on the same thread.
+          main.execute {
+            if (!disposed && running && flashReady) lamp.onFrame(look, now, lux)
+          }
 
           val image = InputImage.fromMediaImage(media, rotation)
           client.process(image)
@@ -519,6 +548,7 @@ fun CameraScanner(
                *  خودِ بارکد نگه داشته می‌شود نه فقط متنش: **قالبِ** خوانش
                *  مهم‌ترین سرنخِ سد است — ITF جای دیگری می‌ایستد تا EAN.
                */
+              if (disposed || !running) return@addOnSuccessListener
               val seen = codes.filter { !it.rawValue.isNullOrBlank() }
               if (seen.isEmpty()) {
                 pilot.nothingRead()
@@ -541,7 +571,6 @@ fun CameraScanner(
                   box(read, frameW, frameH, rotation)?.let { pilot.aimAt(it) }
                   //  QR تصحیحِ خطای خودش را دارد (ML Kit فقط کدِ درست‌خوانده را می‌دهد)؛ سدِ بارکد مالِ فروش است
                   if (qrOnly || guard.trust(value, kindOf(read.format))) {
-                    lamp.done(now)
                     latestCode(value)
                   }
                 }
@@ -558,10 +587,12 @@ fun CameraScanner(
       }.onFailure {
         latestStatus("دوربین باز نشد: ${it.message ?: "دلیل نامعلوم"}", true)
       }
-    }, ContextCompat.getMainExecutor(context))
-
+    }, main)
     onDispose {
-      //  چراغ، پیش از هر چیز: صفحه‌ای که بسته شده نباید نورش بماند
+      disposed = true
+      running = false
+      lifecycleOwner.lifecycle.removeObserver(lifecycle)
+      sensors?.unregisterListener(listener)
       runCatching { lamp.close() }
       runCatching { provider?.unbindAll() }
       runCatching { scanner?.close() }
@@ -613,7 +644,7 @@ fun CameraScanner(
      */
     if (flashReady) {
       IconButton(
-        onClick = { lamp.byHand(!flashOn) },
+        onClick = { lamp.byHand(!flashOn, SystemClock.elapsedRealtime()) },
         modifier = Modifier
           .align(Alignment.TopStart)
           .padding(8.dp)
@@ -917,7 +948,7 @@ private class FocusPilot {
     hint = null
   }
 
-  /** چراغِ دوربین — دستِ کاربر است، نه خودکار */
+  /** Apply manual and automatic changes through the same camera control. */
   fun torch(on: Boolean) {
     runCatching { control?.enableTorch(on) }
   }

@@ -521,9 +521,6 @@ fun SaleScreen(
   )
   val shownIds = remember(searchIndex, phoneSearch, category) { CatalogSearch.search(searchIndex, phoneSearch, category) }
   val catalogItems = remember(shownIds, productById, inCartQty, d) { shownIds.mapNotNull { productById[it]?.let(::catalogItem) } }
-  val bestsellers = remember(searchIndex, productById, inCartQty, d) {
-    CatalogSearch.top(searchIndex).mapNotNull { productById[it]?.let(::catalogItem) }
-  }
 
   //  کاشی یا فهرست — همان انبارِ `ViewModePref` (کارت = کاشی، جدول = فهرست)، برای هر کاربر
   val modeStore = remember(context) {
@@ -1002,7 +999,6 @@ fun SaleScreen(
         catalog = { bottomGap ->
           PhoneCatalog(
             items = catalogItems,
-            bestsellers = bestsellers,
             categories = d.productCategories,
             category = category,
             onCategory = { category = it },

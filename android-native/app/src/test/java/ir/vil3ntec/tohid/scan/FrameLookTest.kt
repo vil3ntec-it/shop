@@ -117,6 +117,9 @@ class FrameLookTest {
     val out = look(roi = floatArrayOf(0.99f, 0.99f, 1f, 1f)) { _, _ -> 77 }
     assertTrue(out.usable)
     assertEquals(77, out.roiLuma)
+    val striped = look(roi = floatArrayOf(.99f, .99f, 1f, 1f)) { x, _ -> if ((x / 4) % 2 == 0) 0 else 255 }
+    assertTrue(striped.roiSpread > 200)
+    assertTrue(striped.roiClipped > .4f)
   }
 
   @Test

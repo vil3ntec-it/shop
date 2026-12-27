@@ -90,8 +90,9 @@ internal fun DebtorLedgerScreen(
   actions: DebtorLedgerActions,
   /** کشو باز/بسته از بیرون (عکس‌ها)؛ null ⇒ همان که کاربر روی دستگاه گذاشته */
   drawerOpen: Boolean? = null,
-  /** بخش‌های پروندهٔ مشتری زیرِ فاکتورها — امانی، امتیاز و قیمتِ گروه (`DebtorFileExtras`)؛ عکس‌ها بی آن */
+  /** بخش‌های پروندهٔ مشتری زیرِ فاکتورها — امانی و قیمتِ گروه (`DebtorFileExtras`)؛ عکس‌ها بی آن */
   extras: (@Composable () -> Unit)? = null,
+  customerCard: (@Composable () -> Unit)? = null,
 ) {
   val hidden = MoneyUndo.hiddenTx
   val account = remember(d, id) { DebtorEngine.account(d, id) }
@@ -154,7 +155,7 @@ internal fun DebtorLedgerScreen(
               Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = pad.calculateBottomPadding()),
               verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-              DebtorDrawer(account, book, available, open = true, onToggle = null, onAction = tasks::run)
+              DebtorDrawer(account, book, available, open = true, onToggle = null, onAction = tasks::run, customerCard = customerCard)
               LedgerTotals(totalCells)
             }
           },
@@ -168,7 +169,7 @@ internal fun DebtorLedgerScreen(
         LazyColumn(Modifier.fillMaxSize(), contentPadding = listPad, verticalArrangement = Arrangement.spacedBy(4.dp)) {
           item(key = "drawer") {
             Box(Modifier.padding(bottom = 4.dp)) {
-              DebtorDrawer(account, book, available, open = drawer.open, onToggle = drawer::toggle, onAction = tasks::run)
+              DebtorDrawer(account, book, available, open = drawer.open, onToggle = drawer::toggle, onAction = tasks::run, customerCard = customerCard)
             }
           }
           item(key = "totals") { LedgerTotals(totalCells) }

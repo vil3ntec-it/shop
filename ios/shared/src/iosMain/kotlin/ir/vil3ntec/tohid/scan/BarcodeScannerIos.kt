@@ -9,29 +9,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.UIKitView
 import kotlinx.cinterop.ExperimentalForeignApi
-import platform.AVFoundation.AVAuthorizationStatusAuthorized
-import platform.AVFoundation.AVAuthorizationStatusNotDetermined
-import platform.AVFoundation.AVCaptureConnection
-import platform.AVFoundation.AVCaptureDevice
-import platform.AVFoundation.AVCaptureDeviceInput
-import platform.AVFoundation.AVCaptureMetadataOutput
-import platform.AVFoundation.AVCaptureMetadataOutputObjectsDelegateProtocol
-import platform.AVFoundation.AVCaptureOutput
-import platform.AVFoundation.AVCaptureSession
-import platform.AVFoundation.AVCaptureVideoPreviewLayer
-import platform.AVFoundation.AVLayerVideoGravityResizeAspectFill
-import platform.AVFoundation.AVMediaTypeVideo
-import platform.AVFoundation.AVMetadataMachineReadableCodeObject
-import platform.AVFoundation.AVMetadataObjectTypeCode128Code
-import platform.AVFoundation.AVMetadataObjectTypeCode39Code
-import platform.AVFoundation.AVMetadataObjectTypeEAN13Code
-import platform.AVFoundation.AVMetadataObjectTypeEAN8Code
-import platform.AVFoundation.AVMetadataObjectTypeITF14Code
-import platform.AVFoundation.AVMetadataObjectTypeInterleaved2of5Code
-import platform.AVFoundation.AVMetadataObjectTypeQRCode
-import platform.AVFoundation.AVMetadataObjectTypeUPCECode
-import platform.AVFoundation.authorizationStatusForMediaType
-import platform.AVFoundation.requestAccessForMediaType
+import platform.AVFoundation.*
 import platform.CoreGraphics.CGRectMake
 import platform.QuartzCore.CATransaction
 import platform.UIKit.UIColor
@@ -57,7 +35,7 @@ import platform.darwin.dispatch_get_main_queue
  *   - UPC-A را iOS «EAN-13 با صفرِ آغازین» می‌دهد ⇐ همان ۱۲ رقمِ ML Kit (کالای ثبت‌شده با همان کد پیدا شود).
  *   - هر خوانش از همان سدِ مشترکِ `BarcodeGuard` می‌گذرد (رقمِ کنترلی، تکرارِ لازم، `isKnown`)؛ `qrOnly` بی سد.
  *   - `onStatus`: «آماده»، «اجازهٔ دوربین نیست» و «دوربین باز نشد» (خطا)؛ بارکدخوانِ بلوتوثی (HID) هم کنارش کار می‌کند.
- *  فوکوس/بزرگ‌نمایی/چراغِ خودکارِ اندروید (`FocusPilot`، `LightPilot`) این‌جا نیست؛ فوکوسِ پیوستهٔ خودِ iOS کافی است.
+ *  آیفون برای تنظیم خودکار چراغ از AVFoundation استفاده می‌کند.
  *  کلیدِ `NSCameraUsageDescription` در ‎ios/iosApp/iosApp/Info.plist‎.
  */
 @Composable
@@ -98,6 +76,18 @@ private class IosCamera(private val qr: Boolean, private val qrOnly: Boolean) {
   private val preview = AVCaptureVideoPreviewLayer(session = session).apply { videoGravity = AVLayerVideoGravityResizeAspectFill }
   val view: UIView = PreviewView(preview)
   private var delegate: Reader? = null
+  private var torchDevice: AVCaptureDevice? = null
+  private fun setAutomaticLight(device: AVCaptureDevice, enabled: Boolean) {
+    val mode = if (enabled) AVCaptureTorchModeAuto else AVCaptureTorchModeOff
+    if (!device.hasTorch || !device.isTorchModeSupported(mode)) return
+    if (!device.lockForConfiguration(null)) return
+    try {
+      device.torchMode = mode
+      torchDevice = if (enabled) device else null
+    } finally {
+      device.unlockForConfiguration()
+    }
+  }
   private var configured = false
   private var stopped = false
 
@@ -140,6 +130,7 @@ private class IosCamera(private val qr: Boolean, private val qrOnly: Boolean) {
         else -> FORMATS
       }
       output.metadataObjectTypes = wanted.filter { it != null && it in output.availableMetadataObjectTypes }
+      device?.let { setAutomaticLight(it, true) }
       configured = true
     }
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT.toLong(), 0u)) {
@@ -150,6 +141,7 @@ private class IosCamera(private val qr: Boolean, private val qrOnly: Boolean) {
 
   fun stop() {
     stopped = true
+    torchDevice?.let { setAutomaticLight(it, false) }
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT.toLong(), 0u)) {
       if (session.running) session.stopRunning()
     }

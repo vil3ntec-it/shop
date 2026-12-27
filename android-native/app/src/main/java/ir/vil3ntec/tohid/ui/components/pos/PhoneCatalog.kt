@@ -118,10 +118,9 @@ import ir.vil3ntec.tohid.ui.theme.PhoneV3
  *  درشت. پس فشرده و ثابت در بالا:
  *    ۱) برگشت · جستجو (نام، بارکد، کد) · اسکن · کاشی/فهرست   ← می‌ماند
  *    ۲) چیپ‌های کوچکِ دسته                                       ← می‌ماند
- *    ۳) «پرفروش‌ها»: قرص‌های یک‌ضربه‌ای (نام + قیمت) — هنگامِ جستجو پنهان
- *    ۴) کاشیِ سه‌ستونه (~۱۰۰dp) یا فهرستِ ۵۲dp، پرفروش‌ترین اول
+ *    ۳) کاشیِ سه‌ستونه (~۱۰۰dp) یا فهرستِ ۵۲dp، پرفروش‌ترین اول
  *  صندوقِ نسخهٔ ۳ (`till`، `TillCatalog.kt`): هیچ ردیفی پایین نیست. بالا برگشت، «فروش»، ذره‌بین، کاشی/فهرست و «…»؛ زیرش
- *  دسته‌ها و پرفروش‌ها. حالتِ تمرکز (۱۴۰۵/۰۸/۲۴): نوارِ شناورِ برنامه نیست و اسکن درونِ نوارِ سبد است (`TillFrame`).
+ *  دسته‌ها. حالتِ تمرکز (۱۴۰۵/۰۸/۲۴): نوارِ شناورِ برنامه نیست و اسکن درونِ نوارِ سبد است (`TillFrame`).
  *  زدن ⇐ +۱ (لرزش و پرشِ کوچک)؛ کالای وزنی ⇐ صفحه‌کلید؛ نگه داشتن ⇐ صفحه‌کلید.
  *  در سبد ⇐ دایرهٔ رنگیِ مقدار و «−». رنگ‌ها فقط از `PhoneV3`.
  */
@@ -148,7 +147,6 @@ data class PhoneCatalogItem(
 @Composable
 fun PhoneCatalog(
   items: List<PhoneCatalogItem>,
-  bestsellers: List<PhoneCatalogItem>,
   categories: List<String>,
   category: String?,
   onCategory: (String?) -> Unit,
@@ -188,7 +186,7 @@ fun PhoneCatalog(
   }
 
   if (till) {
-    TillCatalog(items, bestsellers, categories, category, onCategory, onCategoryHold, onAddCategory, search, onSearch, listMode, onToggleMode, onBack, onScan, emptyText, bottomGap, onTap, onHold, onMinus, onMenu, top, list, grid, tillScanInHeader, heldStrip)
+    TillCatalog(items, categories, category, onCategory, onCategoryHold, onAddCategory, search, onSearch, listMode, onToggleMode, onBack, onScan, emptyText, bottomGap, onTap, onHold, onMinus, onMenu, top, list, grid, tillScanInHeader, heldStrip)
     return
   }
 
@@ -208,8 +206,6 @@ fun PhoneCatalog(
     /* ---------- ۲) چیپ‌های دسته ---------- */
     CategoryChips(categories, category, onCategory, onCategoryHold, onAddCategory)
 
-    /* ---------- ۳) پرفروش‌ها (هنگامِ جستجو نه) ---------- */
-    if (search.isBlank() && bestsellers.isNotEmpty()) BestsellerRow(bestsellers, onTap)
 
     /* ---------- ۴) کاشی یا فهرست ---------- */
     CatalogItems(items, listMode, scanning, scanPanel, emptyText, PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = bottomGap), list, grid, onTap, onHold, onMinus, Modifier.weight(1f))
@@ -450,47 +446,6 @@ private fun Chip(text: String, selected: Boolean, onClick: () -> Unit, onHold: (
       fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
       maxLines = 1,
     )
-  }
-}
-
-/** «پرفروش‌ها»: قرص‌های یک‌ضربه‌ای (نام + قیمت) — سریع‌ترین راه به کالاهای همیشگی */
-@Composable
-internal fun BestsellerRow(items: List<PhoneCatalogItem>, onTap: (PhoneCatalogItem) -> Unit) {
-  val v = PhoneV3.colors
-  val haptic = LocalHapticFeedback.current
-  Row(
-    Modifier
-      .fillMaxWidth()
-      .horizontalScroll(rememberScrollState())
-      .padding(start = 12.dp, end = 12.dp),
-    horizontalArrangement = Arrangement.spacedBy(6.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Text(StrSale.bestsellers, color = v.inkMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-    items.forEach { b -> key(b.id) {
-      val pop = rememberAddPop(b.inCart)
-      Row(
-        Modifier
-          .minimumInteractiveComponentSize()
-          .heightIn(min = 32.dp)
-          .graphicsLayer { scaleX = pop.value; scaleY = pop.value }
-          .alpha(if (b.soldOut) SOLD_OUT_ALPHA else 1f)
-          .clip(RoundedCornerShape(percent = 50))
-          .background(if (b.inCart > 0) v.cart else v.card)
-          .border(1.dp, if (b.inCart > 0) v.cart else v.hairline, RoundedCornerShape(percent = 50))
-          .clickable(role = Role.Button, onClickLabel = if (b.weighed) StrSale.weigh else StrSale.addOne) {
-            if (!b.soldOut) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onTap(b)
-          }
-          .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        val on = if (b.inCart > 0) v.onCart else v.ink
-        Text(b.name, color = on, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 116.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(PhoneSaleText.amount(b.price), color = on, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-      }
-    } }
   }
 }
 
