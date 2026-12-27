@@ -77,7 +77,9 @@ internal fun CartDockPreview(model: CartSummary.Model, modifier: Modifier = Modi
   val amount = PhoneSaleText.amount(total)
   BoxWithConstraints(modifier, contentAlignment = Alignment.CenterStart) {
     val photoSpace = maxWidth - if (PhoneSaleText.amount(model.total).length > 10) 24.dp else 0.dp
+    val inlineCount = photoSpace < 96.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale
     val photos = when {
+      inlineCount -> 0
       photoSpace >= 165.dp -> 3
       photoSpace >= 134.dp -> 2
       photoSpace >= 113.dp -> 1
@@ -85,7 +87,7 @@ internal fun CartDockPreview(model: CartSummary.Model, modifier: Modifier = Modi
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
       Column(Modifier.weight(1f)) {
-        Text(StrSale.cartWord, style = V3Type.footnote, color = c.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(if (inlineCount) StrSale.cartWord + " · " + plain(model.count) else StrSale.cartWord, style = V3Type.footnote, color = c.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
           amount, style = V3Type.subhead.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
           color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -99,7 +101,7 @@ internal fun CartDockPreview(model: CartSummary.Model, modifier: Modifier = Modi
           }
         }
       }
-      CartCountBadge(model.count)
+      if (!inlineCount) CartCountBadge(model.count)
     }
   }
 }

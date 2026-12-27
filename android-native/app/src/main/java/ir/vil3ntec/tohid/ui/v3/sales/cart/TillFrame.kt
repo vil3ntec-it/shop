@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -119,6 +120,7 @@ fun TillFrame(
   pulse: Int,
   onPay: () -> Unit,
   onScan: () -> Unit,
+  onCancelCart: (() -> Unit)? = null,
   catalog: @Composable (bottomGap: Dp) -> Unit,
   sheet: @Composable ColumnScope.() -> Unit,
 ) {
@@ -238,7 +240,8 @@ fun TillFrame(
         if (model.visible || barSpace > 0.dp) TillBar(
           if (model.visible) model else lastCart.value, pulse,
           { if (model.visible) onOpen() }, { if (model.visible) onPay() }, onScan, navBottom,
-          Modifier.align(Alignment.BottomCenter).graphicsLayer {
+          onCancelCart = onCancelCart?.takeIf { model.visible && !showing },
+          modifier = Modifier.align(Alignment.BottomCenter).graphicsLayer {
             translationY = (TillSpec.BAR_SPACE - barSpace).toPx()
             alpha = (1f - 4f * p).coerceIn(0f, 1f)
           }.then(if (showing) Modifier else swipe),
@@ -277,7 +280,7 @@ fun TillFrame(
  *  نوارِ سبدِ پُر: اسکن، خلاصهٔ سبد و پرداخت.
  */
 @Composable
-private fun TillBar(model: CartSummary.Model, pulse: Int, onOpen: () -> Unit, onPay: () -> Unit, onScan: () -> Unit, navBottom: Dp, modifier: Modifier) {
+private fun TillBar(model: CartSummary.Model, pulse: Int, onOpen: () -> Unit, onPay: () -> Unit, onScan: () -> Unit, navBottom: Dp, onCancelCart: (() -> Unit)?, modifier: Modifier) {
   val bump = remember { Animatable(1f) }
   val first = remember { pulse }
   LaunchedEffect(pulse) {
@@ -296,6 +299,17 @@ private fun TillBar(model: CartSummary.Model, pulse: Int, onOpen: () -> Unit, on
     verticalAlignment = Alignment.CenterVertically,
   ) {
     TillScanButton(onScan)
+    if (onCancelCart != null) {
+      Spacer(Modifier.width(8.dp))
+      Box(
+        Modifier.size(48.dp).clip(CircleShape)
+          .clickable(role = Role.Button, onClickLabel = StrSale.cancelCart, onClick = onCancelCart),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(Icons.Outlined.DeleteOutline, StrSale.cancelCart, tint = PhoneV3Roles.errorText(PhoneV3.colors),
+          modifier = Modifier.size(21.dp))
+      }
+    }
     Spacer(Modifier.width(4.dp))
     TillBarCart(model, bump.value, onOpen, onPay)
   }

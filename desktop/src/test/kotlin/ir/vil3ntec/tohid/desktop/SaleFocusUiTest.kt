@@ -162,6 +162,24 @@ class SaleFocusUiTest {
     assertEquals(key, cart.snapshot().key)
   }
 
+  @Test fun cancelFromClosedCartBarNeverOpensTheSheetAndRequiresConfirmation() {
+    show(three, dark = true)
+    val before = cart.snapshot()
+    val cancel = hasContentDescription(StrSale.cancelCart) and hasClickAction() and
+      hasAnyAncestor(hasTestTag(TillSpec.BAR_TAG))
+    assertEquals(1, nodes(cancel).size)
+    click(cancel)
+    assertTrue(has(hasText(StrSale.newCartQ)))
+    assertFalse(has(hasTestTag(TillSpec.SHEET_TAG)))
+    click(hasText(ir.vil3ntec.tohid.core.i18n.StrKit.cancel) and hasClickAction())
+    assertEquals(before.key, cart.snapshot().key)
+    assertEquals(three, cart.lines.value)
+    click(cancel)
+    click(hasText(StrSale.clearIt) and hasClickAction())
+    rule.waitUntil(10_000) { cart.lines.value.isEmpty() && !has(cancel) }
+    assertFalse(has(hasTestTag(TillSpec.SHEET_TAG)))
+  }
+
   @Test fun cancelOnPhoneOnlyClearsAfterConfirmation() {
     show(three, dark = true)
     val before = cart.snapshot()
