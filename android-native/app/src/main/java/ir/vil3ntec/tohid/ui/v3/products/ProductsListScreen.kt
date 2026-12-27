@@ -192,7 +192,7 @@ internal fun ProductsListScreen(
     val grid = layout == Layout.GRID
     val inset = if (grid) 12.dp else 16.dp
     PhotoPrefs.load(context)
-    val photos = grid && PhotoPrefs.show.value && remember(rows) { rows.any { it.photo } }
+    val photos = grid && PhotoPrefs.cardPhotos && remember(rows) { rows.any { it.photo } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
       val cols = if (grid) phoneProductColumns(maxWidth - inset * 2, LocalDensity.current.fontScale) else 1
       val full: (androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan) = { GridItemSpan(maxLineSpan) }

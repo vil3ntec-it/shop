@@ -96,6 +96,7 @@ class DeskSaleD3aUiTest {
   }
 
   @Test fun desktopSaleFitsSevenOriginalCardsAcrossAn880dpCatalog() {
+    val showPhotos = androidx.compose.runtime.mutableStateOf(false)
     val products = (1..8).map { Product(id = "tea$it", name = "Tea $it", unit = "box", salePrice = 320.0, photo = it == 1) }
     val cb = PosProductCallbacks(stockOf = { 20.0 }, qtyOf = { 0.0 }, onAdd = {}, onMinus = {})
     rule.setContent {
@@ -103,7 +104,7 @@ class DeskSaleD3aUiTest {
         TohidTheme(ThemeChoice.LIGHT) {
           DeskCatalogGrid(products, -1, cb, androidx.compose.foundation.lazy.grid.rememberLazyGridState(),
             ir.vil3ntec.tohid.ui.components.pos.posCardMin(880.dp, touch = false),
-            Modifier.requiredWidth(880.dp).height(400.dp))
+            Modifier.requiredWidth(880.dp).height(400.dp), showPhotos = showPhotos.value)
         }
       }
     }
@@ -111,7 +112,14 @@ class DeskSaleD3aUiTest {
     fun top(i: Int) = rule.onNode(hasText("Tea $i"), useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y
     assertEquals(top(1), top(7))
     assertTrue(top(8) > top(7))
-    assertTrue((top(8) - top(1)) / rule.density.density < 120f)
+    val compactHeight = top(8) - top(1)
+    assertTrue(compactHeight / rule.density.density < 120f)
+    rule.runOnIdle { showPhotos.value = true }
+    rule.waitForIdle()
+    assertTrue(top(8) - top(1) > compactHeight + 40 * rule.density.density)
+    rule.runOnIdle { showPhotos.value = false }
+    rule.waitForIdle()
+    assertEquals(compactHeight, top(8) - top(1), 1f)
   }
 
   @Test fun phoneCardsFitTheAvailableWidthAndRespectLargerText() {

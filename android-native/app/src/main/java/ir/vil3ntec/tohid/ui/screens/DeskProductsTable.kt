@@ -243,8 +243,9 @@ internal fun DeskProductsGrid(
   photos: Boolean,
 ) {
   val c = Desk.colors
+  val photoGrid = photos && remember(rows) { rows.any { it.photo } }
   LazyVerticalGrid(
-    columns = GridCells.Adaptive(minSize = 226.dp),
+    columns = GridCells.Adaptive(minSize = if (photoGrid) 226.dp else 174.dp),
     modifier = Modifier.fillMaxSize(),
     contentPadding = PaddingValues(start = DeskSpace.x1, end = DeskSpace.x1, top = DeskSpace.x1, bottom = bottomSpace + DeskSpace.x2),
     horizontalArrangement = Arrangement.spacedBy(DeskSpace.x3),
@@ -265,11 +266,13 @@ internal fun DeskProductsGrid(
           .deskCard(c, fill = if (open) c.selected else c.surface)
           .then(if (checked || open) Modifier.border(DeskSize.focusRing, c.focus, DeskRadius.cardShape) else Modifier)
           .deskClickable(label = StrProductPages.editItem + ": " + p.name, shape = DeskRadius.cardShape) { onOpen(p.id) }
-          .padding(horizontal = 12.dp, vertical = 9.dp),
+          .padding(horizontal = if (photoGrid) 12.dp else 8.dp, vertical = if (photoGrid) 9.dp else 5.dp),
       ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-          ProductThumb(p.id, p.name, DeskSize.avatar, photos, tintKey = p.category)
-          Spacer(Modifier.width(DeskSpace.x2))
+          if (photoGrid) {
+            ProductThumb(p.id, p.name, DeskSize.avatar, true, tintKey = p.category)
+            Spacer(Modifier.width(DeskSpace.x2))
+          }
           Column(Modifier.weight(1f)) {
             DeskBrief(p.name, style = DeskType.bodyStrong, color = c.ink)
             DeskBrief(p.category.ifBlank { StrSale.uncategorized }, style = DeskType.secondary, color = c.inkSecondary)

@@ -240,6 +240,37 @@ class CatalogPhoneP2UiTest {
     assertTrue("بلندیِ کاشیِ تنها: ${dp(cell.height)}dp", dp(cell.height) <= 160f)
   }
 
+  @Test fun compactCardsSwitchRemovesAndRestoresThePhotoSlot() {
+    val prefs = ir.vil3ntec.tohid.ui.screens.PhotoPrefs
+    prefs.load(ctx)
+    val previous = prefs.cardPhotos
+    val sample = one().let { data -> data.copy(products = data.products.map { it.copy(photo = true) }) }
+    fun height(): Float {
+      phone("products?view=grid", sample)
+      rule.waitUntil(15_000) { bounds(ProductsListSpec.CELL_TAG).size == 1 }
+      assertTrue(count("شکلات") > 0)
+      return dp(bounds(ProductsListSpec.CELL_TAG).single().height)
+    }
+    fun toggle() {
+      phone("settings/general/appearance", sample)
+      val label = ir.vil3ntec.tohid.core.i18n.StrSettings.compactCards
+      rule.waitUntil(15_000) { count(label) > 0 }
+      click(hasText(label))
+      rule.waitForIdle()
+    }
+    try {
+      prefs.setCompact(ctx, false)
+      val full = height()
+      toggle()
+      assertTrue(ctx.getSharedPreferences("tohid-ui", 0).getBoolean("compact_product_cards", false))
+      assertTrue(height() < full - 32f)
+      toggle()
+      assertEquals(full, height(), 1f)
+    } finally {
+      prefs.setCompact(ctx, !previous)
+    }
+  }
+
   @Test fun theGridHasThreeColumnsOfSmallCells() {
     phone("products?view=grid", StockDemo.full())
     rule.waitUntil(15_000) { bounds(ProductsListSpec.CELL_TAG).size >= 6 }

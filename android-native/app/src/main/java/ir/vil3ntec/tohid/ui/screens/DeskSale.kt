@@ -720,6 +720,7 @@ fun DeskSaleScreen(
           else -> DeskCatalogGrid(
             shown, highlight, productCb, gridState,
             minCell = posCardMin(maxWidth, touch = touch),
+            showPhotos = PhotoPrefs.cardPhotos,
             modifier = Modifier.fillMaxSize(),
           )
         }

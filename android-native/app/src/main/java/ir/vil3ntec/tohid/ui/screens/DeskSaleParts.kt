@@ -289,7 +289,9 @@ internal fun DeskCatalogGrid(
   state: LazyGridState,
   minCell: Dp,
   modifier: Modifier = Modifier,
+  showPhotos: Boolean = false,
 ) {
+  val photoGrid = showPhotos && remember(items) { items.any { it.photo } }
   LaunchedEffect(highlight, items) {
     //  برجسته دیده می‌ماند؛ فهرستِ تازه فقط اگر از سر رفته بود به سر برمی‌گردد (بارِ نخست منتظرِ چیدمان نمی‌ماند)
     runCatching {
@@ -344,6 +346,13 @@ internal fun DeskCatalogGrid(
                 else Icon(Icons.Rounded.Add, StrSale.addToCart, tint = c.actionText,
                   modifier = Modifier.background(c.action, DeskRadius.pillShape).padding(4.dp).size(DeskSize.glyph))
               }
+            }
+          }
+          if (photoGrid) {
+            val image = ir.vil3ntec.tohid.ui.components.pos.rememberProductImage(p.id, p.photo)
+            Box(Modifier.fillMaxWidth().height(60.dp), contentAlignment = Alignment.Center) {
+              if (image != null) androidx.compose.foundation.Image(image, null,
+                modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
             }
           }
           Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 6.dp)) {
