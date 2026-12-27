@@ -1,11 +1,13 @@
 package ir.vil3ntec.tohid.ui.v3.products
 
 import ir.vil3ntec.tohid.ui.v3.V3Collapse
+import ir.vil3ntec.tohid.ui.components.pos.CompactProductFace
+import ir.vil3ntec.tohid.ui.components.pos.rememberProductImage
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,7 +34,6 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.testTag
@@ -43,17 +44,14 @@ import ir.vil3ntec.tohid.data.Product
 import ir.vil3ntec.tohid.money
 import ir.vil3ntec.tohid.qty
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
-import ir.vil3ntec.tohid.ui.theme.PhoneV3Palette
 import ir.vil3ntec.tohid.ui.theme.PhoneV3Roles
 import ir.vil3ntec.tohid.ui.theme.V3ButtonKind
-import ir.vil3ntec.tohid.ui.theme.V3Space
 import ir.vil3ntec.tohid.ui.v3.V3Divider
 import ir.vil3ntec.tohid.ui.v3.V3ProductThumb
 import ir.vil3ntec.tohid.ui.v3.V3RowStatus
 import ir.vil3ntec.tohid.ui.v3.V3RowTone
 import ir.vil3ntec.tohid.ui.v3.V3DataRow
 import ir.vil3ntec.tohid.ui.v3.V3DataRowSpec
-import ir.vil3ntec.tohid.ui.v3.v3MetaText
 import ir.vil3ntec.tohid.ui.v3.V3RowMeta
 import ir.vil3ntec.tohid.ui.v3.V3SwipeAction
 import ir.vil3ntec.tohid.ui.v3.V3Type
@@ -116,6 +114,7 @@ internal fun ProductRow(
       },
       startActions = swipes?.start.orEmpty(),
       endActions = swipes?.end.orEmpty(),
+      revealOnly = true,
       selected = selected,
       onLongClick = onLongClick,
       dense = true,
@@ -124,13 +123,11 @@ internal fun ProductRow(
   }
 }
 
-/**
- *  کاشیِ شبکهٔ سه‌ستونه (۱۴۰۵/۰۸/۲۴ — هرگز کارتِ نیم‌صفحه‌ای): عکسِ مربعِ کوچک (r12)، نامِ دوخطیِ ۱۳، قیمت، و موجودیِ کم‌رنگ با
- *  وضعیتِ غیرعادی پیشش («کم • ۲ کیلو»، فقط «تمام‌شده» رنگِ خطر). همهٔ کاشی‌ها هم‌بلندی‌اند. انتخابِ گروهی با دایرهٔ تیک روی عکس.
- */
+/** Same face as the sale catalog, with product details and bulk selection gestures. */
 @Composable
 internal fun ProductCell(
   p: Product,
+  photoGrid: Boolean,
   stock: Double,
   badge: ProductsListModel.Badge,
   selected: Boolean?,
@@ -140,38 +137,27 @@ internal fun ProductCell(
   modifier: Modifier = Modifier,
 ) {
   val c = PhoneV3.colors
-  val shape = RoundedCornerShape(V3Space.cardRadius)
-  val edge = if (selected == true) PhoneV3Roles.focus(c) else c.hairline
-  Column(
+  val shape = RoundedCornerShape(14.dp)
+  val chosen = selected == true
+  val edge = if (chosen) c.cart else lerp(c.card, c.ink, .36f)
+  val stockText = listOfNotNull(badgeStatus(badge)?.text, stockAmount(p, stock)).joinToString(" · ")
+  val version = ProductPhotos.version.intValue
+  val image = androidx.compose.runtime.key(version) { rememberProductImage(p.id, photoGrid && p.photo) }
+  Box(
     modifier
       .testTag(ProductsListSpec.CELL_TAG)
       .draftPressable(p.name, onClick, onLongClick)
       .draftFlash(flash, shape)
-      .clip(shape)
-      .background(if (selected == true) PhoneV3Palette.selected(c) else c.card)
-      .border(if (selected == true) 2.dp else 1.dp, edge, shape)
-      .semantics { if (selected != null) this.selected = selected },
+      .clip(shape).background(c.card)
+      .border(if (chosen) 2.5.dp else 1.dp, edge, shape)
+      .semantics { if (selected != null) this.selected = selected }
+      .padding(1.dp),
   ) {
-    Box {
-      DraftProductPhoto(
-        p.id, p.name,
-        Modifier.fillMaxWidth().aspectRatio(1f).graphicsLayer { alpha = if (p.active) 1f else 0.55f },
-        radius = 0.dp,
-        glyphScale = 0.34f,
-      )
-      Box(Modifier.align(Alignment.TopStart).padding(6.dp)) { V3Collapse(selected != null) { CheckDot(selected == true) } }
-    }
-    Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-      Text(p.name, style = V3Type.subhead, color = c.ink, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
-      Text(
-        "${money(p.salePrice)} ؋", style = V3Type.subhead.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
-        color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp),
-      )
-      //  موجودی کم‌رنگ؛ وضعیتِ غیرعادی پیش از آن («تمام‌شده • ۰ عدد» — فقط «تمام‌شده» رنگِ خطر)
-      Text(
-        v3MetaText(c, V3RowMeta(status = badgeStatus(badge), second = V3RowStatus(stockAmount(p, stock)))),
-        style = V3Type.footnote, maxLines = 1, overflow = TextOverflow.Ellipsis,
-      )
+    CompactProductFace(p.name, "${money(p.salePrice)} ؋", stockText, image, photoGrid, chosen,
+      out = badge == ProductsListModel.Badge.OUT, cornerWidth = if (selected != null) 26.dp else 0.dp,
+      showPhotoStock = true,
+    ) { _, _ ->
+      Box(Modifier.align(AbsoluteAlignment.TopRight)) { V3Collapse(selected != null) { CheckDot(chosen) } }
     }
   }
 }

@@ -5,6 +5,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
+import ir.vil3ntec.tohid.ui.components.pos.phoneProductColumns
+import ir.vil3ntec.tohid.ui.screens.PhotoPrefs
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -77,8 +81,6 @@ internal class ProductsListNav(
 
 /** اندازه‌ها و نشانِ آزمونِ فهرستِ کالاها (۱۴۰۵/۰۸/۲۴) */
 object ProductsListSpec {
-  /** شبکه: سه ستون روی گوشی — هرگز کارتِ نیم‌صفحه‌ای برای یک کالا */
-  const val GRID_COLUMNS = 3
   const val LIST_TAG = "products-list"
   const val CELL_TAG = "products-cell"
   const val FOOTER_TAG = "products-footer"
@@ -187,56 +189,62 @@ internal fun ProductsListScreen(
       )
     }),
   ) { pad ->
-    val cols = if (layout == Layout.GRID) ProductsListSpec.GRID_COLUMNS else 1
-    val full: (androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan) = { GridItemSpan(maxLineSpan) }
-    LazyVerticalGrid(
-      columns = GridCells.Fixed(cols),
-      modifier = Modifier.fillMaxSize().testTag(ProductsListSpec.LIST_TAG),
-      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = pad.calculateBottomPadding() + FAB_SPACE),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-      verticalArrangement = Arrangement.spacedBy(if (layout == Layout.GRID) 8.dp else 0.dp),
-    ) {
-      if (!loaded || matches == null) {
-        item(key = "skeleton", span = full) { V3Skeleton(rows = 6) }
-        return@LazyVerticalGrid
-      }
-      when (empty) {
-        ProductsListModel.Empty.NO_PRODUCTS -> item(key = "empty", span = full) {
-          V3EmptyState(Icons.Outlined.Inventory2, StrProducts.emptyTitle, body = StrProducts.emptyBody, action = StrProducts.emptyAction, onAction = nav.new)
+    val grid = layout == Layout.GRID
+    val inset = if (grid) 12.dp else 16.dp
+    PhotoPrefs.load(context)
+    val photos = grid && PhotoPrefs.show.value && remember(rows) { rows.any { it.photo } }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+      val cols = if (grid) phoneProductColumns(maxWidth - inset * 2, LocalDensity.current.fontScale) else 1
+      val full: (androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan) = { GridItemSpan(maxLineSpan) }
+      LazyVerticalGrid(
+        columns = GridCells.Fixed(cols),
+        modifier = Modifier.fillMaxSize().testTag(ProductsListSpec.LIST_TAG),
+        contentPadding = PaddingValues(start = inset, end = inset, top = 4.dp, bottom = pad.calculateBottomPadding() + FAB_SPACE),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(if (grid) 6.dp else 0.dp),
+      ) {
+        if (!loaded || matches == null) {
+          item(key = "skeleton", span = full) { V3Skeleton(rows = 6) }
+          return@LazyVerticalGrid
         }
-        ProductsListModel.Empty.NO_MATCH -> item(key = "nomatch", span = full) {
-          V3EmptyState(
-            Icons.Outlined.SearchOff, StrKit.nothingFound,
-            action = if (query.narrowed) StrProducts.clearFilters else null,
-            onAction = { query = Query(sort = query.sort) },
-          )
-        }
-        ProductsListModel.Empty.NONE -> itemsIndexed(rows, key = { _, p -> p.id }) { i, p ->
-          val s = stockOf(p.id)
-          val badge = ProductsListModel.badge(p, s)
-          val sel = if (selecting) p.id in picked else null
-          val click = { if (selecting) toggle(p.id) else nav.open(p.id) }
-          val long = { toggle(p.id) }
-          val m = Modifier.draftAnimateGridItem(this).v3Stagger(stagger, p.id, i)
-          if (layout == Layout.GRID) {
-            ProductCell(p, s, badge, sel, p.id in flash, click, long, m)
-          } else {
-            Column(m.draftGroupItem(first = i == 0, last = i == rows.lastIndex)) {
-              ProductRow(
-                p, s, badge, sel, p.id in flash,
-                swipes = if (selecting) null else RowSwipes(
-                  onEntry = { nav.entry(p.id) }, onEdit = { nav.edit(p.id) }, onDelete = { confirmDelete = p },
-                ),
-                onClick = click,
-                onLongClick = long,
-              )
-              if (i < rows.lastIndex) RowDivider()
+        when (empty) {
+          ProductsListModel.Empty.NO_PRODUCTS -> item(key = "empty", span = full) {
+            V3EmptyState(Icons.Outlined.Inventory2, StrProducts.emptyTitle, body = StrProducts.emptyBody, action = StrProducts.emptyAction, onAction = nav.new)
+          }
+          ProductsListModel.Empty.NO_MATCH -> item(key = "nomatch", span = full) {
+            V3EmptyState(
+              Icons.Outlined.SearchOff, StrKit.nothingFound,
+              action = if (query.narrowed) StrProducts.clearFilters else null,
+              onAction = { query = Query(sort = query.sort) },
+            )
+          }
+          ProductsListModel.Empty.NONE -> itemsIndexed(rows, key = { _, p -> p.id }) { i, p ->
+            val s = stockOf(p.id)
+            val badge = ProductsListModel.badge(p, s)
+            val sel = if (selecting) p.id in picked else null
+            val click = { if (selecting) toggle(p.id) else nav.open(p.id) }
+            val long = { toggle(p.id) }
+            val m = Modifier.draftAnimateGridItem(this).v3Stagger(stagger, p.id, i)
+            if (layout == Layout.GRID) {
+              ProductCell(p, photos, s, badge, sel, p.id in flash, click, long, m)
+            } else {
+              Column(m.draftGroupItem(first = i == 0, last = i == rows.lastIndex)) {
+                ProductRow(
+                  p, s, badge, sel, p.id in flash,
+                  swipes = if (selecting) null else RowSwipes(
+                    onEntry = { nav.entry(p.id) }, onEdit = { nav.edit(p.id) }, onDelete = { confirmDelete = p },
+                  ),
+                  onClick = click,
+                  onLongClick = long,
+                )
+                if (i < rows.lastIndex) RowDivider()
+              }
             }
           }
         }
+        //  جای کارتِ آمارِ پیشین: همان دو عدد، یک خطِ کم‌رنگ پس از آخرین ردیف (فهرستِ تنگ‌شده هم همهٔ کالاها را می‌شمارد)
+        if (empty == ProductsListModel.Empty.NONE && totals != null) item(key = "footer", span = full) { ProductsListFooter(totals.first) }
       }
-      //  جای کارتِ آمارِ پیشین: همان دو عدد، یک خطِ کم‌رنگ پس از آخرین ردیف (فهرستِ تنگ‌شده هم همهٔ کالاها را می‌شمارد)
-      if (empty == ProductsListModel.Empty.NONE && totals != null) item(key = "footer", span = full) { ProductsListFooter(totals.first) }
     }
   }
 

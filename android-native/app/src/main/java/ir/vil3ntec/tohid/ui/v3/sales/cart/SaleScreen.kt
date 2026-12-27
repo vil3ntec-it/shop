@@ -159,6 +159,7 @@ fun SaleScreen(
       pulse = pulse,
       onPay = actions.pay,
       onScan = actions.scan,
+      onCancelCart = onCancelCart,
       catalog = { bottomGap ->
         PhoneCatalog(
           items = items,

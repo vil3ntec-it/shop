@@ -363,7 +363,7 @@ fun PosEmpty(title: String, hint: String, modifier: Modifier = Modifier) {
 
 /** Desktop catalog. Keep touch targets generous and leave room for long amounts. */
 fun posCardMin(catalogWidth: Dp, touch: Boolean): Dp = when {
-  touch -> 148.dp
-  catalogWidth >= 1000.dp -> 128.dp
-  else -> 118.dp
+  touch -> 136.dp
+  catalogWidth >= 1000.dp -> 116.dp
+  else -> 112.dp
 }
