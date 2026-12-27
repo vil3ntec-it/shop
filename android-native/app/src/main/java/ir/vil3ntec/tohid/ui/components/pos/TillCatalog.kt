@@ -71,13 +71,12 @@ import ir.vil3ntec.tohid.ui.screens.v3Text
 
 /**
  *  صندوقِ نسخهٔ ۳ (۶۳w، حالتِ تمرکزِ ۱۴۰۵/۰۸/۲۴): سربرگ (برگشت، «فروش»، ذره‌بین، کاشی/فهرست، «…») یا — وقتی جستجو باز است —
- *  نوارِ جستجو با اسکن درونِ کادر؛ زیرش دسته‌ها و پرفروش‌ها، سپس کالاها. نوارِ شناورِ برنامه این‌جا نیست، پس ذره‌بینِ سربرگ همیشه
+ *  نوارِ جستجو با اسکن درونِ کادر؛ زیرش دسته‌ها، سپس کالاها. نوارِ شناورِ برنامه این‌جا نیست، پس ذره‌بینِ سربرگ همیشه
  *  هست (`LocalV3NavSearch` = false)؛ اسکن درونِ نوارِ سبدِ پایین است (`TillFrame`)، نه دکمهٔ شناورِ جدا. صفحه‌کلید فقط با زدنِ کادر.
  */
 @Composable
 internal fun TillCatalog(
   items: List<PhoneCatalogItem>,
-  bestsellers: List<PhoneCatalogItem>,
   categories: List<String>,
   category: String?,
   onCategory: (String?) -> Unit,
@@ -128,7 +127,6 @@ internal fun TillCatalog(
     }
     heldStrip?.invoke()
     Box(Modifier.padding(top = 4.dp)) { CategoryChips(categories, category, onCategory, onCategoryHold, onAddCategory) }
-    if (search.isBlank() && bestsellers.isNotEmpty()) BestsellerRow(bestsellers, onTap)
     //  پایین: جای نوارِ سبد (`bottomGap`) تا آخرین ردیف پشتش نماند
     CatalogItems(
       items, listMode, false, {}, emptyText, PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = bottomGap),

@@ -142,6 +142,16 @@ class SaleFocusUiTest {
     rule.waitForIdle()
   }
 
+  @Test fun previouslySoldProductAppearsOnlyInTheNormalCatalog() {
+    val shop = data.copy(
+      sales = listOf(ir.vil3ntec.tohid.data.Sale("s1", 1, finalTotal = 120.0, paidAmount = 120.0)),
+      saleItems = listOf(ir.vil3ntec.tohid.data.SaleItem("i1", "s1", "p-choc", quantity = 1.0, unitPrice = 120.0, totalPrice = 120.0)),
+    )
+    show(emptyList(), shop = shop)
+    assertTrue(has(hasText("شکلات")))
+    assertFalse(has(hasText(StrSale.bestsellers)))
+  }
+
   private fun nodes(m: SemanticsMatcher): List<SemanticsNode> = rule.onAllNodes(m, useUnmergedTree = false).fetchSemanticsNodes()
   private fun has(m: SemanticsMatcher) = nodes(m).isNotEmpty()
   private fun click(m: SemanticsMatcher) {

@@ -178,6 +178,9 @@ val MoneyModule = AppModule(
             //  CRM-15: «چه کسی پرونده را دید» در دفترِ همین دستگاه (همگام می‌شود)
             onViewed = { kind -> viewed(id, kind) },
           ),
+          customerCard = {
+            ir.vil3ntec.tohid.ui.screens.CustomerCardButton(store, data, id, { toasts.show(it) })
+          },
           extras = { DebtorFileExtras(data, store, id, onOpenOrder = { nav.open(OnlinePaths.order(it)) }) { toasts.show(it) } },
         )
       }

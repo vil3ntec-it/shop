@@ -139,7 +139,6 @@ fun SaleScreen(
   val index = remember(d.products, d.sales, d.saleItems, codes) { CatalogModel.index(d, codes) }
   val inCart = remember(cart) { CartModel.inCart(cart) }
   val items = remember(index, search, category, inCart, d, held, pins, ir.vil3ntec.tohid.TillSynonyms.search) { CatalogModel.items(d, index, search, category, inCart, held, pins) }
-  val best = remember(index, inCart, d, held) { CatalogModel.bestsellers(d, index, inCart, held) }
   val rows = remember(cart, d.products) { CartSummary.rows(cart, d.products) }
   //  ردیف‌های «…» ِ سبد — ابزارها همیشه روی صفحه‌اند (لیستِ قیمت و پنجره‌هایشان پس از بستنِ سبد هم کار می‌کنند)
   val tillMenu = remember { TillMenu() }
@@ -163,7 +162,6 @@ fun SaleScreen(
       catalog = { bottomGap ->
         PhoneCatalog(
           items = items,
-          bestsellers = best,
           categories = d.productCategories,
           category = category,
           onCategory = { picked = it },

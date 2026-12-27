@@ -109,6 +109,8 @@ object FrameLook {
      *  حافظه، بهایِ ارزانی است برای درستیِ بی‌قید‌وشرط.
      */
     val hist = IntArray(256)
+    val wholeHist = IntArray(256)
+    var wholeClipped = 0
 
     val limit = y.limit()
     var py = 0
@@ -121,6 +123,8 @@ object FrameLook {
         val value = y.get(at).toInt() and 0xFF
         allSum += value
         allCount++
+        wholeHist[value]++
+        if (value >= CLIP) wholeClipped++
         if (px in left..right && py in top..bottom) {
           roiSum += value
           roiCount++
@@ -138,7 +142,7 @@ object FrameLook {
     //  جایش می‌نشیند — بی‌جواب ماندن بدتر از جوابِ درشت است
     if (roiCount < Look.MIN_SAMPLES) {
       val whole = (allSum / allCount).toInt()
-      return Look(whole, whole, 0, 0f, allCount)
+      return Look(whole, whole, spread(wholeHist, allCount), wholeClipped.toFloat() / allCount, allCount)
     }
 
     return Look(

@@ -1,363 +1,110 @@
 package ir.vil3ntec.tohid.scan
 
 /**
- *  چراغِ خودکار — و مهم‌تر از روشن کردنش، **ندانستهْ روشن نکردنش**.
- *
- *  ── چه چیزی نبود ───────────────────────────────────────────────────
- *  تا امروز چراغ فقط یک دکمه بود. یعنی در دکانِ کم‌نور، فروشنده باید
- *  می‌فهمید که مشکل از نور است، دکمه را پیدا می‌کرد، می‌زد، و بعد از
- *  اسکن یادش می‌ماند خاموشش کند. عملاً یا روشن نمی‌شد یا روشن می‌ماند.
- *  ──────────────────────────────────────────────────────────────────
- *
- *  ── چرا این‌قدر محتاط ─────────────────────────────────────────────
- *  چراغ بی‌ضرر نیست. روی بستهٔ پلاستیکیِ براق — که در دکان کم نیست —
- *  نور صاف برمی‌گردد توی لنز، ناحیهٔ بارکد **می‌سوزد** و خط‌ها گم
- *  می‌شوند. یعنی چراغ می‌تواند بارکدی را که بی‌چراغ خوانده می‌شد،
- *  ناخوانا کند.
- *
- *  پس قاعدهٔ اول این است: **اگر بی‌چراغ خوانده می‌شود، چراغ روشن نشود.**
- *  تاریکیِ کلِ صحنه به تنهایی دلیل نیست؛ ممکن است دکان تاریک باشد و
- *  بارکد زیرِ لامپِ پیشخوان نورِ کافی داشته باشد. تصمیم با روشناییِ
- *  **ناحیهٔ بارکد** گرفته می‌شود، نه کلِ کادر.
- *  ──────────────────────────────────────────────────────────────────
- *
- *  ── چهار حالت، و راهِ بینشان ───────────────────────────────────────
- *
- *  ```
- *   OFF ──(ناحیه تاریک و تخت، و چند صدم ثانیه است چیزی خوانده نشده)──▶ TRYING
- *   TRYING ──(کنتراست بهتر شد)──▶ ON
- *   TRYING ──(سوخت / کنتراست بدتر شد)──▶ COOLDOWN ──(زمان یا صحنهٔ نو)──▶ OFF
- *   ON ──(بازتاب پیدا شد)──▶ COOLDOWN
- *   ON ──(هر چند ثانیه، یک پلک)──▶ PEEK ──(روشن بود)──▶ OFF
- *                                  PEEK ──(هنوز تاریک)──▶ ON
- *   هر حالت ──(بسته شدن)──▶ OFF
- *  ```
- *
- *  **`PEEK` جوابِ «اگر روشنایی شد، خاموش شود» است.** وقتی چراغ روشن
- *  است، ناحیه به خاطرِ خودِ چراغ روشن است؛ پس از روی روشناییِ همان لحظه
- *  نمی‌شود فهمید نورِ دکان برگشته یا نه. هر چند ثانیه یک چشم‌برهم‌زدن
- *  خاموش می‌شود، نورِ واقعی سنجیده می‌شود، و بعد یا خاموش می‌ماند یا
- *  برمی‌گردد.
- *
- *  **`TRYING` تازگیِ کار است.** روشن کردنِ چراغ یک **آزمایش** است، نه یک
- *  تصمیم. پیش از روشن کردن، حالِ ناحیه نگه داشته می‌شود (`baseline`)؛
- *  بعد از آنکه نوردهی فرصتِ نشستن پیدا کرد، همان ناحیه دوباره سنجیده و
- *  با پیش از چراغ مقایسه می‌شود. اگر کنتراست بهتر شده، چراغ می‌ماند؛
- *  اگر سوخته یا کنتراست افتاده، همان‌جا خاموش.
- *
- *  **`COOLDOWN` چرخهٔ روشن‑خاموش را می‌بندد.** بی آن، این حلقه پیش
- *  می‌آمد: تاریک → روشن → بازتاب → خاموش → تاریک → روشن… . بعد از
- *  بازتاب، تا وقتی **هم** زمان نگذشته **و هم** صحنه به اندازهٔ معناداری
- *  عوض نشده، چراغ دوباره روشن نمی‌شود. عوض شدنِ صحنه یعنی فروشنده کالای
- *  دیگری آورده — و آن کالا شاید براق نباشد.
- *  ──────────────────────────────────────────────────────────────────
- *
- *  ── و دستِ آدم ─────────────────────────────────────────────────────
- *  دکمهٔ چراغ سرِ جایش می‌ماند، ولی دیگر «چراغ» نیست؛ **پا پس کشیدنِ
- *  خودکار** است. هر بار زده شود، مثلِ دو انگشتِ بزرگ‌نمایی، مدتی تصمیمِ
- *  خودکار کنار می‌رود. کسی که می‌داند چه می‌کند نباید با برنامه کشتی
- *  بگیرد.
- *  ──────────────────────────────────────────────────────────────────
- *
- *  ── و اسکنِ موفق، چراغ را خاموش نمی‌کند ────────────────────────────
- *  تا دیروز می‌کرد، و در دکانِ تاریک یعنی چشمکِ چراغ سرِ هر کالا. نورِ
- *  دکان که با اسکن عوض نمی‌شود؛ کالای بعدی هم همان‌قدر تاریک است.
- *  ──────────────────────────────────────────────────────────────────
- *
- *  چیزی از اندروید اینجا نیست: چراغ یک لامبدا است و ساعت یک عدد. پس
- *  کلِ این تصمیم‌ها روی JVM سنجیده می‌شوند — `LightPilotTest`.
+ * Per camera session, driven on the UI thread with monotonic milliseconds.
+ * Never switch the torch off to sample the room. Its own light affects the
+ * camera, so compare against the settled lit scene or independent lux readings.
  */
 class LightPilot(private val torch: (Boolean) -> Unit) {
+  enum class State { OFF, ON, COOLDOWN }
 
-  enum class State { OFF, TRYING, ON, PEEK, COOLDOWN }
-
-  @Volatile var state: State = State.OFF
+  var state = State.OFF
     private set
+  val lit: Boolean get() = state == State.ON
 
-  /**
-   *  آخرین باری که رمزگشایی موفق بود — چراغ به کارِ درست‌کار دست نمی‌زند.
-   *
-   *  `everDecoded` جدا از آن است و بی‌آن، اشکالی داشتیم که سنجه‌ها
-   *  گرفتند: صفرِ اولیه یعنی «لحظهٔ صفرِ ساعت»، و اگر ساعت هم نزدیکِ صفر
-   *  باشد، `now - decodedAt` کوچک در می‌آید و برنامه فکر می‌کند همین
-   *  حالا چیزی خوانده شده. پس چراغ هیچ‌وقت روشن نمی‌شد.
-   *
-   *  روی گوشی پیش نمی‌آمد (ساعتِ واقعی عددِ بزرگی است) و درست همین، آن
-   *  را خطرناک می‌کرد: اشکالی که فقط جایی پیدا می‌شود که کسی نگاه نکند.
-   *  «هرگز» باید حالتِ خودش را داشته باشد، نه عددی که شبیهِ زمان است.
-   */
-  private var decodedAt = 0L
-  private var everDecoded = false
-
-  /** حالِ ناحیه، درست پیش از روشن کردنِ چراغ */
-  private var baseline: Look = Look.NOTHING
-
-  private var triedAt = 0L
-  private var coolUntil = 0L
-
-  /** از کِی چراغ روشن مانده — پایهٔ «نگاهِ دزدکی» */
-  private var onSince = 0L
-  private var peekAt = 0L
-
-  /** روشناییِ ناحیه در لحظه‌ای که بازتاب دیدیم — معیارِ «صحنه عوض شد» */
-  private var coolLuma = 0
-
-  /** تا این لحظه، چراغ دستِ کاربر است */
+  private var lastFrame: Long? = null
+  private var decodedAt: Long? = null
   private var manualUntil = 0L
+  private var changedAt = 0L
+  private var darkLuma = 0
+  private var litScene: Look? = null
+  private val dark = Evidence()
+  private val glare = Evidence()
+  private val bright = Evidence()
 
-  /**
-   *  هر فریم، یک بار. هیچ‌چیز را نگه نمی‌دارد و منتظرِ هیچ‌چیز نمی‌ماند —
-   *  رمزگشایی در همان لحظه سرِ کارِ خودش است.
-   */
-  fun onFrame(look: Look, now: Long) {
-    if (now < manualUntil) return
-    if (!look.usable) return
-
-    when (state) {
-      State.OFF -> maybeStart(look, now)
-      State.TRYING -> judge(look, now)
-      State.ON -> watch(look, now)
-      State.PEEK -> peek(look, now)
-      State.COOLDOWN -> maybeArm(look, now)
+  // A single frame or two frames separated by a camera stall are not a trend.
+  private class Evidence {
+    private var since = 0L
+    private var count = 0
+    fun reset() { count = 0 }
+    fun sustained(matches: Boolean, now: Long, duration: Long): Boolean {
+      if (!matches) { reset(); return false }
+      if (count++ == 0) since = now
+      return count >= 3 && now - since >= duration
     }
   }
 
-  /** بارکدی رمزگشایی شد — یعنی نور هرچه هست، کافی است */
-  fun sawCode(now: Long = System.currentTimeMillis()) {
+  fun onFrame(look: Look, now: Long, lux: Float? = null) {
+    val previous = lastFrame
+    lastFrame = now
+    if (!look.usable || (previous != null && now - previous !in 0L..750L)) resetEvidence()
+    if (!look.usable || now < manualUntil) return
+    val recentlyRead = decodedAt?.let { now - it in 0L..650L } == true
+    val ambient = lux?.takeIf { it.isFinite() && it >= 0f }
+    when (state) {
+      State.OFF -> {
+        // Low ambient light can justify helping a slightly brighter, flat frame.
+        val low = look.roiLuma <= 62 || (ambient != null && ambient < 12f && look.roiLuma <= 78)
+        val needsLight = !recentlyRead && low && look.roiSpread <= 45 &&
+          (ambient == null || ambient < 100f)
+        if (dark.sustained(needsLight, now, 320)) {
+          darkLuma = look.roiLuma
+          change(State.ON, now)
+        }
+      }
+      State.ON -> {
+        if (now - changedAt < 900) return
+        val base = litScene ?: look.also { litScene = it }
+        // A white label with crisp black bars is not glare.
+        val washedOut = look.roiClipped >= .32f && look.roiLuma >= 185 && look.roiSpread < 55
+        val roomLit = if (ambient != null) ambient >= 120f else
+          look.luma >= 150 && look.luma >= base.luma + 40 && look.roiLuma >= base.roiLuma + 28
+        val reflection = glare.sustained(!recentlyRead && washedOut, now, 1200)
+        val daylight = bright.sustained(roomLit && look.roiLuma >= 100 && !washedOut, now, 1200)
+        if (now - changedAt >= 2500) {
+          if (reflection) change(State.COOLDOWN, now)
+          else if (daylight) change(State.OFF, now)
+        }
+      }
+      State.COOLDOWN -> {
+        // Do not repeatedly illuminate the same reflective package.
+        if (now - changedAt >= 2500 && (look.roiLuma >= 95 ||
+            kotlin.math.abs(look.roiLuma - darkLuma) >= 18)) {
+          state = State.OFF
+        }
+      }
+    }
+  }
+
+  fun sawCode(now: Long) {
     decodedAt = now
-    everDecoded = true
+    dark.reset()
+    glare.reset()
   }
 
-  /**
-   *  کالا رفت توی سبد.
-   *
-   *  ── چه چیزی اینجا عوض شد ─────────────────────────────────────────
-   *  تا دیروز همین‌جا چراغ خاموش می‌شد. گزارشِ صاحب مخزن: «اگر هم شانس
-   *  بیاورم و اسکن بشود، در جا خاموش می‌شود». درست هم بود — و بدترین
-   *  جایش همان‌جاست که فروشنده کالای دوم را برمی‌دارد: دکان همان‌قدر
-   *  تاریک است، ولی چراغ خاموش شده و باید از نو تصمیم گرفته شود.
-   *
-   *  حالا چراغ می‌ماند. خاموش کردنش دو دلیل دارد و بس: صفحه بسته شود،
-   *  یا نور واقعاً برگردد — و آن را «نگاهِ دزدکی» می‌فهمد.
-   *  ──────────────────────────────────────────────────────────────────
-   */
-  fun done(now: Long = System.currentTimeMillis()) {
-    decodedAt = now
-    everDecoded = true
+  fun byHand(on: Boolean, now: Long) {
+    manualUntil = now + 20_000
+    change(if (on) State.ON else State.OFF, now)
   }
-
-  /** دکمهٔ کاربر — و کنار رفتنِ خودکار تا مدتی */
-  fun byHand(on: Boolean, now: Long = System.currentTimeMillis()) {
-    manualUntil = now + MANUAL_HOLD_MS
-    //  مبنای مقایسه پاک می‌شود: چراغی که آدم روشن کرده، مبنایی از
-    //  «پیش از چراغ» ندارد. وقتی مهلتِ دستی سر آمد، تنها چیزی که
-    //  می‌تواند خاموشش کند سوختنِ آشکارِ ناحیه است، نه مقایسه با
-    //  عددی که هرگز گرفته نشد.
-    baseline = Look.NOTHING
-    state = if (on) State.ON else State.OFF
-    onSince = now
-    torch(on)
-  }
-
-  /**
-   *  آیا همین حالا چراغ روشن است — برای نشانِ روی صفحه.
-   *
-   *  `PEEK` هم روشن حساب می‌شود: آن یک چشم‌برهم‌زدن، خاموشیِ **سنجش**
-   *  است نه تصمیم، و نشانِ روی صفحه نباید بابتش بپرد.
-   */
-  val lit: Boolean get() = state == State.TRYING || state == State.ON || state == State.PEEK
 
   fun close() {
-    manualUntil = 0L
-    if (state != State.OFF) off(State.OFF) else torch(false)
+    manualUntil = 0
+    decodedAt = null
+    lastFrame = null
+    change(State.OFF, 0)
   }
 
-  // ── تصمیم‌ها ────────────────────────────────────────────────────
-
-  private fun maybeStart(look: Look, now: Long) {
-    //  ۱) چیزی که خوانده می‌شود، دست‌نخورده می‌ماند
-    if (everDecoded && now - decodedAt < DECODE_FRESH_MS) return
-    //  ۲) تصمیم با ناحیهٔ بارکد است، نه کلِ کادر
-    if (look.roiLuma > DARK_ROI) return
-    //  ۳) تاریکِ **پرکنتراست** هم مشکلی ندارد؛ آنچه رمزگشا را می‌کُشد
-    //     تاریکیِ تخت است
-    if (look.roiSpread > FLAT_SPREAD) return
-
-    baseline = look
-    triedAt = now
-    state = State.TRYING
-    torch(true)
+  private fun change(next: State, now: Long) {
+    resetEvidence()
+    state = next
+    changedAt = now
+    litScene = null
+    torch(lit)
   }
 
-  private fun judge(look: Look, now: Long) {
-    //  به نوردهی فرصت بده بنشیند، وگرنه فریمِ نیم‌سوختهٔ گذار را
-    //  «بازتاب» می‌خوانیم
-    if (now - triedAt < SETTLE_MS) return
-
-    if (burnt(look)) {
-      reflect(look, now)
-      return
-    }
-    //  چراغ کارش را کرد: یا کنتراست بهتر شد یا ناحیه از تاریکی درآمد
-    val better = look.roiSpread > baseline.roiSpread + SPREAD_GAIN ||
-      look.roiLuma > baseline.roiLuma + LUMA_GAIN
-    if (better) {
-      state = State.ON
-      onSince = now
-      return
-    }
-    //  نه بهتر شد نه سوخت — پس بی‌فایده بود؛ باتری نخوریم
-    reflect(look, now)
-  }
-
-  private fun watch(look: Look, now: Long) {
-    //  بازتاب همیشه در همان لحظهٔ اول پیدا نمی‌شود: کالا که کمی
-    //  می‌چرخد، نور صاف برمی‌گردد
-    if (burnt(look)) { reflect(look, now); return }
-
-    /*
-     *  ── «اگر روشنایی شد، خودش خاموش شود» ──────────────────────────
-     *  خواستهٔ صاحب مخزن همین بود، و یک مشکلِ ریشه‌ای دارد: وقتی چراغ
-     *  روشن است، ناحیه **به خاطرِ خودِ چراغ** روشن است. پس از روی
-     *  روشناییِ همان لحظه نمی‌شود فهمید نورِ دکان برگشته یا نه — هر
-     *  آستانه‌ای بگذاریم، چراغ خودش را خاموش می‌کند و تاریکیِ بعدش
-     *  دوباره روشنش می‌کند. همان چشمکِ بی‌پایان.
-     *
-     *  راهش یک **نگاهِ دزدکی** است: هر چند ثانیه، چراغ یک چشم‌برهم‌زدن
-     *  خاموش می‌شود تا نورِ واقعیِ صحنه سنجیده شود. اگر روشن بود،
-     *  خاموش می‌ماند؛ اگر نه، همان‌جا برمی‌گردد. یک بار پلک زدن در چند
-     *  ثانیه، در برابرِ چراغی که تا شب روشن می‌ماند، معامله‌ی خوبی است.
-     */
-    if (now - onSince >= PEEK_EVERY_MS) {
-      peekAt = now
-      state = State.PEEK
-      torch(false)
-    }
-  }
-
-  /**
-   *  چراغ لحظه‌ای خاموش است تا نورِ خودِ صحنه سنجیده شود.
-   *
-   *  به نوردهی فرصت داده می‌شود بنشیند، وگرنه فریمِ بلافاصله بعد از
-   *  خاموشی هنوز رنگِ چراغ را دارد و «روشن» خوانده می‌شود.
-   */
-  private fun peek(look: Look, now: Long) {
-    if (now - peekAt < PEEK_SETTLE_MS) return
-    if (look.roiLuma >= AMBIENT_OK) {
-      //  نورِ دکان برگشته — چراغ لازم نیست
-      state = State.OFF
-      baseline = Look.NOTHING
-      return
-    }
-    //  هنوز تاریک است؛ برگرد سرِ کار
-    onSince = now
-    state = State.ON
-    torch(true)
-  }
-
-  private fun maybeArm(look: Look, now: Long) {
-    if (now < coolUntil) return
-    //  زمان که گذشت هم، تا صحنه به اندازهٔ معناداری عوض نشده دوباره
-    //  همان تصمیم گرفته نمی‌شود — همان چرخه‌ای که ممنوع است
-    if (kotlin.math.abs(look.roiLuma - coolLuma) < SCENE_CHANGE) return
-    state = State.OFF
-  }
-
-  /** سوختن یا مردنِ کنتراست — هر دو یعنی چراغ دارد بد می‌کند */
-  private fun burnt(look: Look): Boolean =
-    look.roiClipped > baseline.roiClipped + CLIP_JUMP ||
-      look.roiClipped > CLIP_HARD ||
-      look.roiSpread < baseline.roiSpread - SPREAD_LOSS
-
-  private fun reflect(look: Look, now: Long) {
-    /*
-     *  معیارِ «صحنه عوض شد» باید روشناییِ **پیش از چراغ** باشد، نه آنچه
-     *  زیرِ چراغِ سوزان دیدیم.
-     *
-     *  اولین بار همین را اشتباه نوشتم و سنجه‌اش گرفت: با معیارِ ۲۳۰
-     *  (ناحیهٔ سوخته)، لحظه‌ای که چراغ خاموش می‌شد صحنه برمی‌گشت به همان
-     *  ۳۰ و برنامه می‌گفت «عوض شد» و دوباره روشن می‌کرد. یعنی دقیقاً
-     *  همان حلقه‌ای که قرار بود بسته شود.
-     */
-    coolLuma = if (baseline.usable) baseline.roiLuma else look.roiLuma
-    coolUntil = now + COOLDOWN_MS
-    off(State.COOLDOWN)
-  }
-
-  private fun off(to: State) {
-    state = to
-    torch(false)
-  }
-
-  private companion object {
-    /** از این تاریک‌تر، ناحیهٔ بارکد کم‌نور است (۰ تا ۲۵۵) */
-    const val DARK_ROI = 62
-
-    /** کنتراستِ کمتر از این یعنی خط‌های بارکد از هم جدا نیستند */
-    const val FLAT_SPREAD = 45
-
-    /**
-     *  تا این‌قدر پس از آخرین رمزگشایی، چراغ کاری ندارد.
-     *
-     *  کوتاه شد (۹۰۰ → ۴۵۰): گزارشِ صاحب مخزن این بود که چراغ دیر
-     *  می‌آید. نیم ثانیه بس است تا بفهمیم آن خوانش، شانسی بوده یا نور
-     *  واقعاً کافی است.
-     */
-    const val DECODE_FRESH_MS = 450L
-
-    /** فرصتِ نشستنِ نوردهی پس از روشن شدنِ چراغ */
-    const val SETTLE_MS = 280L
-
-    /** برای «بهتر شد» چه‌قدر بهتر */
-    const val SPREAD_GAIN = 8
-    const val LUMA_GAIN = 22
-
-    /** برای «بدتر شد» چه‌قدر بدتر */
-    const val SPREAD_LOSS = 10
-
-    /*
-     *  جهشِ سوختگی نسبت به پیش از چراغ، و سقفِ مطلقش.
-     *
-     *  هر دو بالا رفت (۰٫۱۰→۰٫۱۶ و ۰٫۲۲→۰٫۳۲). گزارشِ صاحب مخزن:
-     *  «محصول را که جلویش می‌آورم خاموش می‌شود». همین بود: کالا که
-     *  نزدیک می‌آید طبیعتاً روشن‌تر و کمی سوخته می‌شود، و با آستانهٔ
-     *  تنگ، همان نزدیک شدن «بازتاب» خوانده می‌شد. حالا فقط سوختگیِ
-     *  آشکار — که واقعاً خط‌ها را می‌خورد — چراغ را پس می‌کشد.
-     */
-    const val CLIP_JUMP = 0.16f
-    const val CLIP_HARD = 0.32f
-
-    /**
-     *  پس از بازتاب، این‌قدر خبری از چراغ نیست.
-     *
-     *  هفت ثانیه زیادی بود: در آن هفت ثانیه فروشنده دو کالای دیگر را هم
-     *  جلوی دوربین گرفته و چراغی در کار نبوده. دو ثانیه و نیم، هم حلقه
-     *  را می‌بندد هم زود برمی‌گردد.
-     */
-    const val COOLDOWN_MS = 2_500L
-
-    /** «صحنه عوض شد» یعنی روشناییِ ناحیه این‌قدر فرق کرده باشد */
-    const val SCENE_CHANGE = 18
-
-    /**
-     *  هر چند وقت یک بار، چراغ یک چشم‌برهم‌زدن خاموش شود تا نورِ خودِ
-     *  صحنه سنجیده شود — و اگر نور برگشته باشد، خاموش بماند.
-     */
-    const val PEEK_EVERY_MS = 4_000L
-
-    /** فرصتِ نشستنِ نوردهی در همان خاموشیِ کوتاه */
-    const val PEEK_SETTLE_MS = 220L
-
-    /**
-     *  از این روشن‌تر یعنی صحنه خودش نور دارد و چراغ لازم نیست.
-     *
-     *  بالاتر از `DARK_ROI` گرفته شده تا بینِ «روشن شد» و «باز تاریک
-     *  است» فاصله بماند؛ چسبیدنِ این دو به هم، همان چشمکِ بی‌پایان را
-     *  می‌سازد.
-     */
-    const val AMBIENT_OK = 95
-
-    /** پس از دستِ کاربر، این‌قدر خودکار کنار می‌رود */
-    const val MANUAL_HOLD_MS = 20_000L
+  private fun resetEvidence() {
+    dark.reset()
+    glare.reset()
+    bright.reset()
   }
 }

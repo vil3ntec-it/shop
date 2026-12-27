@@ -118,6 +118,7 @@ internal fun DebtorDrawer(
   open: Boolean,
   onToggle: (() -> Unit)?,
   onAction: (DebtorLedgerModel.Action) -> Unit,
+  customerCard: (@Composable () -> Unit)? = null,
 ) {
   V3Card(padding = PaddingValues(0.dp)) {
     if (onToggle != null) {
@@ -151,6 +152,7 @@ internal fun DebtorDrawer(
               repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
           }
+          customerCard?.invoke()
         }
         DrawerInfo(account, book)
       }

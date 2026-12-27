@@ -14,6 +14,7 @@ object StrCustomerCard {
     "Each customer gets a unique printable code. Scanning it at the till selects the customer instead of adding a product; a code that is a product barcode always stays the product.",
     "هر پېرودونکی یو بې‌ساری کوډ اخلي چې چاپېږي. په صندوق کې د همدې کوډ لوستل پېرودونکی ټاکي، نه توکی؛ هغه کوډ چې د توکي بارکوډ دی تل توکی پاتې کېږي.",
   )
+  val cardAndPoints: String get() = t("کارت و امتیاز مشتری", "Customer card and points", "د پېرودونکي کارت او امتیازونه")
   val title: String get() = t("کارتِ مشتری", "Customer card", "د پېرودونکي کارت")
   fun current(code: Any): String = t("کارت: ${asIs(code)}", "Card: $code", "کارت: $code")
   val none: String get() = t("بی کارت", "No card", "کارت نشته")
