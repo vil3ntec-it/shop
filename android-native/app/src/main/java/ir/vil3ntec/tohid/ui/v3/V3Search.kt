@@ -1,5 +1,13 @@
 package ir.vil3ntec.tohid.ui.v3
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.unit.LayoutDirection
+import ir.vil3ntec.tohid.ui.screens.Motion
+import ir.vil3ntec.tohid.ui.screens.MotionSpec
+import ir.vil3ntec.tohid.ui.screens.MotionTokens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -132,7 +140,7 @@ fun V3SearchBar(search: V3Search, onClose: () -> Unit, transparent: Boolean = fa
       Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Box(Modifier.weight(1f)) {
+      Box(Modifier.weight(1f).then(searchReveal())) {
         V3SearchField(search.query, search.onQuery, search.hint, onScan = search.onScan, onVoice = search.onVoice, onSubmit = search.onSubmit)
       }
       Spacer(Modifier.width(4.dp))
@@ -143,6 +151,26 @@ fun V3SearchBar(search: V3Search, onClose: () -> Unit, transparent: Boolean = fa
 }
 
 /** همان کادر زیرِ عنوان (کامپیوتر) — فاصله‌های ۸dp */
+// Reveal from the action edge. Keep a single, full-width editable field from frame one.
+@Composable
+private fun searchReveal(): Modifier {
+  if (!Motion.enabled) return Modifier
+  val amount = remember { Animatable(0f) }
+  LaunchedEffect(Unit) {
+    amount.animateTo(1f, MotionSpec.tweenOf(MotionTokens.MEDIUM, MotionTokens.EmphasizedDecelerate))
+  }
+  return Modifier.drawWithContent {
+    val hidden = (size.width - size.height).coerceAtLeast(0f) * (1f - amount.value)
+    if (hidden <= 0f) drawContent()
+    else {
+      val rtl = layoutDirection == LayoutDirection.Rtl
+      clipRect(left = if (rtl) 0f else hidden, right = if (rtl) size.width - hidden else size.width) {
+        this@drawWithContent.drawContent()
+      }
+    }
+  }
+}
+
 @Composable
 internal fun V3InlineSearch(search: V3Search) {
   Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)) {

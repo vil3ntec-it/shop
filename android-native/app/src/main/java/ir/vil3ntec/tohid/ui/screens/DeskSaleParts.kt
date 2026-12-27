@@ -7,6 +7,8 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.graphicsLayer
+import ir.vil3ntec.tohid.ui.components.pos.rememberAddPop
 import ir.vil3ntec.tohid.ui.components.pos.SaleCardCount
 import ir.vil3ntec.tohid.ui.components.pos.SaleCardPrice
 import androidx.compose.ui.unit.sp
@@ -323,8 +325,10 @@ internal fun DeskCatalogGrid(
         on -> c.focus
         else -> androidx.compose.ui.graphics.lerp(c.surface, c.ink, .36f)
       }
+      val pulse = rememberAddPop(inCart)
       Column(
-        Modifier.fillMaxWidth().clip(shape).background(c.surface)
+        Modifier.fillMaxWidth().graphicsLayer { scaleX = pulse.value; scaleY = pulse.value }
+          .clip(shape).background(c.surface)
           .border(when { inCart > 0 -> 2.5.dp; on -> DeskSize.focusRing; else -> 1.dp }, edge, shape)
           .semantics { selected = on; contentDescription = label }
           .deskClickable(label = StrSale.addToCart, shape = shape, onClick = { cb.onAdd(p) }),

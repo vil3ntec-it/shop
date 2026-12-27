@@ -3,11 +3,12 @@ package ir.vil3ntec.tohid.ui.v3
 import ir.vil3ntec.tohid.ui.desk.DeskType
 import ir.vil3ntec.tohid.ui.desk.DeskSize
 import ir.vil3ntec.tohid.core.i18n.StrKit
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.tween
+import ir.vil3ntec.tohid.ui.screens.Motion
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -17,13 +18,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -96,6 +95,7 @@ fun V3Button(
       .v3FocusRing(focused && enabled, ring, focusRadius)
       .clip(shape)
       .background(bg)
+      .then(if (loading && (icon == null || !Motion.enabled)) busyTrack(fg) else Modifier)
       .then(if (pair.border != pair.bg && enabled) Modifier.border(1.dp, pair.border, shape) else Modifier)
       .semantics {
         if (!enabled) disabled()
@@ -105,17 +105,32 @@ fun V3Button(
     horizontalArrangement = Arrangement.Center,
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    AnimatedContent(loading, transitionSpec = { fadeIn(MotionSpec.tweenOf(MotionTokens.SHORT)) togetherWith fadeOut(MotionSpec.tweenOf(90)) }, label = "btnLoading") { busy ->
-      when {
-        busy -> Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
-          V3LiveSpinner(Modifier.size(18.dp), color = fg, strokeWidth = 2.dp)
-        }
-        icon != null -> Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(if (desktop) DeskSize.glyph else V3ButtonSpec.icon))
-        else -> Spacer(Modifier.height(0.dp))
+    if (icon != null) {
+      val slot = if (desktop) DeskSize.glyph else V3ButtonSpec.icon
+      Crossfade(loading && Motion.enabled, modifier = Modifier.size(slot),
+        animationSpec = MotionSpec.tweenOf(MotionTokens.SHORT), label = "btnLoading") { busy ->
+        if (busy) V3LiveSpinner(Modifier.size(slot), color = fg, strokeWidth = 2.dp)
+        else Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(slot))
       }
+      Spacer(Modifier.width(V3ButtonSpec.iconGap))
     }
-    if (icon != null || loading) Spacer(Modifier.width(V3ButtonSpec.iconGap))
     Text(text, style = if (desktop) DeskType.bodyStrong else v3Text(15, FontWeight.SemiBold, 22), color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+  }
+}
+
+// Indeterminate progress stays in the button, without moving its label or neighbours.
+@Composable
+private fun busyTrack(ink: Color): Modifier {
+  val live = rememberV3Live()
+  val phase = if (Motion.enabled) v3LiveFloat(0f, 1f, infiniteRepeatable(tween(760), RepeatMode.Reverse),
+    "buttonProgress", live)
+  else null
+  return live.area.drawWithContent {
+    drawContent()
+    val width = size.width * .32f
+    val h = 2.dp.toPx()
+    val left = size.width * .18f + width * (phase?.value ?: .5f)
+    drawRoundRect(ink, Offset(left, size.height - h * 2), Size(width, h), CornerRadius(h))
   }
 }
 

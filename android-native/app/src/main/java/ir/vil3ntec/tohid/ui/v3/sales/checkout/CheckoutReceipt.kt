@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.core.i18n.StrSale
 import ir.vil3ntec.tohid.data.Sale
 import ir.vil3ntec.tohid.data.ShopData
+import ir.vil3ntec.tohid.ui.v3.V3Collapse
 import ir.vil3ntec.tohid.ui.v3.V3SuccessCheck
 import ir.vil3ntec.tohid.ui.v3.sales.history.ReceiptCard
 
@@ -73,7 +74,7 @@ fun CheckoutReceipt(
 ) {
   var details by remember(sale.id) { mutableStateOf(false) }
   SaleConfirmation(sale, onPrint, onSend, onNewSale, { details = !details }, autoAdvance) {
-    if (details) ReceiptCard(d, sale, storeName)
+    V3Collapse(details) { ReceiptCard(d, sale, storeName) }
   }
 }
 

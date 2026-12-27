@@ -107,7 +107,9 @@ fun V3SearchField(
           if (value.isEmpty()) Text(placeholder, style = V3Type.body, color = c.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
           inner()
         }
-        AnimatedVisibility(value.isNotEmpty(), enter = fadeIn() + scaleIn(initialScale = 0.6f), exit = fadeOut() + scaleOut(targetScale = 0.6f)) {
+        AnimatedVisibility(value.isNotEmpty(),
+          enter = fadeIn(MotionSpec.tweenOf(MotionTokens.SHORT)) + scaleIn(MotionSpec.morph(), initialScale = .84f),
+          exit = fadeOut(MotionSpec.tweenOf(90)) + scaleOut(MotionSpec.tweenOf(90), targetScale = .84f)) {
           FieldIcon(Icons.Outlined.Close, StrKit.clear) { onValueChange("") }
         }
         if (onVoice != null) FieldIcon(Icons.Outlined.Mic, StrKit.voice, onVoice)
