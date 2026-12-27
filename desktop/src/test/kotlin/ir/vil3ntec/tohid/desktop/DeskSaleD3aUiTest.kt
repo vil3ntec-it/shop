@@ -85,11 +85,32 @@ class DeskSaleD3aUiTest {
   @Test fun desktopCardGridFitsMoreItemsWithoutReducingTouchTargets() {
     fun columns(width: Int, touch: Boolean = false): Int {
       val min = ir.vil3ntec.tohid.ui.components.pos.posCardMin(width.dp, touch).value
-      return ((width - 8 + 6) / (min + 6)).toInt()
+      return (width / (min + 8)).toInt() // 4dp outside each edge and 8dp between cards
     }
     assertEquals(6, columns(800))
-    assertEquals(9, columns(1280))
+    assertEquals(7, columns(880))
+    assertEquals(8, columns(999))
+    assertEquals(8, columns(1000))
+    assertEquals(10, columns(1280))
     assertEquals(5, columns(800, touch = true))
+  }
+
+  @Test fun desktopSaleFitsSevenOriginalCardsAcrossAn880dpCatalog() {
+    val products = (1..8).map { Product(id = "tea$it", name = "Tea $it", unit = "box", salePrice = 320.0) }
+    val cb = PosProductCallbacks(stockOf = { 20.0 }, qtyOf = { 0.0 }, onAdd = {}, onMinus = {})
+    rule.setContent {
+      CompositionLocalProvider(LocalContext provides DesktopContext) {
+        TohidTheme(ThemeChoice.LIGHT) {
+          DeskCatalogGrid(products, -1, false, cb, androidx.compose.foundation.lazy.grid.rememberLazyGridState(),
+            ir.vil3ntec.tohid.ui.components.pos.posCardMin(880.dp, touch = false),
+            Modifier.requiredWidth(880.dp).height(400.dp))
+        }
+      }
+    }
+    rule.waitForIdle()
+    fun top(i: Int) = rule.onNode(hasText("Tea $i"), useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y
+    assertEquals(top(1), top(7))
+    assertTrue(top(8) > top(7))
   }
 
   @Test fun phoneCardsFitTheAvailableWidthAndRespectLargerText() {
