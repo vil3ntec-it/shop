@@ -9,7 +9,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.semantics.selected
 import ir.vil3ntec.tohid.ui.screens.Motion
 import ir.vil3ntec.tohid.ui.screens.MotionSpec
@@ -410,23 +412,35 @@ fun <T> DeskSegmented(options: List<Pair<T, String>>, selected: T, onSelect: (T)
     }, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
       options.forEach { (value, label) ->
         val on = value == selected
-        Box(Modifier.onPlaced { tabs[value] = it.boundsInParent() }
-          .semantics { this.selected = on }
-          .deskClickable(label = label, role = Role.Tab, shape = shape, selected = on,
-            selectedFill = if (target == null) c.action else Color.Transparent,
-            hover = c.hover.copy(alpha = .22f)) { onSelect(value) }
-          .padding(horizontal = 10.dp, vertical = 5.dp)) {
-          // Wipe the contrasting ink with the moving pill, leaving one accessible label.
-          Text(label, style = DeskType.label, color = if (target == null && on) c.actionText else c.ink, maxLines = 1)
-          if (target != null) Text(label, Modifier.clearAndSetSemantics {}.drawWithContent {
-            val tab = tabs[value] ?: return@drawWithContent
-            val rect = pill?.value ?: target
-            val x = tab.left + 10.dp.toPx()
-            if (rect.right > x && rect.left < x + size.width) {
-              clipRect(left = rect.left - x, right = rect.right - x) { this@drawWithContent.drawContent() }
-            }
-          }, style = DeskType.label, color = c.actionText, maxLines = 1)
-        }
+        val glyphs = remember(label) { mutableStateOf<TextLayoutResult?>(null) }
+        Text(
+          label,
+          Modifier.onPlaced { tabs[value] = it.boundsInParent() }
+            .semantics { this.selected = on }
+            .deskClickable(label = label, role = Role.Tab, shape = shape, selected = on,
+              selectedFill = if (target == null) c.action else Color.Transparent,
+              hover = c.hover.copy(alpha = .22f)) { onSelect(value) }
+            .padding(horizontal = 10.dp, vertical = 5.dp)
+            .drawWithContent {
+              // Paint the same shaped text in contrasting ink only where the pill passes.
+              val rect = pill?.value ?: target
+              val tab = tabs[value]
+              val layout = glyphs.value
+              if (rect == null || tab == null || layout == null) {
+                drawContent()
+              } else {
+                val x = tab.left + 10.dp.roundToPx()
+                if (rect.left > x || rect.right < x + size.width) drawContent()
+                if (rect.right > x && rect.left < x + size.width) {
+                  clipRect(left = rect.left - x, right = rect.right - x) { drawText(layout, color = c.actionText) }
+                }
+              }
+            },
+          style = DeskType.label,
+          color = if (target == null && on) c.actionText else c.ink,
+          maxLines = 1,
+          onTextLayout = { glyphs.value = it },
+        )
       }
     }
   }

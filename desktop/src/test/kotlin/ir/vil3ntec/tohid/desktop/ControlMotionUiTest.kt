@@ -92,7 +92,7 @@ class ControlMotionUiTest {
       }
     }
     val first = rule.onNodeWithText("A")
-    val other = rule.onNodeWithText("Other view")
+    val other = rule.onNode(hasText("Other view") and hasClickAction(), useUnmergedTree = true)
     val toggle = rule.onNodeWithContentDescription("Images")
     assertTrue(first.fetchSemanticsNode().boundsInRoot.left > other.fetchSemanticsNode().boundsInRoot.left)
     other.performClick()

@@ -3,7 +3,10 @@ package ir.vil3ntec.tohid.ui.v3
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.unit.LayoutDirection
 import ir.vil3ntec.tohid.ui.screens.Motion
 import ir.vil3ntec.tohid.ui.screens.MotionSpec
@@ -159,14 +162,16 @@ private fun searchReveal(): Modifier {
   LaunchedEffect(Unit) {
     amount.animateTo(1f, MotionSpec.tweenOf(MotionTokens.MEDIUM, MotionTokens.EmphasizedDecelerate))
   }
+  val mask = remember { Path() }
   return Modifier.drawWithContent {
     val hidden = (size.width - size.height).coerceAtLeast(0f) * (1f - amount.value)
     if (hidden <= 0f) drawContent()
     else {
       val rtl = layoutDirection == LayoutDirection.Rtl
-      clipRect(left = if (rtl) 0f else hidden, right = if (rtl) size.width - hidden else size.width) {
-        this@drawWithContent.drawContent()
-      }
+      mask.reset()
+      mask.addRoundRect(RoundRect(if (rtl) 0f else hidden, 0f,
+        if (rtl) size.width - hidden else size.width, size.height, CornerRadius(14.dp.toPx())))
+      clipPath(mask) { this@drawWithContent.drawContent() }
     }
   }
 }
