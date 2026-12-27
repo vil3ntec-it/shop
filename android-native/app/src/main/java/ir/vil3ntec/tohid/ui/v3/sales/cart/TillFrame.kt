@@ -303,10 +303,11 @@ private fun TillBar(model: CartSummary.Model, pulse: Int, onOpen: () -> Unit, on
       Spacer(Modifier.width(8.dp))
       Box(
         Modifier.size(48.dp).clip(CircleShape)
-          .clickable(role = Role.Button, onClickLabel = StrSale.cancelCart, onClick = onCancelCart),
+          .clickable(role = Role.Button, onClickLabel = StrSale.cancelCart, onClick = onCancelCart)
+          .semantics { contentDescription = StrSale.cancelCart },
         contentAlignment = Alignment.Center,
       ) {
-        Icon(Icons.Outlined.DeleteOutline, StrSale.cancelCart, tint = PhoneV3Roles.errorText(PhoneV3.colors),
+        Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = PhoneV3Roles.errorText(PhoneV3.colors),
           modifier = Modifier.size(21.dp))
       }
     }

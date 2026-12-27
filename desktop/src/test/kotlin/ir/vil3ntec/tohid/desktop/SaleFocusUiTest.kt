@@ -212,7 +212,7 @@ class SaleFocusUiTest {
     val bar = nodes(hasTestTag(TillSpec.BAR_TAG)).single().boundsInRoot
     val half = rule.onRoot().fetchSemanticsNode().boundsInRoot.height / 2
     val low = nodes(hasClickAction()).filter { it.boundsInRoot.top > half && it.boundsInRoot.top >= bar.top - 1f }
-    assertEquals("پایین: اسکن، سبد، پرداخت", 3, low.size)
+    assertEquals("پایین: اسکن، لغو سبد، سبد، پرداخت", 4, low.size)
     assertTrue(low.all { it.boundsInRoot.top >= bar.top - 1f && it.boundsInRoot.bottom <= bar.bottom + 1f })
     //  برگشتِ سربرگ: صندوق از خانه باز شده بود ⇒ خانه
     val back = hasContentDescription(StrKit.back) and hasClickAction()
