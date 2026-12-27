@@ -214,7 +214,7 @@ class DeskSaleD3aUiTest {
     assertEquals(2, count(hasText(full)))
   }
 
-  private fun open(d: ShopData, memory: Boolean = false): Till {
+  private fun open(d: ShopData, memory: Boolean = false, width: Int? = null): Till {
     val store = if (memory) RouteUiHarness.loadedStore(d)
     else ShopStore(ctx).also { runBlocking { it.load() } }.also { assertTrue(runBlocking { it.save(d) }) }
     val t = Till(store, CartStore(ctx), SnackbarHostState())
@@ -226,7 +226,9 @@ class DeskSaleD3aUiTest {
       ) {
         TohidTheme(ThemeChoice.LIGHT) {
           val live by t.store.data.collectAsState()
-          DeskSaleScreen(store = t.store, cartStore = t.cart, d = live, snackbar = t.snackbar) {}
+          androidx.compose.foundation.layout.Box(if (width == null) Modifier else Modifier.requiredWidth(width.dp)) {
+            DeskSaleScreen(store = t.store, cartStore = t.cart, d = live, snackbar = t.snackbar) {}
+          }
         }
       }
     }
@@ -255,10 +257,33 @@ class DeskSaleD3aUiTest {
     rule.waitForIdle()
   }
 
-  private fun openCart() = tap(SemanticsMatcher("cart switch") { it.config.getOrNull(SemanticsActions.OnClick)?.label?.startsWith(StrSale.cart + "  ·") == true })
+  private fun openCart() {
+    val details = clickLabel(ir.vil3ntec.tohid.core.i18n.StrMoney.details)
+    tap(if (count(details) > 0) details else clickLabel(StrSale.openCart))
+  }
   private fun openCatalogue() = tap(clickLabel(Str.products))
 
   private fun shown(text: String) = rule.onAllNodes(hasText(text, substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+  @Test fun wideCatalogHasOneReceiptAndGoesStraightToPaymentWithoutPosting() {
+    val t = open(shop(), width = 1340)
+    val scan = scanBox()
+    scan.performTextInput(milk.barcodes.single())
+    scan.performKeyInput { pressKey(Key.Enter) }
+    rule.waitForIdle()
+    for (view in listOf(Str.cardView, Str.tableView)) {
+      tap(hasText(view) and hasClickAction())
+      assertEquals(0, count(clickLabel(StrSale.openCart)))
+      assertEquals(0, count(clickLabel(Str.products)))
+      assertEquals(1, count(clickLabel(StrTillPay.payTitle)))
+      assertEquals(1, count(clickLabel(ir.vil3ntec.tohid.core.i18n.StrMoney.details)))
+      assertEquals(1, count(clickLabel(StrSale.cancelCart)))
+    }
+    tap(clickLabel(StrTillPay.payTitle))
+    rule.waitUntil(10_000) { shown(StrTillPay.tileCash) }
+    assertEquals(listOf(milk.id), t.cart.lines.value.map { it.productId })
+    assertTrue(t.store.data.value.sales.isEmpty())
+  }
 
   @Test fun pairedCardSelectionDoesNotChargeAndExactCashStartsAnotherSale() {
     val old = roles.getString("owner_shop_id", null)

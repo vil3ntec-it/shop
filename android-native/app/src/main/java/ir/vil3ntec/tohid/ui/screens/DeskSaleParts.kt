@@ -449,6 +449,8 @@ internal fun DeskReceiptPanel(
   showPhotos: Boolean,
   calculator: TillCalculator?,
   onEdit: (String) -> Unit,
+  onDetails: () -> Unit,
+  canCheckout: Boolean,
   onCheckout: () -> Unit,
   onFocusBack: () -> Unit,
   modifier: Modifier = Modifier,
@@ -512,8 +514,11 @@ internal fun DeskReceiptPanel(
       DeskBrief(StrSale.payable, Modifier.weight(1f), style = DeskType.label, color = c.inkSecondary)
       DeskBrief(money(amount) + " ؋", Modifier.weight(1f), style = DeskType.kpiSmall, color = c.brandInk, textAlign = TextAlign.End)
     }
-    DeskButton(ir.vil3ntec.tohid.core.i18n.StrTillPay.payTitle, onCheckout, Modifier.fillMaxWidth(),
-      kind = DeskButtonKind.PRIMARY, icon = Icons.Outlined.Payments, enabled = lines.isNotEmpty())
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2)) {
+      DeskButton(ir.vil3ntec.tohid.core.i18n.StrMoney.details, onDetails)
+      DeskButton(ir.vil3ntec.tohid.core.i18n.StrTillPay.payTitle, onCheckout, Modifier.weight(1f),
+        kind = DeskButtonKind.PRIMARY, icon = Icons.Outlined.Payments, enabled = canCheckout && lines.isNotEmpty())
+    }
   }
 }
 

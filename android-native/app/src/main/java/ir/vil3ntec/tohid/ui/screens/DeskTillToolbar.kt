@@ -38,22 +38,20 @@ internal interface TillCalculator {
 internal val calculatorTitle: String get() = ir.vil3ntec.tohid.core.i18n.StrSale.registerCalculator
 
 @Composable
-internal fun DeskTillToolbar(cartPage: Boolean, switch: (Boolean) -> Unit, count: Int, amount: Double, menu: TillMenu,
+internal fun DeskTillToolbar(cartPage: Boolean, switch: (Boolean) -> Unit, amount: Double, menu: TillMenu,
   onCancelCart: (() -> Unit)?, showCategories: Boolean, onCategories: ((Boolean) -> Unit)?,
   toolsOpen: Boolean, onCalculator: (() -> Unit)?, showSummary: Boolean = true, onToolsChange: (Boolean) -> Unit,
 ) {
   val c = Desk.colors
-  val primary = DeskButtonKind.PRIMARY
-  val secondary = DeskButtonKind.SECONDARY
   @OptIn(ExperimentalLayoutApi::class)
   FlowRow(
     Modifier.deskCard(c).padding(horizontal = 8.dp, vertical = 5.dp),
     itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x2, Alignment.End),
     verticalArrangement = Arrangement.spacedBy(DeskSpace.x1),
   ) {
-    DeskButton(Str.products, { switch(false) }, icon = deskIcon("products"), kind = if (cartPage) secondary else primary)
-    DeskButton(StrSale.cart + "  ·  " + ir.vil3ntec.tohid.plain(count), { switch(true) },
-      icon = Icons.Rounded.ShoppingCartCheckout, kind = if (cartPage) primary else secondary)
+    // The wide workspace already has the receipt. Only provide navigation when panes replace one another.
+    if (cartPage) DeskButton(Str.products, { switch(false) }, icon = deskIcon("products"))
+    else if (showSummary) DeskButton(StrSale.openCart, { switch(true) }, icon = Icons.Rounded.ShoppingCartCheckout)
     if (onCancelCart != null) DeskButton(StrSale.cancelCart, onCancelCart, kind = DeskButtonKind.DANGER)
     if (onCategories != null) DeskDisclosure(StrSale.categories, showCategories, onCategories)
     if (onCalculator != null) DeskButton(calculatorTitle, onCalculator, icon = Icons.Outlined.Calculate)
