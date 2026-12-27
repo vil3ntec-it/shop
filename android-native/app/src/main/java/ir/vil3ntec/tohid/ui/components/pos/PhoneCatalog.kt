@@ -612,9 +612,37 @@ fun PhoneTile(
       }
       .padding(1.dp),
   ) {
+    val count = qty(item.inCart)
+    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    CompactProductFace(item.name, priceText, stockText, image, photoGrid, chosen, out,
+      cornerWidth = if (chosen) maxOf(32.dp, 8.dp + 7.dp * count.length * scale) else 0.dp,
+      showPhotoStock = out,
+    ) { width, photo ->
+      if (chosen) SaleCardCount(item.name, count, if (photo) ProductPhotoColors.selected else PhoneV3Roles.brandText(v),
+        onMinus = { onMinus(item) }, onPlus = { onTap(item) },
+        modifier = Modifier.align(AbsoluteAlignment.TopRight).width(width))
+    }
+  }
+}
+
+/** Shared card face. Selection, editing and sale gestures belong to the caller. */
+@Composable
+internal fun CompactProductFace(
+  name: String,
+  priceText: String,
+  stockText: String,
+  image: androidx.compose.ui.graphics.ImageBitmap?,
+  photoGrid: Boolean,
+  chosen: Boolean,
+  out: Boolean,
+  cornerWidth: Dp,
+  showPhotoStock: Boolean,
+  corner: @Composable androidx.compose.foundation.layout.BoxScope.(Dp, Boolean) -> Unit,
+) {
+  val v = PhoneV3.colors
+  Column(Modifier.fillMaxWidth()) {
     val tint = if (chosen) lerp(v.card, v.cart, .11f) else v.card
     val photo = photoGrid && image != null
-    val count = qty(item.inCart)
     Box(Modifier.fillMaxWidth().background(if (photo) Color.White else tint)) {
       if (photo && image != null) {
         Image(image, null, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 41.dp).height(74.dp),
@@ -623,18 +651,16 @@ fun PhoneTile(
       Column(Modifier.fillMaxWidth()) {
         BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(horizontal = 4.dp, vertical = 3.dp)) {
           val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-          val countWidth = if (chosen) maxOf(32.dp, 8.dp + 7.dp * count.length * scale).coerceAtMost(maxWidth) else 0.dp
-          val stacked = chosen && maxWidth < countWidth + (6.dp + 6.6.dp * priceText.length) * scale
+          val countWidth = cornerWidth.coerceAtMost(maxWidth)
+          val stacked = countWidth > 0.dp && maxWidth < countWidth + (6.dp + 6.6.dp * priceText.length) * scale
           SaleCardPrice(priceText, Modifier.align(AbsoluteAlignment.TopLeft)
             .absolutePadding(right = if (stacked) 0.dp else countWidth, top = if (stacked) 29.dp else 0.dp),
             ink = if (photo) ProductPhotoColors.ink else v.ink)
-          if (chosen) SaleCardCount(item.name, count, if (photo) ProductPhotoColors.selected else PhoneV3Roles.brandText(v),
-            onMinus = { onMinus(item) }, onPlus = { onTap(item) },
-            modifier = Modifier.align(AbsoluteAlignment.TopRight).width(countWidth))
+          corner(countWidth, photo)
         }
         if (photoGrid) {
           Box(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
-            if (out || !photo) {
+            if (showPhotoStock || !photo) {
               Text(stockText, Modifier.align(if (photo) AbsoluteAlignment.BottomLeft else Alignment.Center).background(v.card, CircleShape).padding(horizontal = 5.dp, vertical = 2.dp),
                 color = if (out) v.negative else v.inkMuted, textAlign = TextAlign.Center, fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -646,7 +672,7 @@ fun PhoneTile(
           0f to Color.Transparent, .32f to base.copy(alpha = .91f), 1f to base,
         )) else Modifier).padding(start = 4.dp, end = 4.dp, top = if (photoGrid) 12.dp else 1.dp, bottom = 4.dp),
           contentAlignment = Alignment.Center) {
-          Text(item.name, color = if (photo) Color.White else v.ink, fontSize = 13.sp,
+          Text(name, color = if (photo) Color.White else v.ink, fontSize = 13.sp,
             lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
             minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }

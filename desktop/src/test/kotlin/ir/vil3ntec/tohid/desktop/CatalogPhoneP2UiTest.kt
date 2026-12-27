@@ -26,6 +26,14 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.click
+import ir.vil3ntec.tohid.ui.v3.products.ProductRow
+import ir.vil3ntec.tohid.ui.v3.products.RowSwipes
+import ir.vil3ntec.tohid.ui.v3.products.ProductsListModel
 import androidx.compose.ui.unit.dp
 import ir.vil3ntec.tohid.core.i18n.I18n
 import ir.vil3ntec.tohid.core.i18n.Lang
@@ -159,6 +167,53 @@ class CatalogPhoneP2UiTest {
 
   private fun awaitRows(n: Int) = rule.waitUntil(15_000) { bounds(V3DataRowSpec.ROW_TAG).size >= n }
 
+  @Test fun rtlProductSwipeFollowsFingerAndEditIsTappable() = checkProductSwipe(LayoutDirection.Rtl)
+  @Test fun ltrProductSwipeFollowsFingerAndEditIsTappable() = checkProductSwipe(LayoutDirection.Ltr)
+
+  private fun checkProductSwipe(direction: LayoutDirection) {
+    val product = one().products.single()
+    val picked = mutableListOf<String>()
+    rule.setContent {
+      CompositionLocalProvider(LocalContext provides ctx, LocalView provides remember { android.view.View(ctx) }) {
+        TohidTheme(ThemeChoice.DARK) {
+          CompositionLocalProvider(LocalLayoutDirection provides direction) {
+            Box(Modifier.requiredSize(340.dp, 100.dp)) {
+              ProductRow(product, 150.0, ProductsListModel.Badge.NONE, null, false,
+                RowSwipes({ picked.add("entry") }, { picked.add("edit") }, { picked.add("delete") }),
+                onClick = { picked.add("details") }, onLongClick = null)
+            }
+          }
+        }
+      }
+    }
+    rule.waitForIdle()
+    val row = bounds(V3DataRowSpec.ROW_TAG).single()
+    val sign = if (direction == LayoutDirection.Rtl) 1f else -1f
+    fun drag(by: Float) {
+      val distance = Offset(row.width * by * sign, 0f)
+      rule.onRoot().performTouchInput {
+        swipe(row.center - distance / 2f, row.center + distance / 2f, durationMillis = 400)
+      }
+      rule.mainClock.advanceTimeBy(1500)
+      rule.waitForIdle()
+    }
+    fun tapAction(label: String) {
+      val at = rule.onAllNodes(hasText(label))[0].fetchSemanticsNode().boundsInRoot.center
+      rule.onRoot().performTouchInput { click(at) }
+      rule.mainClock.advanceTimeBy(1500)
+      rule.waitForIdle()
+    }
+    drag(0.7f)
+    assertTrue(picked.isEmpty())
+    assertTrue((bounds(V3DataRowSpec.ROW_TAG).single().center.x - row.center.x) * sign > 0)
+    tapAction(StrProducts.edit)
+    assertEquals(listOf("edit"), picked)
+    drag(-0.45f)
+    assertTrue((bounds(V3DataRowSpec.ROW_TAG).single().center.x - row.center.x) * sign < 0)
+    tapAction(StrProducts.swipeEntry)
+    assertEquals(listOf("edit", "entry"), picked)
+  }
+
   @Test fun productRowsAreCompactAndAtLeastEightFitOnOnePhoneScreen() {
     phone("products?view=list", StockDemo.full())
     awaitRows(8)
@@ -181,8 +236,8 @@ class CatalogPhoneP2UiTest {
     phone("products?view=grid", one())
     rule.waitUntil(15_000) { bounds(ProductsListSpec.CELL_TAG).isNotEmpty() }
     val cell = bounds(ProductsListSpec.CELL_TAG).single()
-    assertTrue("پهنای کاشیِ تنها: ${dp(cell.width)}dp", dp(cell.width) <= 360f / ProductsListSpec.GRID_COLUMNS)
-    assertTrue("بلندیِ کاشیِ تنها: ${dp(cell.height)}dp", dp(cell.height) <= 220f)
+    assertTrue("پهنای کاشیِ تنها: ${dp(cell.width)}dp", dp(cell.width) <= 360f / 3)
+    assertTrue("بلندیِ کاشیِ تنها: ${dp(cell.height)}dp", dp(cell.height) <= 160f)
   }
 
   @Test fun theGridHasThreeColumnsOfSmallCells() {
@@ -190,7 +245,7 @@ class CatalogPhoneP2UiTest {
     rule.waitUntil(15_000) { bounds(ProductsListSpec.CELL_TAG).size >= 6 }
     val cells = bounds(ProductsListSpec.CELL_TAG)
     val firstRow = cells.filter { kotlin.math.abs(it.top - cells.minOf { c -> c.top }) < 2f }
-    assertEquals(ProductsListSpec.GRID_COLUMNS, firstRow.size)
+    assertEquals(3, firstRow.size)
     assertTrue(cells.all { dp(it.width) <= 360f / 3 })
   }
 

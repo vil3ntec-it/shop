@@ -168,6 +168,7 @@ fun V3DataRow(
   action: V3RowAction? = null,
   startActions: List<V3SwipeAction> = emptyList(),
   endActions: List<V3SwipeAction> = emptyList(),
+  revealOnly: Boolean = false,
   selected: Boolean? = null,
   onLongClick: (() -> Unit)? = null,
   /** ردیفِ فشردهٔ دوخطی ([V3DataRowSpec.DENSE_MIN_HEIGHT]) — فقط برای فهرستِ بی خطِ دوم */
@@ -199,6 +200,7 @@ fun V3DataRow(
     subtitleLines = 1,
     startActions = startActions,
     endActions = endActions,
+    revealOnly = revealOnly,
     selected = selected,
     onLongClick = onLongClick,
     below = if (!hasBelow) null else ({

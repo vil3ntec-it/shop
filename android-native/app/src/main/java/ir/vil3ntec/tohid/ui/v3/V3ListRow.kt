@@ -33,7 +33,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -251,6 +251,7 @@ fun V3ListRow(
   subtitleLines: Int = 2,
   startActions: List<V3SwipeAction> = emptyList(),
   endActions: List<V3SwipeAction> = emptyList(),
+  revealOnly: Boolean = false,
   selected: Boolean? = null,
   onLongClick: (() -> Unit)? = null,
   role: Role = Role.Button,
@@ -377,7 +378,7 @@ fun V3ListRow(
     }
   }
   if (startActions.isEmpty() && endActions.isEmpty()) body(modifier)
-  else V3Swipeable(startActions, endActions, modifier) { body(Modifier) }
+  else V3Swipeable(startActions, endActions, modifier, revealOnly = revealOnly) { body(Modifier) }
 }
 
 /** مقدارِ کم‌رنگِ ردیفِ ناوبری، درست پیش از پیکان: مقدارِ تازه با محوِ نرم جای قبلی می‌نشیند */
@@ -437,6 +438,7 @@ internal fun V3Swipeable(
   start: List<V3SwipeAction>,
   end: List<V3SwipeAction>,
   modifier: Modifier,
+  revealOnly: Boolean = false,
   content: @Composable () -> Unit,
 ) {
   val c = PhoneV3.colors
@@ -469,16 +471,17 @@ internal fun V3Swipeable(
     }
     Box(
       Modifier
-        .offset { IntOffset(offset.value.roundToInt(), 0) }
+        // Drag deltas are physical. Layout direction is already accounted for by toStart.
+        .absoluteOffset { IntOffset(offset.value.roundToInt(), 0) }
         .draggable(
           orientation = Orientation.Horizontal,
           state = rememberDraggableState { delta ->
             //  مثبت = کارهای پایان پیدا می‌شوند؛ منفی = کارهای آغاز
             val revealed = (offset.value + delta) * toStart
-            val max = if (end.isEmpty()) 0f else width.floatValue * 0.85f
-            val min = if (start.isEmpty()) 0f else -width.floatValue * 0.85f
+            val max = if (revealOnly) slot * end.size else if (end.isEmpty()) 0f else width.floatValue * 0.85f
+            val min = if (revealOnly) -slot * start.size else if (start.isEmpty()) 0f else -width.floatValue * 0.85f
             val clamped = revealed.coerceIn(min, max)
-            val past = kotlin.math.abs(clamped) > width.floatValue * 0.5f
+            val past = !revealOnly && kotlin.math.abs(clamped) > width.floatValue * 0.5f
             if (past != ticked.value) {
               ticked.value = past
               if (past) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -490,8 +493,8 @@ internal fun V3Swipeable(
             val v = velocity * toStart
             ticked.value = false
             when {
-              revealed > width.floatValue * 0.5f && end.isNotEmpty() -> { settle(0f); end.first().onClick() }
-              revealed < -width.floatValue * 0.5f && start.isNotEmpty() -> { settle(0f); start.first().onClick() }
+              !revealOnly && revealed > width.floatValue * 0.5f && end.isNotEmpty() -> { settle(0f); end.first().onClick() }
+              !revealOnly && revealed < -width.floatValue * 0.5f && start.isNotEmpty() -> { settle(0f); start.first().onClick() }
               (revealed > slot * end.size / 2 || v > 1200f) && end.isNotEmpty() -> settle(slot * end.size * toStart)
               (revealed < -slot * start.size / 2 || v < -1200f) && start.isNotEmpty() -> settle(-slot * start.size * toStart)
               else -> settle(0f)
