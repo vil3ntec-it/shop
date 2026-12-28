@@ -66,6 +66,7 @@ import ir.vil3ntec.tohid.ui.theme.PhoneV3Roles
 import ir.vil3ntec.tohid.ui.v3.LocalV3NavSearch
 import ir.vil3ntec.tohid.ui.v3.V3Search
 import ir.vil3ntec.tohid.ui.v3.V3SearchBar
+import ir.vil3ntec.tohid.ui.v3.V3SwapIcon
 import ir.vil3ntec.tohid.ui.v3.rememberV3SearchToggle
 import ir.vil3ntec.tohid.ui.screens.v3Text
 
@@ -143,7 +144,7 @@ private fun TillIcon(label: String, icon: ImageVector, onClick: () -> Unit) {
     .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
     Box(Modifier.size(34.dp).background(v.card, CircleShape).border(1.dp, v.hairline, CircleShape),
       contentAlignment = Alignment.Center) {
-      Icon(icon, null, tint = v.icon, modifier = Modifier.size(18.dp))
+      V3SwapIcon(icon, v.icon, 18.dp)
     }
   }
 }

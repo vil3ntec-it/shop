@@ -1,5 +1,21 @@
 package ir.vil3ntec.tohid.ui.desk
 
+import androidx.compose.animation.core.animateRectAsState
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.semantics.selected
+import ir.vil3ntec.tohid.ui.screens.Motion
+import ir.vil3ntec.tohid.ui.screens.MotionSpec
+import ir.vil3ntec.tohid.ui.screens.MotionTokens
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.lerp
@@ -383,18 +399,49 @@ fun DeskDivider(modifier: Modifier = Modifier, color: Color = Desk.colors.divide
 @Composable
 fun <T> DeskSegmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
   val c = Desk.colors
-  Row(modifier.clip(DeskRadius.pillShape).background(c.mist).border(1.dp, c.panelEdge, DeskRadius.pillShape).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-    options.forEach { (value, label) ->
-      val on = value == selected
-      Text(
-        label,
-        Modifier
-          .deskClickable(label = label, role = Role.Tab, shape = DeskRadius.pillShape, selected = on, selectedFill = c.action) { onSelect(value) }
-          .padding(horizontal = 10.dp, vertical = 5.dp),
-        style = DeskType.label,
-        color = if (on) c.actionText else c.ink,
-        maxLines = 1,
-      )
+  val shape = DeskRadius.pillShape
+  // Physical tab bounds handle both reading directions and unequal translated labels.
+  val tabs = remember(options) { mutableStateMapOf<T, Rect>() }
+  val target = tabs[selected]
+  val pill = if (target != null && Motion.enabled) animateRectAsState(target,
+    MotionSpec.tweenOf(MotionTokens.MEDIUM), label = "deskTab") else null
+  Box(modifier.clip(shape).background(c.mist).border(1.dp, c.panelEdge, shape).padding(3.dp)) {
+    Row(Modifier.drawBehind {
+      val rect = pill?.value ?: target ?: return@drawBehind
+      drawRoundRect(c.action, rect.topLeft, rect.size, CornerRadius(rect.height / 2))
+    }, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+      options.forEach { (value, label) ->
+        val on = value == selected
+        val glyphs = remember(label) { mutableStateOf<TextLayoutResult?>(null) }
+        Text(
+          label,
+          Modifier.onPlaced { tabs[value] = it.boundsInParent() }
+            .semantics { this.selected = on }
+            .deskClickable(label = label, role = Role.Tab, shape = shape, selected = on,
+              selectedFill = if (target == null) c.action else Color.Transparent,
+              hover = c.hover.copy(alpha = .22f)) { onSelect(value) }
+            .padding(horizontal = 10.dp, vertical = 5.dp)
+            .drawWithContent {
+              // Paint the same shaped text in contrasting ink only where the pill passes.
+              val rect = pill?.value ?: target
+              val tab = tabs[value]
+              val layout = glyphs.value
+              if (rect == null || tab == null || layout == null) {
+                drawContent()
+              } else {
+                val x = tab.left + 10.dp.roundToPx()
+                if (rect.left > x || rect.right < x + size.width) drawContent()
+                if (rect.right > x && rect.left < x + size.width) {
+                  clipRect(left = rect.left - x, right = rect.right - x) { drawText(layout, color = c.actionText) }
+                }
+              }
+            },
+          style = DeskType.label,
+          color = if (target == null && on) c.actionText else c.ink,
+          maxLines = 1,
+          onTextLayout = { glyphs.value = it },
+        )
+      }
     }
   }
 }

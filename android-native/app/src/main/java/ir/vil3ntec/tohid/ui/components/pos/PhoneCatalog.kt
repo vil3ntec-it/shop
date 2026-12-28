@@ -457,12 +457,16 @@ internal const val SOLD_OUT_ALPHA = 0.45f
 internal fun rememberAddPop(inCart: Double): Animatable<Float, AnimationVector1D> {
   val pop = remember { Animatable(1f) }
   val last = remember { mutableStateOf(inCart) }
-  LaunchedEffect(inCart) {
+  val motion = Motion.enabled
+  LaunchedEffect(inCart, motion) {
     val grew = inCart > last.value
     last.value = inCart
-    if (grew && Motion.enabled) {
-      pop.snapTo(1.06f)
-      pop.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 700f))
+    if (grew && motion) {
+      pop.animateTo(1.026f, ir.vil3ntec.tohid.ui.screens.MotionSpec.tweenOf(75))
+      pop.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 650f))
+    } else {
+      // A decrement can interrupt the pulse before it settles.
+      pop.snapTo(1f)
     }
   }
   return pop

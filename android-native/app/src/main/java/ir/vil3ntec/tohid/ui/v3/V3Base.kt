@@ -5,6 +5,9 @@ import ir.vil3ntec.tohid.ui.desk.DeskRadius
 import ir.vil3ntec.tohid.ui.desk.DeskSize
 import ir.vil3ntec.tohid.ui.desk.Desk
 import ir.vil3ntec.tohid.core.i18n.StrKit
+import androidx.compose.animation.Crossfade
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -121,7 +124,7 @@ fun V3IconButton(
         .border(1.dp, if (inDesktopWorkspace) ir.vil3ntec.tohid.ui.desk.Desk.colors.hairline else c.hairline, shape),
       contentAlignment = Alignment.Center,
     ) {
-      Icon(icon, contentDescription = label, tint = if (desk) Desk.colors.icon else c.icon, modifier = Modifier.size(if (desk) DeskSize.glyph else iconSize))
+      V3SwapIcon(icon, if (desk) Desk.colors.icon else c.icon, if (desk) DeskSize.glyph else iconSize, label)
     }
     if (dot) {
       Box(
@@ -140,6 +143,15 @@ fun V3IconButton(
 }
 
 /** برگشت: در راست‌به‌چپ رو به راست (سمتِ آغاز) */
+@Composable
+internal fun V3SwapIcon(icon: ImageVector, tint: Color, size: Dp, label: String? = null) {
+  // Keep a single current description even while two glyphs overlap.
+  val frame = Modifier.size(size).then(if (label == null) Modifier else Modifier.semantics { contentDescription = label })
+  Crossfade(icon, modifier = frame, animationSpec = MotionSpec.tweenOf(MotionTokens.SHORT), label = "actionGlyph") {
+    Icon(it, contentDescription = null, tint = tint, modifier = Modifier.size(size))
+  }
+}
+
 @Composable
 fun V3BackButton(onClick: () -> Unit) {
   val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -171,6 +183,12 @@ fun V3Toggle(checked: Boolean, label: String, onToggle: ((Boolean) -> Unit)?) {
       Modifier
         .offset { androidx.compose.ui.unit.IntOffset(x.roundToPx(), 0) }
         .size(27.dp)
+        .graphicsLayer {
+          val progress = ((x.value - 2f) / 20f).coerceIn(0f, 1f)
+          val travel = 4f * progress * (1f - progress)
+          scaleX = 1f + .09f * travel
+          scaleY = 1f - .06f * travel
+        }
         .shadow(2.dp, CircleShape, clip = false)
         .clip(CircleShape)
         .background(c.onBlack),

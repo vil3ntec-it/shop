@@ -53,7 +53,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import ir.vil3ntec.tohid.ui.screens.MotionSpec
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
@@ -166,7 +168,8 @@ internal fun DeskDisclosure(label: String, expanded: Boolean, change: (Boolean) 
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DeskSpace.x1),
   ) {
     Text(label, Modifier.weight(1f, fill = false), style = DeskType.bodyStrong, color = if (expanded) c.actionText else c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    Icon(Icons.Outlined.ExpandMore, null, Modifier.size(DeskSize.glyph).then(if (expanded) Modifier.rotate(180f) else Modifier), tint = if (expanded) c.actionText else c.icon)
+    val angle by animateFloatAsState(if (expanded) 180f else 0f, MotionSpec.morph(), label = "disclosure")
+    Icon(Icons.Outlined.ExpandMore, null, Modifier.size(DeskSize.glyph).graphicsLayer { rotationZ = angle }, tint = if (expanded) c.actionText else c.icon)
   }
 }
 
