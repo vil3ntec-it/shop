@@ -74,19 +74,31 @@ internal object DrawerPages {
  */
 @Composable
 internal fun DashboardChat(onOpen: (String) -> Unit, dashboardVisible: Boolean, data: ir.vil3ntec.tohid.data.ShopData?) {
+  val p = PhoneV3.colors
   val support = ir.vil3ntec.tohid.ui.v3.account.AccountPaths.SUPPORT
-  if (!ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability.current.visible(support)) return
-  val enabled = ir.vil3ntec.tohid.ui.v3.account.support.assistantAllowed()
-  val unread = enabled && dashboardVisible && data != null && ir.vil3ntec.tohid.ui.v3.money.shoppingUnread(data)
-  Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-    for (assistant in listOf(false, true)) {
-      if (assistant && !enabled) continue
-      val light = ir.vil3ntec.tohid.ui.v3.account.support.rememberChatLight(dashboardVisible, assistant)
+  if (ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability.current.visible(support)) {
+    val enabled = ir.vil3ntec.tohid.ui.v3.account.support.assistantAllowed()
+    val live = ir.vil3ntec.tohid.ui.v3.rememberV3Live()
+    var robot by remember(enabled, dashboardVisible) { mutableStateOf(false) }
+    if (enabled && dashboardVisible) {
+      ir.vil3ntec.tohid.ui.v3.V3LiveEffect(live = live) {
+        robot = false
+        while (true) {
+          kotlinx.coroutines.delay(5000L)
+          robot = !robot
+        }
+      }
+    }
+    val unread = enabled && dashboardVisible && data != null &&
+      ir.vil3ntec.tohid.ui.v3.money.shoppingUnread(data)
+    val light = ir.vil3ntec.tohid.ui.v3.account.support.rememberChatLight(dashboardVisible, robot)
+    androidx.compose.animation.Crossfade(targetState = robot, modifier = live.area,
+      animationSpec = MotionSpec.tweenOf(180), label = "support-switch") { assistant ->
       val accent = light.icon(assistant)
       val label = if (assistant) ir.vil3ntec.tohid.core.i18n.StrSimpleAsk.assistant else ir.vil3ntec.tohid.core.i18n.Str.support
       Box {
         Row(
-          Modifier.widthIn(min = 106.dp, max = 132.dp).heightIn(min = 44.dp)
+          Modifier.widthIn(min = 106.dp, max = 132.dp).heightIn(min = 42.dp)
             .then(light.rim(24.dp)).clip(CircleShape)
             .v3Pressable(label = label) { onOpen(if (assistant) "$support?mode=assistant" else support) }
             .padding(horizontal = 10.dp, vertical = 5.dp),
@@ -101,6 +113,7 @@ internal fun DashboardChat(onOpen: (String) -> Unit, dashboardVisible: Boolean, 
         if (assistant && unread) Box(Modifier.align(Alignment.TopEnd)) { ir.vil3ntec.tohid.ui.v3.money.Dot() }
       }
     }
+    Spacer(Modifier.width(8.dp))
   }
 }
 
@@ -108,41 +121,35 @@ internal fun DashboardChat(onOpen: (String) -> Unit, dashboardVisible: Boolean, 
 internal fun HomeHeader(view: HomeView, onOpen: (String) -> Unit, modifier: Modifier = Modifier, dashboardVisible: Boolean = true, data: ir.vil3ntec.tohid.data.ShopData? = null) {
   val p = PhoneV3.colors
   //  بلندی کمینه است: با درشتیِ نوشتهٔ ×۲ نامِ دکان بریده نمی‌شود
-  androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-    val stacked = maxWidth < 474.dp && ir.vil3ntec.tohid.ui.v3.account.support.assistantAllowed()
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-      Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-        val menu = LocalBusinessMenu.current
-        val title = menu?.title ?: view.shopName
-        var expanded by remember(title) { mutableStateOf(false) }
-        Box(Modifier.weight(1f)) {
-          Row(
-            Modifier.clip(RoundedCornerShape(12.dp)).v3Pressable(label = title) {
-                if (menu == null) onOpen(ShellTargets.PROFILE) else expanded = true
-              }
-              .padding(horizontal = 6.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Text(title, color = p.ink, style = v3Text(20, FontWeight.Bold, 28), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            Spacer(Modifier.width(2.dp))
-            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = p.inkMuted, modifier = Modifier.size(22.dp))
+  Row(modifier.fillMaxWidth().padding(horizontal = 12.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+    val menu = LocalBusinessMenu.current
+    val title = menu?.title ?: view.shopName
+    var expanded by remember(title) { mutableStateOf(false) }
+    Box(Modifier.weight(1f)) {
+      Row(
+        Modifier.clip(RoundedCornerShape(12.dp)).v3Pressable(label = title) {
+            if (menu == null) onOpen(ShellTargets.PROFILE) else expanded = true
           }
-          if (menu != null) BusinessDropdown(menu, expanded, { expanded = false }, onOpen)
-        }
-        if (!stacked) { DashboardChat(onOpen, dashboardVisible, data); Spacer(Modifier.width(8.dp)) }
-        Box(
-          Modifier.v3Pressable(label = StrKit.notifications, scale = 0.92f) { onOpen(ShellTargets.notifications()) }
-            .size(42.dp).clip(CircleShape).background(p.card).border(1.dp, p.hairline, CircleShape),
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(Icons.Outlined.Notifications, contentDescription = StrKit.notifications, tint = p.ink, modifier = Modifier.size(22.dp))
-          if (view.bellDot) Box(
-            Modifier.align(Alignment.TopEnd).padding(top = 9.dp, end = 10.dp).size(9.dp).clip(CircleShape)
-              .background(Shop.colors.danger).border(1.5.dp, p.card, CircleShape),
-          )
-        }
+          .padding(horizontal = 6.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(title, color = p.ink, style = v3Text(20, FontWeight.Bold, 28), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Spacer(Modifier.width(2.dp))
+        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = p.inkMuted, modifier = Modifier.size(22.dp))
       }
-      if (stacked) DashboardChat(onOpen, dashboardVisible, data)
+      if (menu != null) BusinessDropdown(menu, expanded, { expanded = false }, onOpen)
+    }
+    DashboardChat(onOpen, dashboardVisible, data)
+    Box(
+      Modifier.v3Pressable(label = StrKit.notifications, scale = 0.92f) { onOpen(ShellTargets.notifications()) }
+        .size(42.dp).clip(CircleShape).background(p.card).border(1.dp, p.hairline, CircleShape),
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(Icons.Outlined.Notifications, contentDescription = StrKit.notifications, tint = p.ink, modifier = Modifier.size(22.dp))
+      if (view.bellDot) Box(
+        Modifier.align(Alignment.TopEnd).padding(top = 9.dp, end = 10.dp).size(9.dp).clip(CircleShape)
+          .background(Shop.colors.danger).border(1.5.dp, p.card, CircleShape),
+      )
     }
   }
 }

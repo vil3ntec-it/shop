@@ -218,7 +218,7 @@ class ShopPanelsUiTest {
     showPanel(390, false) { V3RoutePreview("home", store, dark = false) }
     waitUntil(timeoutMillis = 12_000) { onAllNodes(hasContentDescription(StrKit.notifications)).fetchSemanticsNodes().isNotEmpty() }
     assertEquals(0, onAllNodes(hasContentDescription(StrKit.guide)).fetchSemanticsNodes().size)
-    onNode(hasText(Str.support)).assertIsDisplayed()
+    onNode(hasText(Str.support) or hasText(StrSimpleAsk.assistant)).assertIsDisplayed()
     shot("home")
   }
 
@@ -251,14 +251,17 @@ class ShopPanelsUiTest {
           }
         }
       }
-      onNode(hasText(StrSimpleAsk.assistant)).assertIsDisplayed()
+      onNode(hasText(StrSimpleAsk.assistant)).assertDoesNotExist()
       onNode(hasText(Str.support)).assertIsDisplayed().performClick()
       mainClock.advanceTimeBy(5400)
-      onNode(hasText(Str.support)).assertIsDisplayed()
+      onNode(hasText(Str.support)).assertDoesNotExist()
       onNode(hasText(StrSimpleAsk.assistant)).assertIsDisplayed().performClick()
+      shot("assistant")
+      mainClock.advanceTimeBy(5000)
+      onNode(hasText(StrSimpleAsk.assistant)).assertDoesNotExist()
+      onNode(hasText(Str.support)).assertIsDisplayed()
       val support = ir.vil3ntec.tohid.ui.v3.account.AccountPaths.SUPPORT
       assertEquals(listOf(support, "$support?mode=assistant"), destinations)
-      shot("assistant")
     } finally {
       SimpleAskPref.set(DesktopContext, before)
     }
