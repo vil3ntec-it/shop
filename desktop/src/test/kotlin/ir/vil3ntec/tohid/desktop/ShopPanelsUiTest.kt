@@ -218,7 +218,7 @@ class ShopPanelsUiTest {
     showPanel(390, false) { V3RoutePreview("home", store, dark = false) }
     waitUntil(timeoutMillis = 12_000) { onAllNodes(hasContentDescription(StrKit.notifications)).fetchSemanticsNodes().isNotEmpty() }
     assertEquals(0, onAllNodes(hasContentDescription(StrKit.guide)).fetchSemanticsNodes().size)
-    onNode(hasText(Str.support) or hasText(StrSimpleAsk.assistant)).assertIsDisplayed()
+    onNode(hasText(Str.support)).assertIsDisplayed()
     shot("home")
   }
 
@@ -230,12 +230,17 @@ class ShopPanelsUiTest {
       showPanel(802, true) {
         Surface(Modifier.fillMaxSize(), color = Shop.colors.bg) {
           Row(Modifier.padding(12.dp)) {
-            ir.vil3ntec.tohid.ui.v3.shell.DashboardChat({ destinations.add(it) }, true, ShopData())
+            CompositionLocalProvider(ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability provides
+              SectionAvailability(mapOf("reports" to "hidden"))) {
+              ir.vil3ntec.tohid.ui.v3.shell.DashboardChat({ destinations.add(it) }, true, ShopData())
+            }
           }
         }
       }
+      onNode(hasText(StrSimpleAsk.assistant)).assertIsDisplayed()
       onNode(hasText(Str.support)).assertIsDisplayed().performClick()
       mainClock.advanceTimeBy(5400)
+      onNode(hasText(Str.support)).assertIsDisplayed()
       onNode(hasText(StrSimpleAsk.assistant)).assertIsDisplayed().performClick()
       val support = ir.vil3ntec.tohid.ui.v3.account.AccountPaths.SUPPORT
       assertEquals(listOf(support, "$support?mode=assistant"), destinations)

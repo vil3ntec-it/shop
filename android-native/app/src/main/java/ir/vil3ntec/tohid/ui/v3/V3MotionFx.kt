@@ -22,6 +22,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -152,4 +154,36 @@ fun v3GlassColor(solid: androidx.compose.ui.graphics.Color): androidx.compose.ui
       runCatching { context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice != true }.getOrDefault(false)
   }
   return if (rich) solid.copy(alpha = 0.88f) else solid
+}
+
+/** Draw-only confirmation. Re-entering a lazy list starts at rest, not as a new edit. */
+internal fun Modifier.cartLineFeedback(quantity: Double, tint: Color): Modifier = composed {
+  val pulse = remember { Animatable(0f) }
+  val last = remember { androidx.compose.runtime.mutableStateOf(quantity) }
+  val motion = Motion.enabled
+  LaunchedEffect(quantity, motion) {
+    val changed = last.value != quantity
+    last.value = quantity
+    if (motion && changed) {
+      pulse.animateTo(.16f, tween(85))
+      pulse.animateTo(0f, tween(MotionTokens.EMPHASIZED))
+    } else pulse.snapTo(0f)
+  }
+  drawBehind {
+    if (pulse.value > 0f) drawRoundRect(tint, alpha = pulse.value,
+      cornerRadius = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx()))
+  }
+}
+
+/** Selection is announced immediately. Only the check mark is animated. */
+@Composable
+internal fun SelectionMark(selected: Boolean, content: @Composable () -> Unit) {
+  if (!Motion.enabled) {
+    if (selected) content()
+    return
+  }
+  AnimatedVisibility(selected,
+    enter = fadeIn(tween(100)) + androidx.compose.animation.scaleIn(MotionSpec.morph(), initialScale = .54f),
+    exit = fadeOut(tween(90)) + androidx.compose.animation.scaleOut(tween(90), targetScale = .65f),
+  ) { content() }
 }

@@ -83,7 +83,7 @@ import kotlinx.coroutines.launch
 
 /*
  *  نوارِ سبد پایین صندوق می‌ماند. برگه در همان صفحه باز می‌شود تا بارکدخوان و میان‌برها همچنان کار کنند.
- *  کشیدنِ صفحه به پایین، زدنِ پرده یا برگشت برگه را می‌بندد. کاهش حرکت، انیمیشن را کنار می‌گذارد.
+ *  کشیدنِ سربرگ سبد به پایین، زدنِ پرده یا برگشت برگه را می‌بندد. کاهش حرکت، انیمیشن را کنار می‌گذارد.
  */
 
 /** اندازه‌ها و نشان‌های آزمونِ صندوقِ گوشی */
@@ -97,6 +97,7 @@ object TillSpec {
   const val BAR_TAG = "till-bar"
   const val SHEET_TAG = "till-sheet"
   const val MORE_TAG = "till-more"
+  const val HEADER_TAG = "till-cart-header"
   const val ROW_TAG = "till-cart-row"
 }
 
@@ -122,6 +123,7 @@ fun TillFrame(
   onScan: () -> Unit,
   onCancelCart: (() -> Unit)? = null,
   catalog: @Composable (bottomGap: Dp) -> Unit,
+  header: @Composable () -> Unit = {},
   sheet: @Composable ColumnScope.() -> Unit,
 ) {
   val c = PhoneV3.colors
@@ -184,6 +186,9 @@ fun TillFrame(
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         val tracker = VelocityTracker()
         tracker.addPosition(down.uptimeMillis, down.position)
+        // The header moves with the sheet. Sum deltas in each event's coordinate
+        // space so the moving origin cannot reverse or halve a finger drag.
+        var distance = androidx.compose.ui.geometry.Offset.Zero
         val initial = progress.value
         val dragTravel = currentTravel
         var claimed = false
@@ -192,8 +197,8 @@ fun TillFrame(
             val event = awaitPointerEvent(PointerEventPass.Initial)
             val change = event.changes.singleOrNull() ?: break
             if (change.id != down.id || change.isConsumed) break
-            val distance = change.position - down.position
-            tracker.addPosition(change.uptimeMillis, change.position)
+            distance += change.position - change.previousPosition
+            tracker.addPosition(change.uptimeMillis, down.position + distance)
             if (!claimed) {
               if (!change.pressed) break
               if (distance.getDistance() <= maxOf(viewConfiguration.touchSlop, 24.dp.toPx())) continue
@@ -224,7 +229,7 @@ fun TillFrame(
 
     // Only a drag starting on the bottom bar may open the cart. The catalog
     // keeps its gesture even when it reaches the end of its scroll range.
-    Box(Modifier.fillMaxSize().clipToBounds().then(if (showing) swipe else Modifier)) {
+    Box(Modifier.fillMaxSize().clipToBounds()) {
       val p = progress.value
       val paneShape = RoundedCornerShape(bottomStart = PhoneV3.sheetRadius, bottomEnd = PhoneV3.sheetRadius)
       Box(
@@ -267,7 +272,16 @@ fun TillFrame(
               .testTag(TillSpec.SHEET_TAG)
               .padding(start = 20.dp, end = 20.dp, bottom = 16.dp + navBottom),
           ) {
-            Spacer(Modifier.height(22.dp))
+            // Only a drag starting here can dismiss the sheet. A list gesture
+            // belongs to the list even at either end or after crossing the header.
+            Column(Modifier.fillMaxWidth().testTag(TillSpec.HEADER_TAG)
+              .then(if (showing) swipe else Modifier)) {
+              Box(Modifier.fillMaxWidth().height(22.dp), contentAlignment = Alignment.Center) {
+                Spacer(Modifier.size(width = 38.dp, height = 4.dp)
+                  .background(PhoneV3.colors.inkMuted.copy(alpha = .55f), CircleShape))
+              }
+              header()
+            }
             sheet()
           }
         }

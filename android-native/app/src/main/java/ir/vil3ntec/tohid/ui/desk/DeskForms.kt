@@ -349,7 +349,7 @@ fun DeskToggleRow(checked: Boolean, label: String, onChange: (Boolean) -> Unit, 
         Modifier.size(18.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)).background(if (checked) c.primary else c.surface)
           .border(1.5.dp, if (checked) c.primary else c.inkMuted, androidx.compose.foundation.shape.RoundedCornerShape(4.dp)),
         contentAlignment = Alignment.Center,
-      ) { if (checked) Icon(Icons.Filled.Check, null, tint = c.onPrimary, modifier = Modifier.size(14.dp)) }
+      ) { ir.vil3ntec.tohid.ui.v3.SelectionMark(checked) { Icon(Icons.Filled.Check, null, tint = c.onPrimary, modifier = Modifier.size(14.dp)) } }
     }
     Spacer(Modifier.width(DeskSpace.x1))
     Text(label, style = DeskType.body, color = c.ink, maxLines = 1)

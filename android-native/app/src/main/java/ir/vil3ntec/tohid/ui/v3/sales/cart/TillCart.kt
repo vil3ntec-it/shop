@@ -52,6 +52,7 @@ import ir.vil3ntec.tohid.ui.components.pos.TillQtyStepper
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
 import ir.vil3ntec.tohid.ui.theme.PhoneV3Roles
 import ir.vil3ntec.tohid.ui.theme.V3ButtonKind
+import ir.vil3ntec.tohid.ui.v3.cartLineFeedback
 import ir.vil3ntec.tohid.ui.v3.V3Chevron
 import ir.vil3ntec.tohid.ui.v3.rememberCountUp
 import ir.vil3ntec.tohid.ui.v3.V3Divider
@@ -160,6 +161,7 @@ internal fun TillCartRow(row: CartSummary.Row, onMinus: () -> Unit, onPlus: () -
     Modifier.fillMaxWidth()
       .clip(RoundedCornerShape(12.dp))
       .combinedClickable(onClickLabel = StrSale.lineDetails, onLongClickLabel = StrSale.lineDetails, onLongClick = onDetails, onClick = onDetails)
+      .cartLineFeedback(row.quantity, c.accent)
       .testTag(TillSpec.ROW_TAG)
       .padding(vertical = 6.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -175,11 +177,11 @@ internal fun TillCartRow(row: CartSummary.Row, onMinus: () -> Unit, onPlus: () -
         else -> "${row.quantityText} × $price"
       }
       val custom = if (row.custom && !row.free) " · ${StrSale.manualPriceTag}" else ""
-      Text(detail + custom, style = V3Type.footnote, color = c.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      Text(detail + custom, style = V3Type.subhead, color = c.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
       Text(
-        PhoneSaleText.amount(row.lineTotal), style = V3Type.subhead.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
+        PhoneSaleText.amount(row.lineTotal), style = V3Type.callout.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
         color = c.ink, maxLines = 1,
       )
       TillStepper(row, onMinus, onPlus, onDetails)

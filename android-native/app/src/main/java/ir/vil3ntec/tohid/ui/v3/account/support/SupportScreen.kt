@@ -269,7 +269,7 @@ internal fun assistantAllowed(): Boolean {
   val context = LocalContext.current
   return ShopRole.current(context) == ShopRole.OWNER && ShopRole.canSeeMoney(context) &&
     ir.vil3ntec.tohid.data.SimpleAskPref.on(context) &&
-    ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability.current.visible("reports")
+    ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability.current.enabled(ir.vil3ntec.tohid.ui.v3.account.AccountPaths.SUPPORT)
 }
 
 @Composable
@@ -403,15 +403,16 @@ internal fun SupportModes(assistant: Boolean, enabled: Boolean, select: (Boolean
         Modifier.weight(1f).fillMaxHeight().heightIn(min = 46.dp)
           .then(if (active) light.rim(16.dp) else Modifier.border(1.dp, c.hairline, shape))
           .clip(shape)
-          .selectable(active, enabled = enabled, role = Role.Tab) { select(bot) }.padding(horizontal = 6.dp, vertical = 6.dp),
+          .selectable(active, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+            indication = null, enabled = enabled, role = Role.Tab) { select(bot) }.padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
       ) {
         Icon(if (bot) Icons.Outlined.SmartToy else Icons.Outlined.SupportAgent, null,
           Modifier.size(20.dp), tint = accent)
         Text(if (bot) StrSimpleAsk.assistant else Str.support,
-          modifier = if (active) light.lettering() else Modifier,
+          modifier = Modifier.weight(1f, fill = false).then(if (active) light.lettering() else Modifier),
           style = V3Type.callout, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-          color = if (active) accent else c.ink, textAlign = TextAlign.Center)
+          color = if (active) accent else c.ink, textAlign = TextAlign.Center, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
       }
     }
   }

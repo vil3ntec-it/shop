@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -81,7 +82,10 @@ fun V3Dropdown(
         color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
       )
       Spacer(Modifier.width(if (plain) 2.dp else 4.dp))
-      Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = if (plain) c.ink else c.inkMuted, modifier = Modifier.size(18.dp))
+      val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f,
+        ir.vil3ntec.tohid.ui.screens.MotionSpec.morph(), label = "pickerArrow")
+      Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = if (plain) c.ink else c.inkMuted,
+        modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = turn })
     }
     DropdownMenu(
       expanded = open,

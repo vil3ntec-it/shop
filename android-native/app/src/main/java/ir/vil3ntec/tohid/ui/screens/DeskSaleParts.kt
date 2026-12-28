@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.graphicsLayer
 import ir.vil3ntec.tohid.ui.components.pos.rememberAddPop
+import ir.vil3ntec.tohid.ui.v3.cartLineFeedback
 import ir.vil3ntec.tohid.ui.components.pos.SaleCardCount
 import ir.vil3ntec.tohid.ui.components.pos.SaleCardPrice
 import androidx.compose.ui.unit.sp
@@ -473,6 +474,7 @@ internal fun DeskReceiptPanel(
         if (i > 0) DeskDivider()
         Row(
           Modifier.fillMaxWidth().deskClickable(label = StrSale.editQtyPrice, selected = line.id == selected) { onEdit(line.id) }
+            .cartLineFeedback(line.quantity, c.brand)
             .padding(horizontal = DeskSpace.x1, vertical = DeskSpace.x2),
           verticalAlignment = Alignment.CenterVertically,
         ) {

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,6 +67,7 @@ import ir.vil3ntec.tohid.ui.theme.PhoneV3Roles
 import ir.vil3ntec.tohid.ui.v3.LocalV3NavSearch
 import ir.vil3ntec.tohid.ui.v3.V3Search
 import ir.vil3ntec.tohid.ui.v3.V3SearchBar
+import ir.vil3ntec.tohid.ui.v3.v3Pressable
 import ir.vil3ntec.tohid.ui.v3.V3SwapIcon
 import ir.vil3ntec.tohid.ui.v3.rememberV3SearchToggle
 import ir.vil3ntec.tohid.ui.screens.v3Text
@@ -140,7 +142,7 @@ internal fun TillCatalog(
 @Composable
 private fun TillIcon(label: String, icon: ImageVector, onClick: () -> Unit) {
   val v = PhoneV3.colors
-  Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick)
+  Box(Modifier.size(44.dp).v3Pressable(label = label, scale = .90f, onClick = onClick).clip(CircleShape)
     .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
     Box(Modifier.size(34.dp).background(v.card, CircleShape).border(1.dp, v.hairline, CircleShape),
       contentAlignment = Alignment.Center) {
@@ -251,7 +253,7 @@ internal fun TillQtyStepper(
 ) {
   val v = PhoneV3.colors
   val shape = RoundedCornerShape(percent = 50)
-  Row(Modifier.height(40.dp).clip(shape).border(1.dp, PhoneV3Roles.inputBorder(v), shape), verticalAlignment = Alignment.CenterVertically) {
+  Row(Modifier.heightIn(min = 44.dp).clip(shape).background(v.tile).border(1.dp, PhoneV3Roles.inputBorder(v), shape), verticalAlignment = Alignment.CenterVertically) {
     TillStepButton(minusIcon, minusLabel, minusTint, onMinus)
     Text(
       qty,
@@ -259,7 +261,8 @@ internal fun TillQtyStepper(
       color = v.ink,
       maxLines = 1,
       modifier = Modifier
-        .widthIn(min = 24.dp)
+        .widthIn(min = 32.dp)
+        .wrapContentWidth(Alignment.CenterHorizontally)
         .clip(RoundedCornerShape(8.dp))
         .clickable(role = Role.Button, onClickLabel = qtyLabel, onClick = onQty)
         .padding(horizontal = 4.dp, vertical = 8.dp),
@@ -271,7 +274,7 @@ internal fun TillQtyStepper(
 @Composable
 private fun TillStepButton(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
   Box(
-    Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+    Modifier.size(44.dp).v3Pressable(label = label, scale = .88f, onClick = onClick).clip(CircleShape).semantics { contentDescription = label },
     contentAlignment = Alignment.Center,
   ) { Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp)) }
 }

@@ -194,17 +194,20 @@ fun SaleScreen(
           heldStrip = if (open && cart.isNotEmpty()) null else heldStrip,
         )
       },
-      sheet = {
+      header = {
         TillCartHeader(rows.size, tillMenu, onMore = { more = true }, onCancelCart = onCancelCart)
+      },
+      sheet = {
         heldStrip?.let { strip -> Box(Modifier.fillMaxWidth().padding(bottom = 8.dp)) { strip() } }
         val debtor = debtorId?.let { id -> d.debtors.find { it.id == id } }
         val off = CartSummary.manualDiscount(cart, d.products)
         LazyColumn(
           Modifier.weight(1f, fill = false).fillMaxWidth(),
-          verticalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
           contentPadding = PaddingValues(bottom = 12.dp),
         ) {
-          itemsIndexed(rows, key = { _, r -> r.id }) { _, r ->
+          itemsIndexed(rows, key = { _, r -> r.id }) { index, r ->
+            if (index > 0) ir.vil3ntec.tohid.ui.v3.V3Divider(start = 48.dp)
             TillCartRow(r, onMinus = { actions.step(r, -1) }, onPlus = { actions.step(r, +1) }, onDetails = { actions.line(r) })
           }
           item {

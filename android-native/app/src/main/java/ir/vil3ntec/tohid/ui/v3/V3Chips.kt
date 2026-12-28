@@ -103,11 +103,12 @@ fun V3Chip(
       .padding(horizontal = 14.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    when {
-      selected -> { Icon(Icons.Outlined.Check, contentDescription = null, tint = ink, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(5.dp)) }
-      icon != null -> { Icon(icon, contentDescription = null, tint = c.icon, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(5.dp)) }
+    // A fixed icon slot keeps adjacent filters under the same finger.
+    if (icon != null) {
+      V3SwapIcon(if (selected) Icons.Outlined.Check else icon, if (selected) ink else c.icon, 16.dp)
+      Spacer(Modifier.width(5.dp))
     }
-    Text(label, style = v3Text(14, FontWeight.Medium, 20), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(label, style = v3Text(14, FontWeight.SemiBold, 20), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
     if (count != null) {
       Spacer(Modifier.width(6.dp))
       Text(
