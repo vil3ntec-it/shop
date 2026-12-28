@@ -222,6 +222,20 @@ class ShopPanelsUiTest {
     shot("home")
   }
 
+  @Test fun dashboardRespectsAssistantOptOut() = scene(360) {
+    val before = SimpleAskPref.on(DesktopContext)
+    try {
+      SimpleAskPref.set(DesktopContext, false)
+      showPanel(360, false) {
+        ir.vil3ntec.tohid.ui.v3.shell.DashboardChat({}, true, ShopData())
+      }
+      onNode(hasText(Str.support)).assertIsDisplayed()
+      onNode(hasText(StrSimpleAsk.assistant)).assertDoesNotExist()
+    } finally {
+      SimpleAskPref.set(DesktopContext, before)
+    }
+  }
+
   @Test fun dashboardLabelsOpenTheDisplayedDestination() = scene(802) {
     val destinations = mutableListOf<String>()
     val before = SimpleAskPref.on(DesktopContext)
