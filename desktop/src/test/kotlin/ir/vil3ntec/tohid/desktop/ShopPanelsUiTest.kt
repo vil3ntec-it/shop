@@ -222,6 +222,20 @@ class ShopPanelsUiTest {
     shot("home")
   }
 
+  @Test fun dashboardRespectsAssistantOptOut() = scene(360) {
+    val before = SimpleAskPref.on(DesktopContext)
+    try {
+      SimpleAskPref.set(DesktopContext, false)
+      showPanel(360, false) {
+        ir.vil3ntec.tohid.ui.v3.shell.DashboardChat({}, true, ShopData())
+      }
+      onNode(hasText(Str.support)).assertIsDisplayed()
+      onNode(hasText(StrSimpleAsk.assistant)).assertDoesNotExist()
+    } finally {
+      SimpleAskPref.set(DesktopContext, before)
+    }
+  }
+
   @Test fun dashboardLabelsOpenTheDisplayedDestination() = scene(802) {
     val destinations = mutableListOf<String>()
     val before = SimpleAskPref.on(DesktopContext)
@@ -230,16 +244,24 @@ class ShopPanelsUiTest {
       showPanel(802, true) {
         Surface(Modifier.fillMaxSize(), color = Shop.colors.bg) {
           Row(Modifier.padding(12.dp)) {
-            ir.vil3ntec.tohid.ui.v3.shell.DashboardChat({ destinations.add(it) }, true, ShopData())
+            CompositionLocalProvider(ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability provides
+              SectionAvailability(mapOf("reports" to "hidden"))) {
+              ir.vil3ntec.tohid.ui.v3.shell.DashboardChat({ destinations.add(it) }, true, ShopData())
+            }
           }
         }
       }
+      onNode(hasText(StrSimpleAsk.assistant)).assertDoesNotExist()
       onNode(hasText(Str.support)).assertIsDisplayed().performClick()
       mainClock.advanceTimeBy(5400)
+      onNode(hasText(Str.support)).assertDoesNotExist()
       onNode(hasText(StrSimpleAsk.assistant)).assertIsDisplayed().performClick()
+      shot("assistant")
+      mainClock.advanceTimeBy(5000)
+      onNode(hasText(StrSimpleAsk.assistant)).assertDoesNotExist()
+      onNode(hasText(Str.support)).assertIsDisplayed()
       val support = ir.vil3ntec.tohid.ui.v3.account.AccountPaths.SUPPORT
       assertEquals(listOf(support, "$support?mode=assistant"), destinations)
-      shot("assistant")
     } finally {
       SimpleAskPref.set(DesktopContext, before)
     }

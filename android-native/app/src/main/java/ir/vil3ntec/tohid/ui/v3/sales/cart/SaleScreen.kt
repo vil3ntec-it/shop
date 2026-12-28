@@ -194,18 +194,22 @@ fun SaleScreen(
           heldStrip = if (open && cart.isNotEmpty()) null else heldStrip,
         )
       },
-      sheet = {
+      header = {
         TillCartHeader(rows.size, tillMenu, onMore = { more = true }, onCancelCart = onCancelCart)
+      },
+      sheet = {
         heldStrip?.let { strip -> Box(Modifier.fillMaxWidth().padding(bottom = 8.dp)) { strip() } }
         val debtor = debtorId?.let { id -> d.debtors.find { it.id == id } }
         val off = CartSummary.manualDiscount(cart, d.products)
+        val compact = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp in 1..599
         LazyColumn(
           Modifier.weight(1f, fill = false).fillMaxWidth(),
-          verticalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 6.dp),
           contentPadding = PaddingValues(bottom = 12.dp),
         ) {
-          itemsIndexed(rows, key = { _, r -> r.id }) { _, r ->
-            TillCartRow(r, onMinus = { actions.step(r, -1) }, onPlus = { actions.step(r, +1) }, onDetails = { actions.line(r) })
+          itemsIndexed(rows, key = { _, r -> r.id }) { index, r ->
+            if (index > 0) ir.vil3ntec.tohid.ui.v3.V3Divider(start = if (compact) 38.dp else 48.dp)
+            TillCartRow(r, compact = compact, onMinus = { actions.step(r, -1) }, onPlus = { actions.step(r, +1) }, onDetails = { actions.line(r) })
           }
           item {
             TillCustomerRow(

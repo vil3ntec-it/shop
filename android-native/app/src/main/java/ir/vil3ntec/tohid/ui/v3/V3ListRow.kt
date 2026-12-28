@@ -420,7 +420,7 @@ private fun SelectionDot(on: Boolean) {
       .border(1.5.dp, if (on) PhoneV3Roles.button(c, V3ButtonKind.PRIMARY).bg else PhoneV3Roles.inputBorder(c), CircleShape),
     contentAlignment = Alignment.Center,
   ) {
-    if (on) Icon(Icons.Outlined.Check, contentDescription = null, tint = PhoneV3Roles.button(c, V3ButtonKind.PRIMARY).fg, modifier = Modifier.size(16.dp))
+    SelectionMark(on) { Icon(Icons.Outlined.Check, contentDescription = null, tint = PhoneV3Roles.button(c, V3ButtonKind.PRIMARY).fg, modifier = Modifier.size(16.dp)) }
   }
 }
 

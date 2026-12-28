@@ -233,7 +233,7 @@ class SaleFocusUiTest {
   }
 
   @Test
-  fun `کشیدن از نوار پایین سبد را باز و کشیدن روی ردیف آن را می‌بندد`() {
+  fun `کشیدن از نوار پایین سبد را باز و کشیدن روی سربرگ آن را می‌بندد`() {
     show(three)
     val catalog = hasTestTag(TillSpec.CATALOG_TAG)
     val openSheet = hasTestTag(TillSpec.SHEET_TAG)
@@ -262,7 +262,11 @@ class SaleFocusUiTest {
     rule.mainClock.advanceTimeBy(1_500)
     rule.waitForIdle()
     assertTrue("سبد باز می‌ماند", has(hasText(StrSale.pay) and inSheet))
-    val grip = nodes(hasTestTag(TillSpec.ROW_TAG)).first().boundsInRoot.center
+    val row = nodes(hasTestTag(TillSpec.ROW_TAG)).first().boundsInRoot.center
+    rule.onRoot().performTouchInput { swipe(row, row + Offset(0f, rootHeight * 0.32f), durationMillis = 280) }
+    rule.mainClock.advanceTimeBy(1500)
+    assertTrue("A short list is not a drag handle", has(openSheet))
+    val grip = nodes(hasTestTag(TillSpec.HEADER_TAG)).single().boundsInRoot.center
     rule.onRoot().performTouchInput {
       swipe(grip, grip + Offset(0f, rootHeight * 0.52f), durationMillis = 390)
     }
@@ -271,6 +275,59 @@ class SaleFocusUiTest {
     assertFalse("کشیدن به پایین سبد را می‌بندد", has(openSheet))
     assertEquals("صفحه فروش به جایش برمی‌گردد", closed, nodes(catalog).single().boundsInRoot.bottom, 1f)
     assertEquals("کشیدن تعداد قلم را عوض نمی‌کند", three, cart.lines.value)
+  }
+
+  @Test
+  fun scrollingSeventeenCartLinesNeverPullsTheSheetDown() {
+    val products = (1..17).map { Product("cart-$it", "کالای شماره $it", "خوراکی", "عدد", salePrice = 15.0) }
+    val lines = products.map { CartLine(it.id, 1.0) }
+    show(lines, shop = data.copy(products = products, warehouseEntries = products.map {
+      WarehouseEntry(id = "w-" + it.id, productId = it.id, units = 20.0)
+    }))
+    click(openCart)
+    val sheet = hasTestTag(TillSpec.SHEET_TAG)
+    val list = inSheet and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+    fun offset() = nodes(list).single().config[SemanticsProperties.VerticalScrollAxisRange].value()
+    val first = products.first()
+    val plus = hasContentDescription(StrSale.oneMore(first.name)) and inSheet
+    val hit = nodes(plus).single().boundsInRoot
+    assertTrue("Compact control with full tap height", hit.width < hit.height && hit.height >= 40f)
+    click(plus)
+    click(hasContentDescription(StrSale.oneLess(first.name)) and inSheet)
+    assertEquals(lines, cart.lines.value)
+    val top = nodes(sheet).single().boundsInRoot.top
+    val bounds = nodes(list).single().boundsInRoot
+    val travel = Offset(0f, bounds.height * .31f)
+    val from = bounds.center - travel
+    val to = bounds.center + travel
+    fun settle() {
+      rule.mainClock.advanceTimeBy(1500)
+      rule.waitForIdle()
+      assertEquals(top, nodes(sheet).single().boundsInRoot.top, 1f)
+      assertEquals(lines, cart.lines.value)
+    }
+    rule.onRoot().performTouchInput { swipe(to, from, durationMillis = 400) }
+    settle()
+    val scrolled = offset()
+    assertTrue(scrolled > 0f)
+    rule.onRoot().performTouchInput { down(from); moveTo(bounds.center, delayMillis = 100) }
+    rule.mainClock.advanceTimeBy(64)
+    assertEquals(top, nodes(sheet).single().boundsInRoot.top, 1f)
+    rule.onRoot().performTouchInput { moveTo(to, delayMillis = 100); up() }
+    settle()
+    assertTrue(offset() < scrolled)
+    // Reach the first row, then fling beyond it. No transfer to the sheet.
+    repeat(3) {
+      rule.onRoot().performTouchInput { swipe(from, to, durationMillis = 190) }
+      settle()
+    }
+    assertEquals(0f, offset(), .01f)
+    assertTrue(has(hasText(StrSale.pay) and inSheet))
+    val header = nodes(hasTestTag(TillSpec.HEADER_TAG)).single().boundsInRoot.center
+    rule.onRoot().performTouchInput { swipe(header, to, durationMillis = 380) }
+    rule.mainClock.advanceTimeBy(1500)
+    assertFalse(has(sheet))
+    assertEquals(lines, cart.lines.value)
   }
 
   @Test

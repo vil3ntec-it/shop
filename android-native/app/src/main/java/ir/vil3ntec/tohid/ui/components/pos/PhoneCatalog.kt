@@ -95,6 +95,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -418,6 +419,12 @@ internal fun CategoryChips(
 @Composable
 private fun Chip(text: String, selected: Boolean, onClick: () -> Unit, onHold: (() -> Unit)?) {
   val v = PhoneV3.colors
+  val source = remember { MutableInteractionSource() }
+  val pressed by source.collectIsPressedAsState()
+  val scale by animateFloatAsState(if (pressed) .94f else 1f,
+    ir.vil3ntec.tohid.ui.screens.MotionSpec.press(), label = "categoryPress")
+  val edge by androidx.compose.animation.animateColorAsState(if (selected) v.accent else v.hairline,
+    ir.vil3ntec.tohid.ui.screens.MotionSpec.tweenOf(160), label = "categoryEdge")
   Box(
     Modifier
       //  جای لمسِ ۴۸dp (کارِ یک‌دستی)؛ نمای ۳۲dp همان
@@ -425,10 +432,12 @@ private fun Chip(text: String, selected: Boolean, onClick: () -> Unit, onHold: (
       .heightIn(min = 32.dp)
       .clip(RoundedCornerShape(percent = 50))
       //  انتخاب ⇐ رنگِ برند (نشانِ روشنِ فعال)؛ بقیه کارت با مرز
+      .graphicsLayer { scaleX = scale; scaleY = scale }
       .background(if (selected) v.accent else v.card)
-      .border(1.dp, if (selected) v.accent else v.hairline, RoundedCornerShape(percent = 50))
+      .semantics { this.selected = selected }
+      .border(1.dp, edge, RoundedCornerShape(percent = 50))
       .combinedClickable(
-        role = Role.Tab,
+        interactionSource = source, indication = null, role = Role.Tab,
         onLongClickLabel = if (onHold != null) StrSale.manageCategory else null,
         onLongClick = onHold,
         onClick = onClick,
@@ -439,11 +448,11 @@ private fun Chip(text: String, selected: Boolean, onClick: () -> Unit, onHold: (
     Text(
       text,
       color = if (selected) v.onAccent else v.ink,
-      fontSize = 12.sp,
-      lineHeight = 16.sp,
+      fontSize = 13.sp,
+      lineHeight = 18.sp,
       overflow = TextOverflow.Ellipsis,
       modifier = Modifier.widthIn(max = 152.dp),
-      fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+      fontWeight = FontWeight.SemiBold,
       maxLines = 1,
     )
   }

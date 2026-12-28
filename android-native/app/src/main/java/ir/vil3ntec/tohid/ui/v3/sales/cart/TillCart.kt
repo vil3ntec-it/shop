@@ -52,6 +52,7 @@ import ir.vil3ntec.tohid.ui.components.pos.TillQtyStepper
 import ir.vil3ntec.tohid.ui.theme.PhoneV3
 import ir.vil3ntec.tohid.ui.theme.PhoneV3Roles
 import ir.vil3ntec.tohid.ui.theme.V3ButtonKind
+import ir.vil3ntec.tohid.ui.v3.cartLineFeedback
 import ir.vil3ntec.tohid.ui.v3.V3Chevron
 import ir.vil3ntec.tohid.ui.v3.rememberCountUp
 import ir.vil3ntec.tohid.ui.v3.V3Divider
@@ -154,20 +155,21 @@ private fun TillMoreButton(menu: TillMenu, onMore: () -> Unit) {
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun TillCartRow(row: CartSummary.Row, onMinus: () -> Unit, onPlus: () -> Unit, onDetails: () -> Unit) {
+internal fun TillCartRow(row: CartSummary.Row, onMinus: () -> Unit, onPlus: () -> Unit, onDetails: () -> Unit, compact: Boolean = false) {
   val c = PhoneV3.colors
   Row(
     Modifier.fillMaxWidth()
       .clip(RoundedCornerShape(12.dp))
       .combinedClickable(onClickLabel = StrSale.lineDetails, onLongClickLabel = StrSale.lineDetails, onLongClick = onDetails, onClick = onDetails)
+      .cartLineFeedback(row.quantity, c.accent)
       .testTag(TillSpec.ROW_TAG)
-      .padding(vertical = 6.dp),
+      .padding(vertical = if (compact) 3.dp else 6.dp),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
   ) {
-    V3ProductThumb(row.id, row.name, size = 40.dp, shape = CircleShape)
+    V3ProductThumb(row.id, row.name, size = if (compact) 32.dp else 40.dp, shape = CircleShape)
     Column(Modifier.weight(1f)) {
-      Text(row.name, style = V3Type.body.copy(fontWeight = FontWeight.SemiBold), color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      Text(row.name, style = if (compact) v3Text(14, FontWeight.SemiBold, 19) else V3Type.body.copy(fontWeight = FontWeight.SemiBold), color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
       val price = PhoneSaleText.amount(row.unitPrice)
       val detail = when {
         row.unit.isBlank() -> price
@@ -175,23 +177,24 @@ internal fun TillCartRow(row: CartSummary.Row, onMinus: () -> Unit, onPlus: () -
         else -> "${row.quantityText} × $price"
       }
       val custom = if (row.custom && !row.free) " · ${StrSale.manualPriceTag}" else ""
-      Text(detail + custom, style = V3Type.footnote, color = c.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      Text(detail + custom, style = if (compact) v3Text(13, FontWeight.Medium, 17) else V3Type.subhead, color = c.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
-    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 4.dp)) {
       Text(
-        PhoneSaleText.amount(row.lineTotal), style = V3Type.subhead.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
+        PhoneSaleText.amount(row.lineTotal), style = (if (compact) v3Text(14, FontWeight.Bold, 18) else V3Type.callout).copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
         color = c.ink, maxLines = 1,
       )
-      TillStepper(row, onMinus, onPlus, onDetails)
+      TillStepper(row, compact, onMinus, onPlus, onDetails)
     }
   }
 }
 
 /** −/+ همان قرصِ فهرستِ کالا (`TillQtyStepper`)؛ پلهٔ آخر ⇒ سطل؛ مقدار ⇐ صفحه‌کلیدِ مقدار و قیمت */
 @Composable
-internal fun TillStepper(row: CartSummary.Row, onMinus: () -> Unit, onPlus: () -> Unit, onEdit: () -> Unit) {
+internal fun TillStepper(row: CartSummary.Row, compact: Boolean, onMinus: () -> Unit, onPlus: () -> Unit, onEdit: () -> Unit) {
   val c = PhoneV3.colors
   TillQtyStepper(
+    compact = compact,
     qty = row.quantityText.takeIf { it.length <= 9 } ?: qty(row.quantity),
     minusIcon = Icons.Outlined.Remove,
     minusLabel = if (row.lastStep) StrSale.removeNamed(row.name) else StrSale.oneLess(row.name),

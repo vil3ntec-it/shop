@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,6 +67,7 @@ import ir.vil3ntec.tohid.ui.theme.PhoneV3Roles
 import ir.vil3ntec.tohid.ui.v3.LocalV3NavSearch
 import ir.vil3ntec.tohid.ui.v3.V3Search
 import ir.vil3ntec.tohid.ui.v3.V3SearchBar
+import ir.vil3ntec.tohid.ui.v3.v3Pressable
 import ir.vil3ntec.tohid.ui.v3.V3SwapIcon
 import ir.vil3ntec.tohid.ui.v3.rememberV3SearchToggle
 import ir.vil3ntec.tohid.ui.screens.v3Text
@@ -140,7 +142,7 @@ internal fun TillCatalog(
 @Composable
 private fun TillIcon(label: String, icon: ImageVector, onClick: () -> Unit) {
   val v = PhoneV3.colors
-  Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick)
+  Box(Modifier.size(44.dp).v3Pressable(label = label, scale = .90f, onClick = onClick).clip(CircleShape)
     .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
     Box(Modifier.size(34.dp).background(v.card, CircleShape).border(1.dp, v.hairline, CircleShape),
       contentAlignment = Alignment.Center) {
@@ -239,6 +241,7 @@ private fun TillThumb(item: PhoneCatalogItem) {
 /** −/+ ِ قرصیِ مرزدارِ صندوق (فهرستِ کالا و سبدِ باز) — مقدارِ میانه زدنی */
 @Composable
 internal fun TillQtyStepper(
+  compact: Boolean,
   qty: String,
   minusIcon: ImageVector,
   minusLabel: String,
@@ -251,27 +254,37 @@ internal fun TillQtyStepper(
 ) {
   val v = PhoneV3.colors
   val shape = RoundedCornerShape(percent = 50)
-  Row(Modifier.height(40.dp).clip(shape).border(1.dp, PhoneV3Roles.inputBorder(v), shape), verticalAlignment = Alignment.CenterVertically) {
-    TillStepButton(minusIcon, minusLabel, minusTint, onMinus)
-    Text(
-      qty,
-      style = v3Text(15, FontWeight.SemiBold, 20).copy(fontFeatureSettings = "tnum"),
-      color = v.ink,
-      maxLines = 1,
-      modifier = Modifier
-        .widthIn(min = 24.dp)
-        .clip(RoundedCornerShape(8.dp))
-        .clickable(role = Role.Button, onClickLabel = qtyLabel, onClick = onQty)
-        .padding(horizontal = 4.dp, vertical = 8.dp),
-    )
-    TillStepButton(Icons.Outlined.Add, plusLabel, v.ink, onPlus)
+  // Inset only the outline, leaving the whole row of controls tappable.
+  val touchHeight = if (compact) 44.dp else 40.dp
+  Box(contentAlignment = Alignment.Center) {
+    Box(Modifier.matchParentSize().padding(vertical = if (compact) 7.dp else 0.dp)
+      .border(1.dp, PhoneV3Roles.inputBorder(v), shape))
+    Row(Modifier.heightIn(min = touchHeight), verticalAlignment = Alignment.CenterVertically) {
+      val button = Modifier.size(width = if (compact) 34.dp else 40.dp, height = touchHeight)
+      TillStepButton(button, minusIcon, minusLabel, minusTint, onMinus)
+      Text(
+        qty,
+        style = (if (compact) v3Text(13, FontWeight.SemiBold, 18) else v3Text(15, FontWeight.SemiBold, 20))
+          .copy(fontFeatureSettings = "tnum"),
+        color = v.ink,
+        maxLines = 1,
+        modifier = Modifier
+          .widthIn(min = if (compact) 34.dp else 24.dp)
+          .heightIn(min = touchHeight)
+          .clip(RoundedCornerShape(8.dp))
+          .clickable(role = Role.Button, onClickLabel = qtyLabel, onClick = onQty)
+          .wrapContentSize()
+          .padding(horizontal = if (compact) 2.dp else 4.dp, vertical = 8.dp),
+      )
+      TillStepButton(button, Icons.Outlined.Add, plusLabel, v.ink, onPlus)
+    }
   }
 }
 
 @Composable
-private fun TillStepButton(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
+private fun TillStepButton(modifier: Modifier, icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
   Box(
-    Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+    modifier.v3Pressable(label = label, scale = .88f, onClick = onClick).clip(CircleShape).semantics { contentDescription = label },
     contentAlignment = Alignment.Center,
   ) { Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp)) }
 }

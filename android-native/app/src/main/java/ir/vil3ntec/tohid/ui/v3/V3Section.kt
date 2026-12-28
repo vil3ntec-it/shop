@@ -89,7 +89,8 @@ fun V3Section(
             action,
             style = v3Text(14, FontWeight.SemiBold, 20),
             color = PhoneV3Roles.brandText(c),
-            modifier = Modifier.padding(bottom = 9.dp).v3Pressable(label = action, onClick = onAction).padding(horizontal = 4.dp),
+            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.v3Pressable(label = action, onClick = onAction).padding(horizontal = 6.dp, vertical = 9.dp),
           )
         }
       }
@@ -98,7 +99,7 @@ fun V3Section(
     if (footer != null) {
       Text(
         footer,
-        style = v3Text(12, FontWeight.Medium, 17),
+        style = V3Type.subhead,
         color = c.inkMuted,
         modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp),
       )

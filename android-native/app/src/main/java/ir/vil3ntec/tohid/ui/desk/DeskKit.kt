@@ -16,6 +16,8 @@ import androidx.compose.ui.semantics.selected
 import ir.vil3ntec.tohid.ui.screens.Motion
 import ir.vil3ntec.tohid.ui.screens.MotionSpec
 import ir.vil3ntec.tohid.ui.screens.MotionTokens
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.lerp
@@ -112,6 +114,7 @@ fun Modifier.deskClickable(
   rest: Color = Color.Transparent,
   hover: Color? = null,
   selectedFill: Color? = null,
+  buttonFeedback: Boolean = false,
   onClick: () -> Unit,
 ): Modifier = composed {
   val c = Desk.colors
@@ -133,7 +136,15 @@ fun Modifier.deskClickable(
     hovered -> hover ?: c.hover
     else -> rest
   }
+  val feedback = if (buttonFeedback && Motion.enabled) {
+    val scale by animateFloatAsState(if (pressed && enabled) .97f else 1f,
+      MotionSpec.press(), label = "desktopButtonPress")
+    val lift by animateFloatAsState(if (hovered && enabled && !pressed) -1f else 0f,
+      MotionSpec.tweenOf(MotionTokens.SHORT), label = "desktopButtonHover")
+    Modifier.graphicsLayer { scaleX = scale; scaleY = scale; translationY = lift.dp.toPx() }
+  } else Modifier
   this
+    .then(feedback)
     .clip(shape)
     .background(fill, shape)
     .then(if (focused && keyboard) Modifier.border(DeskSize.focusRing, if (hover == TerminalRail.hover) TerminalRail.marker else c.focus, shape) else Modifier)
@@ -244,7 +255,7 @@ fun DeskButton(
     modifier
       .heightIn(min = DeskSize.control)
       .then(if (kind == DeskButtonKind.SECONDARY) Modifier.border(DeskSize.hairline, c.hairline, DeskRadius.pillShape) else Modifier)
-      .deskClickable(label = text, shape = DeskRadius.pillShape, enabled = enabled, rest = rest, hover = hover, onClick = onClick)
+      .deskClickable(label = text, shape = DeskRadius.pillShape, enabled = enabled, rest = rest, hover = hover, buttonFeedback = true, onClick = onClick)
       .padding(horizontal = DeskSpace.x3 + 2.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.Center,
