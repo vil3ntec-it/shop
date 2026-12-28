@@ -288,6 +288,13 @@ class SaleFocusUiTest {
     val sheet = hasTestTag(TillSpec.SHEET_TAG)
     val list = inSheet and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
     fun offset() = nodes(list).single().config[SemanticsProperties.VerticalScrollAxisRange].value()
+    val first = products.first()
+    val plus = hasContentDescription(StrSale.oneMore(first.name)) and inSheet
+    val hit = nodes(plus).single().boundsInRoot
+    assertTrue("Compact control with full tap height", hit.width < hit.height && hit.height >= 40f)
+    click(plus)
+    click(hasContentDescription(StrSale.oneLess(first.name)) and inSheet)
+    assertEquals(lines, cart.lines.value)
     val top = nodes(sheet).single().boundsInRoot.top
     val bounds = nodes(list).single().boundsInRoot
     val travel = Offset(0f, bounds.height * .31f)
