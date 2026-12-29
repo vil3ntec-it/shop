@@ -3,6 +3,8 @@ package ir.vil3ntec.tohid.desktop.perf
 import ir.vil3ntec.tohid.core.report.ReportLedger
 import ir.vil3ntec.tohid.data.*
 import ir.vil3ntec.tohid.sync.v1.LedgerDiff
+import ir.vil3ntec.tohid.sync.v1.LedgerTrees
+import ir.vil3ntec.tohid.sync.v1.ShadowText
 import ir.vil3ntec.tohid.sync.v1.V1Replica
 import ir.vil3ntec.tohid.ui.screens.DebtorListModel
 import ir.vil3ntec.tohid.ui.v3.sales.cart.CatalogModel
@@ -17,6 +19,8 @@ class FastListsParityTest {
   @Test fun directReportAndReplicaMatchSerializedLedger() {
     val d = BigLedger.make(BigLedger.SMOKE)
     val tree = Json { encodeDefaults = true }.encodeToJsonElement(ShopData.serializer(), d).jsonObject
+    val baseline = LedgerDiff.shadowOf(LedgerTrees().initialTree(d))
+    assertEquals(LedgerDiff.text(LedgerDiff.shadowOf(d)), ShadowText.of(baseline).text)
     val old = ReportLedger.parse(tree)
     val current = ReportBridge.ledgerOf(d)
     fun checkRows(before: List<*>, after: List<*>) {

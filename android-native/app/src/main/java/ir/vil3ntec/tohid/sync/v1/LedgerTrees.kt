@@ -40,13 +40,27 @@ internal class LedgerTrees {
   private val seen: HashMap<String, Seen>
     get() = seenRef.get() ?: HashMap<String, Seen>().also { seenRef = SoftRef(it) }
 
-  fun toJson(data: ShopData): JsonObject {
+  fun toJson(data: ShopData): JsonObject = toJson(data, false)
+
+  // First sync only writes the shadow in order. Avoid holding millions of
+  // encoded objects alongside the ledger and the resulting shadow string.
+  fun initialTree(data: ShopData): JsonObject = toJson(data, true)
+
+  private fun <T> lazyRows(t: LedgerTables.Table<T>, data: ShopData): JsonArray {
+    val rows = t.rows(data)
+    return JsonArray(object : AbstractList<JsonElement>() {
+      override val size: Int = rows.size
+      override fun get(index: Int) = LedgerDiff.rowJson(t.serializer, rows[index])
+    })
+  }
+
+  private fun toJson(data: ShopData, initial: Boolean): JsonObject {
     val seen = seen
     val bare = LedgerDiff.toJson(LedgerTables.bare(data))
     //  ⛔ کلیدی که رمزگذار ننوشت (نباید پیش بیاید: `encodeDefaults`) ⇒ همان راهِ همیشه، بی هیچ میان‌بُر
     if (LedgerTables.ALL.any { !bare.containsKey(it.key) }) return LedgerDiff.toJson(data)
     val out = LinkedHashMap<String, JsonElement>(bare)
-    for (t in LedgerTables.ALL) out[t.key] = array(t, data, seen)
+    for (t in LedgerTables.ALL) out[t.key] = if (initial) lazyRows(t, data) else array(t, data, seen)
     return JsonObject(out)
   }
 

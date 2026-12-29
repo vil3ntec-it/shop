@@ -73,7 +73,8 @@ internal class SyncCommit(private val journal: Journal, private val parts: Parts
     val before = parts.shadow()
     //  PERF-LEDGER: ردیفِ دست‌نخورده از ثبتِ پیشین رمزگذاری نمی‌شود (`LedgerTrees`)؛ سایه‌ای که همین نمونه نشاند از نو
     //  تجزیه نمی‌شود ([seatedAs]). هر دو همان درختِ پیشین‌اند، نه تقریبش — شرح سرِ هر کدام
-    val tree = trees.toJson(data)
+    val largeBaseline = before.isBlank() && ir.vil3ntec.tohid.data.LedgerTables.ALL.any { it.rows(data).size >= 50_000 }
+    val tree = if (largeBaseline) trees.initialTree(data) else trees.toJson(data)
     val known = seatedAs(before)
     val shadow = known?.tree ?: parse(before)?.also { seated = Seated(before, it, null) }
     if (shadow == null) {
