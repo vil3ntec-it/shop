@@ -72,6 +72,17 @@ object CatalogSearch {
   /** نمایهٔ آماده، از پیش به ترتیبِ پرفروش‌ترین */
   class Index internal constructor(val entries: List<Entry>) {
     val size: Int get() = entries.size
+
+    // Keep only the last filter, independent of the changing basket.
+    private class Filter(val query: String, val category: String?, val synonyms: Synonyms, val pins: List<String>, val ids: List<String>)
+    @Volatile private var last: Filter? = null
+    internal fun ordered(query: String, category: String?, synonyms: Synonyms, pins: List<String>): List<String> {
+      last?.let { if (it.query == query && it.category == category && it.synonyms === synonyms && it.pins == pins) return it.ids }
+      val hits = search(this, query, category, synonyms)
+      val ids = if (query.isBlank()) ir.vil3ntec.tohid.core.pos.TillPins.arrange(hits, pins) else hits
+      last = Filter(query, category, synonyms, pins.toList(), ids)
+      return ids
+    }
   }
 
   /** شمارِ فاکتورهای (لغونشدهٔ) هر کالا — ردیفِ آزاد (بی کالا) حساب نمی‌شود */
@@ -139,6 +150,7 @@ object CatalogSearch {
    *  تازه ⇒ فقط اقلامِ تازه شمرده می‌شوند، وگرنه کامل. نتیجه مو‌به‌مو همان [popularity] است (`CatalogCountsTest`).
    */
   fun counts(sales: List<Sale>, items: List<SaleItem>): Map<String, Int> = locked {
+    counted?.let { if (it.sales === sales && it.items === items) return@locked it.counts }
     val next = counted?.grow(sales, items) ?: Counted.build(sales, items)
     counted = next
     next.counts
@@ -154,7 +166,7 @@ object CatalogSearch {
    */
   fun index(products: List<Product>, popularity: Map<String, Int>, codes: Boolean = false): Index {
     val entries = keys(products, codes)
-      .map { it.copy(sold = popularity[it.id] ?: 0) }
+      .map { entry -> popularity[entry.id]?.let { entry.copy(sold = it) } ?: entry }
       .sortedWith(compareByDescending<Entry> { it.sold }.thenBy { it.nameKey }.thenBy { it.id })
     return Index(entries)
   }
@@ -180,7 +192,8 @@ object CatalogSearch {
         id = p.id,
         category = p.category,
         nameKey = TextNormalizer.compareKey(p.name),
-        codes = raw.map { TextNormalizer.compareKey(it) }.filter { it.isNotEmpty() },
+        codes = if (raw.all { code -> code.isNotEmpty() && code.all { it in '0'..'9' } }) raw
+        else raw.map { TextNormalizer.compareKey(it) }.filter { it.isNotEmpty() },
         sold = 0,
       )
     }
@@ -201,6 +214,13 @@ object CatalogSearch {
   fun search(index: Index, query: String, category: String?, synonyms: Synonyms = Synonyms.NONE): List<String> {
     val q = TextNormalizer.searchKey(query).trim()
     val inCategory = index.entries.asSequence().filter { category == null || it.category == category }
+    if (q.isEmpty() && category == null) {
+      val entries = index.entries
+      return object : AbstractList<String>() {
+        override val size get() = entries.size
+        override fun get(index: Int): String = entries[index].id
+      }
+    }
     if (q.isEmpty()) return inCategory.map { it.id }.toList()
     val whole = q.replace(" ", "")
     val tokens = q.split(' ').filter { it.isNotEmpty() }

@@ -73,7 +73,8 @@ internal class SyncCommit(private val journal: Journal, private val parts: Parts
     val before = parts.shadow()
     //  PERF-LEDGER: ردیفِ دست‌نخورده از ثبتِ پیشین رمزگذاری نمی‌شود (`LedgerTrees`)؛ سایه‌ای که همین نمونه نشاند از نو
     //  تجزیه نمی‌شود ([seatedAs]). هر دو همان درختِ پیشین‌اند، نه تقریبش — شرح سرِ هر کدام
-    val tree = trees.toJson(data)
+    val largeBaseline = before.isBlank() && ir.vil3ntec.tohid.data.LedgerTables.ALL.any { it.rows(data).size >= 50_000 }
+    val tree = if (largeBaseline) trees.initialTree(data) else trees.toJson(data)
     val known = seatedAs(before)
     val shadow = known?.tree ?: parse(before)?.also { seated = Seated(before, it, null) }
     if (shadow == null) {
@@ -84,7 +85,8 @@ internal class SyncCommit(private val journal: Journal, private val parts: Parts
       val first = LedgerDiff.shadowOf(tree)
       val text = ShadowText.of(first)
       parts.commit(text.text, null)
-      seated = Seated(text.text, first, text)
+      // Lazy rows have no stable JsonElement identity for span reuse.
+      seated = Seated(text.text, first, if (largeBaseline) null else text)
       return 0
     }
     /*
@@ -394,7 +396,8 @@ internal class SyncCommit(private val journal: Journal, private val parts: Parts
         //  opها با همان `op_id` — اگر پیش‌تر رفته باشند سرور «تکراری» می‌گوید
         val have = parts.queued()
         parts.push(j.ops.filter { it.opId !in have })
-        val mine = ledger?.let { LedgerDiff.shadowOf(LedgerDiff.toJson(it)).toString() }
+        // Recreate the exact compact shadow without holding a second JSON ledger.
+        val mine = ledger?.let { LedgerDiff.text(LedgerDiff.shadowOf(trees.initialTree(it))) }
         val next = if (mine != null && same(mine, j.shadow)) {
           mine
         } else {

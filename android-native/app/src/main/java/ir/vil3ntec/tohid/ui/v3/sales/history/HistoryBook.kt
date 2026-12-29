@@ -101,8 +101,23 @@ class HistoryBook(
     /** تقویمِ گروه‌بندی همان نمایشِ تاریخ است (`displayDate`) */
     fun gregorianNow(): Boolean = I18n.gregorian(I18n.lang, LocaleChoice.calendar)
 
-    fun build(d: ShopData, clock: ReportClock, now: Long, gregorian: Boolean = gregorianNow()): HistoryBook =
-      HistoryBook(SalesPeriods.days(d, clock, now), clock.date(now), gregorian, RowLookup(d))
+    // SalesPeriods passes no open shifts to DayClose. Within a business day,
+    // the ledger totals depend on the snapshot and calendar, not the current
+    // minute. Drawer balances and live payment reviews are still read separately.
+    private class Snapshot(val data: ShopData, val clock: ReportClock.Fixed, val book: HistoryBook)
+    @Volatile private var previous: ir.vil3ntec.tohid.platform.SoftRef<Snapshot>? = null
+
+    fun build(d: ShopData, clock: ReportClock, now: Long, gregorian: Boolean = gregorianNow()): HistoryBook {
+      val today = clock.date(now)
+      if (clock is ReportClock.Fixed) {
+        previous?.get()?.let {
+          if (it.data === d && it.clock == clock && it.book.today == today && it.book.gregorian == gregorian) return it.book
+        }
+      }
+      val book = HistoryBook(SalesPeriods.days(d, clock, now), today, gregorian, RowLookup(d))
+      if (clock is ReportClock.Fixed) previous = ir.vil3ntec.tohid.platform.SoftRef(Snapshot(d, clock, book))
+      return book
+    }
   }
 }
 

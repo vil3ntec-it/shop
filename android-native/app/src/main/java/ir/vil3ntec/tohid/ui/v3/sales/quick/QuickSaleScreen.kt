@@ -99,10 +99,10 @@ fun QuickSaleScreen(
   var picked by rememberSaveable { mutableStateOf(initialCategory) }
   val category = CatalogModel.keepCategory(picked, d.productCategories)
   val codes = ir.vil3ntec.tohid.ui.components.product.productInfoOn() // POS-01: کدِ کالا (SKU) در همان کادر
-  val index = remember(d.products, d.sales, d.saleItems, codes) { CatalogModel.index(d, codes) }
+  val index = ir.vil3ntec.tohid.ui.v3.sales.cart.rememberTillIndex(d, codes)
   val inCart = remember(cart) { CartModel.inCart(cart) }
-  val items = remember(index, query, category, inCart, d, held, ir.vil3ntec.tohid.TillSynonyms.search) { CatalogModel.items(d, index, query, category, inCart, held) }
-  val empty = CatalogModel.empty(index, items.size, query)
+  val items = remember(index, query, category, inCart, d, held, ir.vil3ntec.tohid.TillSynonyms.search) { if (index == null) emptyList() else CatalogModel.items(d, index, query, category, inCart, held) }
+  val empty = index?.let { CatalogModel.empty(it, items.size, query) }
   val photoGrid = ir.vil3ntec.tohid.ui.components.pos.showTilePhotos(items)
   val strip = remember(cart, d.products, total) { CartSummary.of(cart, d.products, total) }
   val stagger = rememberV3Stagger(category, query.isBlank())
@@ -135,6 +135,7 @@ fun QuickSaleScreen(
     },
   ) { pad ->
     when (empty) {
+      null -> ir.vil3ntec.tohid.ui.v3.V3Skeleton(rows = 6)
       CatalogEmpty.NO_PRODUCTS -> V3EmptyState(
         Icons.Outlined.Inventory2, StrSale.noProductsYet, Modifier.fillMaxSize(),
         action = StrSale.registerItemAlt, onAction = actions.newProduct,

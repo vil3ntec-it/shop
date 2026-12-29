@@ -60,7 +60,12 @@ object ProductsListModel {
   fun rows(products: List<Product>, stockOf: (String) -> Double, query: Query, specialty: Boolean = false, checkActive: () -> Unit = {}): List<Product> {
     val term = ir.vil3ntec.tohid.normalizeDigits(query.text.trim())
     val search = ir.vil3ntec.tohid.data.ProductLookupText(term)
-    val list = products.filterIndexed { index, p ->
+    val source = if (query.sort == Sort.NAME && products.size >= 1000) {
+      checkActive()
+      ir.vil3ntec.tohid.data.ProductIndexes.byName(products)
+    } else products
+    if (source !== products && !query.narrowed) return source
+    val list = source.filterIndexed { index, p ->
       if (index % 256 == 0) checkActive()
       (query.filter == Filter.ALL || ProductListModel.inTab(p, stockOf(p.id), query.filter.tab)) &&
         (query.category == null || p.category == query.category) &&
@@ -68,7 +73,7 @@ object ProductsListModel {
           p.barcodes.any { it.contains(term) } || (specialty && search.inAttributes(p)))
     }
     return when (query.sort) {
-      Sort.NAME -> list.sortedBy { it.name }
+      Sort.NAME -> if (source === products) list.sortedBy { it.name } else list
       Sort.LOW_FIRST -> list.sortedBy { stockOf(it.id) }
       Sort.MOST_STOCK -> list.sortedByDescending { stockOf(it.id) }
       Sort.PRICIEST -> list.sortedByDescending { it.salePrice }

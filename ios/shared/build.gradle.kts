@@ -160,6 +160,7 @@ fun codeEnd(t: CharSequence, start: Int, closing: Char?): Int {
  */
 val importRewrites = mapOf(
   "kotlin.concurrent.withLock" to "ir.vil3ntec.tohid.ios.jvm.withLock",
+  "kotlinx.serialization.json.decodeFromStream" to "ir.vil3ntec.tohid.ios.jvm.decodeFromStream",
   "kotlinx.serialization.json.encodeToStream" to "ir.vil3ntec.tohid.ios.jvm.encodeToStream",
 )
 

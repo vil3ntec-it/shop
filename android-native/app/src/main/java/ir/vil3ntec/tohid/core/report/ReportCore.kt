@@ -565,13 +565,14 @@ object ReportCore {
     val rows = ArrayList<AgeRow>()
     var tBalance = 0L; var tOpen = 0L; var tCredit = 0L
     val tBuckets = LongArray(buckets.size + 1)
+    val days = HashMap<String, Long?>()
     for (id in groups.keys.sorted()) {
       val (lots, credit) = fifo(groups.getValue(id))
       var open = 0L
       var oldest: Long? = null
       val bk = LongArray(buckets.size + 1)
       for (lot in lots) {
-        val n = ReportDates.epochDay(lot.date)
+        val n = days.getOrPut(lot.date) { ReportDates.epochDay(lot.date) }
         val age = if (n == null) null else max(0L, asOfDay - n)
         var i = 0
         if (age == null) i = buckets.size else while (i < buckets.size && age > buckets[i]) i++
@@ -601,7 +602,7 @@ object ReportCore {
   }
 
   private fun debtGroups(l: ReportLedger, asOf: String, clock: ReportClock?): Pair<Map<String, List<DebtEv>>, Map<String, List<DebtEv>>> {
-    fun inScope(d: String) = ReportDates.epochDay(d) == null || d <= asOf
+    fun inScope(d: String) = d <= asOf || ReportDates.epochDay(d) == null
     val cust = LinkedHashMap<String, MutableList<DebtEv>>()
     val sup = LinkedHashMap<String, MutableList<DebtEv>>()
     for (t in l.transactions) {

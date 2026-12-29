@@ -165,18 +165,34 @@ object SearchIndex {
   private fun products(d: ShopData, q: String): Group {
     val stock = ShopStore.index(d)
     val names = productNames(d)
-    val found = d.products.filterIndexed { i, it -> names[i].contains(q) || it.barcodes.any { b -> b.contains(q) } }
-    return Group(Kind.PRODUCT, found.take(CAP).map { p ->
+    val found = ArrayList<ir.vil3ntec.tohid.data.Product>(CAP)
+    var count = 0
+    d.products.forEachIndexed { i, p ->
+      if (names[i].contains(q) || p.barcodes.any { it.contains(q) }) {
+        count++
+        if (found.size < CAP) found.add(p)
+      }
+    }
+    return Group(Kind.PRODUCT, found.map { p ->
       Hit(Kind.PRODUCT, p.id, p.name, StrSearch.productHint(money(stock.stock(p.id)), money(p.salePrice)), ShellTargets.product(p.id), matchIn(p.name, q))
-    }, found.size)
+    }, count)
   }
 
   private fun debtors(d: ShopData, q: String): Group {
     val keys = debtorKeys(d)
-    val found = d.debtors.filterIndexed { i, it -> keys.names[i].contains(q) || keys.phones[i].contains(q) || LocaleText.phoneMatches(it.phone, q) }
-    return Group(Kind.DEBTOR, found.take(CAP).map { b ->
+    val digits = q.any { it in '0'..'9' }
+    val found = ArrayList<ir.vil3ntec.tohid.data.Debtor>(CAP)
+    var count = 0
+    d.debtors.forEachIndexed { i, person ->
+      if (keys.names[i].contains(q) || keys.phones[i].contains(q) ||
+        (if (digits) LocaleText.phoneMatches(person.phone, q) else person.phone.contains(q))) {
+        count++
+        if (found.size < CAP) found.add(person)
+      }
+    }
+    return Group(Kind.DEBTOR, found.map { b ->
       Hit(Kind.DEBTOR, b.id, b.name, StrSearch.debtorHint(money(ShopStore.debt(d, b.id))), ShellTargets.debtor(b.id), matchIn(b.name, q))
-    }, found.size)
+    }, count)
   }
 
   /** فاکتورها: شماره (`B1-154` یا `154`)، نامِ مشتری، یا مبلغِ نهایی — تازه‌ترین اول */
@@ -186,12 +202,26 @@ object SearchIndex {
     val keys = invoiceKeys(d)
     val amounts = if (digits) invoiceAmounts(d) else null
     val plain = q.replace(",", "")
-    val found = d.sales.filterIndexed { i, _ ->
-      keys.labels[i]?.contains(q) == true ||
-        (keys.customers[i]?.contains(q) == true) ||
-        (amounts != null && amounts[i] == plain)
-    }.sortedByDescending { it.createdAt }
-    return Group(Kind.INVOICE, found.take(CAP).map { s -> invoiceHit(s, names[s.debtorId], q) }, found.size)
+    // Keep only the newest CAP. Insertion after ties preserves source order.
+    val found = ArrayList<Sale>(CAP + 1)
+    var count = 0
+    d.sales.forEachIndexed { i, sale ->
+      if (keys.labels[i]?.contains(q) == true || keys.customers[i]?.contains(q) == true ||
+        (amounts != null && amounts[i] == plain)) {
+        count++
+        if (found.size < CAP || sale.createdAt > found.last().createdAt) {
+          var low = 0
+          var high = found.size
+          while (low < high) {
+            val mid = (low + high) ushr 1
+            if (found[mid].createdAt >= sale.createdAt) low = mid + 1 else high = mid
+          }
+          found.add(low, sale)
+          if (found.size > CAP) found.removeAt(CAP)
+        }
+      }
+    }
+    return Group(Kind.INVOICE, found.map { s -> invoiceHit(s, names[s.debtorId], q) }, count)
   }
 
   private fun invoiceHit(s: Sale, customer: String?, q: String): Hit {

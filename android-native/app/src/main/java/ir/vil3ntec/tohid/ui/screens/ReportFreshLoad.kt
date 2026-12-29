@@ -73,8 +73,40 @@ internal class PhoneFresh(
   val promo: PromoFresh.View?,
 ) {
   companion object {
-    /** [step] میانِ گام‌ها: حسابی که دیگر خواسته نیست همان‌جا می‌ایستد (`rememberOffMain`) */
+    // The business day, clock, cost policy and immutable ledger identify financial aggregates.
+    // Live shift and promotional data are always read again.
+    private class Totals(val data: ShopData, val day: String, val clock: ReportClock.Fixed, val cost: CostMethod, val money: Boolean) {
+      val ledger by lazy { ReportBridge.ledgerOf(data) }
+      val today by lazy { ReportCore.today(ledger, day, clock, ReportFreshModel.costingOf(cost), 0, CostPolicy.approved(cost)) }
+      val debts by lazy { ReportCore.debts(ledger, day, clock = clock) }
+      val fraud by lazy { ReportCore.fraud(ledger, day, day, clock) }
+      val stock by lazy { ReportCore.stockCost(ledger) }
+    }
+
+    @Volatile private var previous: ir.vil3ntec.tohid.platform.SoftRef<Totals>? = null
+
     fun build(d: ShopData, today: String, clock: ReportClock, money: Boolean, cost: CostMethod, now: Long, offsetMinutes: Int, step: () -> Unit = {}): PhoneFresh {
+      val device = ReportBridge.deviceClock()
+      if (clock is ReportClock.Fixed && clock == device &&
+        ReportFreshModel.approvedOf(ReportFreshModel.costingOf(cost)) == CostPolicy.approved(cost)) {
+        val totals = previous?.get()?.takeIf {
+          it.data === d && it.day == today && it.clock == clock && it.cost == cost && it.money == money
+        } ?: Totals(d, today, clock, cost, money).also { previous = ir.vil3ntec.tohid.platform.SoftRef(it) }
+        val sales = totals.today
+        step()
+        val debt = totals.debts
+        step()
+        val home = ReportBoard.home(sales, debt, totals.fraud, money)
+        val debts = ReportFreshModel.View(ReportTables.debts(debt), null, debt, null)
+        val tables = if (money) ReportTables.today(sales) else emptyList()
+        step()
+        val end = if (money) DayEndModel.build(d, today, clock, now, offsetMinutes) else null
+        step()
+        val stock = if (money) totals.stock else null
+        step()
+        val promo = if (money && ir.vil3ntec.tohid.data.PromoEffectBook.has(d)) PromoFresh.view(d, totals.ledger, "month", today, clock, cost) else null
+        return PhoneFresh(home, debts, tables, end, stock, promo)
+      }
       val ledger = ReportBridge.ledgerOf(d)
       step()
       val home = ReportBoard.build(ledger, today, ReportBridge.deviceClock(), ReportFreshModel.costingOf(cost), CostPolicy.approved(cost), money = money)

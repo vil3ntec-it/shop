@@ -125,9 +125,18 @@ object ReportTables {
         labels.mapIndexed { i, l -> C("b$i", l, "money") } + C("oldestDays", "قدیمی‌ترین (روز)", "count")
       return Table(
         id, title, cols(head),
-        part.rows.map { x ->
-          listOf(p(x.name.ifEmpty { x.id.ifEmpty { "نامعلوم" } }), p(x.balance), p(x.credit)) + x.buckets.map { p(it) } +
-            p(x.oldestDays?.takeIf { it >= 0 })
+        object : AbstractList<List<JsonPrimitive>>() {
+          override val size get() = part.rows.size
+          override fun get(index: Int): List<JsonPrimitive> {
+            val x = part.rows[index]
+            return buildList {
+              add(p(x.name.ifEmpty { x.id.ifEmpty { "نامعلوم" } }))
+              add(p(x.balance))
+              add(p(x.credit))
+              x.buckets.forEach { add(p(it)) }
+              add(p(x.oldestDays?.takeIf { it >= 0 }))
+            }
+          }
         },
         listOf(p("جمع"), p(part.totals.balance), p(part.totals.credit)) + part.totals.buckets.map { p(it) } + p(null as Long?),
       )

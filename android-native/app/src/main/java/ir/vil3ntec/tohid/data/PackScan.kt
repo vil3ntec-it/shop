@@ -62,7 +62,7 @@ object PackScan {
       PackBarcodes.Lookup.NotPack -> return null
       is PackBarcodes.Lookup.Pack -> l.hit
     }
-    val p = d.products.firstOrNull { it.id == hit.productId } ?: return null
+    val p = ShopStore.product(d, hit.productId) ?: return null
     if (!p.active) return Result.Inactive(p)
     val unit = UnitSale.Unit(hit.pack.name, hit.pack.sizeMilli, hit.pack.priceMinor)
     if (UnitSale.partRejected(count, unit, wholeOnly)) return Result.PartRejected(p, hit.pack)

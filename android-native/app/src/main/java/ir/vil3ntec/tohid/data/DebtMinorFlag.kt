@@ -29,8 +29,10 @@ object DebtMinorFlag {
   val on: Boolean get() = override ?: runCatching { stored?.invoke() == true }.getOrDefault(false)
 
   /** ماندهٔ ردیف‌ها (برد +، رسید −) */
-  fun balance(rows: List<DebtTransaction>): Double =
-    if (on) LedgerBalance.sum(rows, plus = { it.type == "give" }, amount = { it.amount })
+  fun balance(rows: List<DebtTransaction>): Double = balance(rows, on)
+
+  internal fun balance(rows: List<DebtTransaction>, minor: Boolean): Double =
+    if (minor) LedgerBalance.sum(rows, plus = { it.type == "give" }, amount = { it.amount })
     else rows.sumOf { if (it.type == "give") it.amount else -it.amount }
 
   /** ۱ بدهکار، −۱ موجودی، ۰ صاف — خاموش ⇒ همان `> 0` / `< 0` ِ Double */

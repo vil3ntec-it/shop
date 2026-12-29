@@ -136,9 +136,9 @@ fun SaleScreen(
   LaunchedEffect(count) { if (count > last) pulse++; last = count }
 
   val codes = ir.vil3ntec.tohid.ui.components.product.productInfoOn() // POS-01: کدِ کالا (SKU) در همان کادر
-  val index = remember(d.products, d.sales, d.saleItems, codes) { CatalogModel.index(d, codes) }
+  val index = ir.vil3ntec.tohid.ui.v3.sales.cart.rememberTillIndex(d, codes)
   val inCart = remember(cart) { CartModel.inCart(cart) }
-  val items = remember(index, search, category, inCart, d, held, pins, ir.vil3ntec.tohid.TillSynonyms.search) { CatalogModel.items(d, index, search, category, inCart, held, pins) }
+  val items = remember(index, search, category, inCart, d, held, pins, ir.vil3ntec.tohid.TillSynonyms.search) { if (index == null) emptyList() else CatalogModel.items(d, index, search, category, inCart, held, pins) }
   val rows = remember(cart, d.products) { CartSummary.rows(cart, d.products) }
   //  ردیف‌های «…» ِ سبد — ابزارها همیشه روی صفحه‌اند (لیستِ قیمت و پنجره‌هایشان پس از بستنِ سبد هم کار می‌کنند)
   val tillMenu = remember { TillMenu() }
@@ -160,7 +160,7 @@ fun SaleScreen(
       onScan = actions.scan,
       onCancelCart = onCancelCart,
       catalog = { bottomGap ->
-        PhoneCatalog(
+        if (index == null) ir.vil3ntec.tohid.ui.v3.V3Skeleton(rows = 6) else PhoneCatalog(
           items = items,
           categories = d.productCategories,
           category = category,
@@ -249,5 +249,23 @@ fun SaleScreen(
     if (guideOpen && guide != null) ir.vil3ntec.tohid.ui.v3.V3GuideSheet(guide) { guideOpen = false }
     //  «مشابه» فقط کالا را در کادرِ جست‌وجو می‌نشاند (دستهٔ «همه» تا زیرِ دستهٔ دیگر گم نشود)؛ هرگز سبد
     visual?.let { VisualSearchHost(it) { t -> if (t is VisualSearch.Tap.Search) { picked = null; search = t.query } } }
+  }
+}
+
+@androidx.compose.runtime.Composable
+internal fun rememberTillIndex(
+  d: ir.vil3ntec.tohid.data.ShopData,
+  codes: Boolean,
+): ir.vil3ntec.tohid.ui.components.pos.CatalogSearch.Index? {
+  val key = remember(d.products, d.sales, d.saleItems, codes) { Any() }
+  if (d.products.size < 1000 && d.saleItems.size < 10000) return remember(key) { CatalogModel.index(d, codes) }
+  return androidx.compose.runtime.key(key) {
+    androidx.compose.runtime.produceState<ir.vil3ntec.tohid.ui.components.pos.CatalogSearch.Index?>(null, key) {
+      value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        ir.vil3ntec.tohid.data.ShopStore.productsById(d.products)
+        ir.vil3ntec.tohid.data.ShopStore.barcodeIndex(d)
+        CatalogModel.index(d, codes)
+      }
+    }.value
   }
 }

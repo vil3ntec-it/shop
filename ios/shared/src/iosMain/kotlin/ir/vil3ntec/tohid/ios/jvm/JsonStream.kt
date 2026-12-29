@@ -7,3 +7,8 @@ import kotlinx.serialization.json.Json
 fun <T> Json.encodeToStream(serializer: SerializationStrategy<T>, value: T, stream: java.io.OutputStream) {
   stream.write(encodeToString(serializer, value).encodeToByteArray())
 }
+
+fun <T> Json.decodeFromStream(
+  serializer: kotlinx.serialization.DeserializationStrategy<T>,
+  stream: java.io.InputStream,
+): T = decodeFromString(serializer, stream.readBytes().decodeToString())

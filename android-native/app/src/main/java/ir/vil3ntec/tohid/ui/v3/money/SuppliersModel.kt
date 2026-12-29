@@ -24,11 +24,21 @@ internal object SuppliersModel {
   }
 
   /** همان ترتیبِ دفتر (ترتیبِ ثبت) — مثلِ امروز */
-  fun rows(d: ShopData, hidden: Set<String> = emptySet()): List<Row> =
-    d.suppliers.filter { it.id !in hidden }.map { Row(it, ShopStore.supplierDebt(d, it.id)) }
+  private class Snapshot(val data: ShopData) {
+    val rows by lazy { data.suppliers.map { Row(it, ShopStore.supplierDebt(data, it.id)) } }
+    val total by lazy { rows.sumOf { it.debt.coerceAtLeast(0.0) } }
+  }
 
-  /** «بدهیِ ما به تأمین‌کننده‌ها» — فقط بدهی‌ها؛ پیش‌پرداختِ یکی از بدهیِ دیگری کم نمی‌شود */
-  fun owedTotal(d: ShopData): Double = d.suppliers.sumOf { ShopStore.supplierDebt(d, it.id).coerceAtLeast(0.0) }
+  @Volatile private var last: Snapshot? = null
+  private fun snapshot(d: ShopData): Snapshot {
+    last?.let { if (it.data.suppliers === d.suppliers && it.data.purchases === d.purchases && it.data.supplierPayments === d.supplierPayments) return it }
+    return Snapshot(ShopData(suppliers = d.suppliers, purchases = d.purchases, supplierPayments = d.supplierPayments)).also { last = it }
+  }
+
+  fun rows(d: ShopData, hidden: Set<String> = emptySet()): List<Row> =
+    snapshot(d).rows.let { rows -> if (hidden.isEmpty()) rows else rows.filterNot { it.supplier.id in hidden } }
+
+  fun owedTotal(d: ShopData): Double = snapshot(d).total
 
   /* ------------------------------ حسابِ یک تأمین‌کننده ------------------------------ */
 

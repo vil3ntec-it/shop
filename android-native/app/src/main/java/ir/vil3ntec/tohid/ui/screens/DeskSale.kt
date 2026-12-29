@@ -279,7 +279,9 @@ fun DeskSaleScreen(
   //  PRD-02 (پشتِ `ProductInfoPrefs`، پیش‌فرض خاموش): نام‌های دیگر و واژه‌های جست‌وجو هم؛ خاموش ⇒ همان دو راهِ پیشین
   val infoSearch = ir.vil3ntec.tohid.ui.components.product.productInfoOn()
   val searchIndex = remember(d.products, smartSearch, infoSearch) { if (smartSearch) PosCatalog.searchIndex(d.products, infoSearch) else null }
-  val byId = remember(d.products) { d.products.associateBy { it.id } }
+  val byId = remember(d.products) { ShopStore.productsById(d.products).let { byId ->
+    if (byId.size == d.products.size) byId else d.products.associateBy { it.id }
+  } }
   val matches: List<Product> = remember(term, d.products, searchIndex, infoSearch) {
     searchIndex?.let { PosCatalog.smartMatches(it, byId, term) } ?: PosCatalog.matches(d.products, term, infoSearch)
   }
