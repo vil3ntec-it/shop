@@ -24,6 +24,16 @@ class GalleryAndScannerTest {
     assertEquals(0.0, ProductInfoMap.sellable(regular, rice.id), 0.0)
   }
 
+  @Test fun mixedDigitPrefixesAgreeWithNormalizedSearch() {
+    val samples = listOf("", "۱۲٫٣", "12,3", "١۲٬۳", "12.3", "A-۷", "A-7X", "۱۲۳۴۵", "abcd")
+    for (code in samples) for (term in samples) {
+      val normalized = ir.vil3ntec.tohid.normalizeDigits(code)
+      assertEquals(normalized.startsWith(ir.vil3ntec.tohid.normalizeDigits(term)),
+        ir.vil3ntec.tohid.data.CartQuery.barcodeStarts(listOf(code), term))
+    }
+    assertEquals("12.3", ir.vil3ntec.tohid.normalizeDigits("١۲٬۳"))
+  }
+
   @Test fun plainBarcodesSkipProductTraversal() {
     val catalogue = object : AbstractList<Product>() {
       override val size = 100_000

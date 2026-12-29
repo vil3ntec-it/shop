@@ -1,5 +1,6 @@
 package ir.vil3ntec.tohid.data
 
+import ir.vil3ntec.tohid.latinDigit
 import ir.vil3ntec.tohid.normalizeDigits
 
 /**
@@ -41,8 +42,11 @@ object CartQuery {
 
   /** پیشنهادِ کالا: آیا یکی از بارکدها با این نوشته شروع می‌شود — رقمِ فارسی و لاتین یکی است */
   fun barcodeStarts(barcodes: List<String>, term: String): Boolean {
-    if (barcodes.any { it.startsWith(term) }) return true
-    val t = normalizeDigits(term)
-    return barcodes.any { normalizeDigits(it).startsWith(t) }
+    // One code unit in, one out. Stop at the first mismatch without allocating normalized strings.
+    return barcodes.any { code ->
+      code.length >= term.length && term.indices.all { i ->
+        code[i] == term[i] || latinDigit(code[i]) == latinDigit(term[i])
+      }
+    }
   }
 }
