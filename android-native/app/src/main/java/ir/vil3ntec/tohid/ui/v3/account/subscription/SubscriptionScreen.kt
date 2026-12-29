@@ -107,7 +107,7 @@ internal fun SubscriptionContent(ui: SubscriptionUi, onBack: (() -> Unit)?, onRe
             }
           }
         }
-        ui.offlineUntil?.takeIf { it > System.currentTimeMillis() }?.let {
+        ui.offlineUntil?.let {
           Spacer(Modifier.height(10.dp))
           Text(StrAccount.offlineThrough(ir.vil3ntec.tohid.displayMillis(it)), style = V3Type.footnote, color = PhoneV3.colors.inkMuted)
         }
@@ -193,13 +193,22 @@ internal fun RouteScope.SubscriptionRoute() {
   }
 
   LaunchedEffect(signedIn, ir.vil3ntec.tohid.sync.LicenseGuard.changes.intValue, ui.busy) {
-    if (signedIn) {
+    if (!signedIn) {
+      ui = ui.copy(offlineUntil = null)
+      return@LaunchedEffect
+    }
+    val state = ir.vil3ntec.tohid.sync.SyncStore(context)
+    while (true) {
       val status = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-        runCatching { ir.vil3ntec.tohid.sync.LicenseGuard.status(context, ir.vil3ntec.tohid.sync.SyncStore(context)) }.getOrNull()
+        runCatching { ir.vil3ntec.tohid.sync.LicenseGuard.status(context, state) }.getOrNull()
       }
-      val until = status?.takeIf { it.state == ir.vil3ntec.tohid.sync.License.State.ACTIVE ||
-        it.state == ir.vil3ntec.tohid.sync.License.State.GRACE }?.payload?.expiresAt
-      ui = ui.copy(offlineUntil = until)
+      val until = status?.takeIf { it.state == ir.vil3ntec.tohid.sync.License.State.ACTIVE }
+        ?.payload?.let { minOf(it.expiresAt, it.subscriptionEndsAt) }
+      val cached = cache.read()?.get("subscription") as? JsonObject
+      ui = ui.copy(offlineUntil = until, sub = cached ?: ui.sub)
+      if (until == null) break
+      val left = until - ir.vil3ntec.tohid.sync.LicenseGuard.trustedNow(state)
+      kotlinx.coroutines.delay(left.coerceIn(1L, 60_000L))
     }
   }
   LaunchedEffect(signedIn) { refresh() }

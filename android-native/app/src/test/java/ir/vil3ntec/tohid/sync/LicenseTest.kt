@@ -101,6 +101,21 @@ class LicenseTest {
 
   /* ------------------------------ پذیرش ------------------------------ */
 
+  @Test fun offlineForTenYearsUsesOnlySignedEndAndElapsedTime() {
+    val term = 3653L * 86_400_000
+    val end = now + term
+    val grant = token(payload(exp = end, subEnds = end))
+    val start = LicenseTime(now, 1000, 23)
+    for (elapsed in listOf(0L, 14L * 86_400_000, 35L * 86_400_000, term - 1, term, term + 1)) {
+      val clock = start.advance(RunningTime(1000 + elapsed, 23), null)
+      val status = License.status(grant, publicKeySpki, device, clock.epoch, "acc-1")
+      assertEquals(if (elapsed < term) License.State.ACTIVE else License.State.EXPIRED, status.state)
+      if (elapsed == term - 1) assertEquals(1, status.daysLeft())
+      if (elapsed == term) assertEquals(0, status.daysLeft())
+    }
+    assertEquals(License.State.INVALID, License.status(grant, publicKeySpki, device, now, "other").state)
+  }
+
   @Test
   fun `مجوز درست پذیرفته می شود`() {
     val v = License.verify(token(payload()), publicKeySpki, device)

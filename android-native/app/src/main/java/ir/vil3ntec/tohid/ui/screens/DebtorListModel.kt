@@ -116,6 +116,7 @@ object DebtorListModel {
     if (ka.isEmpty() != kb.isEmpty()) return if (ka.isEmpty()) 1 else -1
     val n = minOf(ka.length, kb.length)
     for (i in 0 until n) {
+      if (ka[i] == kb[i]) continue
       val d = rank(ka[i]).compareTo(rank(kb[i]))
       if (d != 0) return d
     }
@@ -207,9 +208,8 @@ object DebtorListModel {
     val compact = key.replace(" ", "")
     val words = key.split(' ')
     val tagKey = TextNormalizer.searchKey(q.removePrefix("#"))
-    val numeric = ir.vil3ntec.tohid.core.text.LocaleFormat.asciiDigits(q).any { it in '0'..'9' }
-    fun phone(raw: String?): Boolean = !raw.isNullOrBlank() &&
-      (if (numeric) ir.vil3ntec.tohid.LocaleText.phoneMatches(raw, q) else raw.contains(q))
+    val contacts = ir.vil3ntec.tohid.LocaleText.PhoneQuery(q)
+    fun phone(raw: String?): Boolean = !raw.isNullOrBlank() && contacts.matches(raw)
     fun match(person: Debtor): Boolean {
       if (key.isEmpty()) return true
       val name = TextNormalizer.compareKey(person.name)
