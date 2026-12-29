@@ -19,6 +19,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class FastListsParityTest {
+  @Test fun journalHashesStayCompatibleAcrossChunkBoundaries() {
+    val edge = "ک".repeat(65535)
+    for (s in listOf("", "قرض", edge + "📦" + edge + "📦", edge + "\uD800x", edge + "0")) {
+      val expected = java.security.MessageDigest.getInstance("SHA-256").digest(s.toByteArray())
+        .joinToString("") { "%02x".format(it) }
+      assertEquals(expected, ir.vil3ntec.tohid.sync.v1.SyncCommit.sha(s))
+    }
+  }
+
   @Test fun largePreferencesKeepExactTextAndBackup() {
     val dir = java.nio.file.Files.createTempDirectory("km-prefs").toFile()
     val path = java.io.File(dir, "prefs.json")

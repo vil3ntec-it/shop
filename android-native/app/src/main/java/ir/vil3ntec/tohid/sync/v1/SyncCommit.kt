@@ -570,8 +570,18 @@ internal class SyncCommit(private val journal: Journal, private val parts: Parts
   }
 
   companion object {
-    fun sha(s: String): String =
-      MessageDigest.getInstance("SHA-256").digest(s.toByteArray(Charsets.UTF_8))
-        .joinToString("") { "%02x".format(it) }
+    fun sha(s: String): String {
+      // Both shadows can still be live while committing. Avoid another
+      // ledger-sized UTF-8 buffer and never split a surrogate pair.
+      val hash = MessageDigest.getInstance("SHA-256")
+      var start = 0
+      while (start < s.length) {
+        var end = start + minOf(65536, s.length - start)
+        if (end < s.length && s[end - 1].isHighSurrogate()) end--
+        hash.update(s.substring(start, end).toByteArray(Charsets.UTF_8))
+        start = end
+      }
+      return hash.digest().joinToString("") { "%02x".format(it) }
+    }
   }
 }
