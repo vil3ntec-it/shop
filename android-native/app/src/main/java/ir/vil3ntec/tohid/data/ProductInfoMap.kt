@@ -70,7 +70,7 @@ object ProductInfoMap {
    *  POS-27: منهای کالای کنارگذاشتهٔ امانی‌های باز جز سندِ [except] (`Layaways.reserved`؛ تنظیمِ خاموش ⇒ ۰ و همان عدد).
    */
   fun sellable(d: ShopData, productId: String, except: String? = null): Double {
-    if (d.products.any { it.id == productId && it.stockless == true }) return STOCKLESS
+    if (productId in ProductIndexes.stockless(d.products)) return STOCKLESS
     val stock = ShopStore.stock(d, productId)
     val held = Layaways.reserved(d, productId, except)
     return if (held == 0.0) stock else stock - held

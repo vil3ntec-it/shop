@@ -16,6 +16,10 @@ internal object ProductIndexes {
     }
   }
 
+  val stockless = LastOf<Set<String>> { ps ->
+    buildSet { ps.forEach { if (it.stockless == true) add(it.id) } }
+  }
+
   val barcodes = LastOf<Map<String, String>> { ps -> buildMap { ps.forEach { p -> p.barcodes.forEach { code -> put(code, p.id) } } } }
 
   /** شناسه ⇒ کالا؛ شناسهٔ تکراری ⇒ نخستین، همان `products.find { it.id == … }` */

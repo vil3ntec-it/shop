@@ -3,8 +3,9 @@ package ir.vil3ntec.tohid.core.i18n
 object StrStockDecisions {
   val fullList get() = t("لیست کامل", "Full list", "بشپړ لړلیک")
   val reportMetric get() = t("مقدار یا وضعیت", "Quantity or status", "اندازه یا حالت")
-  val saveFailed get() = t("ذخیرهٔ تصویر کامل نشد. فضای خالی و دسترسی به پوشه را بررسی کنید.", "Could not save all images. Check space and folder access.", "ټول انځورونه خوندي نه شول. خالي ځای او د پوښۍ لاسرسی وګورئ.")
-  fun savedPages(n: Int) = t("$n تصویر ذخیره شد", "Images saved: $n", "$n انځورونه خوندي شول")
+  val saveFailed get() = t("ذخیرهٔ تصویر کامل نشد. فضای خالی و دسترسی ذخیره را بررسی کنید.", "Could not save all images. Check free space and permissions.", "ټول انځورونه خوندي نه شول. تش ځای او اجازه وګورئ.")
+  val galleryDenied get() = t("برای ذخیرهٔ تصویر، در تنظیمات دستگاه به کارمود اجازهٔ ذخیرهٔ عکس بدهید.", "Allow KARMOD3 to add photos in device settings.", "د وسیلې په تنظیماتو کې کارمود ته د انځورونو خوندي کولو اجازه ورکړئ.")
+  fun savedPages(n: Int) = t("$n تصویر در گالری ذخیره شد", "Saved $n images to Photos", "$n انځورونه په ګالري کې خوندي شول")
   val expiryRegister get() = t("تاریخ انقضای کالاها", "Product expiry dates", "د توکو د پای نېټې")
   val inventoryManagement get() = t("مدیریت موجودی", "Inventory management", "د زېرمې مدیریت")
   val salesAnalysis get() = t("تحلیل فروش", "Sales analysis", "د پلور شننه")
