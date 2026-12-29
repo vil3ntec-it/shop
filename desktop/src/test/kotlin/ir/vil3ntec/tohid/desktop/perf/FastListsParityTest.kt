@@ -19,6 +19,25 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class FastListsParityTest {
+  @Test fun syncPreferencesReloadExactLargeShadowOrRecoverBackup() {
+    val dir = java.nio.file.Files.createTempDirectory("km-shadow").toFile()
+    val file = java.io.File(dir, "tohid-sync-v1.json")
+    val key = "ab".repeat(16) + ".shadow"
+    val shadow = ("شرکت📦\n\t\"\\" + "\u0001" + "b".repeat(49)).repeat(24000)
+    val prefs = ir.vil3ntec.tohid.desktop.DesktopPrefs(file)
+    assertEquals(true, prefs.edit().putInt("other", 3).putString(key, shadow).putLong("cursor", 5L).commit())
+    val fresh = ir.vil3ntec.tohid.desktop.DesktopPrefs(file)
+    assertEquals(shadow, fresh.getString(key, null))
+    assertEquals(5L, fresh.getLong("cursor", 0))
+    assertEquals(3, fresh.getInt("other", 0))
+    assertEquals(true, fresh.edit().putLong("cursor", 9L).commit())
+    java.io.RandomAccessFile(file, "rw").use { it.setLength(file.length() - 1000) }
+    val recovered = ir.vil3ntec.tohid.desktop.DesktopPrefs(file)
+    assertEquals(5L, recovered.getLong("cursor", 0))
+    assertEquals(shadow, recovered.getString(key, null))
+    dir.deleteRecursively()
+  }
+
   @Test fun journalHashesStayCompatibleAcrossChunkBoundaries() {
     val edge = "ک".repeat(65535)
     for (s in listOf("", "قرض", edge + "📦" + edge + "📦", edge + "\uD800x", edge + "0")) {

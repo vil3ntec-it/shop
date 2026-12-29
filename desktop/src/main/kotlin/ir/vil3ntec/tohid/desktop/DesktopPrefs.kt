@@ -218,10 +218,72 @@ class DesktopPrefs(private val file: File) : SharedPreferences {
   @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
   private fun parse(f: File): JsonObject? =
     if (!f.isFile || f.length() == 0L) null
-    else runCatching {
+    else try {
       if (f.length() < 1024L * 1024) Json.parseToJsonElement(f.readText(Charsets.UTF_8)).jsonObject
-      else f.inputStream().buffered(65536).use { Json.decodeFromStream(JsonObject.serializer(), it) }
-    }.getOrNull()
+      else readShadow(f) ?: f.inputStream().buffered(65536).use { Json.decodeFromStream(JsonObject.serializer(), it) }
+    } catch (_: Exception) {
+      // Resource exhaustion is not evidence of corruption. Never silently
+      // replace valid preferences with the previous cursor on a VM error.
+      null
+    }
+
+  // The stream decoder can double a very large quoted string in memory.
+  // For the compact sync envelope, decode complete JSON string fragments
+  // into one pre-sized builder. Keep the normal parser for other layouts.
+  private fun readShadow(f: File): JsonObject? {
+    val size = f.length()
+    if (size > Int.MAX_VALUE || !f.name.startsWith("tohid-sync-v1.json")) return null
+    f.bufferedReader(Charsets.UTF_8, 65536).use { reader ->
+      val buf = CharArray(65536)
+      var n = reader.read(buf)
+      if (n <= 0) return null
+      val start = String(buf, 0, n)
+      val field = Regex("\"([a-f0-9]{32}\\.shadow)\":\\{\"t\":\"s\",\"v\":\"").find(start) ?: return null
+      val key = field.groupValues[1]
+      var from = field.range.last + 1
+      val prefix = start.substring(0, from)
+      val value = StringBuilder(size.toInt())
+      while (true) {
+        var i = from
+        while (i < n && buf[i] != '"') {
+          if (buf[i] == '\\') {
+            if (i + 1 == n) break
+            val length = if (buf[i + 1] == 'u') 6 else 2
+            if (i + length > n) break
+            i += length
+          } else i++
+        }
+        if (i > from) {
+          val fragment = "\"" + String(buf, from, i - from) + "\""
+          value.append(Json.parseToJsonElement(fragment).jsonPrimitive.content)
+        }
+        if (i < n && buf[i] == '"') {
+          val rest = n - i
+          buf.copyInto(buf, 0, i, n)
+          var count = rest
+          while (count < buf.size) {
+            val read = reader.read(buf, count, buf.size - count)
+            if (read < 0) break
+            count += read
+          }
+          if (count == buf.size || count < 2 || buf[1] != '}') return null
+          val suffix = String(buf, 0, count)
+          if (key in suffix) return null
+          val root = Json.parseToJsonElement(prefix + suffix).jsonObject
+          val envelope = root[key] as? JsonObject ?: return null
+          if (envelope["v"] != JsonPrimitive("") || envelope["t"] != JsonPrimitive("s")) return null
+          val full = JsonObject(envelope + ("v" to JsonPrimitive(value.toString())))
+          return JsonObject(root + (key to full))
+        }
+        buf.copyInto(buf, 0, i, n)
+        n -= i
+        val read = reader.read(buf, n, buf.size - n)
+        if (read < 0) return null
+        n += read
+        from = 0
+      }
+    }
+  }
 
   private companion object {
     /** یک رشته برای همهٔ نوشتن‌ها — ترتیبِ `apply`ها حفظ می‌شود */
