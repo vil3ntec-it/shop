@@ -83,7 +83,7 @@
 		<true/>
 	</dict>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>برای «ذخیرهٔ تصویر» ِ رسید از برگهٔ اشتراک</string>
+	<string>برای ذخیرهٔ تصویر فهرست‌ها و رسیدها در عکس‌های شما</string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>tel</string>

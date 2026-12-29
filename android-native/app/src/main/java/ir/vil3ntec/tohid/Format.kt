@@ -99,14 +99,22 @@ fun spanText(from: Long, now: Long = System.currentTimeMillis()): String {
  *  یک جا نوشته شده تا همه‌جای برنامه یک‌شکل رفتار کند: کادرِ عدد، کادرِ
  *  تاریخ، جستجوی شمارهٔ فاکتور، و بارکدِ دستی.
  */
-fun latinDigits(text: String): String = text.map { c ->
+internal fun latinDigit(c: Char): Char =
   when (c) {
     in '\u06F0'..'\u06F9' -> '0' + (c - '\u06F0')   // ۰..۹
     in '\u0660'..'\u0669' -> '0' + (c - '\u0660')   // ٠..٩
     '\u066B', '\u066C' -> '.'                       // ٫ و ٬
     else -> c
   }
-}.joinToString("")
+
+fun latinDigits(text: String): String {
+  val first = text.indexOfFirst { latinDigit(it) != it }
+  if (first < 0) return text
+  return buildString(text.length) {
+    append(text, 0, first)
+    for (i in first until text.length) append(latinDigit(text[i]))
+  }
+}
 
 /**
  *  F0-06 — نامی که مشخصات به کار می‌برد؛ همان `latinDigits`. هر parseِ

@@ -63,7 +63,8 @@ object ScaleLabels {
    */
   fun match(rules: List<WeightBarcode.Rule>, code: String, index: Map<String, String>, products: List<Product>): Match? {
     val clean = ir.vil3ntec.tohid.normalizeDigits(code.trim())
-    val byId = products.associateBy { it.id }
+    // Ordinary scans never ask for a scale item. Keep last-match semantics for duplicate IDs.
+    val byId by lazy(LazyThreadSafetyMode.NONE) { products.associateBy { it.id } }
     val m = ScaleSale.label(rules, clean, index::get) { id ->
       byId[id]?.let { ScaleSale.Item(it.id, it.name, it.unit, it.active, Math.round(it.salePrice * 100)) }
     } ?: return null
