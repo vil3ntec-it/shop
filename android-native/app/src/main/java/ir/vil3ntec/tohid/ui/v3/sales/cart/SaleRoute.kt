@@ -54,7 +54,6 @@ fun RouteScope.SaleRoute() {
   val total = SalesEngine.cartTotal(data, PromoEngine.priced(lines, promo))
   //  کالا یا قرض‌دارِ حذف‌شده در سبد نمی‌ماند
   LaunchedEffect(data.products.size, data.debtors.size) { cart.prune(data) }
-  val index = remember(data.products) { ShopStore.barcodeIndex(data) }
   val feedback = remember(cart, toasts, snackbar, scope) {
     CartFeedback(context, cart, toasts, snackbar, scope) { path -> nav.open(path) }
   }
@@ -76,7 +75,6 @@ fun RouteScope.SaleRoute() {
   val payV2 = remember { ir.vil3ntec.tohid.data.ShopPolicy.payV2(context) }
   val enterGate = remember { ir.vil3ntec.tohid.core.pay.EmptyEnterGate() }
   val d by rememberUpdatedState(data)
-  val codes by rememberUpdatedState(index)
 
   fun answer(note: CartNote?) {
     note ?: return
@@ -97,7 +95,7 @@ fun RouteScope.SaleRoute() {
       }
       answer(CartNote(StrSale.computerUnavailable, V3Tone.WARNING))
     }
-    answer(feedback.scan(d, codes, code, SaleScan.multiplier.intValue.toDouble()))
+    answer(feedback.scan(d, ShopStore.barcodeIndex(d), code, SaleScan.multiplier.intValue.toDouble()))
   }
 
   LaunchedEffect(Unit) { for (code in PhoneScanner.inbox) onCode(code, manual = true, fromPhone = true) }

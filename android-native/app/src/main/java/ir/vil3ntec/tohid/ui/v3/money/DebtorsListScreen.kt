@@ -35,7 +35,6 @@ import ir.vil3ntec.tohid.core.i18n.Str
 import ir.vil3ntec.tohid.core.i18n.StrMoney
 import ir.vil3ntec.tohid.data.ShopData
 import ir.vil3ntec.tohid.ui.screens.gridMinSize
-import ir.vil3ntec.tohid.data.CustomerCrm
 import ir.vil3ntec.tohid.ui.screens.DebtorListModel
 import ir.vil3ntec.tohid.ui.screens.DebtorTile
 import ir.vil3ntec.tohid.ui.screens.DebtorsAddButton
@@ -87,11 +86,22 @@ internal fun DebtorsListScreen(d: ShopData, sortArg: String?, queryArg: String?,
   //  CRM-11: صافیِ برچسب (همان صافیِ پروندهٔ کامپیوتر)؛ برچسبی که دیگر نیست ⇒ همه
   var tagPick by rememberSaveable { mutableStateOf<String?>(null) }
   val tag = remember(d, tagPick) { DebtorListModel.keptTag(d, tagPick) }
-  val tags = remember(d) { DebtorListModel.tagChips(d) }
-  //  ردیف‌ها یک بار حساب می‌شوند، نه با هر کشیدنِ فهرست (`DebtorListModel`)
-  val allRows = remember(d, term, sort, tag) { DebtorListModel.rows(d, term, sort, System.currentTimeMillis(), tag) }
-  val rows = if (hidden.isEmpty()) allRows else allRows.filterNot { it.debtor.id in hidden }
-  val summary = remember(d) { DebtorListModel.summary(d) }
+  val hiddenIds = hidden.toSet()
+  val snapshot = remember(d, ir.vil3ntec.tohid.data.DebtMinorFlag.on) { Any() }
+  val result = if (d.debtors.size >= 1000 || d.transactions.size >= 10000) {
+    androidx.compose.runtime.key(snapshot, term, sort, tag, hiddenIds) {
+      ir.vil3ntec.tohid.ui.screens.rememberOffMain(snapshot, term, sort, tag, hiddenIds) { step ->
+        val tags = DebtorListModel.tagChips(d)
+        step()
+        val summary = DebtorListModel.summary(d)
+        step()
+        Triple(tags, summary, DebtorListModel.rows(d, term, sort, System.currentTimeMillis(), tag, hiddenIds))
+      }
+    }
+  } else remember(snapshot, term, sort, tag, hiddenIds) {
+    Triple(DebtorListModel.tagChips(d), DebtorListModel.summary(d), DebtorListModel.rows(d, term, sort, System.currentTimeMillis(), tag, hiddenIds))
+  }
+  val tags = result?.first.orEmpty()
   val motion = Motion.enabled
 
   //  جست‌وجو (با صدا) از دکمهٔ نوار؛ برچسب‌ها یک ردیفِ فشرده زیرِ عنوان؛ «+» تنها دکمهٔ پایین — بقیهٔ r9 همان
@@ -108,6 +118,12 @@ internal fun DebtorsListScreen(d: ShopData, sortArg: String?, queryArg: String?,
       }
     }),
   ) { pad ->
+    if (result == null) {
+      ir.vil3ntec.tohid.ui.v3.V3Skeleton(rows = 6)
+      return@V3Scaffold
+    }
+    val summary = result.second
+    val rows = result.third
     PhoneDebtorsTheme {
       DebtorsBackdrop {
         LazyVerticalGrid(
@@ -134,7 +150,7 @@ internal fun DebtorsListScreen(d: ShopData, sortArg: String?, queryArg: String?,
                 )
                 Spacer(Modifier.height(10.dp))
               }
-              if (CustomerCrm.active(d).isNotEmpty()) {
+              if (summary.people > 0) {
                 DebtorsSortRow(current = sort, count = rows.size) { sortName = it.name }
                 Spacer(Modifier.height(4.dp))
               }
@@ -143,7 +159,7 @@ internal fun DebtorsListScreen(d: ShopData, sortArg: String?, queryArg: String?,
           if (rows.isEmpty()) {
             item(key = "debtors-empty", span = { GridItemSpan(maxLineSpan) }) {
               //  خالیِ هر دو حالت گامِ بعدیِ خودش را دارد: دفترِ خالی «قرض‌دار تازه»، جستجوی بی نتیجه «نمایشِ همه»
-              if (CustomerCrm.active(d).isEmpty()) {
+              if (summary.people == 0) {
                 DebtorsEmptyCard(Icons.Filled.Groups, StrMoney.emptyDebtorsTitle, StrMoney.emptyDebtorsBody, actionText = StrMoney.newDebtor, onAction = actions.onAdd)
               } else {
                 DebtorsEmptyCard(
@@ -170,7 +186,7 @@ internal fun DebtorsListScreen(d: ShopData, sortArg: String?, queryArg: String?,
         DebtorsAddButton(
           onClick = actions.onAdd,
           modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, end = 8.dp, bottom = pad.calculateBottomPadding()),
-          visible = CustomerCrm.active(d).isNotEmpty(),
+          visible = summary.people > 0,
         )
       }
     }

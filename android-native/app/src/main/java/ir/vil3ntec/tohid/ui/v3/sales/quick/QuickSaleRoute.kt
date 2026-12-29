@@ -38,7 +38,6 @@ fun RouteScope.QuickSaleRoute() {
   val total = SalesEngine.cartTotal(data, PromoEngine.priced(lines, promo))
   //  کالای حذف‌شده در سبد نمی‌ماند (همان پاک‌سازیِ صندوق)
   LaunchedEffect(data.products.size, data.debtors.size) { cart.prune(data) }
-  val index = remember(data.products) { ShopStore.barcodeIndex(data) }
   val feedback = remember(cart, toasts, snackbar, scope) {
     CartFeedback(context, cart, toasts, snackbar, scope) { path -> nav.open(path) }
   }
@@ -63,7 +62,7 @@ fun RouteScope.QuickSaleRoute() {
       tap = { id, weighed -> if (weighed) nav.open(SalesPaths.keypad(id)) else feedback.addOne(data, id) },
       minus = { id -> feedback.minusOne(data, id) },
       hold = { id -> nav.open(SalesPaths.keypad(id)) },
-      scan = { nav.openForResult(SalesPaths.scan(SalesPaths.SCAN_QUICK)) { code -> code?.let { feedback.scan(data, index, it)?.let(feedback::show) } } },
+      scan = { nav.openForResult(SalesPaths.scan(SalesPaths.SCAN_QUICK)) { code -> code?.let { feedback.scan(data, ShopStore.barcodeIndex(data), it)?.let(feedback::show) } } },
       categories = { nav.open(ProductsPaths.categories()) },
       newProduct = { nav.open(ProductsPaths.new()) },
       pay = { CheckoutSession.reset(); nav.open(SalesPaths.checkout(quick = true)) },

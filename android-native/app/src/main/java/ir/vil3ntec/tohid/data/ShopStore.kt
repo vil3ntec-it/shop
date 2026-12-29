@@ -94,7 +94,7 @@ class ShopStore(
         _data.value = ShopData()
       } else if (file.exists()) {
         //  SEC-01: دفترِ ساده همان‌طور، رمزدار با کلیدِ همین دستگاه. ⛔ DATA-SAFETY: خواندنِ ناموفق یا JSON ِ خراب «خالی» نیست (`LedgerRecovery`)
-        val read = try { LedgerRecovery.read(file, json, { AtRest.readText(context, it) }) } catch (e: AtRestException) { _unreadable.value = e.kind; null }
+        val read = try { LedgerRecovery.readLedger(file, json) { AtRest.readText(context, it) } } catch (e: AtRestException) { _unreadable.value = e.kind; null }
         if (read is LedgerRecovery.Read.Ok) { extras = read.extras?.takeIf { localOnly() }; _unreadable.value = null; guard.clear(); follow.replace(read.data); recoverSync(read.data) }
         if (read is LedgerRecovery.Read.Bad) damaged(read.damage)
       } else {
@@ -1258,10 +1258,13 @@ class ShopStore(
      *  PRD-04: بارکدِ بسته‌ها (کارتن، شل…) ⇐ کالا و بسته — جدا از `barcodeIndex` تا هیچ راهِ اسکنی که
      *  بسته را نمی‌شناسد کارتن را «یک دانه» نخواند (آن‌جا «ناشناس» است، نه مقدارِ غلط).
      */
-    fun packIndex(d: ShopData): ir.vil3ntec.tohid.core.product.PackBarcodes.Index =
+    fun packIndex(d: ShopData) = packsByProducts(d.products)
+
+    private val packsByProducts = ProductIndexes.LastOf { products ->
       ir.vil3ntec.tohid.core.product.PackBarcodes.Index(
-        d.products.mapNotNull { p -> p.packs?.takeIf { it.isNotEmpty() }?.let { p.id to it.map(::coreOf) } }
+        products.mapNotNull { p -> p.packs?.takeIf { it.isNotEmpty() }?.let { p.id to it.map(::coreOf) } }
       )
+    }
 
     fun coreOf(p: ProductPack) = ir.vil3ntec.tohid.core.product.PackBarcodes.Pack(p.name, p.sizeMilli, p.barcodes, p.priceMinor)
 

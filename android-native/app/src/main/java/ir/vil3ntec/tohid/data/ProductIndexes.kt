@@ -16,6 +16,8 @@ internal object ProductIndexes {
     }
   }
 
+  val byName = LastOf { products -> products.sortedBy { it.name } }
+
   val stockless = LastOf<Set<String>> { ps ->
     buildSet { ps.forEach { if (it.stockless == true) add(it.id) } }
   }

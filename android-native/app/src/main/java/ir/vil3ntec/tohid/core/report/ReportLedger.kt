@@ -20,7 +20,7 @@ import kotlin.math.floor
  *  (`returns[].by|user`، `auditLog[].by|user`، `sales[].cancelledBy`، `channel`).
  *  برنامه: `ReportLedger.parse(json.encodeToJsonElement(ShopData.serializer(), d).jsonObject)`.
  */
-class ReportLedger private constructor() {
+class ReportLedger internal constructor() {
   // Returns follow the original invoice's paid ratio, excluding drawer rounding.
   // Allocate the cumulative share, so split refunds cannot refund the same penny twice.
   class TaxSplit(val tax: Long, val basis: Long) {
@@ -85,7 +85,7 @@ class ReportLedger private constructor() {
 
   companion object {
     /** همان `CustomerCrm.resolve`: زنجیرهٔ `mergedInto`؛ مقصدِ ناپیدا ⇒ آخرین موجود؛ حلقه ⇒ کوچک‌ترین شناسهٔ حلقه */
-    private fun keeper(into: Map<String, String>, known: Map<String, String>, id: String): String {
+    internal fun keeper(into: Map<String, String>, known: Map<String, String>, id: String): String {
       val path = ArrayList<String>()
       var cur = id
       while (true) {
@@ -189,7 +189,7 @@ class ReportLedger private constructor() {
      *  S08: تأییدکنندهٔ تخفیفِ بیش از سقف روی فاکتورِ برنامه فقط در برگهٔ امضاشده (`approval.by`) است، نه در `approvedBy`؛
      *  برگهٔ «درخواستِ از راهِ دور» (`{v, request}`) نامِ تأییدکننده ندارد ⇒ "" (همان `slipBy` ِ `license/report-core.js`)
      */
-    private fun slipBy(a: kotlinx.serialization.json.JsonElement?): String = JsText.trim((a as? JsonObject)?.s("by").orEmpty())
+    internal fun slipBy(a: kotlinx.serialization.json.JsonElement?): String = JsText.trim((a as? JsonObject)?.s("by").orEmpty())
 
     private fun JsonObject.s(k: String): String = (this[k] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content ?: ""
 

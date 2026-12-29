@@ -61,7 +61,14 @@ data class StockOverview(
  */
 object StockListModel {
 
+  private class Cached(val data: ShopData, val today: String, val places: Boolean, val dated: Boolean, val absorb: Boolean, val result: StockOverview)
+  @Volatile private var last: Cached? = null
+
   fun overview(d: ShopData, today: String, places: Boolean = false, dated: Boolean = true): StockOverview {
+    val stockIndex = ShopStore.index(d)
+    last?.let {
+      if (it.data === d && it.today == today && it.places == places && it.dated == dated && it.absorb == stockIndex.absorbOn) return it.result
+    }
     val alerts = if (dated) ExpiryEngine.alerts(d, today) else emptyList()
     val expired = alerts.filter { it.expired }.map { it.product.id }.toSet()
     val near = alerts.filter { !it.expired }.groupBy { it.product.id }.mapValues { (_, lots) -> lots.minOf { it.daysLeft } }
@@ -70,9 +77,9 @@ object StockListModel {
     val rows = d.products.map { p ->
       StockRowUi(
         product = p,
-        stock = ShopStore.stock(d, p.id),
-        cartons = ShopStore.cartons(d, p.id),
-        level = when (ShopStore.stockStatus(d, p)) {
+        stock = stockIndex.stock(p.id),
+        cartons = stockIndex.cartons(p.id),
+        level = when (stockIndex.status(p)) {
           "out" -> StockLevel.OUT
           "low" -> StockLevel.LOW
           else -> StockLevel.OK
@@ -85,7 +92,9 @@ object StockListModel {
     }
     val counts = StockFilter.entries.associateWith { f -> rows.count { matches(it, f) } }
     val (where, at) = if (places) PlaceStock.all(d) else emptyList<String>() to emptyMap<String, Map<String, Long>>()
-    return StockOverview(WarehouseEngine.summary(d), rows, counts, where, at)
+    return StockOverview(WarehouseEngine.summary(d), rows, counts, where, at).also {
+      last = Cached(d, today, places, dated, stockIndex.absorbOn, it)
+    }
   }
 
   /** INV-01: تراشه‌های محل فقط وقتی جز محلِ اصلی محلی هست */
@@ -114,6 +123,7 @@ object StockListModel {
   /** جست‌وجو در نام و بارکد (همان قاعدهٔ صفحهٔ پیشین) + فیلتر + دسته */
   fun visible(rows: List<StockRowUi>, filter: StockFilter, query: String, category: String? = null, specialty: Boolean = false): List<StockRowUi> {
     val term = if (specialty) ir.vil3ntec.tohid.normalizeDigits(query.trim()) else query.trim()
+    if (term.isEmpty() && filter == StockFilter.ALL && category == null) return rows
     val search = ir.vil3ntec.tohid.data.ProductLookupText(term)
     return rows.filter { r ->
       matches(r, filter) &&
@@ -125,7 +135,8 @@ object StockListModel {
 
   /** دسته‌هایی که دست‌کم یک کالا دارند — به ترتیبِ فهرستِ دسته‌های دکان */
   fun usedCategories(d: ShopData): List<String> {
-    val used = d.products.map { it.category }.filter { it.isNotBlank() }.toSet()
+    val used = LinkedHashSet<String>()
+    for (p in d.products) if (p.category.isNotBlank()) used.add(p.category)
     return d.productCategories.filter { it in used } + used.filter { it !in d.productCategories }.sorted()
   }
 

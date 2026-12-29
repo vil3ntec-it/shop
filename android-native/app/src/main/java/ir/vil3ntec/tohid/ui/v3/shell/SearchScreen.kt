@@ -69,7 +69,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /** درنگِ جست‌وجو پس از هر حرف (shell.md) */
-private const val DEBOUNCE_MS = 120L
+private const val DEBOUNCE_MS = 55L
 /** نتیجهٔ هر گروه پیش از «همهٔ n نتیجه» */
 private const val PREVIEW = 5
 
@@ -93,9 +93,10 @@ fun SearchScreen(
   val p = PhoneV3.colors
   val availability = ir.vil3ntec.tohid.ui.v3.nav.LocalSectionAvailability.current
   var query by rememberSaveable { mutableStateOf(initialQuery) }
-  var results by remember { mutableStateOf(SearchIndex.search(d, initialQuery, sections, availability)) }
+  var results by remember { mutableStateOf(SearchIndex.search(d, "", sections, availability)) }
   var expanded by remember(query) { mutableStateOf(emptySet<SearchIndex.Kind>()) }
   //  صفحه‌کلید فقط با زدنِ خودِ کادر باز می‌شود، نه با باز شدنِ صفحه (صاحب‌کار ۱۴۰۵/۰۸/۲۳)؛ زدنِ بیرون آن را می‌بندد
+  LaunchedEffect(d) { withContext(Dispatchers.Default) { SearchIndex.warm(d) } }
   LaunchedEffect(query, d, sections, availability) {
     if (query != results.query) delay(DEBOUNCE_MS)
     results = withContext(Dispatchers.Default) { SearchIndex.search(d, query, sections, availability) }

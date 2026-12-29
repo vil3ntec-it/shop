@@ -120,6 +120,11 @@ internal object V1Replica {
 
   /** شمارِ ردیف‌های دفتر (همهٔ مجموعه‌های همگام) — حصارِ v3 هم (`sync/v3/V3State.kt`) */
   fun rowsOf(d: ShopData): Int {
+    // The replica fence needs only row counts. Never materialize the whole ledger for size.
+    val tables = ir.vil3ntec.tohid.data.LedgerTables.ALL
+    if (tables.size == LedgerDiff.COLLECTIONS.size && tables.all { it.key in LedgerDiff.COLLECTIONS }) {
+      return tables.sumOf { it.rows(d).size }
+    }
     val tree = LedgerDiff.toJson(d)
     return LedgerDiff.COLLECTIONS.sumOf { (tree[it] as? JsonArray)?.size ?: 0 }
   }

@@ -526,7 +526,8 @@ internal fun MinusButton(item: PhoneCatalogItem, size: Dp, onMinus: (PhoneCatalo
 internal fun showTilePhotos(items: List<PhoneCatalogItem>): Boolean {
   val prefs = ir.vil3ntec.tohid.ui.screens.PhotoPrefs
   prefs.load(androidx.compose.ui.platform.LocalContext.current)
-  return prefs.cardPhotos && remember(items) { items.any { it.hasPhoto } }
+  return prefs.cardPhotos && if (items is ir.vil3ntec.tohid.ui.v3.sales.cart.CatalogModel.Tiles) items.photos()
+  else remember(items) { items.any { it.hasPhoto } }
 }
 
 @OptIn(ExperimentalFoundationApi::class)

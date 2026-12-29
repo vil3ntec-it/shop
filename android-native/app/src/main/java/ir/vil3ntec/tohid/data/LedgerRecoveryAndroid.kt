@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromStream
 import java.io.File
 import java.io.IOException
 
@@ -60,6 +61,26 @@ object LedgerRecovery {
 
   /** همان سه تلاشِ کوتاه پیش از «خوانده نشد» — قفلِ لحظه‌ایِ ضدویروس یا نمایه‌سازِ ویندوز */
   const val READ_ATTEMPTS = 3
+
+  // Decode large, plain canonical ledgers directly from the file. Anything else
+  // (sealed envelope, newer schema, interrupted read) follows the recovery path.
+  @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+  internal fun readLedger(file: File, json: Json, readText: (File) -> String): Read {
+    if (file.length() >= 8L * 1024 * 1024) {
+      try {
+        file.inputStream().buffered(65536).use { input ->
+          input.mark(1)
+          if (input.read() == '{'.code) {
+            input.reset()
+            return Read.Ok(LedgerExtras.strictOf(json).decodeFromStream(ShopData.serializer(), input))
+          }
+        }
+      } catch (_: Exception) {
+        // read() retries IO and preserves unknown fields and damage classification.
+      }
+    }
+    return read(file, json, readText)
+  }
 
   /**
    *  @param readText خواندنِ متن (رمزگشایی اگر رمزدار است) — `AtRestException` بالا می‌رود (کارِ صدازننده)

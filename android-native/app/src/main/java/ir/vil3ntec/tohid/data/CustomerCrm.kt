@@ -38,7 +38,8 @@ object CustomerCrm {
   fun isActive(debtor: Debtor): Boolean = debtor.mergedInto.isNullOrBlank()
 
   /** مشتریانِ فعال — همان ترتیبِ دفتر */
-  fun active(d: ShopData): List<Debtor> = d.debtors.filter(::isActive)
+  fun active(d: ShopData): List<Debtor> =
+    if (d.debtors.all(::isActive)) d.debtors else d.debtors.filter(::isActive)
 
   /**
    *  شناسهٔ ماندگار: زنجیرهٔ `mergedInto` را دنبال می‌کند. مقصدِ ناپیدا ⇒ آخرین شناسهٔ

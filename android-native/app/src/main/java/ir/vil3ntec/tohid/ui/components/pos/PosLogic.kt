@@ -47,16 +47,20 @@ object PosCatalog {
    *  `extra` (PRD-02، پشتِ `ProductInfoPrefs`، پیش‌فرض خاموش): نامِ پشتو/انگلیسی، مترادف و واژهٔ
    *  جست‌وجو هم (`ProductInfoMap.matches`)؛ ترتیب همان: آغازِ نامِ دری، سپس نام.
    */
-  fun matches(products: List<Product>, term: String, extra: Boolean = false): List<Product> =
-    if (term.isEmpty()) emptyList()
-    else products.asSequence()
-      .filter { it.active }
-      .filter { p ->
-        p.name.contains(term, ignoreCase = true) || CartQuery.barcodeStarts(p.barcodes, term) ||
-          (extra && ir.vil3ntec.tohid.data.ProductInfoMap.matches(p, term))
-      }
-      .sortedWith(compareBy({ !it.name.startsWith(term, ignoreCase = true) }, { it.name }))
-      .toList()
+  fun matches(products: List<Product>, term: String, extra: Boolean = false): List<Product> {
+    if (term.isEmpty()) return emptyList()
+    // Stable partition of the shared name order rather than sorting per keystroke.
+    val prefix = ArrayList<Product>()
+    val rest = ArrayList<Product>()
+    for (p in ir.vil3ntec.tohid.data.ProductIndexes.byName(products)) {
+      if (!p.active) continue
+      if (p.name.startsWith(term, ignoreCase = true)) prefix.add(p)
+      else if (p.name.contains(term, ignoreCase = true) || CartQuery.barcodeStarts(p.barcodes, term) ||
+        (extra && ir.vil3ntec.tohid.data.ProductInfoMap.matches(p, term))) rest.add(p)
+    }
+    prefix.addAll(rest)
+    return prefix
+  }
 
   /**
    *  POS-04 — نمایهٔ جست‌وجوی مقاوم (`CatalogMatch`، هستهٔ `TextNormalizer`) از کالاهای فعال؛

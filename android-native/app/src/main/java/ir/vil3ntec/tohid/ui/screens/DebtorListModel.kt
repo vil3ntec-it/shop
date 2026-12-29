@@ -4,6 +4,8 @@ import ir.vil3ntec.tohid.core.text.TextNormalizer
 import ir.vil3ntec.tohid.data.CustomerCrm
 import ir.vil3ntec.tohid.data.Debtor
 import ir.vil3ntec.tohid.data.DebtorEngine
+import ir.vil3ntec.tohid.data.DebtMinorFlag
+import ir.vil3ntec.tohid.data.DebtReverse
 import ir.vil3ntec.tohid.data.ShopData
 import ir.vil3ntec.tohid.data.ShopStore
 
@@ -106,15 +108,18 @@ object DebtorListModel {
 
   /** مقایسهٔ دو نام به الفبا — خالی (بی‌نام) آخر */
   val byName: Comparator<String> = Comparator { a, b ->
-    val ka = TextNormalizer.compareKey(a)
-    val kb = TextNormalizer.compareKey(b)
-    if (ka.isEmpty() != kb.isEmpty()) return@Comparator if (ka.isEmpty()) 1 else -1
+    compareNames(TextNormalizer.compareKey(a), TextNormalizer.compareKey(b))
+  }
+
+  private fun compareNames(ka: String, kb: String): Int {
+    if (ka === kb) return 0
+    if (ka.isEmpty() != kb.isEmpty()) return if (ka.isEmpty()) 1 else -1
     val n = minOf(ka.length, kb.length)
     for (i in 0 until n) {
       val d = rank(ka[i]).compareTo(rank(kb[i]))
-      if (d != 0) return@Comparator d
+      if (d != 0) return d
     }
-    ka.length.compareTo(kb.length)
+    return ka.length.compareTo(kb.length)
   }
 
   private val tieBreak: Comparator<Row> =
@@ -142,22 +147,82 @@ object DebtorListModel {
   }
 
   /** کارت‌های صفحه: جست‌وجو و صافیِ برچسب (CRM-11، `CustomerCrm.hasTag`؛ `null` ⇒ همه)، بعد ترتیب */
+  private class Snapshot(val data: ShopData, val minor: Boolean) {
+    val active by lazy { CustomerCrm.active(data) }
+    val tags by lazy { CustomerCrm.allTags(data) }
+    val balances by lazy {
+      val noEntries = data.transactions.isEmpty()
+      active.map { person ->
+        val balance = if (noEntries) 0.0 else ShopStore.debt(data, person.id)
+        Row(person, balance, null)
+      }
+    }
+    val summary by lazy {
+      val received = DebtReverse.effective(data.transactions).sumOf {
+        if (it.type == "receive" && !DebtReverse.isReversal(it)) it.amount else 0.0
+      }
+      Summary(active.size, balances.sumOf { it.balance.coerceAtLeast(0.0) }, received)
+    }
+    @Volatile var ordered: Pair<Sort, List<Row>>? = null
+
+    fun order(sort: Sort): List<Row> {
+      ordered?.let { if (it.first == sort) return it.second }
+      val names = HashMap<String, String>()
+      val rows = balances.mapTo(ArrayList(balances.size)) {
+        if (kotlin.math.abs(it.balance) < EPSILON && it.balance.toBits() != 0L) it.copy(balance = 0.0) else it
+      }
+      fun key(row: Row): String = names.getOrPut(row.debtor.name) { TextNormalizer.compareKey(row.debtor.name) }
+      rows.sortWith { a, b ->
+        val cmp = when (sort) {
+          Sort.MOST -> b.balance.compareTo(a.balance)
+          Sort.LEAST -> a.balance.compareTo(b.balance)
+          else -> 0
+        }
+        if (cmp != 0) cmp else {
+          val name = compareNames(key(a), key(b))
+          if (name != 0) name else {
+            val id = a.debtor.id.compareTo(b.debtor.id)
+            if (id != 0) id else b.balance.compareTo(a.balance)
+          }
+        }
+      }
+      ordered = sort to rows
+      return rows
+    }
+  }
+
+  @Volatile private var last: Snapshot? = null
+  private fun snapshot(d: ShopData): Snapshot {
+    val minor = DebtMinorFlag.on
+    last?.let { if (it.data.debtors === d.debtors && it.data.transactions === d.transactions && it.minor == minor) return it }
+    return Snapshot(ShopData(debtors = d.debtors, transactions = d.transactions), minor).also { last = it }
+  }
+
   fun rows(d: ShopData, term: String, sort: Sort, now: Long, tag: String? = null): List<Row> =
-    sorted(CustomerCrm.active(d).filter { matches(it, term) && (tag.isNullOrBlank() || CustomerCrm.hasTag(it, tag)) }.map { row(d, it, now) }, sort)
+    rows(d, term, sort, now, tag, emptySet())
 
-  /** تراشه‌های صافیِ برچسب: برچسب‌های مشتریانِ فعال با شمار (`CustomerCrm.allTags`)؛ برچسبی نیست ⇒ هیچ تراشه */
-  fun tagChips(d: ShopData): List<Pair<String, Int>> = CustomerCrm.allTags(d)
+  internal fun rows(d: ShopData, term: String, sort: Sort, now: Long, tag: String?, hidden: Set<String>): List<Row> {
+    fun included(person: Debtor) = person.id !in hidden && matches(person, term) && (tag.isNullOrBlank() || CustomerCrm.hasTag(person, tag))
+    val snapshot = snapshot(d)
+    if (sort == Sort.OLDEST) return sorted(snapshot.active.filter(::included).map { row(d, it, now) }, sort)
+    val ordered = snapshot.order(sort)
+    val selected = if (hidden.isEmpty() && term.isBlank() && tag.isNullOrBlank()) ordered else ordered.filter { included(it.debtor) }
+    if (d.transactions.isEmpty()) return selected
+    // Age depends on the current instant. FIFO is only needed for visible rows, except OLDEST.
+    return object : AbstractList<Row>() {
+      override val size get() = selected.size
+      override fun get(index: Int): Row {
+        val r = selected[index]
+        return r.copy(days = days(d, r.debtor.id, now))
+      }
+    }
+  }
 
-  /** برچسبِ انتخاب‌شده‌ای که دیگر در دفتر نیست ⇒ همه */
+  fun tagChips(d: ShopData): List<Pair<String, Int>> = snapshot(d).tags
   fun keptTag(d: ShopData, tag: String?): String? =
     tag?.takeIf { t -> CustomerCrm.active(d).any { CustomerCrm.hasTag(it, t) } }
 
-  fun summary(d: ShopData): Summary = Summary(
-    people = CustomerCrm.active(d).size,
-    owed = CustomerCrm.active(d).sumOf { ShopStore.debt(d, it.id).coerceAtLeast(0.0) },
-    //  S89: رسیدِ معکوس‌شده و خودِ سندِ معکوس رسید نیستند
-    received = ir.vil3ntec.tohid.data.DebtReverse.effective(d.transactions).filter { it.type == "receive" && !ir.vil3ntec.tohid.data.DebtReverse.isReversal(it) }.sumOf { it.amount },
-  )
+  fun summary(d: ShopData): Summary = snapshot(d).summary
 
   /* ------------------------------ متنِ کارت ------------------------------ */
 
