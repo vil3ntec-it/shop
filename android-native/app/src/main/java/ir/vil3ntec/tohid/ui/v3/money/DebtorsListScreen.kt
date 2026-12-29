@@ -87,6 +87,9 @@ internal fun DebtorsListScreen(d: ShopData, sortArg: String?, queryArg: String?,
   var tagPick by rememberSaveable { mutableStateOf<String?>(null) }
   val tag = remember(d, tagPick) { DebtorListModel.keptTag(d, tagPick) }
   val hiddenIds = hidden.toSet()
+  fun visibleRows() = if (hiddenIds.isEmpty())
+    DebtorListModel.rows(d, term, sort, System.currentTimeMillis(), tag)
+  else DebtorListModel.rows(d, term, sort, System.currentTimeMillis(), tag, hiddenIds)
   val snapshot = remember(d, ir.vil3ntec.tohid.data.DebtMinorFlag.on) { Any() }
   val result = if (d.debtors.size >= 1000 || d.transactions.size >= 10000) {
     androidx.compose.runtime.key(snapshot, term, sort, tag, hiddenIds) {
@@ -95,11 +98,11 @@ internal fun DebtorsListScreen(d: ShopData, sortArg: String?, queryArg: String?,
         step()
         val summary = DebtorListModel.summary(d)
         step()
-        Triple(tags, summary, DebtorListModel.rows(d, term, sort, System.currentTimeMillis(), tag, hiddenIds))
+        Triple(tags, summary, visibleRows())
       }
     }
   } else remember(snapshot, term, sort, tag, hiddenIds) {
-    Triple(DebtorListModel.tagChips(d), DebtorListModel.summary(d), DebtorListModel.rows(d, term, sort, System.currentTimeMillis(), tag, hiddenIds))
+    Triple(DebtorListModel.tagChips(d), DebtorListModel.summary(d), visibleRows())
   }
   val tags = result?.first.orEmpty()
   val motion = Motion.enabled

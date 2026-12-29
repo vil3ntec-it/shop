@@ -20,7 +20,9 @@ class FastListsParityTest {
     val d = BigLedger.make(BigLedger.SMOKE)
     val tree = Json { encodeDefaults = true }.encodeToJsonElement(ShopData.serializer(), d).jsonObject
     val baseline = LedgerDiff.shadowOf(LedgerTrees().initialTree(d))
-    assertEquals(LedgerDiff.text(LedgerDiff.shadowOf(d)), ShadowText.of(baseline).text)
+    val previous = LedgerDiff.shadowOf(d).toString()
+    assertEquals(previous, ShadowText.of(baseline).text)
+    assertEquals(previous, LedgerDiff.text(baseline))
     val old = ReportLedger.parse(tree)
     val current = ReportBridge.ledgerOf(d)
     fun checkRows(before: List<*>, after: List<*>) {
