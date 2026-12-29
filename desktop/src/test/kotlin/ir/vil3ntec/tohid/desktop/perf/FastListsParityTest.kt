@@ -1,6 +1,8 @@
 package ir.vil3ntec.tohid.desktop.perf
 
+import ir.vil3ntec.tohid.core.report.ReportClock
 import ir.vil3ntec.tohid.core.report.ReportLedger
+import ir.vil3ntec.tohid.ui.v3.sales.history.HistoryBook
 import ir.vil3ntec.tohid.data.*
 import ir.vil3ntec.tohid.sync.v1.LedgerDiff
 import ir.vil3ntec.tohid.sync.v1.LedgerTrees
@@ -44,6 +46,22 @@ class FastListsParityTest {
     assertEquals(old.debtors, current.debtors)
     assertEquals(old.suppliers, current.suppliers)
     assertEquals(LedgerDiff.COLLECTIONS.sumOf { (tree[it] as? JsonArray)?.size ?: 0 }, V1Replica.rowsOf(d))
+  }
+
+  @Test fun historyRespectsCalendarClockAndLedgerChanges() {
+    val d = BigLedger.make(BigLedger.SMOKE)
+    val now = 1800000000000L
+    val clock = ReportClock.fixed(0, 0)
+    val original = HistoryBook.build(d, clock, now, false)
+    val again = HistoryBook.build(d, clock, now + 1, false)
+    assertEquals(original.days, again.days)
+    assertEquals(true, HistoryBook.build(d, clock, now, true).gregorian)
+    val tomorrow = now + 86400000L
+    assertEquals(clock.date(tomorrow), HistoryBook.build(d, clock, tomorrow, true).today)
+    val other = ReportClock.fixed(-720, 900)
+    assertEquals(other.date(tomorrow), HistoryBook.build(d, other, tomorrow, true).today)
+    val changed = d.copy(sales = emptyList())
+    assertEquals(0, HistoryBook.build(changed, other, tomorrow, true).days.sumOf { it.sales.size })
   }
 
   @Test fun debtorOrderTimeAndSnapshots() {
