@@ -231,10 +231,12 @@ interface ReportClock {
 
   companion object {
     /** اختلافِ ثابت از UTC (کابل +۲۷۰، بی ساعتِ تابستانی) و شروعِ روزِ کاری (دقیقه از نیمه‌شب) */
-    fun fixed(offsetMinutes: Int, dayStartMinute: Int): ReportClock = object : ReportClock {
-      override fun date(ms: Long) = BusinessDay.businessDateAt(ms, offsetMinutes, dayStartMinute)
-      override fun hour(ms: Long) = (Math.floorMod(ms + offsetMinutes * 60_000L, ReportDates.DAY_MS) / 3_600_000L).toInt()
-    }
+    fun fixed(offsetMinutes: Int, dayStartMinute: Int): ReportClock = Fixed(offsetMinutes, dayStartMinute)
+  }
+
+  data class Fixed(val offsetMinutes: Int, val dayStartMinute: Int) : ReportClock {
+    override fun date(ms: Long) = BusinessDay.businessDateAt(ms, offsetMinutes, dayStartMinute)
+    override fun hour(ms: Long) = (Math.floorMod(ms + offsetMinutes * 60_000L, ReportDates.DAY_MS) / 3_600_000L).toInt()
   }
 }
 

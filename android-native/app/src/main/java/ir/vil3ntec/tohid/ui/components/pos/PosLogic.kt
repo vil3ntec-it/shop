@@ -50,12 +50,16 @@ object PosCatalog {
   fun matches(products: List<Product>, term: String, extra: Boolean = false): List<Product> {
     if (term.isEmpty()) return emptyList()
     // Stable partition of the shared name order rather than sorting per keystroke.
+    // Digits and Arabic-script queries have no case variants. Let the runtime
+    // use its fast substring search instead of regionMatches at every position.
+    val fold = term.any { it !in '0'..'9' && it !in '\u0600'..'\u06ff' && it != ' ' }
     val prefix = ArrayList<Product>()
     val rest = ArrayList<Product>()
     for (p in ir.vil3ntec.tohid.data.ProductIndexes.byName(products)) {
       if (!p.active) continue
-      if (p.name.startsWith(term, ignoreCase = true)) prefix.add(p)
-      else if (p.name.contains(term, ignoreCase = true) || CartQuery.barcodeStarts(p.barcodes, term) ||
+      val at = p.name.indexOf(term, ignoreCase = fold)
+      if (at == 0) prefix.add(p)
+      else if (at > 0 || CartQuery.barcodeStarts(p.barcodes, term) ||
         (extra && ir.vil3ntec.tohid.data.ProductInfoMap.matches(p, term))) rest.add(p)
     }
     prefix.addAll(rest)

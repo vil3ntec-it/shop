@@ -151,9 +151,9 @@ object DebtorListModel {
     val active by lazy { CustomerCrm.active(data) }
     val tags by lazy { CustomerCrm.allTags(data) }
     val balances by lazy {
-      val noEntries = data.transactions.isEmpty()
+      val accounts = ir.vil3ntec.tohid.data.DebtRows.of(data)
       active.map { person ->
-        val balance = if (noEntries) 0.0 else ShopStore.debt(data, person.id)
+        val balance = accounts[person.id]?.let { DebtMinorFlag.balance(it, minor) } ?: 0.0
         Row(person, balance, null)
       }
     }
@@ -202,7 +202,24 @@ object DebtorListModel {
     rows(d, term, sort, now, tag, emptySet())
 
   internal fun rows(d: ShopData, term: String, sort: Sort, now: Long, tag: String?, hidden: Set<String>): List<Row> {
-    fun included(person: Debtor) = person.id !in hidden && matches(person, term) && (tag.isNullOrBlank() || CustomerCrm.hasTag(person, tag))
+    val q = term.trim()
+    val key = TextNormalizer.searchKey(q)
+    val compact = key.replace(" ", "")
+    val words = key.split(' ')
+    val tagKey = TextNormalizer.searchKey(q.removePrefix("#"))
+    val numeric = ir.vil3ntec.tohid.core.text.LocaleFormat.asciiDigits(q).any { it in '0'..'9' }
+    fun phone(raw: String?): Boolean = !raw.isNullOrBlank() &&
+      (if (numeric) ir.vil3ntec.tohid.LocaleText.phoneMatches(raw, q) else raw.contains(q))
+    fun match(person: Debtor): Boolean {
+      if (key.isEmpty()) return true
+      val name = TextNormalizer.compareKey(person.name)
+      if (name.contains(compact) || words.all { name.contains(it) } || person.name.contains(q, ignoreCase = true)) return true
+      if (phone(person.phone) || phone(person.phone2)) return true
+      if (tagKey.isEmpty()) return false
+      return person.tags.orEmpty().any { TextNormalizer.searchKey(it).contains(tagKey) } ||
+        person.group?.let { TextNormalizer.searchKey(it).contains(tagKey) } == true
+    }
+    fun included(person: Debtor) = person.id !in hidden && match(person) && (tag.isNullOrBlank() || CustomerCrm.hasTag(person, tag))
     val snapshot = snapshot(d)
     if (sort == Sort.OLDEST) return sorted(snapshot.active.filter(::included).map { row(d, it, now) }, sort)
     val ordered = snapshot.order(sort)
