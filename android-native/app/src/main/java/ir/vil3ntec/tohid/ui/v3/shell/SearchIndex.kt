@@ -85,7 +85,13 @@ object SearchIndex {
   )
 
   /** همان یکسان‌سازیِ پیشین: رقمِ لاتین، ی/ک ِ فارسی، حروفِ کوچک — طول ثابت می‌ماند */
-  fun norm(s: String): String = latinDigits(s).replace('ي', 'ی').replace('ك', 'ک').lowercase()
+  fun norm(s: String): String {
+    // The common stored forms already consist of normalized Arabic letters
+    // and ASCII digits. Keep the original string, including UTF-16 offsets.
+    if (s.all { it in '0'..'9' || it == ' ' || it in 'a'..'z' ||
+        (it in '\u0600'..'\u06ff' && it != 'ي' && it != 'ك' && it !in '۰'..'۹' && it !in '٠'..'٩' && it != '٫' && it != '٬') }) return s
+    return latinDigits(s).replace('ي', 'ی').replace('ك', 'ک').lowercase()
+  }
 
   /** بازهٔ `q` (یکسان‌شده) در `text`، یا null */
   fun matchIn(text: String, q: String): IntRange? {
@@ -163,7 +169,6 @@ object SearchIndex {
   }
 
   private fun products(d: ShopData, q: String): Group {
-    val stock = ShopStore.index(d)
     val names = productNames(d)
     val found = ArrayList<ir.vil3ntec.tohid.data.Product>(CAP)
     var count = 0
@@ -173,6 +178,8 @@ object SearchIndex {
         if (found.size < CAP) found.add(p)
       }
     }
+    if (found.isEmpty()) return Group(Kind.PRODUCT, emptyList(), 0)
+    val stock = ShopStore.index(d)
     return Group(Kind.PRODUCT, found.map { p ->
       Hit(Kind.PRODUCT, p.id, p.name, StrSearch.productHint(money(stock.stock(p.id)), money(p.salePrice)), ShellTargets.product(p.id), matchIn(p.name, q))
     }, count)
@@ -180,12 +187,12 @@ object SearchIndex {
 
   private fun debtors(d: ShopData, q: String): Group {
     val keys = debtorKeys(d)
-    val digits = q.any { it in '0'..'9' }
+    val contacts = LocaleText.PhoneQuery(q)
     val found = ArrayList<ir.vil3ntec.tohid.data.Debtor>(CAP)
     var count = 0
     d.debtors.forEachIndexed { i, person ->
       if (keys.names[i].contains(q) || keys.phones[i].contains(q) ||
-        (if (digits) LocaleText.phoneMatches(person.phone, q) else person.phone.contains(q))) {
+        contacts.matches(person.phone)) {
         count++
         if (found.size < CAP) found.add(person)
       }

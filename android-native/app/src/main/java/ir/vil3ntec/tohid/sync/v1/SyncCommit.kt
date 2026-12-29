@@ -73,10 +73,17 @@ internal class SyncCommit(private val journal: Journal, private val parts: Parts
     val before = parts.shadow()
     //  PERF-LEDGER: ردیفِ دست‌نخورده از ثبتِ پیشین رمزگذاری نمی‌شود (`LedgerTrees`)؛ سایه‌ای که همین نمونه نشاند از نو
     //  تجزیه نمی‌شود ([seatedAs]). هر دو همان درختِ پیشین‌اند، نه تقریبش — شرح سرِ هر کدام
-    val largeBaseline = before.isBlank() && ir.vil3ntec.tohid.data.LedgerTables.ALL.any { it.rows(data).size >= 50_000 }
-    val tree = if (largeBaseline) trees.initialTree(data) else trees.toJson(data)
+    val candidate = loaded?.get()
+    loaded = null
+    if (candidate != null && before.isNotBlank()) {
+      val prior = LedgerDiff.shadowOf(trees.initialTree(candidate))
+      ShadowText.verify(before, prior)?.let { seated = Seated(before, prior, it, source = candidate) }
+    }
     val known = seatedAs(before)
-    val shadow = known?.tree ?: parse(before)?.also { seated = Seated(before, it, null) }
+    val held = known?.held()
+    val large = held?.source != null || ir.vil3ntec.tohid.data.LedgerTables.ALL.any { it.rows(data).size >= 50_000 }
+    val tree = if (large) trees.initialTree(data) else trees.toJson(data)
+    val shadow = held?.tree ?: known?.tree ?: parse(before)?.also { seated = Seated(before, it, null) }
     if (shadow == null) {
       /*
        *  نخستین بار روی این دستگاه: دفترِ امروز «تغییر» نیست، حالتِ پایه
@@ -85,8 +92,7 @@ internal class SyncCommit(private val journal: Journal, private val parts: Parts
       val first = LedgerDiff.shadowOf(tree)
       val text = ShadowText.of(first)
       parts.commit(text.text, null)
-      // Lazy rows have no stable JsonElement identity for span reuse.
-      seated = Seated(text.text, first, if (largeBaseline) null else text)
+      seated = Seated(text.text, first, text, source = if (large) data else null)
       return 0
     }
     /*
@@ -95,13 +101,14 @@ internal class SyncCommit(private val journal: Journal, private val parts: Parts
      *  تا دفترِ درست که برگشت، هیچ چیزی گم یا دوباره فرستاده نشود.
      */
     if (ir.vil3ntec.tohid.core.sync.EmptyLedgerGuard.blocks(rowsOf(tree), rowsOf(shadow))) throw EmptyLedger()
-    val ops = LedgerDiff.diff(shadow, tree)
+    val changes = held?.source?.let { LedgerChanges.between(it, data, shadow, tree) }
+    val ops = if (changes == null) LedgerDiff.diff(shadow, tree) else LedgerDiff.diff(changes.previous, changes.current)
     if (ops.isEmpty()) return 0
     val next = LedgerDiff.shadowOf(tree)
     //  ردیفِ همان‌شیء ⇒ همان تکهٔ متنِ سایهٔ پیشین (`ShadowText`)؛ نشانهٔ پیشین نبود ⇒ نوشتنِ کامل، همان متن
-    val held = known?.held()
-    val text = ShadowText.of(next, held?.shadow, held?.tree)
-    commitOps(ops, before, text.text, next, text)
+    val reuse = held?.takeIf { changes != null || !large }
+    val text = ShadowText.of(next, reuse?.shadow, reuse?.tree, changes?.positions)
+    commitOps(ops, before, text.text, next, text, if (large) data else null)
     return ops.size
   }
 
@@ -114,22 +121,23 @@ internal class SyncCommit(private val journal: Journal, private val parts: Parts
    *  `LedgerPerfEquivalenceTest` برابریِ «تجزیهٔ متن = همان درخت» را قفل کرده). فقط در حافظه: پس از بستن، نخستین
    *  ثبت مثلِ همیشه تجزیه می‌کند؛ ژورنال و بازیابی هیچ چیزی از این نمی‌دانند.
    */
-  private class Seated(val text: String, tree: JsonObject, shadow: ShadowText?, known: String? = null) {
+  private class Seated(val text: String, tree: JsonObject, shadow: ShadowText?, known: String? = null, source: ShopData? = null) {
     val sha: String by lazy { known ?: SyncCommit.sha(text) }
 
     /**
      *  درخت و جای تکه‌ها **نرم** نگه داشته می‌شوند (`platform.SoftRef`): دفترِ بزرگ روی گوشیِ کم‌حافظه پیش از کمبودِ
      *  حافظه رهایشان می‌کند و ثبتِ بعدی همان راهِ همیشه را می‌رود (تجزیه، نوشتنِ کامل) — کُندتر، نه غلط.
      */
-    private val ref = ir.vil3ntec.tohid.platform.SoftRef(Held(tree, shadow))
+    private val ref = ir.vil3ntec.tohid.platform.SoftRef(Held(tree, shadow, source))
     val tree: JsonObject? get() = ref.get()?.tree
 
     /** متنِ پیشین با جای تکه‌هایش و درختِ همان متن — یا هیچ */
     fun held(): Held? = ref.get()?.takeIf { it.shadow != null }
   }
 
-  private class Held(val tree: JsonObject, val shadow: ShadowText?)
+  private class Held(val tree: JsonObject, val shadow: ShadowText?, val source: ShopData?)
 
+  private var loaded: ir.vil3ntec.tohid.platform.SoftRef<ShopData>? = null
   private var seated: Seated? = null
   private val trees = LedgerTrees()
 
@@ -195,7 +203,7 @@ internal class SyncCommit(private val journal: Journal, private val parts: Parts
       },
     )
     if (removed == 0) return 0
-    val held = known?.held()
+    val held = known?.held()?.takeIf { it.source == null }
     val text = ShadowText.of(next, held?.shadow, held?.tree)
     parts.commit(text.text, null)
     seated = Seated(text.text, next, text)
@@ -214,13 +222,13 @@ internal class SyncCommit(private val journal: Journal, private val parts: Parts
   }
 
   /** ژورنال ⇐ صف ⇐ سایه (همزمان) ⇐ پاک کردنِ ژورنال */
-  private fun commitOps(ops: List<SyncOp>, before: String, shadow: String, tree: JsonObject? = null, text: ShadowText? = null) {
+  private fun commitOps(ops: List<SyncOp>, before: String, shadow: String, tree: JsonObject? = null, text: ShadowText? = null, source: ShopData? = null) {
     val after = sha(shadow)
     journal.write(Journal.Entry(Journal.RECORD, before = seatedAs(before)?.sha ?: sha(before), shadow = after, ops = ops))
     parts.push(ops)
     parts.commit(shadow, null)
     //  PERF-LEDGER: [tree] همان درختِ [shadow] است (`record`)؛ بی آن ([recordOps]، [baseline]) نشانه‌ای نمی‌ماند
-    seated = tree?.let { Seated(shadow, it, text, after) }
+    seated = tree?.let { Seated(shadow, it, text, after, source) }
     journal.clear()
   }
 
@@ -352,7 +360,13 @@ internal class SyncCommit(private val journal: Journal, private val parts: Parts
    *      اگر برنامه میانِ این دو بسته شود، سایه هنوز بی مهر است و بارِ بعد همین تکرار می‌شود.
    */
   fun start(ledger: ShopData, keepLegacy: (String) -> Unit = {}): Start {
-    val wasStamped = parse(parts.shadow())?.let { LedgerDiff.isStamped(it) } ?: true
+    // shadowOf always writes the stamp last. In valid JSON this suffix
+    // can only be a root property. Preserve the parser for older shapes.
+    val raw = parts.shadow()
+    // Postpone verification until a write. Opening a screen needs no diff.
+    loaded = if (raw.isNotEmpty() && ir.vil3ntec.tohid.data.LedgerTables.ALL.any { it.rows(ledger).size >= 50_000 })
+      ir.vil3ntec.tohid.platform.SoftRef(ledger) else null
+    val wasStamped = raw.endsWith(",\"a00\":1}") || (parse(raw)?.let { LedgerDiff.isStamped(it) } ?: true)
     val outcome = if (journal.exists()) recover(ledger) else Outcome.NONE
     if (wasStamped) return Start(outcome, false, "")
     val upTo = parts.queued().maxOrNull().orEmpty()

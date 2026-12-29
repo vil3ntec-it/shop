@@ -70,6 +70,9 @@ object DiskWrite {
 
   /** همان [bytes] با نسخهٔ پیشین به نامِ [previous] — تنظیماتِ کامپیوتر (`DesktopPrefs`، `<نام>.bak`) */
   @Throws(IOException::class)
+  internal fun streamKeeping(target: File, previous: File, write: (OutputStream) -> Unit) =
+    stream(target, before = { keepPrevious(target, previous) }, write = write)
+
   internal fun bytesKeeping(target: File, data: ByteArray, previous: File) =
     stream(target, before = { keepPrevious(target, previous) }) { it.write(data) }
 

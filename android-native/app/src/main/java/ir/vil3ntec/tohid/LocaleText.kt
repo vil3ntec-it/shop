@@ -110,12 +110,21 @@ object LocaleText {
    *  هر چه امروز پیدا می‌شود باز پیدا می‌شود؛ بعد، شمارهٔ ذخیره‌شده با ‎+93
    *  با «07…» ِ عادتی و رقمِ فارسی هم پیدا می‌شود.
    */
-  fun phoneMatches(phone: String, query: String): Boolean {
-    if (phone.contains(query)) return true
-    val q = LocaleFormat.asciiDigits(query).filter { it in '0'..'9' }
-    if (q.isEmpty()) return false
-    val p = LocaleFormat.asciiDigits(phone).filter { it in '0'..'9' }
-    if (p.contains(q)) return true
-    return phone.startsWith("+93") && ("0" + p.removePrefix("93")).contains(q)
+  fun phoneMatches(phone: String, query: String): Boolean = PhoneQuery(query).matches(phone)
+
+  /** Normalize the query once for an entire contacts list. */
+  class PhoneQuery(private val query: String) {
+    private val digits = LocaleFormat.asciiDigits(query).filter { it in '0'..'9' }
+    fun matches(phone: String): Boolean {
+      if (phone.contains(query)) return true
+      if (digits.isEmpty()) return false
+      if (phone.all { it in '0'..'9' }) return digits != query && phone.contains(digits)
+      if (phone.startsWith("+93") && (3 until phone.length).all { phone[it] in '0'..'9' }) {
+        if (phone.contains(digits)) return true
+        return digits[0] == '0' && phone.regionMatches(3, digits, 1, digits.length - 1)
+      }
+      val p = LocaleFormat.asciiDigits(phone).filter { it in '0'..'9' }
+      return p.contains(digits) || (phone.startsWith("+93") && ("0" + p.removePrefix("93")).contains(digits))
+    }
   }
 }

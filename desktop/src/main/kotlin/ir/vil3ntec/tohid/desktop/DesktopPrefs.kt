@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import ir.vil3ntec.tohid.data.DiskWrite
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -110,7 +111,7 @@ class DesktopPrefs(private val file: File) : SharedPreferences {
 
   //  PERF-LEDGER: همان `toString()` ِ kotlinx نویسه‌به‌نویسه (`LedgerDiff.text`)، بی رونوشت‌های تودرتو — سایهٔ همگام‌سازی
   //  (کلِ دفتر) در همین فایل است و هر `apply`/`commit` همه را از نو می‌نویسد (`docs/PERF-LEDGER-fa.md`)
-  private fun encode(): String = ir.vil3ntec.tohid.sync.v1.LedgerDiff.text(buildJsonObject {
+  private fun encode(): JsonObject = buildJsonObject {
     for ((k, v) in map) {
       put(k, buildJsonObject {
         when (v) {
@@ -123,7 +124,7 @@ class DesktopPrefs(private val file: File) : SharedPreferences {
         }
       })
     }
-  })
+  }
 
   private val lock = Any()
 
@@ -136,8 +137,42 @@ class DesktopPrefs(private val file: File) : SharedPreferences {
    *  ⛔ همان `DiskWrite` ِ دفتر (F0-01)، نه جابه‌جاییِ جدا: روی ویندوز قفلِ لحظه‌ایِ ضدویروس با چند دورِ درنگ،
    *  دیسکِ بی پیوندِ سخت با رونوشتِ `.bak`، و `fsync` ِ پوشه که ویندوز نمی‌دهد بی خطا (`WindowsDiskFaultsTest`).
    */
-  private fun write(text: String): Boolean = synchronized(lock) {
-    val bytes = text.toByteArray(Charsets.UTF_8)
+  // Snapshot the typed values before queuing, then escape large strings in
+  // bounded pieces on the writer thread. Keep fsync, backup and atomic rename.
+  private fun write(tree: JsonObject): Boolean = synchronized(lock) {
+    if (tree.values.any { ((it.jsonObject["v"] as? JsonPrimitive)?.content?.length ?: 0) > 65536 }) {
+      return@synchronized runCatching {
+        DiskWrite.streamKeeping(file, backup) { stream ->
+          val out = stream.bufferedWriter(Charsets.UTF_8)
+          out.write("{")
+          for ((i, entry) in tree.entries.withIndex()) {
+            if (i > 0) out.write(",")
+            out.write(JsonPrimitive(entry.key).toString())
+            out.write(":")
+            val obj = entry.value.jsonObject
+            val value = obj["v"] as? JsonPrimitive
+            if (value == null || !value.isString || value.content.length <= 65536) {
+              out.write(obj.toString())
+              continue
+            }
+            out.write("{\"t\":\"s\",\"v\":\"")
+            val text = value.content
+            var from = 0
+            while (from < text.length) {
+              var end = minOf(text.length - from, 32768) + from
+              if (end < text.length && text[end - 1].isHighSurrogate() && text[end].isLowSurrogate()) end--
+              val quoted = JsonPrimitive(text.substring(from, end)).toString()
+              out.write(quoted, 1, quoted.length - 2)
+              from = end
+            }
+            out.write("\"}")
+          }
+          out.write("}")
+          out.flush()
+        }
+      }.isSuccess
+    }
+    val bytes = ir.vil3ntec.tohid.sync.v1.LedgerDiff.text(tree).toByteArray(Charsets.UTF_8)
     // A repeated small commit can reuse both durable copies. Check the actual files on
     // the serialized writer so a failed write, missing backup, or external change is repaired.
     if (bytes.size <= 32 * 1024 && listOf(file, backup).all { copy ->
@@ -180,9 +215,13 @@ class DesktopPrefs(private val file: File) : SharedPreferences {
     }
   }
 
+  @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
   private fun parse(f: File): JsonObject? =
     if (!f.isFile || f.length() == 0L) null
-    else runCatching { Json.parseToJsonElement(f.readText(Charsets.UTF_8)).jsonObject }.getOrNull()
+    else runCatching {
+      if (f.length() < 1024L * 1024) Json.parseToJsonElement(f.readText(Charsets.UTF_8)).jsonObject
+      else f.inputStream().buffered(65536).use { Json.decodeFromStream(JsonObject.serializer(), it) }
+    }.getOrNull()
 
   private companion object {
     /** یک رشته برای همهٔ نوشتن‌ها — ترتیبِ `apply`ها حفظ می‌شود */
